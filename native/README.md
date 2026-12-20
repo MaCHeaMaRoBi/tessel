@@ -124,6 +124,10 @@ verifying keyboard changes.
   (`~/ps4/src/mesa-ps4/src/vulkan/wsi/wsi_orbis.c`) and is linked into
   `libvulkan`. It exports `tessel_vk_cursor_state(int x, int y, int visible)`;
   `sdl3_shim.c` resolves this via `sceKernelDlsym` and pushes cursor state.
+- Verbose diagnostic logging in `sdl3_shim.c`/`vulkan_shim.c` and Mesa is gated
+  by `/data/tessel/diagnostics.cfg` (`verbose_logs=1`, toggled from launcher
+  Settings -> Diagnostic logging). Off by default; when off no new `sdl.log`,
+  `mesa.log` or `vk_shim.log` output is written.
 - `orbis_draw_software_cursor` rasterises a smooth signed-distance arrow (white
   fill, dark outline, soft drop shadow) into the CPU-mapped linear
   scan-out/swapchain image during present and flushes the cursor's bounding box

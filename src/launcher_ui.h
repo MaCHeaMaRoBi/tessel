@@ -21,6 +21,7 @@
 #include "mc_install.h"
 #include "controls.h"
 #include "profiles.h"
+#include "diagnostics.h"
 
 // ---------------------------------------------------------------------------
 // Shared menu model (used by main.cpp for navigation and logging).
@@ -31,7 +32,7 @@ enum Page { P_HOME, P_ACCOUNTS, P_VERSIONS, P_PROFILES, P_SETTINGS, P_CONTROLS, 
 enum Action {
     A_PLAY, A_OFFLINE, A_OPEN_PROFILES, A_OPEN_ACCOUNTS, A_OPEN_VERSIONS,
     A_OPEN_SETTINGS, A_OPEN_CONTROLS, A_BACK, A_SIGNIN, A_NETTEST, A_CONTROL_CYCLE,
-    A_RENAME_OFFLINE
+    A_RENAME_OFFLINE, A_DIAG_CYCLE
 };
 
 struct Item { const char *label; Action action; };
@@ -58,6 +59,7 @@ static const Item PROFILE_ITEMS[] = {
 static const Item SETTING_ITEMS[] = {
     {"Test network (Mojang manifest)", A_NETTEST},
     {"Controls", A_OPEN_CONTROLS},
+    {"Diagnostic logging", A_DIAG_CYCLE},
     {"Back", A_BACK},
 };
 static const Item CONTROL_ITEMS[] = {
@@ -71,7 +73,7 @@ static const Item CONTROL_ITEMS[] = {
 };
 
 static const Item *PAGE_ITEMS[P_COUNT] = {HOME_ITEMS, ACCOUNT_ITEMS, VERSION_ITEMS, PROFILE_ITEMS, SETTING_ITEMS, CONTROL_ITEMS};
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 3, 7};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 4, 7};
 static const char *PAGE_TITLE[P_COUNT] = {"Home", "Accounts", "Versions", "Profiles", "Settings", "Controls"};
 
 struct UiModel {
@@ -87,6 +89,7 @@ struct UiModel {
     const char *status;
     const ControlSettings *controls;
     const ProfileStore *profiles;
+    const DiagnosticsSettings *diagnostics;
 };
 
 // ---------------------------------------------------------------------------
@@ -605,6 +608,7 @@ private:
         case A_NETTEST: return IC_SIGNAL;
         case A_CONTROL_CYCLE: return IC_SLIDERS;
         case A_RENAME_OFFLINE: return IC_USER;
+        case A_DIAG_CYCLE: return IC_SLIDERS;
         default: return IC_PLAY;
         }
     }
@@ -883,7 +887,14 @@ private:
         int y0 = 292, rh = 88, gap = 12;
         for (int i = 0; i < count; i++) {
             const Item &it = PAGE_ITEMS[m.page][i];
-            draw_menu_row(LEFT_X, y0 + i * (rh + gap), LEFT_W, rh, it.label,
+            char dyn[160];
+            const char *lbl = it.label;
+            if (m.page == P_SETTINGS && i == 2 && m.diagnostics) {
+                snprintf(dyn, sizeof(dyn), "Diagnostic logging: %s",
+                         diagnostics_value(m.diagnostics));
+                lbl = dyn;
+            }
+            draw_menu_row(LEFT_X, y0 + i * (rh + gap), LEFT_W, rh, lbl,
                           icon_for_action(it.action), i == m.sel);
         }
     }
@@ -1292,7 +1303,40 @@ private:
         return blue_hi();
     }
 
+    void draw_diagnostics_settings(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const DiagnosticsSettings *d = m.diagnostics;
+        bool on = d && d->verbose_logs;
+        text("Diagnostic logging", ix, PANEL_Y + 96, 42, text());
+        text("Extra native logs for debugging Vulkan, Mesa and input shims.", ix,
+             PANEL_Y + 156, 22, dim());
+        text("Leave off for normal play; enabling can slow the game and use disk.", ix,
+             PANEL_Y + 188, 22, dim());
+        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+
+        panel(ix, PANEL_Y + 268, 1000, 112, 18,
+              on ? c(14, 40, 32) : c(12, 24, 44),
+              on ? c(34, 94, 68) : c(38, 62, 104), 1);
+        fill_circle(ix + 32, PANEL_Y + 324, 6, on ? green() : muted());
+        text(on ? "On" : "Off", ix + 56, PANEL_Y + 316, 30, on ? green() : text());
+        text(on ? "Writes vk_shim.log, mesa.log and sdl.log on the console."
+                : "No extra Vulkan, Mesa or SDL diagnostic logs are written.",
+             ix + 56, PANEL_Y + 352, 20, dim());
+
+        text("Saved setting", ix, PANEL_Y + 438, 18, dim());
+        text("/data/tessel/diagnostics.cfg", ix, PANEL_Y + 478, 26, text());
+        text("Changes take effect the next time Minecraft launches.", ix,
+             PANEL_Y + 542, 21, dim());
+        glyph_cross(ix + 15, PANEL_Y + 624, 15, blue_hi());
+        text_vc("Cross  Toggle diagnostic logging", ix + 42, PANEL_Y + 624, 21,
+                c(126, 188, 255));
+    }
+
     void draw_settings(const UiModel &m) {
+        if (m.sel == 2) {
+            draw_diagnostics_settings(m);
+            return;
+        }
         int ix = RIGHT_X + 56;
         text("Network test", ix, PANEL_Y + 96, 42, text());
         text("Fetch Mojang's version manifest to check that this console can", ix,

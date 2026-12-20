@@ -16,7 +16,7 @@ Repository, package metadata, UI text, logs and runtime paths now use **Tessel**
 `https://github.com/MaCHeaMaRoBi/tessel` with fresh single-commit history; the
 old ps4mc repo remains private as remote `legacy`.
 
-Console deployment is complete for package **1.02** and rebuilt native PRXs:
+Console deployment is complete for package **1.03** and rebuilt native PRXs:
 `/data/tessel` was migrated from the old data root, all path/symbol-renamed
 native PRXs were uploaded and readback-verified, `/data/tessel/jvm_extra.txt`
 points `--patch-module` at `/data/tessel/jdkpatch`, and
@@ -25,14 +25,21 @@ points `--patch-module` at `/data/tessel/jdkpatch`, and
 `/data/tessel_new_backup` (its 26.4.1 client jar was moved into
 `/data/tessel/versions/26.4.1`). The old `/data/ps4mc` path no longer exists.
 
-New in 1.02: clean exit via `sceSystemServiceLoadExec("exit", NULL)` after the
-game returns instead of idling/JVM `System.exit(-8)`, controller mapping aligned
-with the PS4 console layout (see README), Settings -> Controls persisted in
-`/data/tessel/controls.cfg`, faster time-based D-pad hold repeat, 26.4.1 target,
-launcher Profiles page (`/data/tessel/launch_profiles.cfg`) selecting the version
-used by Play / Play Offline, version-aware classpath selection from each version
-JSON, Accounts -> Rename offline account using the PS4 system IME dialog, and a
-smooth anti-aliased software cursor (white arrow, dark outline, soft shadow).
+New in 1.03: left-stick scrolling sampled once per UI frame (no queued double
+moves/random skips), chat IME confirm with R2 now also sends Enter so Minecraft
+sends the message and closes its chat box, and Settings -> Diagnostic logging
+(`/data/tessel/diagnostics.cfg`) toggles verbose `vk_shim.log`/`mesa.log`/`sdl.log`
+off by default (libvulkan/libSDL3 read the cfg at startup; Mesa uses `MESA_LOG=null`
+and `/dev/null` when disabled). Also includes profiles, Controls, offline rename,
+clean cursor and all 1.02 features: clean exit via
+`sceSystemServiceLoadExec("exit", NULL)` after the game returns instead of
+idling/JVM `System.exit(-8)`, controller mapping aligned with the PS4 console
+layout (see README), Settings -> Controls persisted in `/data/tessel/controls.cfg`,
+faster time-based D-pad hold repeat, 26.4.1 target, launcher Profiles page
+(`/data/tessel/launch_profiles.cfg`) selecting the version used by Play / Play
+Offline, version-aware classpath selection from each version JSON, Accounts ->
+Rename offline account using the PS4 system IME dialog, and a smooth anti-aliased
+software cursor (white arrow, dark outline, soft shadow).
 Profiles are auto-added for installed versions under `/data/tessel/versions/`;
 non-default profiles use separate `/data/tessel/games/<name>` folders. Launching
 older versions such as 1.16.5 still depends on Orbis JDK 25 and the PS4 native PRX
@@ -117,16 +124,16 @@ stack being compatible with that client (not yet verified).
   `vk_shim.log`, `dlopen.log`, `jvm-native.log`, `gc.log`,
   `game/logs/latest.log`.
 - Current remote native files (verified by FTP readback):
-  - `/data/tessel/natives/libSDL3.so` = `bbe3b9676ea7a41ca51608762f113d51a04307b2bc61fae08dc780bd366957ef`
-  - `/data/tessel/natives/libvulkan.so.1` = `4738c564b6fc5a1423720ea074db137e7411772710104539b42c59461b3d8b37`
+  - `/data/tessel/natives/libSDL3.so` = `c5127e63048c56711889b5398a074a60d13678de065929cbed7b5469aabf5426`
+  - `/data/tessel/natives/libvulkan.so.1` = `74bd61f88455d9c40d3bae615a53dc7b8a8febb42ec135c995d7855beda6928d`
   - `/data/tessel/natives/liblwjgl.so` = `6ed9119c5fa21434953f53c0fb377f1a3b3b91a66066b56a6c2ded8ea779d249`
   - `/data/tessel/natives/libopenal.so` = `d1af7f4bcbd3d72e99418e9d019fefba40814e14f9bd0e7af847a8c2670e0444`
   - `/data/tessel/natives/libGL.so.1` = `951cb3fc7d94003330329b1fb103a9cf25f8903f7fcb6d7350327b2592f96d8a`
   - `/data/tessel/natives/libjnidispatch.so` = `1affbc2cbf3c99900db399f30cf6ea7e8ea194121507b23fcaec5676a837c82c`
   - `/data/tessel/jdkpatch/jdk/net/BsdSocketOptions.class` = `583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`
   - `/data/tessel/jvm_extra.txt` contains `--patch-module=jdk.net=/data/tessel/jdkpatch`
-  - release v1.02 package `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 = `919b0a05d770a14e04592980046dceb4a2ec7973deea0622e478822ed5e9eadc`
-    (including UI redesign, alpha-blended text renderer, red Home startup-time warning, clean exit, controls settings, profiles, offline rename, and system-IME launcher entry; native cursor changes are in the updated libSDL3/libvulkan PRXs above)
+  - release v1.03 package `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 = `1cf77aa11b48ee3c61c0c24caa33b663b887b427c2c9b5afcc55cceac4bc52b3`
+    (including UI redesign, alpha-blended text renderer, red Home startup-time warning, clean exit, controls settings, profiles, offline rename, system-IME launcher entry, stick scroll fix and Settings -> Diagnostic logging; native cursor/chat/diagnostic changes are in the updated libSDL3/libvulkan PRXs above)
 
 ## Key technical facts
 

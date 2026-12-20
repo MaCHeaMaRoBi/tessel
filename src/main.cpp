@@ -31,6 +31,7 @@
 #include "jvm_runner.h"
 #include "controls.h"
 #include "profiles.h"
+#include "diagnostics.h"
 #include "launcher_ime.h"
 
 static const int W = 1920;
@@ -39,8 +40,10 @@ static const int H = 1080;
 // _common/log.h declares this; every sample defines it once.
 std::stringstream debugLogStream;
 
-static const uint8_t STICK_DEADZONE = 56;   // stick.y is uint8_t centred on 128
-static const int STICK_REPEAT_FRAMES = 13;
+static const int STICK_ACTIVATE_DEADZONE = 56;  // stick.y is uint8_t centred on 128
+static const int STICK_RELEASE_DEADZONE = 32;   // hysteresis prevents threshold jitter
+static const int STICK_REPEAT_DELAY_MS = 350;    // pause before held-stick repeat
+static const int STICK_REPEAT_INTERVAL_MS = 160;
 static const int DPAD_REPEAT_DELAY_MS = 150;    // pause after first D-pad tap
 static const int DPAD_REPEAT_INTERVAL_MS = 55;  // fast repeat while held
 
@@ -100,9 +103,11 @@ struct Input {
     int fd;
     OrbisPadData d;
     uint32_t prev;
-    int stickTimer;
     uint64_t dpadNextMs;
     int dpadDir;
+    std::atomic<int> stick_y;
+    int stickDir;
+    uint64_t stickNextMs;
     int nav;
     bool cross;
     bool circle;
@@ -125,9 +130,11 @@ struct Input {
         fd = -1;
         memset(&d, 0, sizeof(d));
         prev = 0;
-        stickTimer = 99;
         dpadNextMs = 0;
         dpadDir = 0;
+        stick_y.store(128);
+        stickDir = 0;
+        stickNextMs = 0;
         nav = 0;
         cross = circle = false;
         raw_nav = 0;
@@ -139,8 +146,15 @@ struct Input {
     void poll_once() {
         raw_nav = 0;
         raw_cross = raw_circle = false;
-        if (fd < 0) return;
-        if (scePadReadState(fd, &d) < 0) return;
+        if (fd < 0) {
+            stick_y.store(128);
+            return;
+        }
+        if (scePadReadState(fd, &d) < 0) {
+            stick_y.store(128);
+            return;
+        }
+        stick_y.store((int)d.leftStick.y);
 
         uint32_t pressed = d.buttons & ~prev;
         prev = d.buttons;
@@ -169,20 +183,6 @@ struct Input {
         } else {
             dpadDir = 0;
             dpadNextMs = 0;
-        }
-
-        if (raw_nav == 0) {
-            int y = (int)d.leftStick.y - 128;
-            if (y < -(int)STICK_DEADZONE || y > (int)STICK_DEADZONE) {
-                if (++stickTimer > STICK_REPEAT_FRAMES) {
-                    raw_nav = (y < 0) ? -1 : 1;
-                    stickTimer = 0;
-                }
-            } else {
-                stickTimer = 99;
-            }
-        } else {
-            stickTimer = 99;
         }
 
         raw_cross = (pressed & ORBIS_PAD_BUTTON_CROSS) != 0;
@@ -234,6 +234,32 @@ struct Input {
             else if (e == 2) cross = true;
             else if (e == 3) circle = true;
         }
+
+        // Left stick is sampled once per UI frame (not queued by the polling
+        // thread), so slow frames can never accumulate several moves at once.
+        int y = stick_y.load(std::memory_order_relaxed) - 128;
+        int dir = stickDir;
+        if (dir != 0 && dir * y <= STICK_RELEASE_DEADZONE) dir = 0;
+        if (dir == 0) {
+            if (y < -STICK_ACTIVATE_DEADZONE) dir = -1;
+            else if (y > STICK_ACTIVATE_DEADZONE) dir = 1;
+        }
+        bool stick_fire = false;
+        if (dir != 0) {
+            uint64_t now = mono_ms();
+            if (dir != stickDir) {
+                stickDir = dir;
+                stickNextMs = now + STICK_REPEAT_DELAY_MS;
+                stick_fire = true;
+            } else if (now >= stickNextMs) {
+                stickNextMs = now + STICK_REPEAT_INTERVAL_MS;
+                stick_fire = true;
+            }
+        } else {
+            stickDir = 0;
+            stickNextMs = 0;
+        }
+        if (nav == 0 && stick_fire) nav = dir;
     }
 };
 
@@ -309,7 +335,12 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
 
     char ai_buf[64];
     const char *asset_index = read_asset_index(version_id, ai_buf, sizeof(ai_buf)) ? ai_buf : NULL;
-    if (strncmp(game_dir, "/data/tessel/games/", 20) == 0) mkdir_ok("/data/tessel/games");
+    if (strncmp(game_dir, "/data/tessel/games/", 19) == 0) {
+        if (!mkdir_ok("/data/tessel/games")) {
+            snprintf(err, err_sz, "could not create profile game folder");
+            return false;
+        }
+    }
     if (!mkdir_ok(game_dir)) {
         snprintf(err, err_sz, "could not create profile game folder");
         return false;
@@ -370,6 +401,9 @@ int main(void) {
     logf("controls: look=%d invert=%d sprint_toggle=%d swap_triggers=%d swap_face=%d deadzone=%d",
          controls.look_sensitivity, controls.invert_y, controls.sprint_toggle,
          controls.swap_triggers, controls.swap_face, controls.deadzone);
+    DiagnosticsSettings diagnostics;
+    diagnostics_load("/data/tessel/diagnostics.cfg", &diagnostics);
+    logf("diagnostics: verbose_logs=%d", diagnostics.verbose_logs);
     profiles_load(PROFILE_CFG, &g_profiles);
     profiles_sync_and_save();
     {
@@ -454,6 +488,9 @@ int main(void) {
                 in.qh = in.qn = 0;
                 in.nav = 0;
                 in.cross = in.circle = false;
+                in.stickDir = 0;
+                in.stickNextMs = 0;
+                in.stick_y.store(128);
                 in.start();
             }
         } else {
@@ -602,6 +639,9 @@ int main(void) {
                                  "Rename failed: could not open keyboard dialog");
                         in.prev = pd.buttons;
                         in.qh = in.qn = 0;
+                        in.stickDir = 0;
+                        in.stickNextMs = 0;
+                        in.stick_y.store(128);
                         in.start();
                     }
                     break;
@@ -630,6 +670,17 @@ int main(void) {
                     break;
                 case A_OPEN_SETTINGS: page = P_SETTINGS; sel = 0; break;
                 case A_OPEN_CONTROLS: page = P_CONTROLS; sel = 0; break;
+                case A_DIAG_CYCLE:
+                    diagnostics_cycle(&diagnostics);
+                    if (diagnostics_save("/data/tessel/diagnostics.cfg", &diagnostics)) {
+                        snprintf(status, sizeof(status), "Diagnostic logging: %s",
+                                 diagnostics_value(&diagnostics));
+                    } else {
+                        snprintf(status, sizeof(status),
+                                 "Diagnostic logging: failed to save diagnostics.cfg");
+                    }
+                    logf("diagnostics: verbose_logs=%d", diagnostics.verbose_logs);
+                    break;
                 case A_CONTROL_CYCLE:
                     if (sel >= 0 && sel < CTRL_OPT_COUNT) {
                         controls_cycle(&controls, sel);
@@ -670,6 +721,7 @@ drawn:
         model.status = status;
         model.controls = &controls;
         model.profiles = &g_profiles;
+        model.diagnostics = &diagnostics;
         ui.draw_dynamic(model);
 
         scene->SubmitFlip(frameID);

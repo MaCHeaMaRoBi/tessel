@@ -40,7 +40,8 @@ Known limitations:
 - The main-menu Exit button shuts Minecraft down, but the launcher does not yet
   return to its UI; the JVM runner currently idles after the game returns.
 - Online Play requires a Mojang-approved Entra client ID (see sign-in setup below).
-- Diagnostic logging in the native shims/Mesa is still verbose; see `HANDOFF.md`.
+- Verbose native diagnostic logging is off by default; enable **Settings →
+  Diagnostic logging** when troubleshooting (saved to `/data/tessel/diagnostics.cfg`).
 
 ## Layout
 
@@ -66,6 +67,8 @@ Known limitations:
   sync and per-profile game folders
 - `src/launcher_ime.cpp`, `src/launcher_ime.h` — native launcher access to the
   default PS4 system IME dialog (used for renaming the offline account)
+- `src/diagnostics.cpp`, `src/diagnostics.h` — persisted verbose diagnostic logging
+  toggle (`/data/tessel/diagnostics.cfg`), consumed by the native shims
 - `src/scene2d_dtor.cpp` — releases Scene2D video-out/direct memory before launch
 - `src/sha1.cpp` — SHA-1
 - `src/log.cpp` — appends to `/data/tessel/launcher.log` + klog
@@ -196,6 +199,10 @@ the PS4 pad):
   mode (hold/toggle L3), swap L2/R2, swap Triangle/Square, and stick deadzone.
   Changes save automatically to `/data/tessel/controls.cfg` and apply the next
   time Minecraft launches.
+- **Settings → Diagnostic logging** toggles verbose `vk_shim.log`, `mesa.log` and
+  `sdl.log` output. It is **Off** by default for normal play; enable it only when
+  debugging. Changes apply the next time Minecraft launches and save to
+  `/data/tessel/diagnostics.cfg`.
 - The in-game software cursor is a smooth anti-aliased white arrow with a dark
   outline and soft shadow (replacing the earlier chunky pixel arrow).
 - Text fields use the **default PS4 system keyboard dialog**:
@@ -203,6 +210,10 @@ the PS4 pad):
   The dialog is controlled by the PS4 system IME; see `src/sdl3_shim.c`.
 
 ## Logs on the console
+
+Verbose native diagnostic logs (`sdl.log`, `mesa.log`, `vk_shim.log`) are off by
+default. Enable **Settings → Diagnostic logging** in the launcher, relaunch
+Minecraft, then fetch them:
 
 ```sh
 curl -sS -o launcher.log ftp://<PS4_IP>:2121/data/tessel/launcher.log

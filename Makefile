@@ -2,7 +2,7 @@
 # Requires OO_PS4_TOOLCHAIN pointing at the OpenOrbis v0.5.4 tree.
 
 TITLE      := TESSEL
-VERSION    := 1.02
+VERSION    := 1.03
 TITLE_ID   := TESS00001
 CONTENT_ID := IV0000-TESS00001_00-TESSEL0000000000
 
@@ -40,8 +40,8 @@ OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/auth.o
               $(INTDIR)/auth_codec.o $(INTDIR)/sha1.o $(INTDIR)/mc_version.o \
               $(INTDIR)/mc_download.o $(INTDIR)/mc_install.o $(INTDIR)/cJSON.o $(INTDIR)/graphics.o \
               $(INTDIR)/text_render.o $(INTDIR)/controls.o $(INTDIR)/profiles.o \
-              $(INTDIR)/launcher_ime.o $(INTDIR)/jvm_runner.o $(INTDIR)/mc_launch.o \
-              $(INTDIR)/scene2d_dtor.o
+              $(INTDIR)/diagnostics.o $(INTDIR)/launcher_ime.o $(INTDIR)/jvm_runner.o \
+              $(INTDIR)/mc_launch.o $(INTDIR)/scene2d_dtor.o
 ASSETS     := assets/font.ttf assets/OFL.txt LICENSE THIRD_PARTY_NOTICES.md
 LIBMODULES := sce_module/libc.prx sce_module/libSceFios2.prx
 
@@ -57,13 +57,16 @@ prepare:
 sce_sys/icon0.png: assets/icon0.png | prepare
 	cp $< $@
 
-$(INTDIR)/main.o: src/main.cpp src/launcher_ui.h src/text_render.h src/controls.h src/profiles.h src/launcher_ime.h | prepare
+$(INTDIR)/main.o: src/main.cpp src/launcher_ui.h src/text_render.h src/controls.h src/profiles.h src/diagnostics.h src/launcher_ime.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/controls.o: src/controls.cpp src/controls.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/profiles.o: src/profiles.cpp src/profiles.h src/mc_version.h | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/diagnostics.o: src/diagnostics.cpp src/diagnostics.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/launcher_ime.o: src/launcher_ime.cpp src/launcher_ime.h | prepare
@@ -127,6 +130,9 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_profiles \
 		tests/profiles_test.cpp src/profiles.cpp
 	./$(INTDIR)/test_profiles
+	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_diagnostics \
+		tests/diagnostics_test.cpp src/diagnostics.cpp
+	./$(INTDIR)/test_diagnostics
 	clang -std=c11 -Wall -Wextra -DOPENAL_HOST_TEST -o $(INTDIR)/test_openal \
 		native/src/openal_fake.c -lm
 	./$(INTDIR)/test_openal

@@ -28,8 +28,49 @@
 #define O_APPEND 0x8
 #define O_CREAT 0x200
 
+static int g_diag_loaded;
+static int g_diag_verbose;
+
+/* Optional verbose native logging, controlled by /data/tessel/diagnostics.cfg
+ * (launcher Settings -> Diagnostic logging). Off by default for normal play. */
+static bool diag_verbose_enabled(void) {
+    if (g_diag_loaded) return g_diag_verbose != 0;
+    g_diag_loaded = 1;
+    int fd = sceKernelOpen("/data/tessel/diagnostics.cfg", 0, 0);
+    if (fd < 0) return false;
+    char buf[512];
+    size_t n = sceKernelRead(fd, buf, sizeof(buf) - 1);
+    sceKernelClose(fd);
+    if (n <= 0) return false;
+    buf[n] = '\0';
+    char *line = buf;
+    while (line && *line) {
+        char *end = line;
+        while (*end && *end != '\n' && *end != '\r') end++;
+        char saved = *end;
+        *end = '\0';
+        char *p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        if (strncmp(p, "verbose_logs", 12) == 0) {
+            char *q = p + 12;
+            while (*q == ' ' || *q == '\t') q++;
+            if (*q == '=') {
+                q++;
+                while (*q == ' ' || *q == '\t') q++;
+                if (*q == '1' || *q == 'o' || *q == 'O' || *q == 't' ||
+                    *q == 'T' || *q == 'y' || *q == 'Y')
+                    g_diag_verbose = 1;
+            }
+        }
+        if (!saved) break;
+        line = end + 1;
+    }
+    return g_diag_verbose != 0;
+}
+
 static void slog_write(const char *b, int n) {
     if (n <= 0) return;
+    if (!diag_verbose_enabled()) return;
     if (n > 512) n = 512;
     sceKernelDebugOutText(0, b);
     int fd = sceKernelOpen(SLOG_PATH, O_WRONLY | O_APPEND | O_CREAT, 0666);
@@ -844,6 +885,8 @@ static void load_pad_controls(void) {
          g_ctl.swap_triggers, g_ctl.swap_face, g_ctl.deadzone);
 }
 
+static void set_key(SDL_Scancode sc, bool down);
+
 static void sync_vk_cursor_state(void) {
     if (g_vk_cursor_state_fn)
         g_vk_cursor_state_fn((int)(g_mouse_x + 0.5f), (int)(g_mouse_y + 0.5f),
@@ -1079,6 +1122,11 @@ static void ime_poll(void) {
         ev.text.windowID = input_window_id();
         ev.text.text = g_ime_utf8;
         push_event(&ev);
+        /* R2 (system IME confirm) should also act as Enter for the focused
+         * field.  Without this the chat box inserts the text but stays open
+         * instead of sending the message and closing. */
+        set_key(SDL_SCANCODE_RETURN, true);
+        set_key(SDL_SCANCODE_RETURN, false);
     }
 }
 
@@ -1864,8 +1912,14 @@ bool SDL_Init(SDL_InitFlags flags) {
     (void)flags;
     if (!g_start_ns) g_start_ns = mono_ns();
     orbis_set_log(orbis_slog);
-    setenv("MESA_LOG_FILE", "/data/tessel/mesa.log", 1);
-    setenv("MESA_LOG_LEVEL", "info", 0);
+    if (diag_verbose_enabled()) {
+        setenv("MESA_LOG_FILE", "/data/tessel/mesa.log", 1);
+        setenv("MESA_LOG_LEVEL", "info", 0);
+    } else {
+        setenv("MESA_LOG", "null", 1);
+        setenv("MESA_LOG_LEVEL", "error", 1);
+        setenv("MESA_LOG_FILE", "/dev/null", 1);
+    }
     gl_attr_defaults();
     slog("[sdl] SDL_Init flags=0x%llx build 2\n", (unsigned long long)flags);
     return true;

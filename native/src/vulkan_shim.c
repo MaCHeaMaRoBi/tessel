@@ -25,8 +25,38 @@ extern PFN_vkVoidFunction vk_icdGetInstanceProcAddr(void *instance, const char *
 static FILE *g_log;
 static uint64_t g_present_calls;
 static int g_init_done;
+static int g_diag_verbose = -1;
+
+/* Optional verbose native logging, controlled by /data/tessel/diagnostics.cfg
+ * (launcher Settings -> Diagnostic logging). Off by default for normal play. */
+static int diag_verbose_enabled(void) {
+    if (g_diag_verbose >= 0) return g_diag_verbose;
+    g_diag_verbose = 0;
+    FILE *f = fopen("/data/tessel/diagnostics.cfg", "r");
+    if (!f) return 0;
+    char line[256];
+    while (fgets(line, sizeof(line), f)) {
+        char *p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        if (strncmp(p, "verbose_logs", 12) == 0) {
+            char *q = p + 12;
+            while (*q == ' ' || *q == '\t') q++;
+            if (*q == '=') {
+                q++;
+                while (*q == ' ' || *q == '\t') q++;
+                if (*q == '1' || *q == 'o' || *q == 'O' || *q == 't' ||
+                    *q == 'T' || *q == 'y' || *q == 'Y')
+                    g_diag_verbose = 1;
+            }
+            break;
+        }
+    }
+    fclose(f);
+    return g_diag_verbose;
+}
 
 static void vklog(const char *fmt, ...) {
+    if (!diag_verbose_enabled()) return;
     if (!g_log) g_log = fopen("/data/tessel/vk_shim.log", "a");
     if (!g_log) return;
     va_list ap;
@@ -39,9 +69,15 @@ static void vklog(const char *fmt, ...) {
 
 static void shim_init_once(void) {
     if (__atomic_exchange_n(&g_init_done, 1, __ATOMIC_ACQ_REL)) return;
-    setenv("MESA_LOG_FILE", "/data/tessel/mesa.log", 1);
-    setenv("MESA_LOG_LEVEL", "info", 0);
-    vklog("[shim] init: MESA_LOG_FILE=/data/tessel/mesa.log");
+    if (diag_verbose_enabled()) {
+        setenv("MESA_LOG_FILE", "/data/tessel/mesa.log", 1);
+        setenv("MESA_LOG_LEVEL", "info", 0);
+        vklog("[shim] init: MESA_LOG_FILE=/data/tessel/mesa.log");
+    } else {
+        setenv("MESA_LOG", "null", 1);
+        setenv("MESA_LOG_LEVEL", "error", 1);
+        setenv("MESA_LOG_FILE", "/dev/null", 1);
+    }
 }
 
 __attribute__((visibility("default")))
