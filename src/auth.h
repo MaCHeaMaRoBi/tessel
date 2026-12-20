@@ -1,0 +1,43 @@
+#pragma once
+
+#include <cstddef>
+#include "mc_launch.h"
+
+// Microsoft device-code sign-in -> Xbox Live -> XSTS -> Minecraft services.
+// Only legitimate accounts that own Minecraft: Java Edition are accepted.
+// Tokens are persisted to /data/tessel/account.json (mode 0600) and never logged.
+
+enum AuthState {
+    AUTH_IDLE,     // nothing in progress (profile_name may hold a saved sign-in)
+    AUTH_WAITING,  // showing user_code, polling Microsoft for the token
+    AUTH_DONE,     // signed in during this run
+    AUTH_ERROR,    // last attempt failed; message says why
+};
+
+struct AuthStatus {
+    AuthState state;
+    char user_code[32];
+    char verify_uri[192];
+    char message[256];
+    char profile_name[64];
+    char profile_id[64];
+};
+
+// Loads settings.cfg (client_id) and any saved account.json profile.
+void auth_init(void);
+bool auth_has_client_id(void);
+
+// Starts the device-code flow. No-op while already waiting.
+void auth_begin(void);
+// Cancels a pending flow (Circle on the Accounts page).
+void auth_cancel(void);
+// Call once per rendered frame; advances token polling without blocking the UI
+// between polls.
+void auth_tick(void);
+
+const AuthStatus *auth_status(void);
+
+// Local offline profile support
+bool auth_is_offline(void);              // Are we in offline mode?
+void auth_begin_offline(void);           // Initialize offline mode with default profile
+bool auth_load_offline_profile(McAccount *out);  // Load or create the offline profile

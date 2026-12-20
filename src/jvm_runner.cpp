@@ -1,0 +1,177 @@
+// Minimal Orbis OpenJDK runner: loads lib/server/libjvm.prx and calls a Java main.
+#include "jvm_runner.h"
+#include "log.h"
+
+#include <cstdio>
+#include <cstring>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#include <jni.h>
+#include <orbis/libkernel.h>
+#include <time.h>
+#include <unistd.h>
+
+typedef int (*ConfigureFn)(const char *, const char *, const char *);
+typedef int (*SetLogFn)(const char *);
+typedef int (*InitFn)(void);
+typedef jint (JNICALL *CreateVMFn)(JavaVM **, void **, void *);
+typedef jint (JNICALL *DefaultArgsFn)(void *);
+
+static void *sym(int32_t mod, const char *name) {
+    void *p = NULL;
+    if (sceKernelDlsym(mod, name, &p) < 0) return NULL;
+    return p;
+}
+
+static double mono_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1000000.0;
+}
+
+int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
+            const char *main_class,
+            const char *const *jvm_opts, int n_jvm_opts,
+            char *const *argv, int argc, char *err, int err_sz) {
+    const double t0 = mono_ms();
+    char path[512];
+    snprintf(path, sizeof(path), "%s/lib/server/libjvm.prx", jre_dir);
+    logf("jvm: loading %s (t=%.0fms)", path, mono_ms() - t0);
+    int32_t mod = (int32_t)sceKernelLoadStartModule(path, 0, NULL, 0, NULL, NULL);
+    if (mod < 0) {
+        snprintf(err, err_sz, "libjvm.prx load failed 0x%08x", (unsigned)mod);
+        logf("jvm: %s", err);
+        return -1;
+    }
+
+    ConfigureFn configure = (ConfigureFn)sym(mod, "orbis_configure_runtime_v2");
+    SetLogFn setlog = (SetLogFn)sym(mod, "orbis_set_debug_log");
+    InitFn initializers = (InitFn)sym(mod, "orbis_run_initializers");
+    CreateVMFn create_vm = (CreateVMFn)sym(mod, "JNI_CreateJavaVM");
+    if (!configure || !initializers || !create_vm) {
+        snprintf(err, err_sz, "libjvm.prx missing symbols");
+        logf("jvm: %s", err);
+        return -1;
+    }
+    // Orbis JDK verbose native tracing logs every class/JAR read, park and JIT
+    // task (84k lines / 8 MiB in the first 18 s) and noticeably slows boot.
+    // Keep it opt-in for debugging by creating /data/tessel/jvm_native_debug.
+    if (setlog && access("/data/tessel/jvm_native_debug", F_OK) == 0)
+        setlog("/data/tessel/jvm-native.log");
+    int rc = configure(jre_dir, cwd, tmp_dir);
+    logf("jvm: configure rc=%d (t=%.0fms)", rc, mono_ms() - t0);
+    if (rc < 0) {
+        snprintf(err, err_sz, "runtime configure failed %d", rc);
+        return -1;
+    }
+    rc = initializers();
+    logf("jvm: initializers rc=%d (t=%.0fms)", rc, mono_ms() - t0);
+    if (rc < 0) {
+        snprintf(err, err_sz, "runtime initializers failed %d", rc);
+        return -1;
+    }
+
+    std::vector<std::string> opts;
+    opts.reserve((size_t)(n_jvm_opts > 0 ? n_jvm_opts : 0) + 3);
+    opts.push_back(std::string("-Djava.home=") + jre_dir);
+    opts.push_back(std::string("-Djava.io.tmpdir=") + tmp_dir);
+    opts.push_back(std::string("-Duser.home=") + cwd);
+    opts.push_back(std::string("-Duser.dir=") + cwd);
+    for (int i = 0; i < n_jvm_opts; i++) {
+        if (jvm_opts && jvm_opts[i]) opts.push_back(jvm_opts[i]);
+    }
+    std::vector<JavaVMOption> jopts;
+    jopts.reserve(opts.size());
+    for (auto &o : opts) {
+        JavaVMOption jo;
+        jo.optionString = const_cast<char *>(o.c_str());
+        jo.extraInfo = NULL;
+        jopts.push_back(jo);
+    }
+    JavaVMInitArgs args;
+    memset(&args, 0, sizeof(args));
+    args.version = JNI_VERSION_1_8;
+    args.nOptions = (jint)jopts.size();
+    args.options = jopts.data();
+    args.ignoreUnrecognized = JNI_FALSE;
+
+    JavaVM *vm = NULL;
+    JNIEnv *env = NULL;
+    logf("jvm: creating VM (t=%.0fms)", mono_ms() - t0);
+    jint jrc = create_vm(&vm, (void **)&env, &args);
+    logf("jvm: JNI_CreateJavaVM rc=%d vm=%p env=%p (t=%.0fms)", (int)jrc, (void *)vm, (void *)env, mono_ms() - t0);
+    if (jrc != 0 || !env) {
+        snprintf(err, err_sz, "JNI_CreateJavaVM failed %d", (int)jrc);
+        return -1;
+    }
+
+    // The game's stdout/stderr are otherwise lost on the console.
+    {
+        jclass fos = env->FindClass("java/io/FileOutputStream");
+        jclass ps = env->FindClass("java/io/PrintStream");
+        jclass sys = env->FindClass("java/lang/System");
+        jclass str = env->FindClass("java/lang/String");
+        if (fos && ps && sys && str) {
+            jmethodID fos_ctor = env->GetMethodID(fos, "<init>", "(Ljava/lang/String;Z)V");
+            jmethodID ps_ctor = env->GetMethodID(ps, "<init>", "(Ljava/io/OutputStream;Z)V");
+            jmethodID set_out = env->GetStaticMethodID(sys, "setOut", "(Ljava/io/PrintStream;)V");
+            jmethodID set_err = env->GetStaticMethodID(sys, "setErr", "(Ljava/io/PrintStream;)V");
+            jstring jpath = env->NewStringUTF("/data/tessel/java.log");
+            jobject stream = (fos_ctor && jpath)
+                ? env->NewObject(fos, fos_ctor, jpath, JNI_TRUE) : NULL;
+            jobject out = (stream && ps_ctor)
+                ? env->NewObject(ps, ps_ctor, stream, JNI_TRUE) : NULL;
+            if (out && set_out && set_err) {
+                env->CallStaticVoidMethod(sys, set_out, out);
+                env->CallStaticVoidMethod(sys, set_err, out);
+            }
+        }
+        if (env->ExceptionCheck()) env->ExceptionClear();
+    }
+
+    // FindClass wants the internal "a/b/C" form; main_class is dotted.
+    char cls_name[256];
+    size_t cn = strlen(main_class);
+    if (cn == 0 || cn >= sizeof(cls_name)) {
+        snprintf(err, err_sz, "invalid main class name");
+        logf("jvm: %s", err);
+        return -1;
+    }
+    for (size_t i = 0; i <= cn; i++) cls_name[i] = main_class[i] == '.' ? '/' : main_class[i];
+    jclass cls = env->FindClass(cls_name);
+    if (!cls) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+        snprintf(err, err_sz, "class not found: %s", main_class);
+        logf("jvm: %s", err);
+        return -1;
+    }
+    jmethodID mid = env->GetStaticMethodID(cls, "main", "([Ljava/lang/String;)V");
+    if (!mid) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+        snprintf(err, err_sz, "main(String[]) not found");
+        logf("jvm: %s", err);
+        return -1;
+    }
+    jclass strcls = env->FindClass("java/lang/String");
+    jobjectArray jargv = env->NewObjectArray(argc, strcls, NULL);
+    for (int i = 0; i < argc; i++) {
+        jstring s = env->NewStringUTF(argv[i]);
+        env->SetObjectArrayElement(jargv, i, s);
+        env->DeleteLocalRef(s);
+    }
+    logf("jvm: invoking %s.main (t=%.0fms)", main_class, mono_ms() - t0);
+    env->CallStaticVoidMethod(cls, mid, jargv);
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+        snprintf(err, err_sz, "java main threw");
+        logf("jvm: %s (t=%.0fms)", err, mono_ms() - t0);
+        return -1;
+    }
+    logf("jvm: main returned (t=%.0fms)", mono_ms() - t0);
+    return 0;
+}

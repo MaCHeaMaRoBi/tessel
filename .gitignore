@@ -1,0 +1,24 @@
+# local build outputs
+/build/
+/build.log
+/eboot.bin
+/*.pkg
+/pkg.gp4
+/sce_module/
+/sce_sys/
+
+# editor/OS junk
+.DS_Store
+*.swp
+*~
+
+# user-supplied kernel dump: never commit
+/kernel.bin
+
+# local reference extracts / temp analysis copies (was /tmp/opencode)
+/.local/
+
+# third-party source checkouts kept outside this repo
+/lwjgl3/
+/opk/
+/orbis-compat/

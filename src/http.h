@@ -1,0 +1,21 @@
+#pragma once
+
+#include <cstddef>
+
+// Thin wrapper over the system HTTP/SSL modules (libSceHttp).
+int http_init(void);
+void http_shutdown(void);
+
+// GET `url`. The body is written to `out_path` when non-NULL.
+// Returns 0 on a 2xx response with a clean read, -1 otherwise.
+// `status` gets the HTTP status (0 if none), `bytes` the body length,
+// `err` the first negative Sce return code (0 if none).
+int http_get(const char *url, const char *out_path, int *status, size_t *bytes, int *err);
+
+// GET or POST `url`, buffering the response body (also on non-2xx, since OAuth
+// errors arrive as 400 + JSON). `headers` are "Name: value" strings.
+// On 2xx: returns 0 and stores a malloc'd NUL-terminated body in *out_body
+// (caller frees). On any HTTP response, *status is set to the HTTP code.
+int http_request(bool post, const char *url, const char *body,
+                 const char *const *headers, int nheaders,
+                 char **out_body, size_t *out_bytes, int *status, int *err);

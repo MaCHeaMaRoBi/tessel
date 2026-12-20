@@ -1,0 +1,50 @@
+/* Minimal libGL.so.1 shim for LWJGL GL.create(): exposes eglGetProcAddress by
+ * forwarding to SDL_GL_GetProcAddress in the libSDL3 PRX (Mesa zink/RADV). */
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <orbis/libkernel.h>
+
+#define LOG_PATH "/data/tessel/gl.log"
+#define O_WRONLY 1
+#define O_APPEND 0x8
+#define O_CREAT 0x200
+
+static void glog(const char *fmt, ...) {
+    char b[256];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(b, sizeof b, fmt, ap);
+    va_end(ap);
+    if (n <= 0) return;
+    if (n > (int)sizeof b) n = (int)sizeof b;
+    int fd = sceKernelOpen(LOG_PATH, O_WRONLY | O_APPEND | O_CREAT, 0666);
+    if (fd >= 0) {
+        sceKernelWrite(fd, b, (size_t)n);
+        sceKernelClose(fd);
+    }
+}
+
+typedef void *(*GpaFn)(const char *);
+
+__attribute__((visibility("default"))) void *eglGetProcAddress(const char *name) {
+    static GpaFn gpa;
+    if (!name) return NULL;
+    if (!gpa) {
+        int32_t mod = sceKernelLoadStartModule("/data/tessel/natives/libSDL3.so", 0, NULL, 0, NULL, NULL);
+        if (mod < 0) {
+            glog("[gl] load libSDL3.so failed 0x%08x\n", (unsigned)mod);
+            return NULL;
+        }
+        void *p = NULL;
+        int32_t r = sceKernelDlsym(mod, "SDL_GL_GetProcAddress", &p);
+        if (r < 0 || !p) {
+            glog("[gl] SDL_GL_GetProcAddress not found 0x%08x\n", (unsigned)r);
+            return NULL;
+        }
+        gpa = (GpaFn)p;
+        glog("[gl] SDL_GL_GetProcAddress ok mod=0x%08x\n", (unsigned)mod);
+    }
+    return gpa(name);
+}

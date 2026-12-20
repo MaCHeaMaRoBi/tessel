@@ -1,0 +1,238 @@
+# tessel handoff
+
+Native PS4 (Orbis) launcher and runtime stack for Minecraft: Java Edition (26.4),
+PS4 Slim FW 9.00, GoldHEN 2.4b18.14. Own C/C++/C shim code only; no unlicensed
+code/binaries, no DRM or ownership bypasses, no kernel work; game files only from
+Mojang official servers.
+
+`main` is the active branch (the old `native-vulkan` branch was removed).
+
+## Tessel rename / deployment status
+
+Repository, package metadata, UI text, logs and runtime paths now use **Tessel**
+(`TITLE=TESSEL`, `TITLE_ID=TESS00001`,
+`CONTENT_ID=IV0000-TESS00001_00-TESSEL0000000000`, data root `/data/tessel`,
+`tessel_vk_cursor_state`). The project is **not public yet** and will get a fresh
+history/new repo.
+
+The PS4 was powered off during the rename, so the console still has the previous
+deployment (old data root, package metadata and native PRXs). Before installing a
+new Tessel package: migrate the existing console data directory to `/data/tessel`,
+rebuild/reupload native PRXs with the new path/symbol names (including the
+external Mesa WSI cursor symbol and link scripts), update
+`/data/tessel/jvm_extra.txt` to point `--patch-module` at
+`/data/tessel/jdkpatch`, and verify via FTP readback. The remote hashes listed
+later in this file predate the rename.
+
+## Working state (confirmed on hardware)
+
+- Launcher UI (OpenOrbis Scene2D + FreeType, redesigned `src/launcher_ui.h` with
+  `src/main.cpp` integration), controller navigation, logging, network test,
+  version list, SHA-1/size-verified download/install of Minecraft 26.4 (67
+  libraries, 5,404 assets, `client.jar`).
+- Orbis OpenJDK 25 runtime at `/data/tessel/jre/25/`; `src/jvm_runner.cpp` loads
+  `lib/server/libjvm.prx` and invokes `net.minecraft.client.main.Main` with JVM
+  options/game args built by `src/mc_launch.cpp`.
+- Full Play Offline and Play launch path works on hardware with the native PS4 PRX
+  stack. `-Dos.name=FreeBSD` is required for LWJGL platform detection; the Orbis
+  JDK's `jdk.net.ExtendedSocketOptions` checks for `"Orbis"`, so multiplayer/LAN
+  discovery requires a minimal `jdk.net.BsdSocketOptions` patch class loaded via
+  `--patch-module=jdk.net=/data/tessel/jdkpatch` in `/data/tessel/jvm_extra.txt`.
+- Native RenderPearl Vulkan is working via RADV/Orbis (`libvulkan.so.1` PRX), VMA
+  PRX and Mesa `wsi_orbis` zero-copy scan-out. In-world runs at the 60 FPS cap with
+  Fancy visual toggles preserved; CPU load is roughly 1–1.5 cores in world vs 4–5
+  on the old GL/zink path. `options.txt` profile keeps render distance 6,
+  simulation distance 5, maxFps 60, Vsync, AO/clouds/leaves/fog/shadows/mipmaps.
+- Software cursor visible in menus/world via `tessel_vk_cursor_state` exported from
+  `libvulkan`'s WSI; cursor drawing into the scan-out image flushes touched cache
+  lines (`clflush`/`sfence`) to prevent striped cursor rows.
+- Default **PS4 IME on-screen keyboard** works in Minecraft text fields. Package
+  `param.sfo` `ATTRIBUTE = 2` (`enter_button_cross`) makes the common dialog use
+  **Cross = Enter/select, Circle = Back/cancel, R2 = confirm**. The user confirmed
+  the keyboard works; the launcher's rebuilt package is uploaded to `/data/pkg/`.
+- Redesigned launcher UI built and packaged with the latest `.pkg`; tests passed in
+  the UI worktree (`make test`, PS4 build). Launcher text now uses the owned
+  alpha-blended FreeType renderer (`src/text_render.cpp`) instead of the stock
+  `Scene2D::DrawText`, which ignored the background and rendered signed-char
+  coverage values, producing dark/broken antialiased glyph edges. Uploaded in the
+  latest package; user hardware confirmation pending.
+
+## Active / known issues
+
+- **Exit button crash/hang**: TitleScreen Exit calls `Minecraft.stop()`; after the
+  game's shutdown closes SDL/Vulkan, `Main.main` returns to `jvm_runner.cpp` and
+  `main.cpp` idles forever (`for (;;) sceKernelSleep(300)`). The JVM's
+  `ClientShutdownWatchdog` later writes a `Client shutdown from post-main` crash
+  report and calls `System.exit(-8)`. User deferred this; a clean fix would avoid
+  returning to an idling native launcher (or return to launcher UI) and prevent the
+  post-main watchdog/crash path.
+- **Launcher UI** should be checked on console visually; confirm all pages/states
+  and whether any layout/readability tweaks are needed.
+- **Controller mapping**: Java Minecraft has no native gamepad API; current mapping
+  is a shim translation (see README). User expressed unhappiness with controls;
+  can be tuned (e.g. D-pad hotbar, sensitivity, menu navigation) if requested.
+- **Sign-in**: online Play needs an Entra public client ID approved at
+  <https://aka.ms/mce-reviewappid> if Minecraft Services returns 403
+  `Invalid app registration`.
+- **Diagnostic logging**: verbose logs still enabled in `native/src/vulkan_shim.c`
+  (`/data/tessel/vk_shim.log`, Mesa log env) and the external Mesa
+  `ac_orbis_drm.c` (`mesa.log`); reduce once no longer needed.
+- The external `~/ps4/src/mesa-ps4` tree has local orbis/Wsi patches (including
+  `src/vulkan/wsi/wsi_orbis.c`, `src/amd/common/ac_orbis_drm.c`, `src/util/xmlconfig.c`,
+  etc.) separate from this repo; keep them in sync when relinking PRXs.
+
+## Environment
+
+- Repo: `~/Desktop/tessel`.
+- Host native build directory: `~/ps4/build-tessel` (objects/ELFs/PRXs; `sdl/`,
+  `core/`, `sdl/inc/` host SDL3 headers).
+- Toolchain: `~/ps4/OpenOrbis/PS4Toolchain`; orbis-compat:
+  `~/ps4/src/orbis-compat` (prebuilt `build/`); Mesa PS4:
+  `~/ps4/src/mesa-ps4` with `build-orbis/`; LWJGL 3.4.3 source:
+  `~/ps4/src/lwjgl3`; OpenOrbis kit link script:
+  `~/ps4/src/opk/cmake/orbis-tls.ld`.
+- Local analysis extracts are in `.local/opencode` (gitignored); scratch work is
+  in `/tmp/opencode`.
+- PS4 FTP: `<PS4_IP>:2121`, anonymous. Root is `/`; package dir
+  `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg`; runtime data
+  `/data/tessel/`. Use `curl --ftp-create-dirs -T file ftp://...`. Do not change
+  host network settings (`nmcli`) for this.
+- Console install: Debug Settings → Game → Package Installer → source
+  `hdd:/data/pkg/`, then launch TESSEL from home screen.
+- Logs via FTP: `/data/tessel/launcher.log`, `sdl.log`, `mesa.log`, `java.log`,
+  `vk_shim.log`, `dlopen.log`, `jvm-native.log`, `gc.log`,
+  `game/logs/latest.log`.
+- Current remote native files (last verified during this work):
+  - `/data/tessel/natives/libSDL3.so` = `9bd815e252af7707f1ac5a89a2884ab6e479fffbf263038a3e9868504ef73bb0`
+    (diagnostic IME logging build; includes IME + menu cursor fixes)
+  - `/data/tessel/natives/libvulkan.so.1` = `0a46a2b9d4bff7c40f584cbe1f5e115849d289270f234bbe300f5fde8d1d5f36`
+  - `/data/tessel/jdkpatch/jdk/net/BsdSocketOptions.class` = `583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`
+  - `/data/tessel/jvm_extra.txt` contains `--patch-module=jdk.net=/data/tessel/jdkpatch`
+  - latest local Tessel package SHA-256 = `01f739b024e8404c9aa48e29a0ecede045eea55b50e17df86b12eaf176425ffe`
+    (`IV0000-TESS00001_00-TESSEL0000000000.pkg`, includes UI redesign, alpha-blended text renderer, startup timing logs and opt-in JVM native tracing, `param.sfo ATTRIBUTE=2` IME mapping fix; not yet uploaded)
+  - previously deployed package (pre-rename) SHA-256 = `8d769255463fa87e85cfe6f2dc0a8d5d925833d9fc78e24966c5b37cf1a05efd`
+
+## Key technical facts
+
+- Orbis PRX link recipe: link with `--script orbis-tls.ld`, `-Bsymbolic`,
+  `--eh-frame-hdr`, `--no-rosegment`, `--allow-multiple-definition`; patch
+  `R_X86_64_DTPMOD64` to `NONE` with `native/patch_tls_relocs.py`;
+  `create-fself -in=x.elf -out=x.oelf --lib=x.prx` (remove stale outputs first;
+  export `OO_PS4_TOOLCHAIN`).
+- `native/src/orbis_tls.c` gives each thread a 16 KiB zeroed block for PRX TLS;
+  increase `TLS_BLOCK_SIZE` if Mesa PT_TLS exceeds it.
+- `libSDL3` build: compile `sdl3_shim.c` with
+  `clang --target=x86_64-pc-freebsd12-elf --sysroot=$TC -fPIC -funwind-tables -O2`
+  and include dirs `~/ps4/build-tessel/sdl/inc`, `~/ps4/src/mesa-ps4/include`,
+  repo `orbis-compat/include`, `-isystem $TC/include`; `sdl_stubs.c` uses the same
+  flags (-O0 matching existing object). Link script `/tmp/opencode/link_sdl.sh`
+  (also copied logic in `native/README.md`) combines shim/stubs, `orbis_tls.o.new`,
+  `orbis_contract.o`, compat `crtlib.o`, Mesa archives, `--whole-archive
+  libvulkan_radeon.a`, and libs `-lc -lc++ -lc++abi -lkernel -lSceNet
+  -lSceGnmDriver -lSceVideoOut -lScePad -lSceUserService -lSceImeDialog -lSceIme
+  -lSceCommonDialog -lSceSysmodule -lSceSystemService`.
+- `libvulkan` build: `/tmp/opencode/vkbuild/link_vulkan.sh` links
+  `vkbuild/vulkan_shim.o`, `orbis_tls.o.new`, `orbis_contract.o`, `crtlib.o`, Mesa
+  addrlib/amd_common/zlib/orbis-compat + `--whole-archive libvulkan_radeon.a`
+  + Sce libs. `vulkan_shim.c` provides loader-style
+  `vkEnumerateInstanceLayerProperties` (0 layers, `VK_SUCCESS`), enables Mesa logs,
+  and wraps present/submit diagnostics.
+- `libSDL3` shim reuses the already-loaded `libvulkan.so.1` module (found via
+  `sceKernelGetModuleList`), resolves `vkGetInstanceProcAddr` and
+  `tessel_vk_cursor_state`, and creates a headless surface via
+  `vkCreateHeadlessSurfaceEXT`. LWJGL loads `libSDL3.so` etc. from
+  `-Dorg.lwjgl.librarypath=/data/tessel/natives`.
+- `wsi_orbis.c` (`~/ps4/src/mesa-ps4/src/vulkan/wsi/`): software cursor drawing
+  into linear scanout image; `tessel_vk_cursor_state(x,y,visible)` exported from
+  `libvulkan`; `orbis_draw_software_cursor` writes arrow pixels and `clflush`/
+  `sfence`s bounding box. If adding any CPU-drawn overlay to the scanout image,
+  must flush cache lines before flip. `ac_orbis_drm.c` splits flattened DCB streams
+  at packet boundaries into multiple 256-byte-aligned entries under Sony's
+  `0x3ffffc` byte limit; staging slots 32 MiB × 4, private slice 128 MiB.
+- `liblwjgl` dlopen glue: `native/src/lwjgl_glue.c` overrides
+  `SharedLibraryUtil.getLibraryPath` with a handle/path registry and refcounted
+  dlopen/dlclose, avoiding Orbis libc `dl_iterate_phdr(NULL auxv)` crashes.
+- Orbis JDK child PRX contract: `orbis_set_debug_log`,
+  `orbis_configure_runtime_v2`, `orbis_run_initializers` (from
+  `native/src/orbis_contract.c`), plus `JNI_OnLoad` where applicable.
+- SDL3 ABI matches host SDL3 3.4.22 headers in `~/ps4/build-tessel/sdl/inc`;
+  `sdl_stubs.c` covers the full LWJGL SDL symbol set. OpenAL/FreeType/shaderc/
+  spirv-cross/JNA PRXs are built in `~/ps4/build-tessel` using repo-local sources in
+  `native/src` and host artifacts.
+- JNA: `jnidispatch.c` returns JNA version `"7.0.4"`; `sizeof` table (ptr 8, long 8,
+  wchar 4, size_t 8, bool 1, long double 16); `getLastError` etc.
+- PS4 IME: `sceImeDialogInit` with `ORBIS_TYPE_BASIC_LATIN`,
+  `ORBIS_BUTTON_LABEL_DEFAULT`, UTF-16 (`uint16_t` buffer cast to `wchar_t*`),
+  centered at (960,540) `ORBIS_H_CENTER`/`ORBIS_V_CENTER`; `sceCommonDialogInitialize`,
+  sysmodules `ORBIS_SYSMODULE_LIBIME`/`IME_DIALOG`; polled each frame from
+  `SDL_PollEvent`/`SDL_PumpEvents`; waits for neutral controller before opening,
+  hides software cursor while IME/pending; emits `SDL_EVENT_TEXT_INPUT` on
+  `ORBIS_DIALOG_OK` and cancels cleanly on Circle. `SDL_StartTextInput` /
+  `StopTextInput` / `TextInputActive` / `ScreenKeyboardShown` /
+  `StartTextInputWithProperties` are implemented in `sdl3_shim.c` (removed from
+  `sdl_stubs.c`). **Package `param.sfo ATTRIBUTE=2` is required for Cross=Enter
+  in the common dialog; `0` fell back to Circle=Enter on this console despite
+  `ENTER_BUTTON_ASSIGN=1`.** The system IME intercepts pad input (`0x80000000`
+  Intercepted bit in `OrbisPadData.buttons`; normal button bits are masked while
+  dialog is up).
+- `mc_launch.cpp`: JVM opts include `-Dos.name=FreeBSD`, `-Xmx1536M`,
+  `CompressedClassSpaceSize=256m`, `MetaspaceSize=192m`, `-Dmax.bg.threads=3`,
+  classpath (non-native jars + client.jar), native/tmp paths, `StackShadowPages=32`,
+  `--enable-native-access=ALL-UNNAMED`,
+  `--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED`, GC log, brand/version.
+  Game args include offline/full profile fields, `--offlineDeveloperMode` in
+  offline mode, `--width 1920 --height 1080`. Optional extra JVM options are read
+  from `/data/tessel/jvm_extra.txt` (currently carries the `--patch-module`).
+- Startup timing: launcher logs show roughly 40 s from Play Offline to the red
+  loading screen on PS4 Slim (down from ~50 s after disabling verbose Orbis JDK
+  native tracing): JVM create/lookup to `Main` ~6.5 s, `Main` to
+  `CrashReport.preload` ~9 s, Datafixer + `Bootstrap.bootStrap`/client bootstrap
+  to Environment ~23 s, window + first resource reload ~4 s. The remaining time
+  is Java class loading/bootstrap/JIT. The `orbis_set_debug_log` trace used to
+  write 84k lines / 8 MiB in 18 s per launch; it is now opt-in via
+  `/data/tessel/jvm_native_debug`. CDS was considered and cancelled by the owner.
+- Launcher text: stock OpenOrbis sample `Scene2D::DrawText` overwrites pixels
+  with `fg * coverage` and uses a signed `char` for the 8-bit coverage, which
+  breaks antialiased edges on coloured panels. `src/text_render.cpp`
+  (`tessel_draw_text_blended`) reads the active `0x80000000|RGB` Scene2D frame buffer
+  and blends unsigned glyph coverage over the existing pixel; `src/launcher_ui.h`
+  calls it for `text()`/`text_tracked()`.
+- Source legal constraints: own code only; do not copy CyreneLauncher, mesa-orbis,
+  lwjgl-orbis, openal-soft-orbis, sdl-orbis, orbis-runtime-support (no license).
+  Verified external licenses: OpenOrbis toolchain `LICENSE`/README are GPL-3.0
+  (accompanying LLVM binaries Apache-2.0); orbis-compat is MIT except
+  `include/sys/ioccom.h` (BSD-3-Clause); orbis-porting-kit is MIT except
+  `cmake/orbis-tls.ld` (GPL-3.0-only per its LICENSE); Mesa is mostly MIT with
+  per-file SPDX and varied `licenses/`; LWJGL BSD-3-Clause; SDL3 zlib; libffi
+  MIT-style; shaderc/SPIRV-Cross Apache-2.0; FreeType FTL/GPLv2+; Orbis OpenJDK
+  GPLv2+CE. Keep licenses/attribution and see `LEGAL.md`/`THIRD_PARTY_NOTICES.md`.
+  Makefile builds graphics from `$(COMMONDIR)` and the broken
+  `third_party/graphics.{cpp,h}` symlinks were removed. Removed tracked build log
+  and dead/unbuilt legacy files; offline profile default name is `OfflinePlayer`.
+
+## Verified commands
+
+- Launcher build:
+  `OO_PS4_TOOLCHAIN=$HOME/ps4/OpenOrbis/PS4Toolchain make`
+- Host tests: `make test`
+- Console FTP: `curl --ftp-create-dirs -T file ftp://<PS4_IP>:2121/data/.../`
+- Rebuild libSDL3: compile shim to `~/ps4/build-tessel/sdl/sdl3_shim.o.new`,
+  run `bash /tmp/opencode/link_sdl.sh`, upload
+  `~/ps4/build-tessel/sdl/libSDL3.new.prx` to `/data/tessel/natives/libSDL3.so`.
+- Rebuild libvulkan: `ninja -C ~/ps4/src/mesa-ps4/build-orbis
+  src/amd/vulkan/libvulkan_radeon.a`, compile `vulkan_shim.c` to
+  `/tmp/opencode/vkbuild/vulkan_shim.o`, run
+  `bash /tmp/opencode/vkbuild/link_vulkan.sh`, upload `libvulkan.prx` to
+  `/data/tessel/natives/libvulkan.so.1`.
+
+## Next steps
+
+1. Verify redesigned launcher UI on hardware; fix any layout/readability issues.
+2. Fix main-menu Exit shutdown path if user prioritizes it (avoid post-main
+   watchdog crash report and decide between clean return to launcher or graceful
+   process idle/exit).
+3. Tune controller mapping/UX if requested (no native Java gamepad path exists).
+4. Optionally fold `--patch-module=jdk.net=/data/tessel/jdkpatch` into
+   `mc_launch.cpp`/package while clearing remote `jvm_extra.txt` to avoid duplicate
+   options.
+5. Reduce verbose diagnostic logging in native shim/Mesa once stable.

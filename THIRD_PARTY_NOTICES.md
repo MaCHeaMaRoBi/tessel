@@ -1,0 +1,109 @@
+# Third-party notices and attribution
+
+This file summarizes third-party components referenced by this repository
+and the build/runtime stack. The project's own code is GPL-3.0-only (see
+`LICENSE`). It is not a substitute for the complete license texts
+shipped with each component. Before publishing or distributing binaries, verify
+the exact versions and licenses of the external components you built against,
+and include all required notices with the distribution.
+
+## Components distributed in this repository
+
+### cJSON
+
+- Files: `third_party/cJSON.c`, `third_party/cJSON.h`, `third_party/cJSON.LICENSE`
+- License: MIT
+- Copyright: Copyright (c) 2009-2017 Dave Gamble and cJSON contributors
+
+The full MIT license text is in `third_party/cJSON.LICENSE` and is reproduced
+here for binary/source distributions:
+
+```
+Copyright (c) 2009-2017 Dave Gamble and cJSON contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+### Gontserrat Regular (font)
+
+- Files: `assets/font.ttf`, `assets/OFL.txt`
+- License: SIL Open Font License, Version 1.1 (OFL-1.1)
+- Copyright: Gontserrat is a derivative work of Montserrat under the Open Font
+  License. Copyright 2020 Ospiro Enterprises (ospiro.com). Montserrat copyright
+  2011 The Montserrat Project Authors.
+- Reserved font name: Gontserrat
+
+The font is embedded in the launcher/package for UI text rendering. The
+complete OFL text and copyright notices are in `assets/OFL.txt`. Binary
+distributions that include the font must also include the OFL notice/license
+(and must not sell the font by itself or use the reserved name for modified
+versions). The current package build copies `assets/font.ttf`; verify that the
+OFL notice is also included in any distributed package or accompanying
+documentation.
+
+### Project branding / icon
+
+- Files: `assets/icon0.png`, `assets/branding/tessel/*` (from the owner-supplied
+  Tessel brand kit v1.0). The mark, wordmark and artwork are original project
+  branding; do not use third-party logos or trade dress. Run trademark/domain
+  checks before public launch. SVG wordmarks are outlined; fonts named in the
+  brand notes (Space Grotesk, JetBrains Mono) are SIL OFL.
+
+## External build/runtime components (not vendored in this repository)
+
+The repository contains own launcher/shim sources and uses the components below
+from external host trees or the PS4 toolchain. They are not bundled as source
+in this repository, but built PRXs/packages may contain code from them, so
+binary distributors must satisfy the corresponding license obligations.
+
+| Component | Use in this project | License/provenance notes |
+| --- | --- | --- |
+| OpenOrbis PS4 Toolchain v0.5.4 | Compiler/linker sysroot, headers, packaging tools; `samples/_common/graphics.{cpp,h}` is compiled by `Makefile` (`$(COMMONDIR)/graphics.cpp`); `sce_module/*.prx` and `sce_sys/about/right.sprx` are copied from the toolchain sample into the package | Root toolchain `LICENSE` and README state GPL-3.0 (GPLv3); accompanying LLVM binaries are Apache-2.0 (LLVM). The toolchain README states GPLv3. Check GPL-3.0 obligations for any binary distribution that links the sample `graphics.cpp` and for copied toolchain sample files. |
+| orbis-compat | PS4 compatibility layer linked into native PRXs | MIT per `LICENSE`, except `include/sys/ioccom.h` (BSD-3-Clause) and its note that `cmake/orbis-tls.ld` moved to orbis-porting-kit under GPL-3.0-only. Its `licenses/` directory carries additional notices (Mesa MIT, musl MIT, compiler-rt/libcxx/libcxxabi/libunwind Apache-2.0 with LLVM exception, SDL/stb/zlib, FTL, etc.); verify the exact linked components. |
+| orbis-porting-kit (opk) | `cmake/orbis-tls.ld` Orbis TLS linker script used in PRX link recipes | MIT per `LICENSE`, except `cmake/orbis-tls.ld`, which is GPL-3.0-only (derivative of the OpenOrbis `link.x` with no linking exception). The kit notes that a linker script directs the linker and is not linked into output, but anyone shipping a closed-source binary should verify this with counsel. |
+| Mesa PS4 (RADV/Orbis and related Mesa libraries) | Static Mesa libraries (`libvulkan_radeon.a`, `libaddrlib.a`, `libamd_common.a`, `libEGL.a`, `libzink.a`, `libgallium`, etc.) linked into `libvulkan.so.1`/`libSDL3.so`; local Orbis patches include `wsi_orbis.c` and `ac_orbis_drm.c` in the external tree | Mesa core is MIT; per-file SPDX identifiers and `licenses/` include MIT, Apache-2.0, BSL-1.0, GPL-1.0-or-later, GPL-2.0-only, SGI-B-2.0. Do not assume the entire linked set is MIT; reproduce the notices for the components actually linked. The local Orbis patches are in the external Mesa tree, not this repo—publish them or document them if the project claims a reproducible full stack. |
+| Orbis OpenJDK 25 runtime | Runtime loaded from `/data/tessel/jre/25` by `src/jvm_runner.cpp`; not in this repo | OpenJDK is distributed under GPL-2.0 with the Classpath Exception (GPLv2+CE), subject to the specific runtime build's license/notices. No JDK binaries are bundled here. If you redistribute a runtime or the `jdk.net.BsdSocketOptions` patch class, comply with GPLv2+CE source/notice obligations and OpenJDK trademark guidance. Confirm the runtime build's provenance/license. |
+| LWJGL 3.4.3 | External source at `~/ps4/src/lwjgl3`; native PRXs and jars are built/obtained externally | BSD-3-Clause (see `LICENSE.md` in the LWJGL source). No LWJGL source is vendored in this repo; `native/src/lwjgl_glue.c` is the project's own Orbis glue. Binary distributions including LWJGL need the BSD-3 copyright/notice and disclaimer; do not use the LWJGL name to endorse this project. |
+| SDL3 | Host SDL3 3.4.22 headers in `~/ps4/build-tessel/sdl/inc` used to build the shim; `sdl3_shim.c`/`sdl_stubs.c` are project shims/stubs for SDL3 ABI entry points | SDL3 is zlib-licensed. No SDL3 source/library is bundled in this repo. Include the SDL3/zlib notice in documentation for binary distributions and verify the generated stub file's provenance if redistribution is intended. |
+| OpenAL | `native/src/openal_fake.c` is a project-owned OpenAL 1.1-compatible mixer over `sceAudioOut`; no OpenAL Soft source or binary is in this repo | OpenAL Soft (if built externally) has its own license; verify it for any PRX you distribute. The OpenAL API/name is third-party; this project does not claim endorsement by the OpenAL project. |
+| FreeType | `-lSceFreeType` on console and an external `libfreetype.so` PRX built in `~/ps4/build-tessel`; not vendored | FreeType offers the FreeType License (FTL) or GPLv2+; FTL requires the FreeType credit in product documentation (see FreeType's `LICENSE.TXT`/`docs/FTL.TXT`). The console's `libSceFreeType` is a system library. |
+| shaderc | External host artifact/PRX built from `~/ps4/src/shaderc`; not vendored | Apache-2.0. Binary distribution requires the Apache-2.0 license and any applicable NOTICE content. |
+| SPIRV-Cross | External host artifact/PRX built from `~/ps4/src/SPIRV-Cross`; not vendored | Apache-2.0. Binary distribution requires the Apache-2.0 license and any applicable NOTICE content. |
+| JNA | Java-side JNA is not bundled; `native/src/jnidispatch.c` is a project shim exporting minimal JNA-compatible JNI entry points | No JNA source copied here (the shim is own code). If JNA jars/binaries are distributed, follow JNA's own license/notices. |
+| libffi | Headers and external libffi source/objects used with `native/src/ffi_orbis.c` and `native/src/ffi_stub.c` | MIT-style libffi license (see libffi `LICENSE`, copyright 1996-2026 Anthony Green, Red Hat, Inc. and others). No libffi source is vendored in this repo; reproduce its notice if linked into a distributed binary. |
+| clang / lld / LLVM | Build tools invoked by the `Makefile` | LLVM Apache-2.0 with LLVM exception (OpenOrbis toolchain README also notes accompanying LLVM binaries are Apache-2.0). Toolchain output/usage does not normally make the compiler part of the output; verify if distributing modified toolchain binaries. |
+
+## Content and platform names
+
+- **Minecraft / Mojang / Microsoft**: This repository contains no Minecraft
+  game files (`client.jar`, libraries, assets, logs, etc.) and does not grant
+  any right to Minecraft. Game files must be obtained only from Mojang's
+  official servers under the user's own legitimate Microsoft account and in
+  compliance with Minecraft's EULA and Microsoft terms. "Minecraft" is a
+  trademark of Mojang Synergies AB / Microsoft; this is an independent project
+  and is not affiliated with or endorsed by Microsoft or Mojang.
+- **Sony / PlayStation / Orbis / GoldHEN**: This repository contains no Sony
+  SDK or proprietary binaries and no exploit/kernel code. PlayStation, PS4 and
+  related marks are trademarks of Sony Interactive Entertainment; GoldHEN is
+  third-party homebrew software. This is an independent project and is not
+  affiliated with or endorsed by Sony Interactive Entertainment or the GoldHEN
+  project.
+- **Other marks**: OpenOrbis, Mesa, LWJGL, SDL, FreeType, OpenAL, JNA,
+  shaderc, SPIRV-Cross and other names are the property of their respective
+  owners and are used only for identification/compatibility.

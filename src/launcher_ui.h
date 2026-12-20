@@ -1,0 +1,1260 @@
+// tessel launcher UI: a PlayStation-style menu drawn with the Scene2D
+// rectangle/text primitives (1920x1080, Gontserrat).
+//
+// This header is shared with the host-side preview renderer so the design can
+// be rendered to a PNG with the exact same drawing code used on the PS4.
+
+#pragma once
+
+#include <cstdio>
+#include <cstring>
+#include <cstdint>
+
+#ifdef LAUNCHER_HOST_PREVIEW
+#include "preview_scene2d.h"
+#else
+#include "text_render.h"
+#endif
+
+#include "mc_version.h"
+#include "auth.h"
+#include "mc_install.h"
+
+// ---------------------------------------------------------------------------
+// Shared menu model (used by main.cpp for navigation and logging).
+// ---------------------------------------------------------------------------
+
+enum Page { P_HOME, P_ACCOUNTS, P_VERSIONS, P_SETTINGS, P_COUNT };
+
+enum Action {
+    A_PLAY, A_OFFLINE, A_OPEN_ACCOUNTS, A_OPEN_VERSIONS, A_OPEN_SETTINGS,
+    A_BACK, A_SIGNIN, A_NETTEST
+};
+
+struct Item { const char *label; Action action; };
+
+static const Item HOME_ITEMS[] = {
+    {"Play", A_PLAY},
+    {"Play Offline", A_OFFLINE},
+    {"Accounts", A_OPEN_ACCOUNTS},
+    {"Versions", A_OPEN_VERSIONS},
+    {"Settings", A_OPEN_SETTINGS},
+};
+static const Item ACCOUNT_ITEMS[] = {
+    {"Sign in with Microsoft", A_SIGNIN},
+    {"Back", A_BACK},
+};
+static const Item VERSION_ITEMS[] = {
+    {"Back", A_BACK},
+};
+static const Item SETTING_ITEMS[] = {
+    {"Test network (Mojang manifest)", A_NETTEST},
+    {"Back", A_BACK},
+};
+
+static const Item *PAGE_ITEMS[P_COUNT] = {HOME_ITEMS, ACCOUNT_ITEMS, VERSION_ITEMS, SETTING_ITEMS};
+static const int PAGE_NITEMS[P_COUNT] = {5, 2, 1, 2};
+static const char *PAGE_TITLE[P_COUNT] = {"Home", "Accounts", "Versions", "Settings"};
+
+struct UiModel {
+    Page page;
+    int sel;
+    int frame;
+    const McVersion *versions;
+    int version_count;
+    bool versions_loaded;
+    const AuthStatus *auth;
+    bool install_busy;
+    const InstallStatus *install;
+    const char *status;
+};
+
+// ---------------------------------------------------------------------------
+// Renderer
+// ---------------------------------------------------------------------------
+
+class LauncherUI {
+public:
+    LauncherUI(Scene2D *scene, FT_Face f) : s(scene), face(f), cur_px(44) {}
+
+    // Full frame (backdrop + UI); used by the host preview renderer.
+    void draw(const UiModel &m);
+    // Draws the static backdrop once; call on every Scene2D frame buffer.
+    void render_backdrop() { draw_backdrop(); }
+    // Draws the interactive UI over a previously rendered backdrop.
+    void draw_dynamic(const UiModel &m);
+
+private:
+    enum {
+        UI_W = 1920,
+        UI_H = 1080,
+        LEFT_X = 96,
+        LEFT_W = 560,
+        LIST_W = 540,
+        RIGHT_X = 712,
+        RIGHT_W = 1112,
+        PANEL_Y = 156,
+        PANEL_H = 728,
+        FOOTER_Y = 928,
+        FOOTER_H = 92,
+        FOOTER_W = 1728,
+        MAX_PX = 120
+    };
+
+    Scene2D *s;
+    FT_Face face;
+    int cur_px;
+
+    // ---- palette ---------------------------------------------------------
+    static Color c(int r, int g, int b) {
+        Color v; v.r = (uint8_t)r; v.g = (uint8_t)g; v.b = (uint8_t)b; return v;
+    }
+    Color bg_top()        const { return c(11, 19, 36); }
+    Color bg_bottom()     const { return c(5, 9, 18); }
+    Color surface()       const { return c(14, 23, 41); }
+    Color surface_hi()    const { return c(19, 30, 53); }
+    Color surface_lo()    const { return c(11, 19, 35); }
+    Color border()        const { return c(34, 52, 84); }
+    Color border_hi()     const { return c(56, 84, 132); }
+    Color text()          const { return c(244, 247, 252); }
+    Color text_soft()     const { return c(212, 222, 238); }
+    Color dim()           const { return c(158, 174, 198); }
+    Color muted()         const { return c(122, 140, 170); }
+    Color blue()          const { return c(0, 112, 209); }
+    Color blue_top()      const { return c(22, 134, 245); }
+    Color blue_bottom()   const { return c(0, 96, 198); }
+    Color blue_hi()       const { return c(108, 186, 255); }
+    Color blue_pale()     const { return c(178, 216, 255); }
+    Color green()         const { return c(92, 218, 146); }
+    Color amber()         const { return c(248, 192, 96); }
+    Color red()           const { return c(255, 122, 128); }
+
+    // ---- small integer helpers ------------------------------------------
+    static int imin(int a, int b) { return a < b ? a : b; }
+    static int imax(int a, int b) { return a > b ? a : b; }
+    static int iabs(int a) { return a < 0 ? -a : a; }
+    static int clamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+    static int isqrt_i(int v) {
+        if (v <= 0) return 0;
+        int x = v, y = (x + 1) / 2;
+        while (y < x) { x = y; y = (x + v / x) / 2; }
+        return x;
+    }
+
+    static Color lerp(Color a, Color b, int num, int den) {
+        if (den <= 0) den = 1;
+        if (num < 0) num = 0;
+        if (num > den) num = den;
+        Color o;
+        o.r = (uint8_t)((a.r * (den - num) + b.r * num + den / 2) / den);
+        o.g = (uint8_t)((a.g * (den - num) + b.g * num + den / 2) / den);
+        o.b = (uint8_t)((a.b * (den - num) + b.b * num + den / 2) / den);
+        return o;
+    }
+
+    static int corner_inset(int r, int i) {
+        if (r <= 0 || i >= r) return 0;
+        int dy = 2 * r - (2 * i + 1);
+        int rr = 4 * r * r;
+        for (int j = 0; j <= r; j++) {
+            int dx = 2 * r - (2 * j + 1);
+            if (dx * dx + dy * dy <= rr) return j;
+        }
+        return r;
+    }
+
+    // ---- primitives ------------------------------------------------------
+    void rect(int x, int y, int w, int h, Color col) {
+        if (x < 0) { w += x; x = 0; }
+        if (y < 0) { h += y; y = 0; }
+        if (x + w > UI_W) w = UI_W - x;
+        if (y + h > UI_H) h = UI_H - y;
+        if (w <= 0 || h <= 0) return;
+        s->DrawRectangle(x, y, w, h, col);
+    }
+
+    void round_rect(int x, int y, int w, int h, int r, Color col) {
+        if (w <= 0 || h <= 0) return;
+        if (r < 0) r = 0;
+        r = imin(r, imin(w / 2, h / 2));
+        if (r == 0) { rect(x, y, w, h, col); return; }
+        for (int i = 0; i < r; i++) {
+            int in = corner_inset(r, i);
+            rect(x + in, y + i, w - 2 * in, 1, col);
+            rect(x + in, y + h - 1 - i, w - 2 * in, 1, col);
+        }
+        rect(x, y + r, w, h - 2 * r, col);
+    }
+
+    void round_rect_vgrad(int x, int y, int w, int h, int r, Color top, Color bot) {
+        if (w <= 0 || h <= 0) return;
+        if (r < 0) r = 0;
+        r = imin(r, imin(w / 2, h / 2));
+        for (int i = 0; i < h; i++) {
+            int in = 0;
+            if (i < r) in = corner_inset(r, i);
+            else if (i >= h - r) in = corner_inset(r, h - 1 - i);
+            rect(x + in, y + i, w - 2 * in, 1, lerp(top, bot, i, h - 1));
+        }
+    }
+
+    // True outline (does not rely on the background colour).
+    void stroke_round_rect(int x, int y, int w, int h, int r, int t, Color col) {
+        if (w <= 0 || h <= 0 || t <= 0) return;
+        if (r < 0) r = 0;
+        r = imin(r, imin(w / 2, h / 2));
+        if (t > imin(w, h) / 2) t = imin(w, h) / 2;
+        int r2 = r - t;
+        if (r2 < 0) r2 = 0;
+        for (int i = 0; i < h; i++) {
+            int oi = 0;
+            if (r > 0 && i < r) oi = corner_inset(r, i);
+            else if (r > 0 && i >= h - r) oi = corner_inset(r, h - 1 - i);
+            bool has_in = (i >= t && i < h - t && w > 2 * t && h > 2 * t);
+            if (!has_in) {
+                rect(x + oi, y + i, w - 2 * oi, 1, col);
+                continue;
+            }
+            int iy = i - t;
+            int ih = h - 2 * t;
+            int ii = 0;
+            if (r2 > 0 && iy < r2) ii = corner_inset(r2, iy);
+            else if (r2 > 0 && iy >= ih - r2) ii = corner_inset(r2, ih - 1 - iy);
+            int in = t + ii;
+            int lw = in - oi;
+            if (lw > 0) {
+                rect(x + oi, y + i, lw, 1, col);
+                rect(x + w - in, y + i, lw, 1, col);
+            }
+        }
+    }
+
+    void panel(int x, int y, int w, int h, int r, Color fill, Color line, int t = 1) {
+        round_rect(x, y, w, h, r, fill);
+        if (t > 0) stroke_round_rect(x, y, w, h, r, t, line);
+    }
+
+    void fill_circle(int cx, int cy, int r, Color col) {
+        if (r <= 0) return;
+        for (int dy = -r; dy <= r; dy++) {
+            int rem = r * r - dy * dy;
+            if (rem < 0) continue;
+            int dx = isqrt_i(rem);
+            rect(cx - dx, cy + dy, 2 * dx + 1, 1, col);
+        }
+    }
+
+    void stroke_circle(int cx, int cy, int r, int t, Color col) {
+        if (r <= 0 || t <= 0) return;
+        int ri = r - t;
+        for (int dy = -r; dy <= r; dy++) {
+            int rem = r * r - dy * dy;
+            if (rem < 0) continue;
+            int dxo = isqrt_i(rem);
+            int dxi = -1;
+            if (ri > 0) {
+                int rem2 = ri * ri - dy * dy;
+                if (rem2 >= 0) dxi = isqrt_i(rem2);
+            }
+            if (dxi < 0) {
+                rect(cx - dxo, cy + dy, 2 * dxo + 1, 1, col);
+            } else {
+                int lw = dxo - dxi;
+                if (lw > 0) {
+                    rect(cx - dxo, cy + dy, lw, 1, col);
+                    rect(cx + dxi + 1, cy + dy, lw, 1, col);
+                }
+            }
+        }
+    }
+
+    void line(int x0, int y0, int x1, int y1, int thick, Color col) {
+        if (thick < 1) thick = 1;
+        int dx = iabs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+        int dy = -iabs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+        int err = dx + dy;
+        for (int guard = 0; guard < 4096; guard++) {
+            rect(x0 - thick / 2, y0 - thick / 2, thick, thick, col);
+            if (x0 == x1 && y0 == y1) break;
+            int e2 = 2 * err;
+            if (e2 >= dy) { err += dy; x0 += sx; }
+            if (e2 <= dx) { err += dx; y0 += sy; }
+        }
+    }
+
+    void triangle_right(int x, int y, int w, int h, Color col) {
+        if (w <= 0 || h <= 0) return;
+        for (int i = 0; i < w; i++) {
+            int hh = h - (h - 1) * i / (w - 1 > 0 ? w - 1 : 1);
+            if (hh < 1) hh = 1;
+            int yy = y + (h - hh) / 2;
+            rect(x + i, yy, 1, hh, col);
+        }
+    }
+
+    void progress_bar(int x, int y, int w, int h, int done, int total, Color fillc, Color track) {
+        if (w <= 0 || h <= 0) return;
+        round_rect(x, y, w, h, h / 2, track);
+        if (total <= 0 || done <= 0) return;
+        int fw;
+        if (done >= total) fw = w;
+        else {
+            fw = (int)((long long)w * done / total);
+            if (fw < h) fw = h;
+            if (fw > w) fw = w;
+        }
+        round_rect(x, y, fw, h, h / 2, fillc);
+    }
+
+    // ---- text ------------------------------------------------------------
+    struct TextCache {
+        int adv[MAX_PX + 1][128];
+        bool have[MAX_PX + 1][128];
+        int cap[MAX_PX + 1];
+        bool cap_have[MAX_PX + 1];
+    };
+
+    TextCache &cache() {
+        static TextCache tc;
+        static bool zeroed = false;
+        if (!zeroed) { memset(&tc, 0, sizeof(tc)); zeroed = true; }
+        return tc;
+    }
+
+    void ensure_px(int px) {
+        if (px < 1) px = 1;
+        if (px > MAX_PX) px = MAX_PX;
+        if (cur_px == px) return;
+        FT_Set_Pixel_Sizes(face, 0, (FT_UInt)px);
+        cur_px = px;
+    }
+
+    int glyph_adv(unsigned char ch, int px) {
+        if (px > MAX_PX) px = MAX_PX;
+        TextCache &tc = cache();
+        if (tc.have[px][ch]) return tc.adv[px][ch];
+        ensure_px(px);
+        FT_UInt gi = FT_Get_Char_Index(face, ch);
+        int a = 0;
+        if (gi != 0 && FT_Load_Glyph(face, gi, FT_LOAD_DEFAULT) == 0) {
+            a = (int)(face->glyph->advance.x >> 6);
+        }
+        tc.adv[px][ch] = a;
+        tc.have[px][ch] = true;
+        return a;
+    }
+
+    int text_w_n(const char *str, int len, int px) {
+        int w = 0;
+        for (int i = 0; i < len && str[i]; i++)
+            w += glyph_adv((unsigned char)str[i], px);
+        return w;
+    }
+
+    int text_w(const char *str, int px) {
+        if (!str) return 0;
+        return text_w_n(str, (int)strlen(str), px);
+    }
+
+    int cap_h(int px) {
+        if (px > MAX_PX) px = MAX_PX;
+        TextCache &tc = cache();
+        if (tc.cap_have[px]) return tc.cap[px];
+        ensure_px(px);
+        int h = (int)(px * 72 / 100);
+        FT_UInt gi = FT_Get_Char_Index(face, 'H');
+        if (gi != 0 && FT_Load_Glyph(face, gi, FT_LOAD_DEFAULT) == 0) {
+            int mh = (int)(face->glyph->metrics.height >> 6);
+            if (mh > 0) h = mh;
+        }
+        tc.cap[px] = h;
+        tc.cap_have[px] = true;
+        return h;
+    }
+
+    void text(const char *str, int x, int baseline, int px, Color col) {
+        if (!str || !str[0]) return;
+        ensure_px(px);
+#ifdef LAUNCHER_HOST_PREVIEW
+        char buf[512];
+        snprintf(buf, sizeof(buf), "%s", str);
+        s->DrawText(buf, face, x, baseline, col, col);
+#else
+        tessel_draw_text_blended(s, str, face, x, baseline, col);
+#endif
+    }
+
+    void text_center(const char *str, int cx, int baseline, int px, Color col) {
+        text(str, cx - text_w(str, px) / 2, baseline, px, col);
+    }
+
+    void text_right(const char *str, int rx, int baseline, int px, Color col) {
+        text(str, rx - text_w(str, px), baseline, px, col);
+    }
+
+    int baseline_vc(int cy, int px) { return cy + cap_h(px) / 2; }
+
+    void text_vc(const char *str, int x, int cy, int px, Color col) {
+        text(str, x, baseline_vc(cy, px), px, col);
+    }
+
+    void fit_text(const char *src, int px, int maxw, char *out, int outsz) {
+        if (outsz <= 0) return;
+        if (!src) src = "";
+        int len = (int)strlen(src);
+        if (text_w_n(src, len, px) <= maxw) {
+            int n = len < outsz - 1 ? len : outsz - 1;
+            memcpy(out, src, (size_t)n);
+            out[n] = '\0';
+            return;
+        }
+        int keep = len;
+        if (keep > outsz - 4) keep = outsz - 4;
+        while (keep > 0) {
+            int w = text_w_n(src, keep, px) + text_w("...", px);
+            if (w <= maxw) break;
+            keep--;
+        }
+        memcpy(out, src, (size_t)keep);
+        out[keep] = '.';
+        out[keep + 1] = '.';
+        out[keep + 2] = '.';
+        out[keep + 3] = '\0';
+    }
+
+    void text_fit(const char *src, int x, int baseline, int px, Color col, int maxw) {
+        char buf[512];
+        fit_text(src, px, maxw, buf, sizeof(buf));
+        text(buf, x, baseline, px, col);
+    }
+
+    void text_fit_right(const char *src, int rx, int baseline, int px, Color col, int maxw) {
+        char buf[512];
+        fit_text(src, px, maxw, buf, sizeof(buf));
+        text_right(buf, rx, baseline, px, col);
+    }
+
+    void text_fit_vc(const char *src, int x, int cy, int px, Color col, int maxw) {
+        char buf[512];
+        fit_text(src, px, maxw, buf, sizeof(buf));
+        text_vc(buf, x, cy, px, col);
+    }
+
+    int tracked_w(const char *str, int px, int tracking) {
+        int n = (int)strlen(str);
+        if (n <= 0) return 0;
+        int w = 0;
+        for (int i = 0; i < n; i++) {
+            w += glyph_adv((unsigned char)str[i], px);
+            if (i + 1 < n) w += tracking;
+        }
+        return w;
+    }
+
+    void text_tracked(const char *str, int x, int baseline, int px, Color col, int tracking) {
+        ensure_px(px);
+        int cx = x;
+        for (int i = 0; str[i]; i++) {
+            char ch[2] = {str[i], 0};
+#ifdef LAUNCHER_HOST_PREVIEW
+            s->DrawText(ch, face, cx, baseline, col, col);
+#else
+            tessel_draw_text_blended(s, ch, face, cx, baseline, col);
+#endif
+            cx += glyph_adv((unsigned char)str[i], px) + tracking;
+        }
+    }
+
+    void text_tracked_center(const char *str, int cx, int baseline, int px, Color col, int tracking) {
+        int w = tracked_w(str, px, tracking);
+        text_tracked(str, cx - w / 2, baseline, px, col, tracking);
+    }
+
+    // ---- icons / glyphs --------------------------------------------------
+    enum IconId {
+        IC_PLAY, IC_GAMEPAD, IC_USER, IC_LAYERS, IC_SLIDERS,
+        IC_BACK, IC_SIGNIN, IC_SIGNAL
+    };
+
+    void icon(IconId id, int x, int y, int sz, Color col) {
+        int cx = x + sz / 2, cy = y + sz / 2;
+        switch (id) {
+        case IC_PLAY:
+            triangle_right(x + sz * 26 / 100, y + sz * 16 / 100,
+                           sz * 54 / 100, sz * 68 / 100, col);
+            break;
+        case IC_GAMEPAD:
+            stroke_round_rect(x + 1, y + sz * 26 / 100, sz - 2, sz * 46 / 100,
+                              sz * 18 / 100, imax(2, sz / 12), col);
+            rect(x + sz * 22 / 100, cy - 1, sz * 20 / 100, imax(2, sz / 12), col);
+            rect(cx - 4, cy - sz * 10 / 100 + 2, imax(2, sz / 12), sz * 20 / 100, col);
+            fill_circle(x + sz * 67 / 100, cy - 1, imax(2, sz / 12), col);
+            fill_circle(x + sz * 79 / 100, cy - 1, imax(2, sz / 12), col);
+            break;
+        case IC_USER:
+            fill_circle(cx, y + sz * 30 / 100, sz * 17 / 100, col);
+            round_rect(x + sz * 17 / 100, y + sz * 57 / 100,
+                       sz - sz * 34 / 100, sz * 34 / 100, sz * 16 / 100, col);
+            break;
+        case IC_SIGNIN:
+            rect(x + sz * 16 / 100, y + sz * 16 / 100, imax(2, sz / 11),
+                 sz - sz * 32 / 100, col);
+            rect(x + sz * 30 / 100, cy - imax(2, sz / 11) / 2,
+                 sz * 44 / 100, imax(2, sz / 11), col);
+            line(x + sz * 60 / 100, cy, x + sz * 82 / 100, cy, imax(2, sz / 11), col);
+            line(x + sz * 66 / 100, cy - sz * 20 / 100, x + sz * 84 / 100, cy,
+                 imax(2, sz / 12), col);
+            line(x + sz * 66 / 100, cy + sz * 20 / 100, x + sz * 84 / 100, cy,
+                 imax(2, sz / 12), col);
+            break;
+        case IC_LAYERS:
+            stroke_round_rect(x + sz * 30 / 100, y + sz * 8 / 100,
+                              sz * 56 / 100, sz * 56 / 100, sz * 14 / 100,
+                              imax(2, sz / 12), col);
+            stroke_round_rect(x + sz * 10 / 100, y + sz * 32 / 100,
+                              sz * 56 / 100, sz * 56 / 100, sz * 14 / 100,
+                              imax(2, sz / 12), col);
+            rect(x + sz * 24 / 100, y + sz * 56 / 100, sz * 28 / 100,
+                 imax(2, sz / 13), col);
+            break;
+        case IC_SLIDERS: {
+            int t = imax(2, sz / 13);
+            int ys[3] = {y + sz * 24 / 100, y + sz * 50 / 100, y + sz * 76 / 100};
+            int ks[3] = {x + sz * 38 / 100, x + sz * 68 / 100, x + sz * 46 / 100};
+            for (int i = 0; i < 3; i++) {
+                rect(x + sz * 10 / 100, ys[i] - t / 2,
+                     sz - sz * 20 / 100, t, col);
+                fill_circle(ks[i], ys[i], imax(3, sz * 11 / 100), col);
+            }
+            break;
+        }
+        case IC_BACK:
+            rect(x + sz * 12 / 100, cy - imax(2, sz / 11) / 2,
+                 sz * 64 / 100, imax(2, sz / 11), col);
+            line(x + sz * 44 / 100, cy - sz * 26 / 100, x + sz * 14 / 100, cy,
+                 imax(2, sz / 10), col);
+            line(x + sz * 44 / 100, cy + sz * 26 / 100, x + sz * 14 / 100, cy,
+                 imax(2, sz / 10), col);
+            break;
+        case IC_SIGNAL: {
+            int bw = imax(3, sz / 7);
+            int gap = imax(2, sz / 12);
+            int base = y + sz * 86 / 100;
+            int x0 = x + sz * 14 / 100;
+            int hs[4] = {sz * 22 / 100, sz * 40 / 100, sz * 58 / 100, sz * 78 / 100};
+            for (int i = 0; i < 4; i++)
+                rect(x0 + i * (bw + gap), base - hs[i], bw, hs[i], col);
+            break;
+        }
+        }
+    }
+
+    void glyph_cross(int cx, int cy, int r, Color col) {
+        stroke_circle(cx, cy, r, imax(2, r / 7), c(96, 116, 150));
+        int a = r * 32 / 100;
+        int t = imax(2, r / 8);
+        line(cx - a, cy - a, cx + a, cy + a, t, col);
+        line(cx - a, cy + a, cx + a, cy - a, t, col);
+    }
+
+    void glyph_circle(int cx, int cy, int r, Color col) {
+        stroke_circle(cx, cy, r, imax(2, r / 7), c(96, 116, 150));
+        stroke_circle(cx, cy, r * 30 / 100, imax(2, r / 7), col);
+    }
+
+    void glyph_dpad(int cx, int cy, int r, Color col) {
+        stroke_circle(cx, cy, r, imax(2, r / 7), c(96, 116, 150));
+        int a = r * 46 / 100;
+        int t = imax(3, r / 5);
+        rect(cx - a, cy - t / 2, 2 * a, t, col);
+        rect(cx - t / 2, cy - a, t, 2 * a, col);
+    }
+
+    static IconId icon_for_action(Action a) {
+        switch (a) {
+        case A_PLAY: return IC_PLAY;
+        case A_OFFLINE: return IC_GAMEPAD;
+        case A_SIGNIN: return IC_SIGNIN;
+        case A_OPEN_ACCOUNTS: return IC_USER;
+        case A_OPEN_VERSIONS: return IC_LAYERS;
+        case A_OPEN_SETTINGS: return IC_SLIDERS;
+        case A_BACK: return IC_BACK;
+        case A_NETTEST: return IC_SIGNAL;
+        default: return IC_PLAY;
+        }
+    }
+
+    // ---- backdrop --------------------------------------------------------
+    void draw_arc(int cx, int cy, int R, int thick, Color col,
+                  int rx, int ry, int rw, int rh) {
+        int x0 = cx - R;
+        if (x0 < rx) x0 = rx;
+        int x1 = rx + rw;
+        if (x1 > UI_W) x1 = UI_W;
+        long long r2 = (long long)R * R;
+        for (int x = x0; x < x1; x++) {
+            int dx = cx - x;
+            if (dx < 0) dx = -dx;
+            if (dx > R) continue;
+            long long rem = r2 - (long long)dx * dx;
+            if (rem < 0) continue;
+            int root = isqrt_i((int)rem);
+            int y = cy - root;
+            int y1 = y + thick;
+            if (y1 <= ry || y >= ry + rh) continue;
+            if (y < ry) y = ry;
+            if (y1 > ry + rh) y1 = ry + rh;
+            if (y1 > y) rect(x, y, 1, y1 - y, col);
+        }
+    }
+
+    void draw_backdrop_region(int rx, int ry, int rw, int rh) {
+        if (rx < 0) { rw += rx; rx = 0; }
+        if (ry < 0) { rh += ry; ry = 0; }
+        if (rx + rw > UI_W) rw = UI_W - rx;
+        if (ry + rh > UI_H) rh = UI_H - ry;
+        if (rw <= 0 || rh <= 0) return;
+        Color top = bg_top(), bot = bg_bottom();
+        int y = ry, yend = ry + rh;
+        while (y < yend) {
+            Color col = lerp(top, bot, y, UI_H - 1);
+            int y1 = y + 1;
+            while (y1 < yend) {
+                Color n = lerp(top, bot, y1, UI_H - 1);
+                if (n.r != col.r || n.g != col.g || n.b != col.b) break;
+                y1++;
+            }
+            rect(rx, y, rw, y1 - y, col);
+            y = y1;
+        }
+        // Soft sweeping ribbons, like the PS4 dynamic menu backdrop.
+        draw_arc(2100, 1250, 1900, 170, c(8, 16, 32), rx, ry, rw, rh);
+        draw_arc(2100, 1250, 1600, 150, c(10, 21, 41), rx, ry, rw, rh);
+        draw_arc(2100, 1250, 1300, 130, c(12, 26, 50), rx, ry, rw, rh);
+        draw_arc(2100, 1250, 1200, 3, c(22, 52, 98), rx, ry, rw, rh);
+    }
+
+    void draw_backdrop() {
+        draw_backdrop_region(0, 0, UI_W, UI_H);
+    }
+
+    // ---- header ----------------------------------------------------------
+    void draw_header(const UiModel &m) {
+        // Brand mark.
+        round_rect_vgrad(LEFT_X, 44, 52, 52, 14, blue_top(), blue_bottom());
+        text_center("ps", LEFT_X + 26, baseline_vc(70, 26), 26, text());
+        text_vc("tessel", LEFT_X + 72, 70, 36, text());
+        int divx = LEFT_X + 72 + text_w("tessel", 36) + 24;
+        rect(divx, 54, 2, 34, c(48, 68, 104));
+        text_vc("Minecraft: Java Edition", divx + 24, 71, 20, dim());
+
+        // Account pill on the right.
+        const char *label = "Not signed in";
+        Color dot = muted();
+        if (m.auth) {
+            if (m.auth->state == AUTH_WAITING) { label = "Signing in..."; dot = blue_hi(); }
+            else if (m.auth->profile_name[0]) { label = m.auth->profile_name; dot = green(); }
+        }
+        char shown[64];
+        fit_text(label, 20, 194, shown, sizeof(shown));
+        int pw = 260;
+        int px = UI_W - LEFT_X - pw;
+        panel(px, 46, pw, 48, 24, surface_lo(), border(), 1);
+        fill_circle(px + 24, 70, 5, dot);
+        text_vc(shown, px + 40, 70, 20, text_soft());
+    }
+
+    // ---- left column -----------------------------------------------------
+    void row_surface(int x, int y, int w, int h, bool selected) {
+        if (selected) {
+            round_rect_vgrad(x, y, w, h, 18, blue_top(), blue_bottom());
+            stroke_round_rect(x, y, w, h, 18, 2, c(102, 184, 255));
+        } else {
+            round_rect(x, y, w, h, 18, surface_lo());
+            stroke_round_rect(x, y, w, h, 18, 1, c(30, 46, 74));
+        }
+    }
+
+    void draw_menu_row(int x, int y, int w, int h, const char *label,
+                       IconId ic, bool selected) {
+        row_surface(x, y, w, h, selected);
+        int cy = y + h / 2;
+        Color ic_col = selected ? text() : c(150, 174, 212);
+        Color tx_col = selected ? text() : text_soft();
+        icon(ic, x + 26, cy - 14, 28, ic_col);
+        int tx = x + 26 + 28 + 22;
+        int maxw = w - (tx - x) - (selected ? 60 : 28);
+        text_fit_vc(label, tx, cy, 25, tx_col, maxw);
+        if (selected) {
+            // Chevron pointing at the detail panel.
+            int ax = x + w - 34;
+            line(ax - 6, cy - 11, ax + 5, cy, 3, text());
+            line(ax - 6, cy + 11, ax + 5, cy, 3, text());
+        }
+    }
+
+    void badge(const char *raw, int x, int y, bool on_blue = false, bool align_right = false) {
+        char up[24];
+        int n = 0;
+        for (; raw && raw[n] && n < 23; n++)
+            up[n] = (raw[n] >= 'a' && raw[n] <= 'z') ? (char)(raw[n] - 32) : raw[n];
+        up[n] = '\0';
+
+        Color fg, bg, br;
+        if (strcmp(raw, "release") == 0) { fg = c(118, 236, 170); bg = c(17, 49, 37); br = c(30, 86, 62); }
+        else if (strcmp(raw, "snapshot") == 0) { fg = c(250, 203, 110); bg = c(54, 41, 16); br = c(104, 76, 26); }
+        else { fg = c(164, 184, 214); bg = c(26, 39, 62); br = c(47, 68, 104); }
+        if (on_blue) { fg = c(232, 244, 255); bg = c(5, 76, 162); br = c(122, 190, 255); }
+
+        int tw = tracked_w(up, 14, 1);
+        int bw = tw + 22;
+        int bh = 28;
+        if (align_right) x -= bw;
+        round_rect(x, y, bw, bh, 14, bg);
+        stroke_round_rect(x, y, bw, bh, 14, 1, br);
+        text_tracked(up, x + 11, baseline_vc(y + bh / 2, 14), 14, fg, 1);
+    }
+
+    int visible_version_rows() const { return 7; }
+
+    void draw_version_list(const UiModel &m) {
+        int count = (m.version_count > 0 ? m.version_count : 0) + 1;
+        int visible = visible_version_rows();
+        int first = 0;
+        if (count > visible) {
+            first = m.sel - visible / 2;
+            if (first < 0) first = 0;
+            if (first > count - visible) first = count - visible;
+        }
+        int y0 = 284, rh = 76, gap = 10;
+        for (int r = 0; r < visible && first + r < count; r++) {
+            int i = first + r;
+            int y = y0 + r * (rh + gap);
+            bool selected = (i == m.sel);
+            row_surface(LEFT_X, y, LIST_W, rh, selected);
+            int cy = y + rh / 2;
+            if (i < m.version_count) {
+                const McVersion &v = m.versions[i];
+                text_fit_vc(v.id, LEFT_X + 26, cy, 24,
+                            selected ? text() : text_soft(), LIST_W - 26 - 150);
+                badge(v.type, LEFT_X + LIST_W - 22, cy - 14, selected, true);
+            } else {
+                icon(IC_BACK, LEFT_X + 26, cy - 14, 28, selected ? text() : c(150, 174, 212));
+                text_vc("Back", LEFT_X + 26 + 28 + 20, cy, 24,
+                        selected ? text() : text_soft());
+            }
+        }
+        // Scrollbar + range readout.
+        if (count > visible) {
+            int track_x = LEFT_X + LIST_W + 12;
+            int track_y = y0;
+            int track_h = visible * rh + (visible - 1) * gap;
+            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            int thumb_h = track_h * visible / count;
+            if (thumb_h < 52) thumb_h = 52;
+            int range = count - visible;
+            int thumb_y = track_y + (range > 0 ? (track_h - thumb_h) * first / range : 0);
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+        }
+        char info[96];
+        if (m.version_count > 0) {
+            int last = first + visible;
+            if (last > m.version_count) last = m.version_count;
+            int shown_first = first + 1;
+            snprintf(info, sizeof(info), "%d-%d of %d versions", shown_first, last,
+                     m.version_count);
+        } else {
+            snprintf(info, sizeof(info), "No versions loaded");
+        }
+        text(info, LEFT_X + 4, 906, 18, dim());
+    }
+
+    void draw_left_column(const UiModel &m) {
+        text(PAGE_TITLE[m.page], LEFT_X, 212, 46, text());
+
+        char sub[160];
+        if (m.page == P_HOME) snprintf(sub, sizeof(sub), "Choose an action to get started.");
+        else if (m.page == P_ACCOUNTS) snprintf(sub, sizeof(sub), "Microsoft sign-in for online play.");
+        else if (m.page == P_VERSIONS) {
+            if (m.version_count > 0)
+                snprintf(sub, sizeof(sub), "%d versions from the Mojang manifest.", m.version_count);
+            else
+                snprintf(sub, sizeof(sub), "Mojang version manifest.");
+        } else snprintf(sub, sizeof(sub), "Network and launcher information.");
+        text_fit(sub, LEFT_X, 252, 20, dim(), LEFT_W);
+
+        if (m.page == P_VERSIONS) {
+            draw_version_list(m);
+            return;
+        }
+
+        int count = PAGE_NITEMS[m.page];
+        int y0 = 292, rh = 88, gap = 12;
+        for (int i = 0; i < count; i++) {
+            const Item &it = PAGE_ITEMS[m.page][i];
+            draw_menu_row(LEFT_X, y0 + i * (rh + gap), LEFT_W, rh, it.label,
+                          icon_for_action(it.action), i == m.sel);
+        }
+    }
+
+    // ---- right panel shell ----------------------------------------------
+    void panel_shell() {
+        panel(RIGHT_X, PANEL_Y, RIGHT_W, PANEL_H, 28, surface(), border(), 1);
+        // Subtle inner top edge highlight.
+        rect(RIGHT_X + 34, PANEL_Y + 1, RIGHT_W - 68, 1, c(40, 60, 96));
+    }
+
+    // ---- home ------------------------------------------------------------
+    void draw_pixel_block(int x, int y, int cell) {
+        // 16x16 grass block, deterministic pixel texture.
+        rect(x - 5, y - 5, cell * 16 + 10, cell * 16 + 10, c(6, 13, 26));
+        rect(x - 2, y - 2, cell * 16 + 4, cell * 16 + 4, c(54, 88, 140));
+        const Color grass[4] = {c(78, 154, 56), c(103, 181, 72), c(124, 203, 92), c(62, 127, 46)};
+        const Color dirt[5] = {c(139, 90, 59), c(122, 75, 48), c(154, 106, 72), c(107, 64, 40), c(90, 53, 32)};
+        for (int r = 0; r < 16; r++) {
+            for (int col = 0; col < 16; col++) {
+                int h = (r * 73 + col * 37 + ((r * col) % 17) * 11) % 12;
+                bool is_grass = (r < 3) ||
+                    (r == 3 && ((col * 7 + r * 3) % 5 != 0)) ||
+                    (r == 4 && ((col * 5) % 7 == 0)) ||
+                    (r == 5 && ((col + 2) % 9 == 0));
+                Color px;
+                if (is_grass) {
+                    px = grass[h % 4];
+                    if (col == 15 || r == 0) px = grass[3];
+                } else {
+                    px = dirt[h % 5];
+                    if (col == 15 || r == 15) px = dirt[4];
+                    if (r >= 12 && (h % 3 == 0)) px = dirt[4];
+                }
+                rect(x + col * cell, y + r * cell, cell, cell, px);
+            }
+        }
+        // Dark outline + top-left sheen.
+        stroke_round_rect(x - 1, y - 1, cell * 16 + 2, cell * 16 + 2, 0, 1, c(8, 16, 30));
+    }
+
+    struct ActionCopy { const char *title; const char *l1; const char *l2; const char *hint; };
+
+    static ActionCopy home_copy(int sel) {
+        switch (sel) {
+        case 0: return {"Play", "Launch Java Edition with your saved", "Microsoft account.", "Cross  Launch Minecraft"};
+        case 1: return {"Play Offline", "Start with a local offline profile. No", "Microsoft sign-in required.", "Cross  Play offline"};
+        case 2: return {"Accounts", "Sign in with Microsoft to verify your", "Minecraft: Java Edition ownership.", "Cross  Open accounts"};
+        case 3: return {"Versions", "Browse Mojang's version manifest and", "install a game version.", "Cross  Open versions"};
+        default: return {"Settings", "Test the Mojang manifest connection and", "review launcher details.", "Cross  Open settings"};
+        }
+    }
+
+    void account_status_text(const UiModel &m, char *out, int outsz, Color *dot) {
+        *dot = muted();
+        if (!m.auth) { snprintf(out, outsz, "Not signed in"); return; }
+        if (m.auth->state == AUTH_WAITING) {
+            snprintf(out, outsz, "Signing in...");
+            *dot = blue_hi();
+        } else if (m.auth->profile_name[0]) {
+            snprintf(out, outsz, "%s", m.auth->profile_name);
+            *dot = green();
+        } else {
+            snprintf(out, outsz, "Not signed in");
+        }
+    }
+
+    void draw_home(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        int top = PANEL_Y + 56;
+
+        text("Minecraft", ix, top + 76, 72, text());
+        text("Java Edition", ix, top + 138, 46, blue_hi());
+        text("Play Java Edition on your PS4 with a Microsoft account,", ix, top + 200, 22, dim());
+        text("or jump straight in with a local offline profile.", ix, top + 232, 22, dim());
+
+        rect(ix, top + 272, 520, 1, c(34, 52, 84));
+
+        text("Version", ix, top + 314, 18, dim());
+        text(MC_VERSION_ID, ix, top + 358, 30, text());
+
+        Color dot = muted();
+        char acct[96];
+        account_status_text(m, acct, sizeof(acct), &dot);
+        int col2 = ix + 236;
+        text("Account", col2, top + 314, 18, dim());
+        fill_circle(col2 + 6, top + 348, 5, dot);
+        text_fit(acct, col2 + 22, top + 358, 26, text(), 280);
+
+        ActionCopy cp = home_copy(m.sel);
+        rect(ix, top + 398, 520, 1, c(34, 52, 84));
+        text(cp.title, ix, top + 446, 30, text());
+        text_fit(cp.l1, ix, top + 486, 21, dim(), 520);
+        text_fit(cp.l2, ix, top + 516, 21, dim(), 520);
+        glyph_cross(ix + 15, top + 556, 15, blue_hi());
+        text_vc(cp.hint, ix + 42, top + 556, 21, c(126, 188, 255));
+
+        // Game tile.
+        int tile = 352;
+        int tx = RIGHT_X + RIGHT_W - 56 - tile;
+        int ty = top + 36;
+        round_rect(tx + 6, ty + 12, tile, tile, 36, c(6, 12, 24));
+        round_rect_vgrad(tx, ty, tile, tile, 36, c(16, 29, 53), c(9, 17, 33));
+        stroke_round_rect(tx, ty, tile, tile, 36, 2, c(58, 92, 148));
+        draw_pixel_block(tx + (tile - 288) / 2, ty + (tile - 288) / 2, 18);
+    }
+
+    // ---- accounts --------------------------------------------------------
+    void draw_avatar(int cx, int cy, int r, const char *name) {
+        fill_circle(cx, cy, r, blue());
+        stroke_circle(cx, cy, r, 2, c(96, 176, 255));
+        if (name && name[0]) {
+            char initial[2] = {name[0], 0};
+            if (initial[0] >= 'a' && initial[0] <= 'z') initial[0] = (char)(initial[0] - 32);
+            int px = 52;
+            text_center(initial, cx, baseline_vc(cy, px), px, text());
+        } else {
+            icon(IC_USER, cx - 24, cy - 24, 48, c(170, 200, 240));
+        }
+    }
+
+    void draw_message_box(int x, int y, int w, int h, const char *msg, Color dot,
+                          Color bg, Color line) {
+        round_rect(x, y, w, h, 16, bg);
+        stroke_round_rect(x, y, w, h, 16, 1, line);
+        fill_circle(x + 28, y + h / 2, 5, dot);
+        text_fit_vc(msg, x + 48, y + h / 2, 20, text_soft(), w - 76);
+    }
+
+    void draw_accounts(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const AuthStatus *as = m.auth;
+        int state = as ? (int)as->state : 0;
+
+        text("Microsoft account", ix, PANEL_Y + 92, 38, text());
+        text("Sign in with Microsoft to verify Minecraft: Java Edition ownership.", ix,
+             PANEL_Y + 132, 20, dim());
+
+        if (state == AUTH_WAITING && as) {
+            // Step 1: address.
+            panel(ix, PANEL_Y + 174, 1000, 116, 18, c(12, 24, 46), c(38, 62, 104), 1);
+            text("Open this address in a browser", ix + 36, PANEL_Y + 212, 20, dim());
+            text_fit(as->verify_uri, ix + 36, PANEL_Y + 256, 26, blue_hi(), 928);
+
+            // Step 2: code.
+            panel(ix, PANEL_Y + 310, 1000, 190, 20, c(11, 23, 46), blue(), 2);
+            text("Enter this code", ix + 36, PANEL_Y + 350, 20, dim());
+            if (as->user_code[0])
+                text_tracked_center(as->user_code, ix + 500, PANEL_Y + 464, 60, text(), 10);
+            else
+                text_center("------", ix + 500, PANEL_Y + 464, 60, dim());
+
+            int dots = 1 + (m.frame / 24) % 3;
+            char line[64];
+            snprintf(line, sizeof(line), "Waiting for authorization%.*s", dots, "...");
+            text(line, ix, PANEL_Y + 562, 24, blue_hi());
+            if (as->message[0])
+                text_fit(as->message, ix, PANEL_Y + 602, 20, dim(), 1000);
+            text("This screen updates automatically when sign-in finishes.", ix,
+                 PANEL_Y + 642, 20, dim());
+            return;
+        }
+
+        bool signed_in = as && as->profile_name[0];
+        int av_cx = ix + 60;
+        int av_cy = PANEL_Y + 256;
+        draw_avatar(av_cx, av_cy, 60, signed_in ? as->profile_name : NULL);
+
+        int tx = ix + 152;
+        if (signed_in) {
+            text_fit(as->profile_name, tx, av_cy - 6, 42, text(), 760);
+            fill_circle(tx + 6, av_cy + 30, 5, green());
+            text("Signed in to Microsoft", tx + 22, av_cy + 38, 22, green());
+        } else {
+            text("Not signed in", tx, av_cy - 6, 40, text());
+            text("No Microsoft account on this console", tx, av_cy + 38, 21, dim());
+        }
+
+        int y = PANEL_Y + 386;
+        if (state == AUTH_ERROR && as && as->message[0]) {
+            draw_message_box(ix, y, 1000, 88, as->message, red(), c(42, 22, 28), c(120, 52, 62));
+            y += 112;
+        } else if (state == AUTH_DONE && signed_in) {
+            draw_message_box(ix, y, 1000, 88,
+                "Account saved on this console. Ready to play Minecraft: Java Edition.",
+                green(), c(14, 40, 32), c(34, 94, 68));
+            y += 112;
+        } else if (as && as->message[0]) {
+            draw_message_box(ix, y, 1000, 88, as->message, blue_hi(),
+                             c(14, 27, 50), c(38, 62, 104));
+            y += 112;
+        } else if (signed_in) {
+            text("Ready to play Minecraft: Java Edition.", ix, y + 20, 22, dim());
+            y += 50;
+        } else {
+            text("Sign in from the menu on the left. A web address and code", ix, y + 8, 22, dim());
+            text("will appear here to finish signing in on another device.", ix, y + 40, 22, dim());
+            y += 84;
+        }
+
+        if (signed_in) {
+            int by = PANEL_Y + 556;
+            text("Your Microsoft profile is stored on this console and used to", ix, by, 20, dim());
+            text("verify ownership through Xbox Live when you play online.", ix, by + 32, 20, dim());
+            text("Choose Sign in with Microsoft to switch accounts.", ix, by + 74, 20, dim());
+        } else {
+            int by = PANEL_Y + 520;
+            if (by < y + 20) by = y + 20;
+            text("How sign-in works", ix, by, 22, text());
+            icon(IC_SIGNIN, ix, by + 22, 26, blue_hi());
+            text("Choose Sign in with Microsoft from the menu.", ix + 40, by + 42, 20, dim());
+            fill_circle(ix + 13, by + 73, 4, blue_hi());
+            text("Open the web address on your phone or PC and enter the code.",
+                 ix + 40, by + 82, 20, dim());
+            fill_circle(ix + 13, by + 113, 4, blue_hi());
+            text("Keep the console online until your profile is saved.", ix + 40, by + 122, 20, dim());
+        }
+    }
+
+    // ---- versions --------------------------------------------------------
+    static const char *pretty_type(const char *t) {
+        if (strcmp(t, "release") == 0) return "Release";
+        if (strcmp(t, "snapshot") == 0) return "Snapshot";
+        if (strcmp(t, "old_beta") == 0) return "Old Beta";
+        if (strcmp(t, "old_alpha") == 0) return "Old Alpha";
+        if (strcmp(t, "old_beta_alpha") == 0) return "Old Beta / Alpha";
+        return t[0] ? t : "Unknown";
+    }
+
+    void draw_install_progress_box(const UiModel &m, int x, int y, int w, int h,
+                                   const char *title) {
+        if (!m.install) return;
+        const InstallStatus *is = m.install;
+        Color sc = blue_hi();
+        if (is->phase == INST_ERROR) sc = red();
+        else if (is->phase == INST_DONE) sc = green();
+        Color line = (is->phase == INST_ERROR) ? c(120, 52, 62) :
+                     (is->phase == INST_DONE) ? c(34, 94, 68) : c(38, 62, 104);
+        panel(x, y, w, h, 18, c(12, 24, 44), line, 1);
+        fill_circle(x + 28, y + 38, 5, sc);
+        if (title && title[0]) {
+            text(title, x + 48, y + 46, 24, text());
+        } else {
+            text("Install in progress", x + 48, y + 46, 24, text());
+        }
+        if (is->version_id[0]) {
+            char right[96];
+            snprintf(right, sizeof(right), "%s", is->version_id);
+            text_fit_right(right, x + w - 28, y + 46, 20, dim(), 260);
+        }
+        text_fit(is->message[0] ? is->message : "Preparing install...",
+                 x + 28, y + 82, 20, dim(), w - 56);
+        if (is->phase != INST_DONE && is->phase != INST_ERROR) {
+            progress_bar(x + 28, y + h - 26, w - 56, 10,
+                         is->done, is->total, blue_hi(), c(24, 38, 64));
+            if (is->total > 0) {
+                char pct[32];
+                snprintf(pct, sizeof(pct), "%d%%",
+                         (int)((long long)is->done * 100 / is->total));
+                text_right(pct, x + w - 28, y + 82, 18, dim());
+            }
+        }
+    }
+
+    void draw_versions(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const InstallStatus *is = m.install;
+        bool sel_is_version = (m.sel < m.version_count && m.versions != NULL);
+
+        if (sel_is_version) {
+            const McVersion &v = m.versions[m.sel];
+            char head[80];
+            snprintf(head, sizeof(head), "%s", v.id);
+            text_fit(head, ix, PANEL_Y + 96, 42, text(), 1000);
+            badge(v.type, ix, PANEL_Y + 118, false, false);
+
+            text("Press Cross to download client.jar and install the", ix, PANEL_Y + 206, 22, dim());
+            text("libraries, assets and logging config for this version.", ix, PANEL_Y + 238, 22, dim());
+
+            bool has_job = is && is->phase != INST_IDLE && strcmp(is->version_id, v.id) == 0;
+            if (has_job) {
+                const char *title = "Installing files";
+                if (is->phase == INST_DONE) title = "Installed";
+                else if (is->phase == INST_ERROR) title = "Install failed";
+                draw_install_progress_box(m, ix, PANEL_Y + 294, 1000, 136, title);
+            } else {
+                rect(ix, PANEL_Y + 294, 1000, 1, c(34, 52, 84));
+                text("Download", ix, PANEL_Y + 336, 18, dim());
+                text("client.jar", ix, PANEL_Y + 378, 26, text());
+                int c2 = ix + 380;
+                text("Then install", c2, PANEL_Y + 336, 18, dim());
+                text("libraries, assets, logging config", c2, PANEL_Y + 378, 26, text());
+                rect(ix, PANEL_Y + 422, 1000, 1, c(34, 52, 84));
+            }
+
+            if (m.install_busy && is && strcmp(is->version_id, v.id) != 0) {
+                draw_install_progress_box(m, ix, PANEL_Y + 482, 1000, 142,
+                                          "Install in progress");
+            } else if (!m.install_busy && m.version_count > 0) {
+                text("Versions are installed into /data/tessel on this console.", ix,
+                     PANEL_Y + 560, 20, dim());
+            }
+            text("Play on Home launches version " MC_VERSION_ID ".", ix,
+                 PANEL_Y + 640, 20, dim());
+        } else {
+            bool empty = (m.version_count <= 0);
+            text(empty ? "No versions loaded" : "Version library", ix, PANEL_Y + 96, 42, text());
+            if (empty) {
+                text("The Mojang version list could not be loaded. Check the network", ix,
+                     PANEL_Y + 176, 22, dim());
+                text("connection in Settings, then return to Home and open Versions again.", ix,
+                     PANEL_Y + 208, 22, dim());
+            } else {
+                text("Choose a version on the left and press Cross to download and", ix,
+                     PANEL_Y + 176, 22, dim());
+                text("install its client, libraries, assets and logging configuration.", ix,
+                     PANEL_Y + 208, 22, dim());
+            }
+            rect(ix, PANEL_Y + 266, 1000, 1, c(34, 52, 84));
+            text("Loaded versions", ix, PANEL_Y + 316, 18, dim());
+            char cnt[32];
+            if (m.version_count > 0) snprintf(cnt, sizeof(cnt), "%d", m.version_count);
+            else snprintf(cnt, sizeof(cnt), "Not loaded");
+            text(cnt, ix, PANEL_Y + 360, 28, text());
+            int c2 = ix + 380;
+            text("Launcher target", c2, PANEL_Y + 316, 18, dim());
+            text(MC_VERSION_ID, c2, PANEL_Y + 360, 28, text());
+            int c3 = ix + 720;
+            text("Source", c3, PANEL_Y + 316, 18, dim());
+            text("Mojang manifest", c3, PANEL_Y + 360, 28, text());
+            rect(ix, PANEL_Y + 404, 1000, 1, c(34, 52, 84));
+
+            if (m.install_busy) {
+                draw_install_progress_box(m, ix, PANEL_Y + 452, 1000, 142,
+                                          "Install in progress");
+            }
+        }
+    }
+
+    // ---- settings --------------------------------------------------------
+    Color result_color(const char *msg) {
+        if (!msg) return blue_hi();
+        if (strstr(msg, "FAIL") || strstr(msg, "failed") || strstr(msg, "error") ||
+            strstr(msg, "Error"))
+            return red();
+        if (strstr(msg, "OK") || strstr(msg, "Loaded") || strstr(msg, "done"))
+            return green();
+        return blue_hi();
+    }
+
+    void draw_settings(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        text("Network test", ix, PANEL_Y + 96, 42, text());
+        text("Fetch Mojang's version manifest to check that this console can", ix,
+             PANEL_Y + 156, 22, dim());
+        text("reach the Minecraft services.", ix, PANEL_Y + 188, 22, dim());
+
+        panel(ix, PANEL_Y + 230, 1000, 108, 18, c(12, 24, 44), c(38, 62, 104), 1);
+        fill_circle(ix + 32, PANEL_Y + 284, 6, blue_hi());
+        text("piston-meta.mojang.com", ix + 56, PANEL_Y + 276, 26, text());
+        text("/mc/game/version_manifest_v2.json", ix + 56, PANEL_Y + 310, 20, dim());
+
+        const char *st = m.status ? m.status : "";
+        bool tested = (strstr(st, "Network") != NULL);
+        text("Last result", ix, PANEL_Y + 398, 22, text());
+        if (tested) {
+            Color sc = result_color(st);
+            fill_circle(ix + 7, PANEL_Y + 430, 5, sc);
+            text_fit(st, ix + 26, PANEL_Y + 438, 22, text_soft(), 974);
+        } else {
+            text("No network test has been run yet.", ix, PANEL_Y + 438, 22, dim());
+        }
+
+        rect(ix, PANEL_Y + 484, 1000, 1, c(34, 52, 84));
+        int c1 = ix, c2 = ix + 360, c3 = ix + 720;
+        text("Target version", c1, PANEL_Y + 532, 18, dim());
+        text(MC_VERSION_ID, c1, PANEL_Y + 576, 28, text());
+        text("Data folder", c2, PANEL_Y + 532, 18, dim());
+        text("/data/tessel", c2, PANEL_Y + 576, 28, text());
+        text("Offline play", c3, PANEL_Y + 532, 18, dim());
+        text("Local profile", c3, PANEL_Y + 576, 28, text());
+
+        if (m.sel == 0) {
+            glyph_cross(ix + 15, PANEL_Y + 660, 15, blue_hi());
+            text_vc("Cross  Run network test", ix + 42, PANEL_Y + 660, 21, c(126, 188, 255));
+        }
+    }
+
+    // ---- footer ----------------------------------------------------------
+    void draw_footer(const UiModel &m) {
+        panel(LEFT_X, FOOTER_Y, FOOTER_W, FOOTER_H, 24, surface_lo(), border(), 1);
+
+        struct Hint { const char *label; int kind; };
+        Hint hints[3];
+        int nh = 0;
+        hints[nh].label = "Navigate"; hints[nh].kind = 0; nh++;
+        hints[nh].label = "Select"; hints[nh].kind = 1; nh++;
+        if (m.page != P_HOME) { hints[nh].label = "Back"; hints[nh].kind = 2; nh++; }
+
+        int right = LEFT_X + FOOTER_W - 36;
+        int gap_item = 34;
+        int gl = 32, gtext_gap = 10;
+        int total = 0;
+        for (int i = 0; i < nh; i++) {
+            total += gl + gtext_gap + text_w(hints[i].label, 20);
+            if (i + 1 < nh) total += gap_item;
+        }
+        int hx = right - total;
+        int hint_x0 = hx;
+        int hcy = FOOTER_Y + FOOTER_H / 2;
+        for (int i = 0; i < nh; i++) {
+            int cy = hcy;
+            if (hints[i].kind == 0) glyph_dpad(hx + gl / 2, cy, gl / 2, c(180, 195, 220));
+            else if (hints[i].kind == 1) glyph_cross(hx + gl / 2, cy, gl / 2, blue_hi());
+            else glyph_circle(hx + gl / 2, cy, gl / 2, red());
+            text_vc(hints[i].label, hx + gl + gtext_gap, cy, 20, dim());
+            hx += gl + gtext_gap + text_w(hints[i].label, 20) + gap_item;
+        }
+
+        const char *st = (m.status && m.status[0]) ? m.status : "Ready.";
+        Color sc = result_color(st);
+        const InstallStatus *is = m.install;
+        bool show_bar = m.install_busy && is && is->total > 0;
+        int text_x = LEFT_X + 60;
+        int maxw = hint_x0 - 42 - text_x;
+        if (maxw < 200) maxw = 200;
+        int dot_cx = LEFT_X + 40;
+        if (show_bar) {
+            fill_circle(dot_cx, FOOTER_Y + 34, 6, sc);
+            text_fit_vc(st, text_x, FOOTER_Y + 34, 24, text_soft(), maxw);
+            progress_bar(text_x, FOOTER_Y + 58, imin(760, maxw), 8,
+                         is->done, is->total, blue_hi(), c(24, 38, 64));
+        } else {
+            fill_circle(dot_cx, FOOTER_Y + FOOTER_H / 2, 6, sc);
+            text_fit_vc(st, text_x, FOOTER_Y + FOOTER_H / 2, 24, text_soft(), maxw);
+        }
+    }
+
+    void draw_right_panel(const UiModel &m) {
+        panel_shell();
+        switch (m.page) {
+        case P_HOME: draw_home(m); break;
+        case P_ACCOUNTS: draw_accounts(m); break;
+        case P_VERSIONS: draw_versions(m); break;
+        case P_SETTINGS: draw_settings(m); break;
+        default: break;
+        }
+    }
+};
+
+inline void LauncherUI::draw_dynamic(const UiModel &m) {
+    // The left column sits directly on the backdrop and changes per page, so
+    // repaint its backdrop slice; the header pill and panels are opaque.
+    draw_backdrop_region(LEFT_X - 16, 160, LEFT_W + 48, 762);
+    draw_header(m);
+    draw_left_column(m);
+    draw_right_panel(m);
+    draw_footer(m);
+}
+
+inline void LauncherUI::draw(const UiModel &m) {
+    draw_backdrop();
+    draw_dynamic(m);
+}

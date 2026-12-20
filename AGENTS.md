@@ -1,0 +1,74 @@
+# tessel agent rules
+
+- Read `HANDOFF.md` first for current state, environment, known issues and next
+  steps. `README.md` documents the project and build/deploy flow.
+- This is a native PS4 (Orbis) launcher and runtime stack for Minecraft: Java
+  Edition 26.4, built with OpenOrbis, orbis-compat, Mesa PS4 (RADV/Orbis) and the
+  Orbis OpenJDK 25 runtime.
+- Hard constraints:
+  - Legitimate Microsoft account owning Minecraft: Java Edition for online Play;
+    download game files only from Mojang official servers; never bundle game
+    files. Do not add DRM/ownership-check bypasses or unlicensed code/binaries.
+  - Assume GoldHEN; do not do kernel/exploit work. Ask before anything that could
+    brick the console or lose user data. `kernel.bin` is user-supplied and never
+    analyzed or patched.
+  - Keep tokens/client secrets out of logs and source. `client_id` lives on the
+    console in `/data/tessel/settings.cfg`, never in the repo.
+  - Do not change network configuration (`nmcli` etc.); FTP deployment is fine.
+  - Never claim hardware success until the user confirms it on the PS4.
+- Own code only. Do not copy unlicensed code or rely on unlicensed binaries
+  (CyreneLauncher, mesa-orbis, lwjgl-orbis, openal-soft-orbis, sdl-orbis,
+  orbis-runtime-support). Reading docs/API facts is fine.
+- Project name is **Tessel** (`tessel` / `TESSEL`); project code is GPL-3.0-only
+  (see `LICENSE` and `THIRD_PARTY_NOTICES.md`). Keep attribution/notices in sync.
+- Prefer minimal working changes; add a small host self-check for non-trivial
+  logic. Run `make test` after launcher/helper changes.
+- Launcher text uses `src/text_render.cpp` (`tessel_draw_text_blended`); do not
+  switch back to stock `Scene2D::DrawText`, which is non-blended and mishandles
+  glyph coverage.
+- Local reference extracts live in `.local/opencode` (gitignored). Do not commit
+  build outputs, `kernel.bin`, `.pkg` files, `pkg.gp4`, or third-party source
+  checkouts (`lwjgl3/`, `opk/`, `orbis-compat/`).
+- Host build dir is `~/ps4/build-tessel`; third-party trees are under `~/ps4/src/`.
+  Launcher package build:
+
+  ```sh
+  export OO_PS4_TOOLCHAIN=$HOME/ps4/OpenOrbis/PS4Toolchain
+  make            # builds eboot.bin + IV0000-TESS00001_00-TESSEL0000000000.pkg
+  make test       # host-side auth/version/launch helper self-checks
+  ```
+
+  Do not use `make -j` for the PS4 package build; host tests are fine serially.
+
+- Package install via FTP: upload `.pkg` to `/data/pkg/` on the PS4
+  (`ftp://<PS4_IP>:2121/data/pkg/`) and install from
+  `Debug Settings → Game → Package Installer → hdd:/data/pkg/`. Verify user-facing
+  native uploads via FTP readback/SHA-256.
+- Native PRXs live on console in `/data/tessel/natives/` and can be updated without
+  reinstalling the package. `libSDL3.so` must be rebuilt/relinked whenever
+  `native/src/sdl3_shim.c`, `sdl_stubs.c`, `libSceImeDialog`/IME glue or related
+  shim code changes; a stale object caused a stuck-at-center cursor before.
+- Keyboard/IME rule: keep the **default PS4 system IME keyboard dialog**; do not
+  replace it with a custom-drawn keyboard unless the user explicitly asks. The
+  package `param.sfo` must keep `ATTRIBUTE --value 2` (`enter_button_cross`); with
+  `0` the PS4 IME can fall back to the console-region default and reverse
+  Cross/Circle on text entry. The launcher's `-Dos.name=FreeBSD` must stay because
+  LWJGL's `Platform` only recognizes standard OS names; the `jdk.net.BsdSocketOptions`
+  patch via `--patch-module=jdk.net=/data/tessel/jdkpatch` must stay for
+  `sun.nio.ch.Net`/multicast/multiplayer on the Orbis JDK.
+- Native Vulkan facts: `libvulkan` bridges RADV Orbis (`vk_icdGetInstanceProcAddr`)
+  through `native/src/vulkan_shim.c`; `libSDL3` reuses the loaded `libvulkan.so.1`
+  module and its WSI `wsi_orbis.c` draws the software cursor into the scan-out swap
+  image with `tessel_vk_cursor_state`. The scan-out buffer is cached ONION memory;
+  CPU-written pixels (cursor/overlays) must `clflush`/`sfence` their bounding box
+  before flip or the display shows stripes. The external Mesa tree is at
+  `~/ps4/src/mesa-ps4`; keep its orbis patches (including `ac_orbis_drm.c` DCB
+  split/staging and `wsi_orbis.c`) in sync when relinking `libvulkan`.
+- Engine constraints: Minecraft Java has no native controller/gamepad API. The SDL
+  shim reads the PS4 pad via `scePad` and emits SDL mouse/keyboard events. Do not
+  claim a native controller path exists; improve the controller→Minecraft mapping
+  only if asked.
+- Known open issues: main-menu Exit button shuts down Minecraft but launcher idles
+  after JVM return and shutdown watchdog produces a post-main crash report after
+  ~15 s; diagnostic logging in `vulkan_shim.c`/Mesa/SDL is still verbose; online
+  sign-in may require Mojang app approval. See `HANDOFF.md`.

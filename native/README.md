@@ -1,0 +1,155 @@
+# tessel native PS4 stack
+
+This directory holds the owned PS4/Orbis native shim sources that run alongside
+the launcher and the official Minecraft Java client. The launcher package
+(`eboot.bin`) is built by the root `Makefile`; the runtime PRXs are built/linked
+on the host in `~/ps4/build-tessel` and deployed to `/data/tessel/natives/` on the
+console as `.so` files (PRX containers).
+
+## Source files
+
+| File | Purpose |
+| --- | --- |
+| `src/sdl3_shim.c` | Real SDL3 core shim: window/display/EGL GL path, event queue, PS4 pad → SDL mouse/keyboard bridge, PS4 system IME keyboard dialog integration, clipboard, Vulkan loader bridge + `tessel_vk_cursor_state` hook |
+| `src/sdl_stubs.c` | Generated link-only SDL3 stubs for the remaining LWJGL SDL symbol set (do not hand-edit; edit only if removing symbols implemented in `sdl3_shim.c`) |
+| `src/vulkan_shim.c` | `libvulkan.so.1` loader entry point over Mesa RADV Orbis (`vk_icdGetInstanceProcAddr`): loader-style `vkEnumerateInstanceLayerProperties`, Mesa logging env, present/submit diagnostics |
+| `src/lwjgl_glue.c` | POSIX dlopen/dlsym/dlclose over Orbis modules, LWJGL library-path override (handle/path registry), Orbis JDK PRX contract hooks |
+| `src/openal_fake.c` | OpenAL 1.1 software mixer over 48 kHz stereo S16 `sceAudioOut` |
+| `src/jnidispatch.c` | Minimal JNA `jnidispatch` JNI entry points (JNA 7.0.4 ABI) |
+| `src/ffi_orbis.c`, `src/ffi_stub.c` | libffi executable closure arena + link-time stubs |
+| `src/gl_shim.c` | Minimal `libGL.so.1` proc-address shim forwarding to `SDL_GL_GetProcAddress` |
+| `src/orbis_contract.c` | Orbis JDK loader contract exports (`orbis_set_debug_log`, `orbis_configure_runtime_v2`, `orbis_run_initializers`) |
+| `src/orbis_tls.c` | External 16 KiB per-thread TLS block for PRXs (loader supplies none) |
+| `src/profiles/default_offline.json` | Local offline profile defaults |
+| `patch_tls_relocs.py` | Patches `R_X86_64_DTPMOD64` relocations to `NONE` before `create-fself` |
+
+External host trees used by the build (not vendored here): OpenOrbis toolchain
+`~/ps4/OpenOrbis/PS4Toolchain`, orbis-compat `~/ps4/src/orbis-compat`, Mesa PS4
+`~/ps4/src/mesa-ps4` (`build-orbis/`), LWJGL source `~/ps4/src/lwjgl3`, and host
+build directory `~/ps4/build-tessel`.
+
+## PRX build recipe
+
+All PRX links use the Orbis TLS linker script and reloc patch:
+
+```sh
+export OO_PS4_TOOLCHAIN=$HOME/ps4/OpenOrbis/PS4Toolchain
+TC=$OO_PS4_TOOLCHAIN
+# link with: --target=x86_64-pc-freebsd12-elf --sysroot=$TC -nostdlib
+#   -fuse-ld=lld -shared -Wl,-m,elf_x86_64
+#   -Wl,--script=$HOME/ps4/src/opk/cmake/orbis-tls.ld
+#   -Wl,-Bsymbolic -Wl,--eh-frame-hdr -Wl,--no-rosegment -Wl,--allow-multiple-definition
+python3 native/patch_tls_relocs.py <out.elf>
+"$TC/bin/linux/create-fself" -in=<out.elf> -out=<out.oelf> --lib=<out.prx>
+```
+
+Remove stale `.elf/.oelf/.prx` before `create-fself`.
+
+### `libSDL3.so`
+
+Compile `src/sdl3_shim.c` (and `src/sdl_stubs.c`, normally `-O0` to match the
+existing object) with clang for the Orbis target and include dirs:
+
+- `~/ps4/build-tessel/sdl/inc` (host SDL3 3.4.22 headers)
+- `~/ps4/src/mesa-ps4/include` (EGL headers)
+- `<repo>/orbis-compat/include` (orbis_log.h etc.)
+- `-isystem $TC/include`
+
+The link (see host `/tmp/opencode/link_sdl.sh`; recreate if missing) combines:
+
+- `sdl/sdl3_shim.o.new`, `sdl/sdl_stubs.o`, `core/orbis_tls.o.new`,
+  `core/orbis_contract.o`, `$ORBISCOMPAT/build/crt/crtlib.o`
+- Mesa static archives: `libaddrlib.a`, `libamd_common.a`, `libEGL.a`,
+  `libzink.a`, `libdri.a`, `libgallium-26.3.0-devel.a`, `libswdri.a`,
+  `libzinkwinsys.a`, `libGLESv1_CM.a`, `libGLESv2.a`, `libglapi.a`,
+  `libmesa_sse41.a`, `libz.a`, `liborbis-compat.a`
+- `--whole-archive libvulkan_radeon.a --no-whole-archive`
+- `-L$TC/lib -lc -lc++ -lc++abi -lkernel -lSceNet -lSceGnmDriver -lSceVideoOut
+  -lScePad -lSceUserService -lSceImeDialog -lSceIme -lSceCommonDialog
+  -lSceSysmodule -lSceSystemService`
+
+Upload `libSDL3.new.prx` to `/data/tessel/natives/libSDL3.so`. `libSDL3` must be
+rebuilt whenever `sdl3_shim.c`/`sdl_stubs.c` changes; the deployed `.so` is loaded
+by LWJGL and by `libGL.so.1`'s `eglGetProcAddress` shim.
+
+### `libvulkan.so.1`
+
+Link `vulkan_shim.o` + `orbis_tls.o.new` + `orbis_contract.o` + compat
+`crtlib.o` + Mesa `libaddrlib.a`/`libamd_common.a`/`libz.a`/`liborbis-compat.a` +
+`--whole-archive libvulkan_radeon.a --no-whole-archive` + Sce libs (`-lc -lc++
+-lc++abi -lkernel -lSceNet -lSceGnmDriver -lSceVideoOut -lScePad
+-lSceUserService`), patch TLS relocs and `create-fself`. Upload
+`libvulkan.prx` to `/data/tessel/natives/libvulkan.so.1`. See host
+`/tmp/opencode/vkbuild/link_vulkan.sh` for the current recipe.
+
+### Other PRXs
+
+`liblwjgl.so`, `liblwjgl_vma.so`, `liblwjgl_opengl.so`, `liblwjgl_stb.so`,
+`libopenal.so`, `libfreetype.so`, `libshaderc.so`, `libspirv-cross.so`,
+`libjnidispatch.so`, `libGL.so.1` are built in `~/ps4/build-tessel` from the
+corresponding `native/src` sources and host libraries, then uploaded to
+`/data/tessel/natives/` with `.so`/`.so.1` names. The JVM loads them from
+`/data/tessel/natives/` via `java.library.path`, JNA paths and
+`org.lwjgl.librarypath`.
+
+## PS4 keyboard (IME) notes
+
+`sdl3_shim.c` implements SDL's text-input entry points using the **default PS4
+system IME dialog** (`sceImeDialogInit` etc.), not a custom keyboard:
+
+- `SDL_StartTextInput` marks a pending open; `pump_pad` waits for controller
+  neutral, releases game input, hides the Vulkan software cursor and calls
+  `sceImeDialogInit` with centered position (960,540), UTF-16 buffers cast to
+  `wchar_t*`, `ORBIS_TYPE_BASIC_LATIN`, `ORBIS_BUTTON_LABEL_DEFAULT`.
+- `SDL_PollEvent`/`SDL_PumpEvents` poll `sceImeDialogGetStatus` every frame;
+  `ORBIS_DIALOG_OK` converts UTF-16 → UTF-8 and pushes `SDL_EVENT_TEXT_INPUT`
+  (Minecraft inserts it into the focused `EditBox`), then `sceImeDialogTerm`.
+  Cancel/timeout/`SDL_StopTextInput` use `ForceClose`/`Term`.
+- While the dialog is up the system intercepts pad input
+  (`OrbisPadData.buttons` exposes `0x80000000` Intercepted and masks buttons);
+  the shim suppresses game input until the controller is neutral.
+- **Package `param.sfo` must have `ATTRIBUTE = 2` (bit 1, `enter_button_cross`).**
+  With `ATTRIBUTE = 0` the common dialog falls back to the console-region default
+  and Circle becomes Enter / Cross Back even when
+  `sceSystemServiceParamGetInt(ENTER_BUTTON_ASSIGN)` reports Cross. With
+  `ATTRIBUTE = 2`, Cross enters/selects, Circle backs/cancels, R2 confirms.
+
+The shim also keeps diagnostic IME logging (`StartTextInput`, panel/result lines,
+`enterAssign`, pad transition logs) in `/data/tessel/sdl.log`; useful while
+verifying keyboard changes.
+
+## Vulkan WSI / cursor
+
+- `wsi_orbis.c` lives in the external Mesa tree
+  (`~/ps4/src/mesa-ps4/src/vulkan/wsi/wsi_orbis.c`) and is linked into
+  `libvulkan`. It exports `tessel_vk_cursor_state(int x, int y, int visible)`;
+  `sdl3_shim.c` resolves this via `sceKernelDlsym` and pushes cursor state.
+- `orbis_draw_software_cursor` writes the arrow into the CPU-mapped linear
+  scan-out/swapchain image during present and flushes the arrow's bounding box
+  with `clflush` + `sfence`. The scan-out memory is cached ONION memory; any
+  CPU-painted overlay must flush its touched cache lines before flip or the
+  display shows stale rows/stripes.
+- RADV Orbis DCB submissions in `ac_orbis_drm.c` are split at packet boundaries
+  into multiple 256-byte-aligned entries submitted in one
+  `sceGnmSubmitCommandBuffers` call (Sony `0x3ffffc` byte limit; 32 MiB × 4
+  staging slots, 128 MiB private slice). Keep those patches in sync when
+  relinking `libvulkan`.
+- The Vulkan shim currently logs verbose diagnostics to `/data/tessel/vk_shim.log`
+  and enables Mesa info logging to `/data/tessel/mesa.log`; reduce later if desired.
+
+## JDK / JNA / libffi notes
+
+- The Orbis JDK 25 runtime is at `/data/tessel/jre/25/`. `src/jvm_runner.cpp` loads
+  `lib/server/libjvm.prx` and calls the repo's PRX contract hook exports.
+- To keep LWJGL's platform detection working, the launcher passes
+  `-Dos.name=FreeBSD`. The Orbis JDK's `jdk.net.ExtendedSocketOptions` checks for
+  `"Orbis"`, so online/multiplayer/LAN discovery needs the minimal
+  `jdk.net.BsdSocketOptions` patch class under `/data/tessel/jdkpatch` and
+  `--patch-module=jdk.net=/data/tessel/jdkpatch` in `/data/tessel/jvm_extra.txt`
+  (and eventually in the launcher package).
+- `liblwjgl` overrides `SharedLibraryUtil.getLibraryPath` with a handle/path
+  registry and refcounted dlopen/dlclose because Orbis libc's
+  `dl_iterate_phdr(NULL auxv)` faults.
+- `libvulkan.so.1` loader behavior is RADV's ICD entry plus the shim; LWJGL's
+  `VK.getInstanceProcAddr` and SDL's Vulkan bridge share the already-loaded
+  module.

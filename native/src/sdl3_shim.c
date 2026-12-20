@@ -1,0 +1,1884 @@
+/* Minimal SDL3 shim for the PS4 Minecraft launcher.
+ * Real implementations for the functions Minecraft calls; the remaining LWJGL
+ * entry points are generated stubs in sdl_stubs.c.
+ * GL is EGL (Mesa zink/RADV), display is the fixed 1920x1080 scan-out, input is
+ * the DualShock 4 via scePad. Logging goes to /data/tessel/sdl.log. */
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>
+#include <EGL/egl.h>
+#include <stddef.h>
+#include <orbis_log.h>
+#include <orbis/libkernel.h>
+#include <orbis/Pad.h>
+#include <orbis/UserService.h>
+#include <orbis/ImeDialog.h>
+#include <orbis/CommonDialog.h>
+#include <orbis/Sysmodule.h>
+#include <orbis/SystemService.h>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#define SLOG_PATH "/data/tessel/sdl.log"
+#define O_WRONLY 1
+#define O_APPEND 0x8
+#define O_CREAT 0x200
+
+static void slog_write(const char *b, int n) {
+    if (n <= 0) return;
+    if (n > 512) n = 512;
+    sceKernelDebugOutText(0, b);
+    int fd = sceKernelOpen(SLOG_PATH, O_WRONLY | O_APPEND | O_CREAT, 0666);
+    if (fd >= 0) {
+        sceKernelWrite(fd, b, (size_t)n);
+        sceKernelClose(fd);
+    }
+}
+
+static void slog(const char *fmt, ...) {
+    char b[512];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(b, sizeof b, fmt, ap);
+    va_end(ap);
+    slog_write(b, n);
+}
+
+static void orbis_slog(const char *fmt, va_list ap) {
+    char b[512];
+    int n = vsnprintf(b, sizeof b, fmt, ap);
+    slog_write(b, n);
+}
+
+static char g_error[256] = "";
+
+static void set_error(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(g_error, sizeof g_error, fmt, ap);
+    va_end(ap);
+}
+
+/* ---- time ---- */
+static Uint64 g_start_ns;
+
+static Uint64 mono_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (Uint64)ts.tv_sec * 1000000000ull + (Uint64)ts.tv_nsec;
+}
+
+Uint64 SDL_GetTicksNS(void) {
+    if (!g_start_ns) g_start_ns = mono_ns();
+    return mono_ns() - g_start_ns;
+}
+
+/* ---- memory ---- */
+void SDL_free(void *mem) { free(mem); }
+
+const char *SDL_GetError(void) { return g_error; }
+
+/* ---- display ---- */
+static SDL_DisplayMode g_mode = {
+    .displayID = 1,
+    .format = SDL_PIXELFORMAT_RGBA8888,
+    .w = 1920,
+    .h = 1080,
+    .pixel_density = 1.0f,
+    .refresh_rate = 60.0f,
+    .refresh_rate_numerator = 60,
+    .refresh_rate_denominator = 1,
+};
+
+SDL_DisplayID *SDL_GetDisplays(int *count) {
+    SDL_DisplayID *ids = (SDL_DisplayID *)malloc(sizeof(SDL_DisplayID));
+    if (!ids) return NULL;
+    ids[0] = 1;
+    if (count) *count = 1;
+    return ids;
+}
+
+SDL_DisplayID SDL_GetPrimaryDisplay(void) { return 1; }
+
+const char *SDL_GetDisplayName(SDL_DisplayID displayID) {
+    (void)displayID;
+    return "PS4";
+}
+
+bool SDL_GetDisplayBounds(SDL_DisplayID displayID, SDL_Rect *rect) {
+    (void)displayID;
+    if (!rect) return false;
+    rect->x = 0;
+    rect->y = 0;
+    rect->w = 1920;
+    rect->h = 1080;
+    return true;
+}
+
+const SDL_DisplayMode *SDL_GetDesktopDisplayMode(SDL_DisplayID displayID) {
+    (void)displayID;
+    return &g_mode;
+}
+
+const SDL_DisplayMode *SDL_GetCurrentDisplayMode(SDL_DisplayID displayID) {
+    (void)displayID;
+    return &g_mode;
+}
+
+SDL_DisplayMode **SDL_GetFullscreenDisplayModes(SDL_DisplayID displayID, int *count) {
+    (void)displayID;
+    SDL_DisplayMode **modes = (SDL_DisplayMode **)malloc(sizeof(SDL_DisplayMode *));
+    if (!modes) return NULL;
+    modes[0] = &g_mode;
+    if (count) *count = 1;
+    return modes;
+}
+
+bool SDL_GetClosestFullscreenDisplayMode(SDL_DisplayID displayID, int w, int h,
+                                         float refresh_rate, bool include_high_density_modes,
+                                         SDL_DisplayMode *closest) {
+    (void)displayID;
+    (void)w;
+    (void)h;
+    (void)refresh_rate;
+    (void)include_high_density_modes;
+    if (!closest) return false;
+    *closest = g_mode;
+    return true;
+}
+
+const char *SDL_GetCurrentVideoDriver(void) { return "orbis"; }
+const char *SDL_GetPlatform(void) { return "Linux"; }
+
+void *SDL_GetPointerProperty(SDL_PropertiesID props, const char *name, void *default_value) {
+    (void)props;
+    (void)name;
+    return default_value;
+}
+
+/* ---- windows ---- */
+typedef struct {
+    Uint32 id;
+    SDL_WindowFlags flags;
+    int w, h, minw, minh, maxw, maxh, x, y;
+    char title[256];
+    bool alive;
+} SWin;
+
+#define MAX_WINS 16
+static SWin *g_wins[MAX_WINS];
+static Uint32 g_next_win_id = 1;
+static SWin *g_main_win;
+static SWin *g_input_win;
+static SDL_DisplayMode g_fs_mode;
+static bool g_has_fs_mode;
+
+static SWin *as_win(SDL_Window *w) { return (SWin *)w; }
+
+static SWin *find_win_by_id(Uint32 id) {
+    for (int i = 0; i < MAX_WINS; i++)
+        if (g_wins[i] && g_wins[i]->alive && g_wins[i]->id == id) return g_wins[i];
+    return NULL;
+}
+
+SDL_Window *SDL_CreateWindow(const char *title, int w, int h, SDL_WindowFlags flags) {
+    SWin *win = (SWin *)calloc(1, sizeof(SWin));
+    if (!win) {
+        set_error("out of memory creating window");
+        return NULL;
+    }
+    win->id = g_next_win_id++;
+    win->flags = flags;
+    win->w = w;
+    win->h = h;
+    win->minw = 320;
+    win->minh = 240;
+    win->alive = true;
+    if (title) {
+        strncpy(win->title, title, sizeof(win->title) - 1);
+    }
+    int slot = -1;
+    for (int i = 0; i < MAX_WINS; i++) {
+        if (!g_wins[i]) { slot = i; break; }
+    }
+    if (slot < 0) {
+        free(win);
+        set_error("too many windows");
+        return NULL;
+    }
+    g_wins[slot] = win;
+    if (flags & SDL_WINDOW_RESIZABLE) g_main_win = win;
+    slog("[sdl] CreateWindow '%s' %dx%d flags=0x%llx id=%u\n", title ? title : "", w, h,
+         (unsigned long long)flags, win->id);
+    return (SDL_Window *)win;
+}
+
+void SDL_DestroyWindow(SDL_Window *window) {
+    SWin *win = as_win(window);
+    if (!win || !win->alive) return;
+    win->alive = false;
+    if (g_main_win == win) g_main_win = NULL;
+    if (g_input_win == win) g_input_win = NULL;
+    slog("[sdl] DestroyWindow id=%u\n", win->id);
+}
+
+SDL_PropertiesID SDL_GetWindowProperties(SDL_Window *window) { (void)window; return 0; }
+
+bool SDL_GetWindowPosition(SDL_Window *window, int *x, int *y) {
+    SWin *win = as_win(window);
+    if (!win) return false;
+    if (x) *x = win->x;
+    if (y) *y = win->y;
+    return true;
+}
+
+bool SDL_SetWindowPosition(SDL_Window *window, int x, int y) {
+    SWin *win = as_win(window);
+    if (!win) return false;
+    if (x != SDL_WINDOWPOS_CENTERED && x != SDL_WINDOWPOS_UNDEFINED) win->x = x;
+    if (y != SDL_WINDOWPOS_CENTERED && y != SDL_WINDOWPOS_UNDEFINED) win->y = y;
+    return true;
+}
+
+bool SDL_GetWindowSizeInPixels(SDL_Window *window, int *w, int *h) {
+    if (!window) return false;
+    if (w) *w = 1920;
+    if (h) *h = 1080;
+    return true;
+}
+
+bool SDL_GetWindowSize(SDL_Window *window, int *w, int *h) {
+    if (!window) return false;
+    if (w) *w = 1920;
+    if (h) *h = 1080;
+    return true;
+}
+
+bool SDL_SetWindowSize(SDL_Window *window, int w, int h) {
+    SWin *win = as_win(window);
+    if (!win) return false;
+    win->w = w;
+    win->h = h;
+    return true;
+}
+
+float SDL_GetWindowPixelDensity(SDL_Window *window) { (void)window; return 1.0f; }
+
+SDL_WindowFlags SDL_GetWindowFlags(SDL_Window *window) {
+    SWin *win = as_win(window);
+    return win ? win->flags : 0;
+}
+
+SDL_Window *SDL_GetWindowFromEvent(const SDL_Event *event) {
+    if (!event) return NULL;
+    Uint32 id = 0;
+    switch (event->type) {
+        case SDL_EVENT_KEY_DOWN:
+        case SDL_EVENT_KEY_UP:
+            id = event->key.windowID;
+            break;
+        case SDL_EVENT_TEXT_EDITING:
+            id = event->edit.windowID;
+            break;
+        case SDL_EVENT_TEXT_INPUT:
+            id = event->text.windowID;
+            break;
+        case SDL_EVENT_MOUSE_MOTION:
+            id = event->motion.windowID;
+            break;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            id = event->button.windowID;
+            break;
+        case SDL_EVENT_MOUSE_WHEEL:
+            id = event->wheel.windowID;
+            break;
+        default:
+            break;
+    }
+    SWin *win = find_win_by_id(id);
+    if (win) return (SDL_Window *)win;
+    if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_KEY_UP ||
+        event->type == SDL_EVENT_MOUSE_MOTION || event->type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+        event->type == SDL_EVENT_MOUSE_BUTTON_UP || event->type == SDL_EVENT_MOUSE_WHEEL ||
+        event->type == SDL_EVENT_TEXT_INPUT || event->type == SDL_EVENT_TEXT_EDITING)
+        return g_main_win ? (SDL_Window *)g_main_win : (SDL_Window *)g_input_win;
+    return NULL;
+}
+
+SDL_DisplayID SDL_GetDisplayForWindow(SDL_Window *window) {
+    (void)window;
+    return 1;
+}
+
+bool SDL_ShowWindow(SDL_Window *window) {
+    SWin *win = as_win(window);
+    if (!win) return false;
+    win->flags &= ~SDL_WINDOW_HIDDEN;
+    if (win->flags & SDL_WINDOW_RESIZABLE) g_main_win = win;
+    g_input_win = win;
+    slog("[sdl] ShowWindow id=%u flags=0x%llx\n", win->id, (unsigned long long)win->flags);
+    return true;
+}
+
+bool SDL_HideWindow(SDL_Window *window) {
+    SWin *win = as_win(window);
+    if (!win) return false;
+    win->flags |= SDL_WINDOW_HIDDEN;
+    return true;
+}
+
+bool SDL_SetWindowTitle(SDL_Window *window, const char *title) {
+    SWin *win = as_win(window);
+    if (!win) return false;
+    if (title) strncpy(win->title, title, sizeof(win->title) - 1);
+    return true;
+}
+
+bool SDL_SetWindowIcon(SDL_Window *window, SDL_Surface *icon) {
+    (void)window;
+    (void)icon;
+    return true;
+}
+
+bool SDL_SetWindowMinimumSize(SDL_Window *window, int w, int h) {
+    SWin *win = as_win(window);
+    if (!win) return false;
+    win->minw = w;
+    win->minh = h;
+    return true;
+}
+
+bool SDL_SetWindowMaximumSize(SDL_Window *window, int w, int h) {
+    SWin *win = as_win(window);
+    if (!win) return false;
+    win->maxw = w;
+    win->maxh = h;
+    return true;
+}
+
+bool SDL_SetWindowBordered(SDL_Window *window, bool bordered) {
+    SWin *win = as_win(window);
+    if (!win) return false;
+    if (bordered) win->flags &= ~SDL_WINDOW_BORDERLESS;
+    else win->flags |= SDL_WINDOW_BORDERLESS;
+    return true;
+}
+
+bool SDL_SetWindowFullscreen(SDL_Window *window, bool fullscreen) {
+    SWin *win = as_win(window);
+    if (!win) return false;
+    if (fullscreen) win->flags |= SDL_WINDOW_FULLSCREEN;
+    else win->flags &= ~SDL_WINDOW_FULLSCREEN;
+    return true;
+}
+
+bool SDL_SetWindowFullscreenMode(SDL_Window *window, const SDL_DisplayMode *mode) {
+    (void)window;
+    if (mode) {
+        g_fs_mode = *mode;
+        g_has_fs_mode = true;
+    } else {
+        g_has_fs_mode = false;
+    }
+    return true;
+}
+
+const SDL_DisplayMode *SDL_GetWindowFullscreenMode(SDL_Window *window) {
+    SWin *win = as_win(window);
+    if (win && (win->flags & SDL_WINDOW_FULLSCREEN) && g_has_fs_mode) return &g_fs_mode;
+    return NULL;
+}
+
+bool SDL_SetWindowMouseGrab(SDL_Window *window, bool grabbed) {
+    SWin *win = as_win(window);
+    if (!win) return false;
+    if (grabbed) win->flags |= SDL_WINDOW_MOUSE_GRABBED;
+    else win->flags &= ~SDL_WINDOW_MOUSE_GRABBED;
+    return true;
+}
+
+bool SDL_RestoreWindow(SDL_Window *window) {
+    SWin *win = as_win(window);
+    if (!win) return false;
+    win->flags &= ~(SDL_WINDOW_MINIMIZED | SDL_WINDOW_MAXIMIZED);
+    return true;
+}
+
+bool SDL_SyncWindow(SDL_Window *window) { return window != NULL; }
+
+/* ---- surfaces / pixels ---- */
+typedef struct {
+    Uint32 flags;      /* @0 */
+    Uint32 format;     /* @4 */
+    int w;             /* @8 */
+    int h;             /* @12 */
+    int pitch;         /* @16 */
+    Uint32 _pad;       /* @20 */
+    void *pixels;      /* @24 */
+    Uint32 _rest[4];   /* pad to 48 */
+} SSurface;
+
+SDL_Surface *SDL_CreateSurfaceFrom(int width, int height, SDL_PixelFormat format,
+                                   void *pixels, int pitch) {
+    SSurface *s = (SSurface *)calloc(1, sizeof(SSurface));
+    if (!s) {
+        set_error("out of memory creating surface");
+        return NULL;
+    }
+    s->format = format;
+    s->w = width;
+    s->h = height;
+    s->pitch = pitch;
+    s->pixels = pixels;
+    s->flags = SDL_SURFACE_PREALLOCATED;
+    return (SDL_Surface *)s;
+}
+
+void SDL_DestroySurface(SDL_Surface *surface) { free(surface); }
+
+bool SDL_AddSurfaceAlternateImage(SDL_Surface *surface, SDL_Surface *image) {
+    (void)surface;
+    (void)image;
+    return true;
+}
+
+static SDL_PixelFormatDetails g_pf_details;
+
+const SDL_PixelFormatDetails *SDL_GetPixelFormatDetails(SDL_PixelFormat format) {
+    memset(&g_pf_details, 0, sizeof g_pf_details);
+    g_pf_details.format = format;
+    switch (format) {
+        case SDL_PIXELFORMAT_RGBA8888:
+            g_pf_details.bits_per_pixel = 32;
+            g_pf_details.bytes_per_pixel = 4;
+            g_pf_details.Rmask = 0xFF000000u;
+            g_pf_details.Gmask = 0x00FF0000u;
+            g_pf_details.Bmask = 0x0000FF00u;
+            g_pf_details.Amask = 0x000000FFu;
+            g_pf_details.Rshift = 24;
+            g_pf_details.Gshift = 16;
+            g_pf_details.Bshift = 8;
+            g_pf_details.Ashift = 0;
+            g_pf_details.Rbits = g_pf_details.Gbits = g_pf_details.Bbits = g_pf_details.Abits = 8;
+            break;
+        case SDL_PIXELFORMAT_ABGR8888:
+            g_pf_details.bits_per_pixel = 32;
+            g_pf_details.bytes_per_pixel = 4;
+            g_pf_details.Rmask = 0x000000FFu;
+            g_pf_details.Gmask = 0x0000FF00u;
+            g_pf_details.Bmask = 0x00FF0000u;
+            g_pf_details.Amask = 0xFF000000u;
+            g_pf_details.Rshift = 0;
+            g_pf_details.Gshift = 8;
+            g_pf_details.Bshift = 16;
+            g_pf_details.Ashift = 24;
+            g_pf_details.Rbits = g_pf_details.Gbits = g_pf_details.Bbits = g_pf_details.Abits = 8;
+            break;
+        case SDL_PIXELFORMAT_ARGB8888:
+            g_pf_details.bits_per_pixel = 32;
+            g_pf_details.bytes_per_pixel = 4;
+            g_pf_details.Rmask = 0x00FF0000u;
+            g_pf_details.Gmask = 0x0000FF00u;
+            g_pf_details.Bmask = 0x000000FFu;
+            g_pf_details.Amask = 0xFF000000u;
+            g_pf_details.Rshift = 16;
+            g_pf_details.Gshift = 8;
+            g_pf_details.Bshift = 0;
+            g_pf_details.Ashift = 24;
+            g_pf_details.Rbits = g_pf_details.Gbits = g_pf_details.Bbits = g_pf_details.Abits = 8;
+            break;
+        case SDL_PIXELFORMAT_XRGB8888:
+        case SDL_PIXELFORMAT_RGBX8888:
+            g_pf_details.bits_per_pixel = 32;
+            g_pf_details.bytes_per_pixel = 4;
+            g_pf_details.Rmask = (format == SDL_PIXELFORMAT_XRGB8888) ? 0x00FF0000u : 0xFF000000u;
+            g_pf_details.Gmask = 0x0000FF00u;
+            g_pf_details.Bmask = (format == SDL_PIXELFORMAT_XRGB8888) ? 0x000000FFu : 0x0000FF00u;
+            g_pf_details.Rbits = g_pf_details.Gbits = g_pf_details.Bbits = 8;
+            g_pf_details.Rshift = 16;
+            g_pf_details.Gshift = 8;
+            g_pf_details.Bshift = 0;
+            break;
+        default:
+            break;
+    }
+    return &g_pf_details;
+}
+
+/* ---- GL / EGL ---- */
+static EGLDisplay g_egl_dpy = EGL_NO_DISPLAY;
+static EGLConfig g_egl_cfg;
+static EGLSurface g_egl_surf = EGL_NO_SURFACE;
+static EGLContext g_egl_ctx = EGL_NO_CONTEXT;
+static bool g_gl_loaded;
+static int g_gl_attr[64];
+static SWin *g_gl_window;
+
+static void gl_attr_defaults(void) {
+    for (int i = 0; i < 64; i++) g_gl_attr[i] = 0;
+    g_gl_attr[SDL_GL_RED_SIZE] = 8;
+    g_gl_attr[SDL_GL_GREEN_SIZE] = 8;
+    g_gl_attr[SDL_GL_BLUE_SIZE] = 8;
+    g_gl_attr[SDL_GL_ALPHA_SIZE] = 8;
+    g_gl_attr[SDL_GL_DEPTH_SIZE] = 24;
+    g_gl_attr[SDL_GL_STENCIL_SIZE] = 8;
+    g_gl_attr[SDL_GL_DOUBLEBUFFER] = 1;
+    g_gl_attr[SDL_GL_CONTEXT_MAJOR_VERSION] = 3;
+    g_gl_attr[SDL_GL_CONTEXT_MINOR_VERSION] = 3;
+    g_gl_attr[SDL_GL_CONTEXT_PROFILE_MASK] = SDL_GL_CONTEXT_PROFILE_CORE;
+}
+
+bool SDL_GL_LoadLibrary(const char *path) {
+    (void)path;
+    if (g_gl_loaded) return true;
+    if (!g_start_ns) g_start_ns = mono_ns();
+    slog("[sdl] GL_LoadLibrary enter (build 2)\n");
+    slog("[sdl] eglGetDisplay enter\n");
+    g_egl_dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    slog("[sdl] eglGetDisplay -> %p\n", (void *)g_egl_dpy);
+    if (g_egl_dpy == EGL_NO_DISPLAY) {
+        set_error("eglGetDisplay failed");
+        slog("[sdl] eglGetDisplay failed\n");
+        return false;
+    }
+    EGLint emaj = 0, emin = 0;
+    slog("[sdl] eglInitialize enter\n");
+    EGLBoolean init_ok = eglInitialize(g_egl_dpy, &emaj, &emin);
+    slog("[sdl] eglInitialize -> %d err=0x%x ver=%d.%d\n", (int)init_ok,
+         (int)eglGetError(), (int)emaj, (int)emin);
+    if (!init_ok) {
+        set_error("eglInitialize failed 0x%x", eglGetError());
+        slog("[sdl] eglInitialize failed 0x%x\n", eglGetError());
+        return false;
+    }
+    slog("[sdl] eglQueryString enter\n");
+    const char *vendor = eglQueryString(g_egl_dpy, EGL_VENDOR);
+    const char *version = eglQueryString(g_egl_dpy, EGL_VERSION);
+    const char *apis = eglQueryString(g_egl_dpy, EGL_CLIENT_APIS);
+    slog("[sdl] EGL %d.%d vendor=%s version=%s apis=%s\n", (int)emaj, (int)emin,
+         vendor ? vendor : "?", version ? version : "?", apis ? apis : "?");
+    slog("[sdl] eglBindAPI enter\n");
+    EGLBoolean bind_ok = eglBindAPI(EGL_OPENGL_API);
+    slog("[sdl] eglBindAPI OpenGL -> %d err=0x%x\n", (int)bind_ok, (int)eglGetError());
+    if (!bind_ok) {
+        set_error("eglBindAPI(OpenGL) failed 0x%x", eglGetError());
+        slog("[sdl] eglBindAPI OpenGL failed 0x%x (client apis=%s)\n", eglGetError(),
+             apis ? apis : "?");
+        return false;
+    }
+    static const EGLint cfg_attrs[] = {
+        EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+        EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT,
+        EGL_RED_SIZE, 8,
+        EGL_GREEN_SIZE, 8,
+        EGL_BLUE_SIZE, 8,
+        EGL_DEPTH_SIZE, 24,
+        EGL_NONE,
+    };
+    EGLint n = 0;
+    slog("[sdl] eglChooseConfig enter\n");
+    EGLBoolean cfg_ok = eglChooseConfig(g_egl_dpy, cfg_attrs, &g_egl_cfg, 1, &n);
+    slog("[sdl] eglChooseConfig -> %d n=%d err=0x%x\n", (int)cfg_ok, (int)n,
+         (int)eglGetError());
+    if (!cfg_ok || n < 1) {
+        set_error("eglChooseConfig failed (n=%d err=0x%x)", (int)n, eglGetError());
+        slog("[sdl] eglChooseConfig failed n=%d err=0x%x\n", (int)n, eglGetError());
+        return false;
+    }
+    slog("[sdl] EGL config ok\n");
+    g_gl_loaded = true;
+    return true;
+}
+
+void SDL_GL_UnloadLibrary(void) { /* keep the EGL display alive for the process */ }
+
+static bool ensure_egl_surface(void) {
+    if (g_egl_surf != EGL_NO_SURFACE) return true;
+    g_egl_surf = eglCreateWindowSurface(g_egl_dpy, g_egl_cfg, (EGLNativeWindowType)1, NULL);
+    if (g_egl_surf == EGL_NO_SURFACE) {
+        set_error("eglCreateWindowSurface failed 0x%x", eglGetError());
+        slog("[sdl] eglCreateWindowSurface failed 0x%x\n", eglGetError());
+        return false;
+    }
+    EGLint sw = 0, sh = 0;
+    eglQuerySurface(g_egl_dpy, g_egl_surf, EGL_WIDTH, &sw);
+    eglQuerySurface(g_egl_dpy, g_egl_surf, EGL_HEIGHT, &sh);
+    slog("[sdl] EGL surface %dx%d\n", (int)sw, (int)sh);
+    return true;
+}
+
+bool SDL_GL_SetAttribute(SDL_GLAttr attr, int value) {
+    if ((unsigned)attr < 64) g_gl_attr[attr] = value;
+    return true;
+}
+
+bool SDL_GL_GetAttribute(SDL_GLAttr attr, int *value) {
+    if (!value) return false;
+    int v = 0;
+    if ((unsigned)attr < 64) v = g_gl_attr[attr];
+    if (attr == SDL_GL_CONTEXT_MAJOR_VERSION && v == 0) v = 3;
+    if (attr == SDL_GL_CONTEXT_MINOR_VERSION && v == 0) v = 3;
+    if (attr == SDL_GL_CONTEXT_PROFILE_MASK && v == 0) v = SDL_GL_CONTEXT_PROFILE_CORE;
+    *value = v;
+    return true;
+}
+
+SDL_GLContext SDL_GL_CreateContext(SDL_Window *window) {
+    if (!g_gl_loaded) {
+        if (!SDL_GL_LoadLibrary(NULL)) return NULL;
+    }
+    if (!ensure_egl_surface()) return NULL;
+    EGLint major = g_gl_attr[SDL_GL_CONTEXT_MAJOR_VERSION];
+    EGLint minor = g_gl_attr[SDL_GL_CONTEXT_MINOR_VERSION];
+    EGLint profile = g_gl_attr[SDL_GL_CONTEXT_PROFILE_MASK];
+    if (!major) major = 3;
+    if (!minor) minor = 3;
+    if (!profile) profile = SDL_GL_CONTEXT_PROFILE_CORE;
+    EGLint attrs[16];
+    int n = 0;
+    attrs[n++] = EGL_CONTEXT_MAJOR_VERSION;
+    attrs[n++] = major;
+    attrs[n++] = EGL_CONTEXT_MINOR_VERSION;
+    attrs[n++] = minor;
+    attrs[n++] = EGL_CONTEXT_OPENGL_PROFILE_MASK;
+    attrs[n++] = (profile == SDL_GL_CONTEXT_PROFILE_CORE)
+                     ? EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT
+                     : EGL_CONTEXT_OPENGL_COMPATIBILITY_PROFILE_BIT;
+    attrs[n++] = EGL_NONE;
+    EGLContext ctx = eglCreateContext(g_egl_dpy, g_egl_cfg, EGL_NO_CONTEXT, attrs);
+    if (ctx == EGL_NO_CONTEXT) {
+        set_error("eglCreateContext(%d.%d) failed 0x%x", (int)major, (int)minor, eglGetError());
+        slog("[sdl] eglCreateContext(%d.%d) failed 0x%x\n", (int)major, (int)minor, eglGetError());
+        return NULL;
+    }
+    slog("[sdl] eglCreateContext(%d.%d core) -> %p\n", (int)major, (int)minor, (void *)ctx);
+    if (!eglMakeCurrent(g_egl_dpy, g_egl_surf, g_egl_surf, ctx)) {
+        slog("[sdl] eglMakeCurrent after create failed 0x%x\n", eglGetError());
+    }
+    g_egl_ctx = ctx;
+    g_gl_window = as_win(window);
+    return (SDL_GLContext)ctx;
+}
+
+bool SDL_GL_MakeCurrent(SDL_Window *window, SDL_GLContext context) {
+    if (!g_gl_loaded || g_egl_dpy == EGL_NO_DISPLAY) return false;
+    if (!window || !context) {
+        if (!eglMakeCurrent(g_egl_dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT)) {
+            slog("[sdl] eglMakeCurrent(NULL) failed 0x%x\n", eglGetError());
+            return false;
+        }
+        g_gl_window = NULL;
+        return true;
+    }
+    if (!ensure_egl_surface()) return false;
+    if (!eglMakeCurrent(g_egl_dpy, g_egl_surf, g_egl_surf, (EGLContext)context)) {
+        set_error("eglMakeCurrent failed 0x%x", eglGetError());
+        slog("[sdl] eglMakeCurrent failed 0x%x\n", eglGetError());
+        return false;
+    }
+    g_gl_window = as_win(window);
+    return true;
+}
+
+bool SDL_GL_DestroyContext(SDL_GLContext context) {
+    if (!context) return true;
+    EGLContext ctx = (EGLContext)context;
+    if (ctx == g_egl_ctx) {
+        eglMakeCurrent(g_egl_dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        g_egl_ctx = EGL_NO_CONTEXT;
+    }
+    eglDestroyContext(g_egl_dpy, ctx);
+    return true;
+}
+
+SDL_FunctionPointer SDL_GL_GetProcAddress(const char *proc) {
+    if (!proc) return NULL;
+    if (g_egl_dpy == EGL_NO_DISPLAY) {
+        if (!g_gl_loaded && !SDL_GL_LoadLibrary(NULL)) return NULL;
+    }
+    return (SDL_FunctionPointer)eglGetProcAddress(proc);
+}
+
+bool SDL_GL_SetSwapInterval(int interval) {
+    if (!g_gl_loaded || g_egl_dpy == EGL_NO_DISPLAY) return false;
+    return eglSwapInterval(g_egl_dpy, interval) == EGL_TRUE;
+}
+
+static void draw_software_cursor(void);
+
+bool SDL_GL_SwapWindow(SDL_Window *window) {
+    (void)window;
+    if (!g_gl_loaded || g_egl_dpy == EGL_NO_DISPLAY || g_egl_surf == EGL_NO_SURFACE) return false;
+    draw_software_cursor();
+    if (!eglSwapBuffers(g_egl_dpy, g_egl_surf)) {
+        set_error("eglSwapBuffers failed 0x%x", eglGetError());
+        return false;
+    }
+    return true;
+}
+
+/* ---- event queue ---- */
+#define EVQ_SIZE 256
+static SDL_Event g_evq[EVQ_SIZE];
+static int g_evq_head, g_evq_tail, g_evq_count;
+
+static void push_event(const SDL_Event *ev) {
+    if (g_evq_count >= EVQ_SIZE) return;
+    g_evq[g_evq_tail] = *ev;
+    g_evq_tail = (g_evq_tail + 1) % EVQ_SIZE;
+    g_evq_count++;
+}
+
+static bool pop_event(SDL_Event *ev) {
+    if (g_evq_count <= 0) return false;
+    if (ev) *ev = g_evq[g_evq_head];
+    g_evq_head = (g_evq_head + 1) % EVQ_SIZE;
+    g_evq_count--;
+    return true;
+}
+
+void SDL_FlushEvents(Uint32 minType, Uint32 maxType) {
+    int n = g_evq_count;
+    for (int i = 0; i < n; i++) {
+        SDL_Event ev;
+        if (!pop_event(&ev)) break;
+        if (ev.type < minType || ev.type > maxType) push_event(&ev);
+    }
+}
+
+/* ---- input ---- */
+static bool g_keys[SDL_SCANCODE_COUNT];
+static SDL_Keymod g_modstate;
+static float g_mouse_x = 960.0f, g_mouse_y = 540.0f;
+static Uint32 g_mouse_buttons; /* SDL button masks: 1 left, 2 middle, 4 right */
+static bool g_relative_mouse;
+static bool g_text_input_active;
+static bool g_ime_running;
+static bool g_ime_pending;
+static bool g_ime_needs_neutral;
+static char *g_clipboard;
+static int g_pad_fd = -1;
+static bool g_pad_tried;
+static OrbisPadData g_pad;
+static bool g_pad_left_down, g_pad_right_down;
+static Uint64 g_last_pump;
+static SDL_Cursor *g_cursor;
+static bool g_cursor_visible = true;
+/* Exported by libvulkan's Orbis WSI; draws the in-menu software cursor into the
+ * linear swapchain image because the Vulkan path has no GL swap hook. */
+static void (*g_vk_cursor_state_fn)(int, int, int);
+
+static void sync_vk_cursor_state(void) {
+    if (g_vk_cursor_state_fn)
+        g_vk_cursor_state_fn((int)(g_mouse_x + 0.5f), (int)(g_mouse_y + 0.5f),
+                             (g_cursor_visible && !g_relative_mouse && !g_ime_running &&
+                              !g_ime_pending) ? 1 : 0);
+}
+
+static Uint32 input_window_id(void) {
+    if (g_input_win && g_input_win->alive) return g_input_win->id;
+    if (g_main_win && g_main_win->alive) return g_main_win->id;
+    for (int i = 0; i < MAX_WINS; i++)
+        if (g_wins[i] && g_wins[i]->alive) return g_wins[i]->id;
+    return 0;
+}
+
+/* ---- PS4 on-screen keyboard (IME dialog) ---- */
+enum { IME_MAX_TEXT = 256 };
+static uint16_t g_ime_text[IME_MAX_TEXT + 1] __attribute__((aligned(4)));
+static uint16_t g_ime_title[64] __attribute__((aligned(4)));
+static uint16_t g_ime_placeholder[128] __attribute__((aligned(4)));
+static char g_ime_utf8[IME_MAX_TEXT * 3 + 1];
+static bool g_ime_ready;
+static Uint64 g_ime_started_ns;
+static uint32_t g_ime_dbg_buttons;
+static uint32_t g_ime_none_runs;
+static uint32_t g_ime_opened;
+static int32_t g_ime_user = ORBIS_USER_SERVICE_USER_ID_SYSTEM;
+
+static void ime_ascii_to_utf16(const char *s, uint16_t *out, size_t out_count) {
+    if (!out || out_count == 0) return;
+    size_t o = 0;
+    if (s) {
+        for (size_t i = 0; s[i] && o + 1 < out_count; i++) {
+            unsigned char c = (unsigned char)s[i];
+            out[o++] = (c < 0x80) ? (uint16_t)c : (uint16_t)'?';
+        }
+    }
+    out[o] = 0;
+}
+
+static void ime_utf16_to_utf8(char *out, size_t out_sz) {
+    if (!out || out_sz == 0) return;
+    size_t o = 0;
+    for (size_t i = 0; i < IME_MAX_TEXT && g_ime_text[i]; i++) {
+        uint32_t c = g_ime_text[i];
+        if (c >= 0xD800 && c <= 0xDBFF) {
+            if (i + 1 < IME_MAX_TEXT) {
+                uint32_t lo = g_ime_text[i + 1];
+                if (lo >= 0xDC00 && lo <= 0xDFFF) {
+                    c = 0x10000 + ((c - 0xD800) << 10) + (lo - 0xDC00);
+                    i++;
+                } else {
+                    continue;
+                }
+            } else {
+                continue;
+            }
+        } else if (c >= 0xDC00 && c <= 0xDFFF) {
+            continue;
+        }
+        if (c < 0x80) {
+            if (o + 1 >= out_sz) break;
+            out[o++] = (char)c;
+        } else if (c < 0x800) {
+            if (o + 2 >= out_sz) break;
+            out[o++] = (char)(0xC0 | (c >> 6));
+            out[o++] = (char)(0x80 | (c & 0x3F));
+        } else if (c < 0x10000) {
+            if (o + 3 >= out_sz) break;
+            out[o++] = (char)(0xE0 | (c >> 12));
+            out[o++] = (char)(0x80 | ((c >> 6) & 0x3F));
+            out[o++] = (char)(0x80 | (c & 0x3F));
+        } else {
+            if (o + 4 >= out_sz) break;
+            out[o++] = (char)(0xF0 | (c >> 18));
+            out[o++] = (char)(0x80 | ((c >> 12) & 0x3F));
+            out[o++] = (char)(0x80 | ((c >> 6) & 0x3F));
+            out[o++] = (char)(0x80 | (c & 0x3F));
+        }
+    }
+    out[o] = 0;
+}
+
+static bool ime_init(void) {
+    if (g_ime_ready) return true;
+    int32_t user_rc = sceUserServiceInitialize(NULL);
+    int32_t uid = ORBIS_USER_SERVICE_USER_ID_INVALID;
+    int32_t iu_rc = sceUserServiceGetInitialUser(&uid);
+    if (iu_rc == 0 && uid != ORBIS_USER_SERVICE_USER_ID_INVALID)
+        g_ime_user = uid;
+    int32_t m1 = sceSysmoduleLoadModule(ORBIS_SYSMODULE_LIBIME);
+    int32_t m2 = sceSysmoduleLoadModule(ORBIS_SYSMODULE_IME_DIALOG);
+    int32_t cd = sceCommonDialogInitialize();
+    int32_t eba = -1;
+    int32_t eba_rc = sceSystemServiceParamGetInt(ORBIS_SYSTEM_SERVICE_PARAM_ID_ENTER_BUTTON_ASSIGN, &eba);
+    slog("[sdl] ime: init userService=0x%08x initialUser=0x%08x(id %d) libime=0x%08x "
+         "imeDialog=0x%08x commonDialog=0x%08x enterAssign=0x%08x/%d\n",
+         (unsigned)user_rc, (unsigned)iu_rc, (int)g_ime_user,
+         (unsigned)m1, (unsigned)m2, (unsigned)cd, (unsigned)eba_rc, (int)eba);
+    g_ime_ready = (m2 == 0);
+    if (!g_ime_ready)
+        slog("[sdl] ime: IME_DIALOG sysmodule did not load; no on-screen keyboard\n");
+    return g_ime_ready;
+}
+
+static int32_t ime_raw_init(void) {
+    OrbisImeDialogSetting p;
+    memset(&p, 0, sizeof p);
+    p.userId = (uint32_t)g_ime_user;
+    p.type = ORBIS_TYPE_BASIC_LATIN;
+    p.supportedLanguages = 0;
+    p.enterLabel = ORBIS_BUTTON_LABEL_DEFAULT;
+    p.inputMethod = ORBIS__DEFAULT;
+    p.filter = NULL;
+    p.option = 0;
+    p.maxTextLength = IME_MAX_TEXT;
+    p.inputTextBuffer = (wchar_t *)g_ime_text;
+    p.posx = 960.0f;
+    p.posy = 540.0f;
+    p.horizontalAlignment = ORBIS_H_CENTER;
+    p.verticalAlignment = ORBIS_V_CENTER;
+    p.placeholder = (const wchar_t *)g_ime_placeholder;
+    p.title = (const wchar_t *)g_ime_title;
+    return sceImeDialogInit(&p, NULL);
+}
+
+static bool ime_begin(void) {
+    if (!ime_init()) return false;
+    if (g_ime_running) return true;
+    memset(g_ime_text, 0, sizeof g_ime_text);
+    ime_ascii_to_utf16("Minecraft", g_ime_title, sizeof g_ime_title / sizeof g_ime_title[0]);
+    ime_ascii_to_utf16("Enter text", g_ime_placeholder,
+                       sizeof g_ime_placeholder / sizeof g_ime_placeholder[0]);
+    g_ime_needs_neutral = true;
+
+    if (g_ime_opened == 0) {
+        int32_t rc = ime_raw_init();
+        slog("[sdl] ime: panel 1 -> sceImeDialogInit 0x%08x\n", (unsigned)rc);
+        if (rc == 0) {
+            g_ime_opened++;
+            g_ime_running = true;
+            g_ime_started_ns = SDL_GetTicksNS();
+            g_ime_none_runs = 0;
+            return true;
+        }
+    }
+
+    for (uint32_t attempt = 0; attempt < 4; attempt++) {
+        if (attempt == 0) {
+            slog("[sdl] ime: plain retry\n");
+        } else if (attempt == 1) {
+            sceImeDialogForceClose();
+            int32_t t = sceImeDialogTerm();
+            slog("[sdl] ime: ForceClose+Term -> 0x%08x\n", (unsigned)t);
+        } else if (attempt == 2) {
+            int32_t t = sceImeDialogTerm();
+            slog("[sdl] ime: second Term -> 0x%08x\n", (unsigned)t);
+        } else {
+            int32_t u = sceSysmoduleUnloadModule(ORBIS_SYSMODULE_IME_DIALOG);
+            int32_t l = sceSysmoduleLoadModule(ORBIS_SYSMODULE_IME_DIALOG);
+            slog("[sdl] ime: unload+load IME_DIALOG -> 0x%08x / 0x%08x\n",
+                 (unsigned)u, (unsigned)l);
+        }
+        int32_t rc = ime_raw_init();
+        slog("[sdl] ime: panel %u attempt %u -> sceImeDialogInit 0x%08x\n",
+             (unsigned)(g_ime_opened + 1), (unsigned)attempt, (unsigned)rc);
+        if (rc == 0) {
+            g_ime_opened++;
+            g_ime_running = true;
+            g_ime_started_ns = SDL_GetTicksNS();
+            g_ime_none_runs = 0;
+            return true;
+        }
+    }
+    slog("[sdl] ime: could not raise panel after teardown ladder\n");
+    return false;
+}
+
+static void ime_close(void) {
+    if (!g_ime_running) return;
+    g_ime_needs_neutral = true;
+    sceImeDialogForceClose();
+    int32_t t = sceImeDialogTerm();
+    slog("[sdl] ime: close ForceClose+Term -> 0x%08x\n", (unsigned)t);
+    g_ime_running = false;
+    g_ime_none_runs = 0;
+    sync_vk_cursor_state();
+}
+
+static void ime_poll(void) {
+    if (!g_ime_running) return;
+    OrbisDialogStatus st = sceImeDialogGetStatus();
+    if (st == ORBIS_DIALOG_STATUS_RUNNING) {
+        g_ime_none_runs = 0;
+        return;
+    }
+    if (st != ORBIS_DIALOG_STATUS_STOPPED) {
+        if (++g_ime_none_runs < 360) return;
+        slog("[sdl] ime: NONE for %u polls; giving up\n", (unsigned)g_ime_none_runs);
+        sceImeDialogTerm();
+        g_ime_running = false;
+        g_ime_needs_neutral = true;
+        g_ime_none_runs = 0;
+        sync_vk_cursor_state();
+        return;
+    }
+    g_ime_none_runs = 0;
+
+    OrbisDialogResult res;
+    memset(&res, 0, sizeof res);
+    int32_t rc = sceImeDialogGetResult(&res);
+    bool ok = (rc == 0 && res.endstatus == ORBIS_DIALOG_OK);
+    if (ok)
+        ime_utf16_to_utf8(g_ime_utf8, sizeof g_ime_utf8);
+    else
+        g_ime_utf8[0] = 0;
+    int32_t term = sceImeDialogTerm();
+    unsigned elapsed_ms = (unsigned)((SDL_GetTicksNS() - g_ime_started_ns) / 1000000ull);
+    slog("[sdl] ime: result rc=0x%08x endstatus=%d ok=%d term=0x%08x len=%u u0=0x%04x "
+         "after %u ms\n",
+         (unsigned)rc, (int)res.endstatus, ok ? 1 : 0, (unsigned)term,
+         (unsigned)strlen(g_ime_utf8), (unsigned)g_ime_text[0], elapsed_ms);
+    g_ime_running = false;
+    g_ime_needs_neutral = true;
+    g_ime_none_runs = 0;
+    sync_vk_cursor_state();
+
+    if (ok) {
+        SDL_Event ev;
+        memset(&ev, 0, sizeof ev);
+        ev.type = SDL_EVENT_TEXT_INPUT;
+        ev.common.timestamp = SDL_GetTicksNS();
+        ev.text.windowID = input_window_id();
+        ev.text.text = g_ime_utf8;
+        push_event(&ev);
+    }
+}
+
+static void ime_shutdown(void) {
+    g_ime_pending = false;
+    if (g_ime_running) ime_close();
+}
+
+static SDL_Keycode keycode_for_scancode(SDL_Scancode sc) {
+    if (sc >= SDL_SCANCODE_A && sc <= SDL_SCANCODE_Z) return SDLK_A + (sc - SDL_SCANCODE_A);
+    if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_9) return SDLK_1 + (sc - SDL_SCANCODE_1);
+    if (sc == SDL_SCANCODE_0) return SDLK_0;
+    switch (sc) {
+        case SDL_SCANCODE_RETURN: return SDLK_RETURN;
+        case SDL_SCANCODE_ESCAPE: return SDLK_ESCAPE;
+        case SDL_SCANCODE_BACKSPACE: return SDLK_BACKSPACE;
+        case SDL_SCANCODE_TAB: return SDLK_TAB;
+        case SDL_SCANCODE_SPACE: return SDLK_SPACE;
+        case SDL_SCANCODE_MINUS: return SDLK_MINUS;
+        case SDL_SCANCODE_EQUALS: return SDLK_EQUALS;
+        case SDL_SCANCODE_LEFTBRACKET: return SDLK_LEFTBRACKET;
+        case SDL_SCANCODE_RIGHTBRACKET: return SDLK_RIGHTBRACKET;
+        case SDL_SCANCODE_BACKSLASH: return SDLK_BACKSLASH;
+        case SDL_SCANCODE_SEMICOLON: return SDLK_SEMICOLON;
+        case SDL_SCANCODE_APOSTROPHE: return SDLK_APOSTROPHE;
+        case SDL_SCANCODE_GRAVE: return SDLK_GRAVE;
+        case SDL_SCANCODE_COMMA: return SDLK_COMMA;
+        case SDL_SCANCODE_PERIOD: return SDLK_PERIOD;
+        case SDL_SCANCODE_SLASH: return SDLK_SLASH;
+        case SDL_SCANCODE_DELETE: return SDLK_DELETE;
+        case SDL_SCANCODE_RIGHT: return SDLK_RIGHT;
+        case SDL_SCANCODE_LEFT: return SDLK_LEFT;
+        case SDL_SCANCODE_DOWN: return SDLK_DOWN;
+        case SDL_SCANCODE_UP: return SDLK_UP;
+        case SDL_SCANCODE_LSHIFT: return SDLK_LSHIFT;
+        case SDL_SCANCODE_RSHIFT: return SDLK_RSHIFT;
+        case SDL_SCANCODE_LCTRL: return SDLK_LCTRL;
+        case SDL_SCANCODE_RCTRL: return SDLK_RCTRL;
+        case SDL_SCANCODE_LALT: return SDLK_LALT;
+        case SDL_SCANCODE_RALT: return SDLK_RALT;
+        case SDL_SCANCODE_F1: return SDLK_F1;
+        case SDL_SCANCODE_F2: return SDLK_F2;
+        case SDL_SCANCODE_F3: return SDLK_F3;
+        case SDL_SCANCODE_F4: return SDLK_F4;
+        case SDL_SCANCODE_F5: return SDLK_F5;
+        case SDL_SCANCODE_F6: return SDLK_F6;
+        case SDL_SCANCODE_F7: return SDLK_F7;
+        case SDL_SCANCODE_F8: return SDLK_F8;
+        case SDL_SCANCODE_F9: return SDLK_F9;
+        case SDL_SCANCODE_F10: return SDLK_F10;
+        case SDL_SCANCODE_F11: return SDLK_F11;
+        case SDL_SCANCODE_F12: return SDLK_F12;
+        default: return SDLK_UNKNOWN;
+    }
+}
+
+SDL_Keycode SDL_GetKeyFromScancode(SDL_Scancode scancode, SDL_Keymod modstate, bool key_event) {
+    (void)modstate;
+    (void)key_event;
+    return keycode_for_scancode(scancode);
+}
+
+const char *SDL_GetKeyName(SDL_Keycode key) {
+    static char name[32];
+    if (key >= SDLK_A && key <= SDLK_Z) {
+        name[0] = (char)('A' + (key - SDLK_A));
+        name[1] = 0;
+        return name;
+    }
+    if (key >= SDLK_0 && key <= SDLK_9) {
+        name[0] = (char)key;
+        name[1] = 0;
+        return name;
+    }
+    switch (key) {
+        case SDLK_SPACE: return "Space";
+        case SDLK_ESCAPE: return "Escape";
+        case SDLK_RETURN: return "Return";
+        case SDLK_BACKSPACE: return "Backspace";
+        case SDLK_TAB: return "Tab";
+        case SDLK_LSHIFT: return "Left Shift";
+        case SDLK_RSHIFT: return "Right Shift";
+        case SDLK_LCTRL: return "Left Ctrl";
+        case SDLK_RCTRL: return "Right Ctrl";
+        case SDLK_LALT: return "Left Alt";
+        case SDLK_RALT: return "Right Alt";
+        case SDLK_UP: return "Up";
+        case SDLK_DOWN: return "Down";
+        case SDLK_LEFT: return "Left";
+        case SDLK_RIGHT: return "Right";
+        case SDLK_F1: return "F1";
+        case SDLK_F2: return "F2";
+        case SDLK_F3: return "F3";
+        case SDLK_F4: return "F4";
+        case SDLK_F5: return "F5";
+        case SDLK_F6: return "F6";
+        case SDLK_F7: return "F7";
+        case SDLK_F8: return "F8";
+        case SDLK_F9: return "F9";
+        case SDLK_F10: return "F10";
+        case SDLK_F11: return "F11";
+        case SDLK_F12: return "F12";
+        case SDLK_DELETE: return "Delete";
+        case SDLK_MINUS: return "-";
+        case SDLK_EQUALS: return "=";
+        case SDLK_LEFTBRACKET: return "[";
+        case SDLK_RIGHTBRACKET: return "]";
+        case SDLK_SEMICOLON: return ";";
+        case SDLK_APOSTROPHE: return "'";
+        case SDLK_GRAVE: return "`";
+        case SDLK_COMMA: return ",";
+        case SDLK_PERIOD: return ".";
+        case SDLK_SLASH: return "/";
+        default:
+            return "Unknown";
+    }
+}
+
+static void push_key(SDL_Scancode sc, bool down) {
+    SDL_Event ev;
+    memset(&ev, 0, sizeof ev);
+    ev.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+    ev.common.timestamp = SDL_GetTicksNS();
+    ev.key.windowID = input_window_id();
+    ev.key.which = 0;
+    ev.key.scancode = sc;
+    ev.key.key = keycode_for_scancode(sc);
+    ev.key.mod = g_modstate;
+    ev.key.raw = sc;
+    ev.key.down = down;
+    ev.key.repeat = false;
+    push_event(&ev);
+}
+
+static void set_key(SDL_Scancode sc, bool down) {
+    if (sc >= SDL_SCANCODE_COUNT) return;
+    if (g_keys[sc] == down) return;
+    if (sc == SDL_SCANCODE_LSHIFT || sc == SDL_SCANCODE_RSHIFT) {
+        if (down) g_modstate |= SDL_KMOD_LSHIFT;
+        else g_modstate &= (SDL_Keymod)~SDL_KMOD_LSHIFT;
+    } else if (sc == SDL_SCANCODE_LCTRL || sc == SDL_SCANCODE_RCTRL) {
+        if (down) g_modstate |= SDL_KMOD_LCTRL;
+        else g_modstate &= (SDL_Keymod)~SDL_KMOD_LCTRL;
+    } else if (sc == SDL_SCANCODE_LALT || sc == SDL_SCANCODE_RALT) {
+        if (down) g_modstate |= SDL_KMOD_LALT;
+        else g_modstate &= (SDL_Keymod)~SDL_KMOD_LALT;
+    }
+    g_keys[sc] = down;
+    push_key(sc, down);
+}
+
+static void release_all_keys(void) {
+    for (int i = 0; i < SDL_SCANCODE_COUNT; i++)
+        if (g_keys[i]) set_key((SDL_Scancode)i, false);
+}
+
+static void set_mouse_button(int button, bool down) {
+    Uint32 mask = (button == 1) ? 1u : (button == 2 ? 2u : 4u);
+    Uint32 old = g_mouse_buttons;
+    if (down) g_mouse_buttons |= mask;
+    else g_mouse_buttons &= ~mask;
+    if ((old & mask) == (g_mouse_buttons & mask)) return;
+    SDL_Event ev;
+    memset(&ev, 0, sizeof ev);
+    ev.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+    ev.common.timestamp = SDL_GetTicksNS();
+    ev.button.windowID = input_window_id();
+    ev.button.which = 0;
+    ev.button.button = (Uint8)button;
+    ev.button.down = down;
+    ev.button.clicks = down ? 1 : 0;
+    ev.button.x = g_mouse_x;
+    ev.button.y = g_mouse_y;
+    push_event(&ev);
+}
+
+static void push_mouse_motion(float dx, float dy) {
+    if (dx == 0.0f && dy == 0.0f) return;
+    if (g_relative_mouse) {
+        g_mouse_x = 960.0f;
+        g_mouse_y = 540.0f;
+    } else {
+        g_mouse_x += dx;
+        g_mouse_y += dy;
+        if (g_mouse_x < 0) g_mouse_x = 0;
+        if (g_mouse_x > 1919) g_mouse_x = 1919;
+        if (g_mouse_y < 0) g_mouse_y = 0;
+        if (g_mouse_y > 1079) g_mouse_y = 1079;
+    }
+    SDL_Event ev;
+    memset(&ev, 0, sizeof ev);
+    ev.type = SDL_EVENT_MOUSE_MOTION;
+    ev.common.timestamp = SDL_GetTicksNS();
+    ev.motion.windowID = input_window_id();
+    ev.motion.which = 0;
+    ev.motion.state = g_mouse_buttons;
+    ev.motion.x = g_mouse_x;
+    ev.motion.y = g_mouse_y;
+    ev.motion.xrel = dx;
+    ev.motion.yrel = dy;
+    push_event(&ev);
+    sync_vk_cursor_state();
+}
+
+static void push_mouse_wheel(float dx, float dy) {
+    SDL_Event ev;
+    memset(&ev, 0, sizeof ev);
+    ev.type = SDL_EVENT_MOUSE_WHEEL;
+    ev.common.timestamp = SDL_GetTicksNS();
+    ev.wheel.windowID = input_window_id();
+    ev.wheel.which = 0;
+    ev.wheel.x = dx;
+    ev.wheel.y = dy;
+    ev.wheel.direction = SDL_MOUSEWHEEL_NORMAL;
+    ev.wheel.mouse_x = g_mouse_x;
+    ev.wheel.mouse_y = g_mouse_y;
+    ev.wheel.integer_x = (Sint32)dx;
+    ev.wheel.integer_y = (Sint32)dy;
+    push_event(&ev);
+}
+
+static float axis_norm(uint8_t v) {
+    float f = ((float)v - 128.0f) / 127.0f;
+    if (f > 1.0f) f = 1.0f;
+    if (f < -1.0f) f = -1.0f;
+    return f;
+}
+
+static void pump_pad(void) {
+    if (!g_pad_tried) {
+        g_pad_tried = true;
+        if (!g_start_ns) g_start_ns = mono_ns();
+        scePadInit();
+        int uid = -1;
+        if (sceUserServiceGetInitialUser(&uid) < 0) uid = 1;
+        g_pad_fd = scePadOpen(uid, 0, 0, NULL);
+        slog("[sdl] pad init uid=%d fd=%d\n", uid, g_pad_fd);
+    }
+    memset(&g_pad, 0, sizeof g_pad);
+    if (g_pad_fd >= 0) {
+        int rc = scePadReadState(g_pad_fd, &g_pad);
+        if (rc < 0) {
+            memset(&g_pad, 0, sizeof g_pad);
+        }
+    }
+    uint32_t b = g_pad.buttons;
+    float lx = axis_norm(g_pad.leftStick.x);
+    float ly = axis_norm(g_pad.leftStick.y);
+    float rx = axis_norm(g_pad.rightStick.x);
+    float ry = axis_norm(g_pad.rightStick.y);
+    const float dz = 0.22f;
+    if (g_ime_running || g_ime_pending) {
+        /* The system IME panel owns the controller while it is up (or about to
+         * open).  Release anything the game still thinks is held, and don't let
+         * the same Cross press that focused the text field reach the IME as an
+         * initial button press: wait for a neutral controller before opening. */
+        release_all_keys();
+        set_mouse_button(1, false);
+        set_mouse_button(2, false);
+        set_mouse_button(3, false);
+        g_pad_left_down = g_pad_right_down = false;
+        if (g_ime_pending) {
+            bool neutral = (b == 0 &&
+                            lx >= -dz && lx <= dz && ly >= -dz && ly <= dz &&
+                            rx >= -dz && rx <= dz && ry >= -dz && ry <= dz);
+            if (!neutral) return;
+            g_ime_pending = false;
+            g_ime_needs_neutral = true;
+            g_ime_dbg_buttons = 0;
+            bool up = ime_begin();
+            slog("[sdl] ime: deferred open after neutral -> %d\n", up ? 1 : 0);
+            sync_vk_cursor_state();
+            (void)up;
+        }
+        if (b != g_ime_dbg_buttons) {
+            g_ime_dbg_buttons = b;
+            unsigned elapsed = (g_ime_running && g_ime_started_ns)
+                                   ? (unsigned)((SDL_GetTicksNS() - g_ime_started_ns) / 1000000ull)
+                                   : 0u;
+            slog("[sdl] ime: pad buttons=0x%08x at %u ms (running=%d pending=%d)\n",
+                 b, elapsed, g_ime_running ? 1 : 0, g_ime_pending ? 1 : 0);
+        }
+        return;
+    }
+    if (g_ime_needs_neutral) {
+        /* The button that confirmed/closed the IME panel is usually still held
+         * for a frame or two; swallow input until the controller is neutral so
+         * that press does not click something behind the closed panel. */
+        if (b != 0 || lx < -dz || lx > dz || ly < -dz || ly > dz ||
+            rx < -dz || rx > dz || ry < -dz || ry > dz)
+            return;
+        g_ime_needs_neutral = false;
+    }
+
+    bool cross = (b & ORBIS_PAD_BUTTON_CROSS) != 0;
+    bool circle = (b & ORBIS_PAD_BUTTON_CIRCLE) != 0;
+    bool square = (b & ORBIS_PAD_BUTTON_SQUARE) != 0;
+    bool triangle = (b & ORBIS_PAD_BUTTON_TRIANGLE) != 0;
+    bool options = (b & ORBIS_PAD_BUTTON_OPTIONS) != 0;
+    bool up = (b & ORBIS_PAD_BUTTON_UP) != 0;
+    bool down = (b & ORBIS_PAD_BUTTON_DOWN) != 0;
+    bool left = (b & ORBIS_PAD_BUTTON_LEFT) != 0;
+    bool right = (b & ORBIS_PAD_BUTTON_RIGHT) != 0;
+    bool l1 = (b & ORBIS_PAD_BUTTON_L1) != 0;
+    bool r1 = (b & ORBIS_PAD_BUTTON_R1) != 0;
+    bool l3 = (b & ORBIS_PAD_BUTTON_L3) != 0;
+    bool r3 = (b & ORBIS_PAD_BUTTON_R3) != 0;
+    bool touch = (b & ORBIS_PAD_BUTTON_TOUCH_PAD) != 0;
+    bool r2 = (b & ORBIS_PAD_BUTTON_R2) != 0 || g_pad.analogButtons.r2 > 64;
+    bool l2 = (b & ORBIS_PAD_BUTTON_L2) != 0 || g_pad.analogButtons.l2 > 64;
+
+    if (!g_relative_mouse) {
+        float dx = 0, dy = 0;
+        if (lx < -dz || lx > dz) dx += lx * 16.0f;
+        if (ly < -dz || ly > dz) dy += ly * 16.0f;
+        if (left) dx -= 12.0f;
+        if (right) dx += 12.0f;
+        if (up) dy -= 12.0f;
+        if (down) dy += 12.0f;
+        push_mouse_motion(dx, dy);
+        set_mouse_button(1, cross);
+        set_mouse_button(3, circle);
+        static bool prev_options;
+        if (options != prev_options) {
+            prev_options = options;
+            set_key(SDL_SCANCODE_ESCAPE, options);
+        }
+        static bool prev_square;
+        if (square != prev_square) {
+            prev_square = square;
+            set_key(SDL_SCANCODE_E, square);
+        }
+        static bool prev_triangle;
+        if (triangle != prev_triangle) {
+            prev_triangle = triangle;
+            set_key(SDL_SCANCODE_Q, triangle);
+        }
+    } else {
+        bool w = ly < -dz, s = ly > dz, a = lx < -dz, d = lx > dz;
+        set_key(SDL_SCANCODE_W, w);
+        set_key(SDL_SCANCODE_S, s);
+        set_key(SDL_SCANCODE_A, a);
+        set_key(SDL_SCANCODE_D, d);
+        float dx = 0, dy = 0;
+        if (rx < -dz || rx > dz) dx = rx * 24.0f;
+        if (ry < -dz || ry > dz) dy = ry * 24.0f;
+        push_mouse_motion(dx, dy);
+        set_mouse_button(1, r2);
+        set_mouse_button(3, l2);
+        static bool p_cross, p_circle, p_square, p_triangle, p_options, p_l1, p_r1, p_l3, p_r3, p_touch;
+        if (cross != p_cross) { p_cross = cross; set_key(SDL_SCANCODE_SPACE, cross); }
+        if (circle != p_circle) { p_circle = circle; set_key(SDL_SCANCODE_LSHIFT, circle); }
+        if (square != p_square) { p_square = square; set_key(SDL_SCANCODE_E, square); }
+        if (triangle != p_triangle) { p_triangle = triangle; set_key(SDL_SCANCODE_Q, triangle); }
+        if (options != p_options) { p_options = options; set_key(SDL_SCANCODE_ESCAPE, options); }
+        if (l1 != p_l1) { p_l1 = l1; set_key(SDL_SCANCODE_R, l1); }
+        if (r1 != p_r1) { p_r1 = r1; set_key(SDL_SCANCODE_F, r1); }
+        if (l3 != p_l3) { p_l3 = l3; set_key(SDL_SCANCODE_F3, l3); }
+        if (r3 != p_r3) { p_r3 = r3; set_key(SDL_SCANCODE_F5, r3); }
+        if (touch != p_touch) { p_touch = touch; set_key(SDL_SCANCODE_TAB, touch); }
+    }
+
+    if (!g_relative_mouse) {
+        g_pad_left_down = cross;
+        g_pad_right_down = circle;
+    } else {
+        g_pad_left_down = r2;
+        g_pad_right_down = l2;
+    }
+    (void)g_pad_left_down;
+    (void)g_pad_right_down;
+}
+
+void SDL_PumpEvents(void) {
+    ime_poll();
+    pump_pad();
+    g_last_pump = mono_ns();
+}
+
+bool SDL_PollEvent(SDL_Event *event) {
+    if (g_evq_count == 0) {
+        ime_poll();
+        if (g_evq_count == 0) {
+            Uint64 now = mono_ns();
+            if (now - g_last_pump >= 8000000ull) {
+                pump_pad();
+                g_last_pump = now;
+            }
+        }
+    }
+    return pop_event(event);
+}
+
+const bool *SDL_GetKeyboardState(int *numkeys) {
+    if (numkeys) *numkeys = SDL_SCANCODE_COUNT;
+    return g_keys;
+}
+
+SDL_Keymod SDL_GetModState(void) { return g_modstate; }
+
+SDL_MouseButtonFlags SDL_GetMouseState(float *x, float *y) {
+    if (x) *x = g_mouse_x;
+    if (y) *y = g_mouse_y;
+    return g_mouse_buttons;
+}
+
+SDL_MouseButtonFlags SDL_GetGlobalMouseState(float *x, float *y) {
+    return SDL_GetMouseState(x, y);
+}
+
+bool SDL_SetWindowRelativeMouseMode(SDL_Window *window, bool enabled) {
+    (void)window;
+    if (g_relative_mouse != enabled) {
+        release_all_keys();
+        set_mouse_button(1, false);
+        set_mouse_button(2, false);
+        set_mouse_button(3, false);
+        g_relative_mouse = enabled;
+        if (enabled) {
+            g_mouse_x = 960.0f;
+            g_mouse_y = 540.0f;
+        }
+        slog("[sdl] relative mouse mode %d\n", enabled ? 1 : 0);
+        sync_vk_cursor_state();
+    }
+    return true;
+}
+
+void SDL_WarpMouseInWindow(SDL_Window *window, float x, float y) {
+    (void)window;
+    g_mouse_x = x;
+    g_mouse_y = y;
+    sync_vk_cursor_state();
+}
+
+SDL_Cursor *SDL_CreateSystemCursor(SDL_SystemCursor id) {
+    (void)id;
+    static int cursor_tokens[32];
+    int i = (int)id & 31;
+    g_cursor = (SDL_Cursor *)&cursor_tokens[i];
+    return g_cursor;
+}
+
+SDL_Cursor *SDL_GetDefaultCursor(void) {
+    static int token;
+    return (SDL_Cursor *)&token;
+}
+
+bool SDL_SetCursor(SDL_Cursor *cursor) {
+    if (cursor) g_cursor = cursor;
+    return true;
+}
+
+bool SDL_ShowCursor(void) {
+    g_cursor_visible = true;
+    sync_vk_cursor_state();
+    return true;
+}
+
+bool SDL_HideCursor(void) {
+    g_cursor_visible = false;
+    sync_vk_cursor_state();
+    return true;
+}
+
+bool SDL_CursorVisible(void) { return g_cursor_visible; }
+
+SDL_Cursor *SDL_GetCursor(void) { return g_cursor; }
+
+void SDL_DestroyCursor(SDL_Cursor *cursor) { (void)cursor; }
+
+/* ---- software cursor ----
+ * The PS4 has no hardware cursor through this path, so draw a small arrow
+ * directly into the default framebuffer just before the swap.  Filled
+ * rectangles via scissor+clear work in any GL profile and need no shaders or
+ * VAOs.  All touched state is saved and restored around the overlay. */
+typedef unsigned int CGLenum;
+typedef unsigned char CGLboolean;
+typedef unsigned int CGLbitfield;
+typedef unsigned int CGLuint;
+typedef int CGLint;
+typedef int CGLsizei;
+typedef float CGLfloat;
+
+enum {
+    CGL_COLOR_BUFFER_BIT = 0x00004000,
+    CGL_DITHER = 0x0BD0,
+    CGL_SCISSOR_BOX = 0x0C10,
+    CGL_SCISSOR_TEST = 0x0C11,
+    CGL_COLOR_CLEAR_VALUE = 0x0C22,
+    CGL_COLOR_WRITEMASK = 0x0C23,
+    CGL_FRAMEBUFFER = 0x8D40,
+    CGL_DRAW_FRAMEBUFFER_BINDING = 0x8CA6,
+};
+
+static struct {
+    bool tried;
+    bool ok;
+    void (*get_integerv)(CGLenum, CGLint *);
+    void (*get_floatv)(CGLenum, CGLfloat *);
+    void (*get_booleanv)(CGLenum, CGLboolean *);
+    CGLboolean (*is_enabled)(CGLenum);
+    void (*enable)(CGLenum);
+    void (*disable)(CGLenum);
+    void (*scissor)(CGLint, CGLint, CGLsizei, CGLsizei);
+    void (*clear_color)(CGLfloat, CGLfloat, CGLfloat, CGLfloat);
+    void (*clear)(CGLbitfield);
+    void (*color_mask)(CGLboolean, CGLboolean, CGLboolean, CGLboolean);
+    void (*bind_framebuffer)(CGLenum, CGLuint);
+} g_cgl;
+
+static bool cgl_load(void) {
+    if (g_cgl.tried) return g_cgl.ok;
+    g_cgl.tried = true;
+    g_cgl.get_integerv = (void *)eglGetProcAddress("glGetIntegerv");
+    g_cgl.get_floatv = (void *)eglGetProcAddress("glGetFloatv");
+    g_cgl.get_booleanv = (void *)eglGetProcAddress("glGetBooleanv");
+    g_cgl.is_enabled = (void *)eglGetProcAddress("glIsEnabled");
+    g_cgl.enable = (void *)eglGetProcAddress("glEnable");
+    g_cgl.disable = (void *)eglGetProcAddress("glDisable");
+    g_cgl.scissor = (void *)eglGetProcAddress("glScissor");
+    g_cgl.clear_color = (void *)eglGetProcAddress("glClearColor");
+    g_cgl.clear = (void *)eglGetProcAddress("glClear");
+    g_cgl.color_mask = (void *)eglGetProcAddress("glColorMask");
+    g_cgl.bind_framebuffer = (void *)eglGetProcAddress("glBindFramebuffer");
+    g_cgl.ok = g_cgl.get_integerv && g_cgl.get_floatv && g_cgl.get_booleanv &&
+               g_cgl.is_enabled && g_cgl.enable && g_cgl.disable &&
+               g_cgl.scissor && g_cgl.clear_color && g_cgl.clear &&
+               g_cgl.color_mask && g_cgl.bind_framebuffer;
+    if (!g_cgl.ok) slog("[sdl] cursor: GL entry points unavailable\n");
+    return g_cgl.ok;
+}
+
+static void cursor_rect(int x, int y_top, int w, int h, float r, float g, float b) {
+    if (w <= 0 || h <= 0) return;
+    if (x < 0) { w += x; x = 0; }
+    if (y_top < 0) { h += y_top; y_top = 0; }
+    if (x + w > 1920) w = 1920 - x;
+    if (y_top + h > 1080) h = 1080 - y_top;
+    if (w <= 0 || h <= 0) return;
+    g_cgl.scissor(x, 1080 - (y_top + h), w, h);
+    g_cgl.clear_color(r, g, b, 1.0f);
+    g_cgl.clear(CGL_COLOR_BUFFER_BIT);
+}
+
+static void draw_software_cursor(void) {
+    if (!g_cursor_visible || g_relative_mouse) return;
+    if (!cgl_load()) return;
+
+    const int S = 3;
+    int cx = (int)(g_mouse_x + 0.5f);
+    int cy = (int)(g_mouse_y + 0.5f);
+
+    CGLint prev_fbo = 0;
+    CGLint scissor_box[4] = {0, 0, 1920, 1080};
+    CGLfloat clear_col[4] = {0, 0, 0, 0};
+    CGLboolean color_mask[4] = {1, 1, 1, 1};
+    g_cgl.get_integerv(CGL_DRAW_FRAMEBUFFER_BINDING, &prev_fbo);
+    g_cgl.get_integerv(CGL_SCISSOR_BOX, scissor_box);
+    g_cgl.get_floatv(CGL_COLOR_CLEAR_VALUE, clear_col);
+    g_cgl.get_booleanv(CGL_COLOR_WRITEMASK, color_mask);
+    CGLboolean scissor_on = g_cgl.is_enabled(CGL_SCISSOR_TEST);
+    CGLboolean dither_on = g_cgl.is_enabled(CGL_DITHER);
+
+    g_cgl.bind_framebuffer(CGL_FRAMEBUFFER, 0);
+    g_cgl.disable(CGL_DITHER);
+    g_cgl.enable(CGL_SCISSOR_TEST);
+    g_cgl.color_mask(1, 1, 1, 1);
+
+    /* Arrowhead rows 0..11 grow from 1 to 12 logical pixels; rows 12..19
+     * are a 3-pixel stem at x=4.  Draw the black silhouette, then the white
+     * interior. */
+    for (int y = 0; y < 20; y++) {
+        int x0 = (y <= 11) ? 0 : 4;
+        int w = (y <= 11) ? (y + 1) : 3;
+        cursor_rect(cx + (x0 - 1) * S, cy + y * S, (w + 2) * S, S, 0.0f, 0.0f, 0.0f);
+    }
+    for (int y = 0; y < 20; y++) {
+        int x0 = (y <= 11) ? 0 : 4;
+        int w = (y <= 11) ? (y + 1) : 3;
+        cursor_rect(cx + x0 * S, cy + y * S, w * S, S, 1.0f, 1.0f, 1.0f);
+    }
+
+    g_cgl.color_mask(color_mask[0], color_mask[1], color_mask[2], color_mask[3]);
+    g_cgl.clear_color(clear_col[0], clear_col[1], clear_col[2], clear_col[3]);
+    g_cgl.scissor(scissor_box[0], scissor_box[1], scissor_box[2], scissor_box[3]);
+    g_cgl.bind_framebuffer(CGL_FRAMEBUFFER, (CGLuint)prev_fbo);
+    if (dither_on) g_cgl.enable(CGL_DITHER); else g_cgl.disable(CGL_DITHER);
+    if (scissor_on) g_cgl.enable(CGL_SCISSOR_TEST); else g_cgl.disable(CGL_SCISSOR_TEST);
+}
+
+/* ---- text / clipboard ---- */
+bool SDL_StartTextInput(SDL_Window *window) {
+    (void)window;
+    g_text_input_active = true;
+    g_ime_needs_neutral = true;
+    slog("[sdl] StartTextInput\n");
+    if (!g_ime_running) {
+        g_ime_pending = true;
+        sync_vk_cursor_state();
+    }
+    return true;
+}
+
+bool SDL_StartTextInputWithProperties(SDL_Window *window, SDL_PropertiesID props) {
+    (void)props;
+    return SDL_StartTextInput(window);
+}
+
+bool SDL_TextInputActive(SDL_Window *window) {
+    (void)window;
+    return g_text_input_active;
+}
+
+bool SDL_StopTextInput(SDL_Window *window) {
+    (void)window;
+    g_text_input_active = false;
+    slog("[sdl] StopTextInput\n");
+    if (g_ime_pending) {
+        g_ime_pending = false;
+        sync_vk_cursor_state();
+    }
+    ime_close();
+    return true;
+}
+
+bool SDL_SetTextInputArea(SDL_Window *window, const SDL_Rect *rect, int cursor) {
+    (void)window;
+    (void)rect;
+    (void)cursor;
+    return true;
+}
+
+bool SDL_ClearComposition(SDL_Window *window) {
+    (void)window;
+    return true;
+}
+
+bool SDL_HasScreenKeyboardSupport(void) { return true; }
+
+bool SDL_ScreenKeyboardShown(SDL_Window *window) {
+    (void)window;
+    return g_ime_running;
+}
+
+char *SDL_GetClipboardText(void) {
+    const char *src = g_clipboard ? g_clipboard : "";
+    size_t len = strlen(src);
+    char *out = (char *)malloc(len + 1);
+    if (!out) return NULL;
+    memcpy(out, src, len + 1);
+    return out;
+}
+
+bool SDL_SetClipboardText(const char *text) {
+    free(g_clipboard);
+    g_clipboard = text ? strdup(text) : NULL;
+    return true;
+}
+
+/* ---- misc ---- */
+bool SDL_Init(SDL_InitFlags flags) {
+    (void)flags;
+    if (!g_start_ns) g_start_ns = mono_ns();
+    orbis_set_log(orbis_slog);
+    setenv("MESA_LOG_FILE", "/data/tessel/mesa.log", 1);
+    setenv("MESA_LOG_LEVEL", "info", 0);
+    gl_attr_defaults();
+    slog("[sdl] SDL_Init flags=0x%llx build 2\n", (unsigned long long)flags);
+    return true;
+}
+
+void SDL_Quit(void) {
+    ime_shutdown();
+    release_all_keys();
+    slog("[sdl] SDL_Quit\n");
+}
+
+bool SDL_SetHint(const char *name, const char *value) {
+    (void)name;
+    (void)value;
+    return true;
+}
+
+bool SDL_SetAppMetadataProperty(const char *name, const char *value) {
+    (void)name;
+    (void)value;
+    return true;
+}
+
+void SDL_SetLogPriorities(SDL_LogPriority priority) { (void)priority; }
+void SDL_SetLogOutputFunction(SDL_LogOutputFunction callback, void *userdata) {
+    (void)callback;
+    (void)userdata;
+}
+
+bool SDL_OpenURL(const char *url) {
+    slog("[sdl] OpenURL %s\n", url ? url : "");
+    return true;
+}
+
+bool SDL_ShowSimpleMessageBox(SDL_MessageBoxFlags flags, const char *title, const char *message,
+                              SDL_Window *window) {
+    (void)flags;
+    (void)window;
+    slog("[sdl] MessageBox '%s': %s\n", title ? title : "", message ? message : "");
+    return true;
+}
+
+bool SDL_ShowMessageBox(const SDL_MessageBoxData *data, int *buttonid) {
+    if (data)
+        slog("[sdl] MessageBox '%s': %s\n", data->title ? data->title : "",
+             data->message ? data->message : "");
+    if (buttonid) *buttonid = data && data->numbuttons > 0 && data->buttons ? data->buttons[0].buttonID : 0;
+    return true;
+}
+
+/* ---- Vulkan loader bridge ----
+ * Minecraft 26.4's RenderPearl Vulkan backend loads libvulkan.so.1 through
+ * LWJGL.  The PS4 native library is a PRX exposing vkGetInstanceProcAddr on
+ * top of Mesa RADV/Orbis.  SDL's Vulkan entry points share the same loaded
+ * module and use RADV's VK_EXT_headless_surface, which the Orbis WSI turns
+ * into the video-out scan-out. */
+static int32_t g_vk_mod = -1;
+static void *g_vk_gipa;
+static bool g_vk_loaded;
+static char g_vk_path[256] = "/data/tessel/natives/libvulkan.so.1";
+
+/* LWJGL's dlopen bridge loads the PRX before SDL_Vulkan_LoadLibrary() is
+ * called.  Reuse that loaded module (matching handles and function addresses)
+ * and only fall back to loading it ourselves when it is not present. */
+static bool find_loaded_vulkans(void) {
+    OrbisKernelModule mods[128];
+    size_t avail = 0;
+    int32_t r = sceKernelGetModuleList(mods, 128, &avail);
+    if (r < 0) {
+        slog("[sdl] sceKernelGetModuleList failed 0x%08x avail=%llu\n",
+             (unsigned)r, (unsigned long long)avail);
+        return false;
+    }
+    size_t n = avail < 128 ? avail : 128;
+    for (size_t i = 0; i < n; i++) {
+        OrbisKernelModuleInfo info;
+        memset(&info, 0, sizeof(info));
+        info.size = sizeof(info);
+        if (sceKernelGetModuleInfo(mods[i], &info) < 0) continue;
+        info.name[sizeof(info.name) - 1] = '\0';
+        if (strstr(info.name, "libvulkan.so.1") != NULL) {
+            g_vk_mod = (int32_t)mods[i];
+            g_vk_path[0] = '\0';
+            snprintf(g_vk_path, sizeof(g_vk_path), "%s", info.name);
+            slog("[sdl] found loaded libvulkan mod=0x%08x name=%s\n",
+                 (unsigned)g_vk_mod, info.name);
+            return true;
+        }
+    }
+    slog("[sdl] no loaded libvulkan module among %llu modules\n",
+         (unsigned long long)n);
+    return false;
+}
+
+static bool ensure_vk_loader(void) {
+    if (g_vk_loaded) return true;
+    int32_t mod = -1;
+    if (find_loaded_vulkans()) {
+        mod = g_vk_mod;
+    } else {
+        mod = (int32_t)sceKernelLoadStartModule(
+            "/data/tessel/natives/libvulkan.so.1", 0, NULL, 0, NULL, NULL);
+        if (mod < 0) {
+            set_error("load libvulkan.so.1 failed 0x%08x", (unsigned)mod);
+            slog("[sdl] load libvulkan.so.1 failed 0x%08x\n", (unsigned)mod);
+            return false;
+        }
+        g_vk_mod = mod;
+        slog("[sdl] loaded libvulkan.so.1 mod=0x%08x\n", (unsigned)mod);
+    }
+    void *p = NULL;
+    int32_t r = sceKernelDlsym(mod, "vkGetInstanceProcAddr", &p);
+    if (r < 0 || !p) {
+        set_error("vkGetInstanceProcAddr not found 0x%08x", (unsigned)r);
+        slog("[sdl] vkGetInstanceProcAddr not found 0x%08x\n", (unsigned)r);
+        return false;
+    }
+    g_vk_gipa = p;
+    g_vk_loaded = true;
+    void *cp = NULL;
+    int32_t cr = sceKernelDlsym(mod, "tessel_vk_cursor_state", &cp);
+    if (cr == 0 && cp) {
+        g_vk_cursor_state_fn = (void (*)(int, int, int))cp;
+        sync_vk_cursor_state();
+        slog("[sdl] Vulkan software cursor hook ready\n");
+    } else {
+        slog("[sdl] Vulkan software cursor hook unavailable 0x%08x\n", (unsigned)cr);
+    }
+    slog("[sdl] Vulkan loader ready mod=0x%08x gipa=%p path=%s\n",
+         (unsigned)mod, p, g_vk_path);
+    return true;
+}
+
+bool SDL_Vulkan_LoadLibrary(const char *path) {
+    if (path) slog("[sdl] SDL_Vulkan_LoadLibrary enter path=%s\n", path);
+    if (!ensure_vk_loader()) return false;
+    slog("[sdl] SDL_Vulkan_LoadLibrary ready mod=0x%08x gipa=%p\n",
+         (unsigned)g_vk_mod, g_vk_gipa);
+    return true;
+}
+
+void SDL_Vulkan_UnloadLibrary(void) {
+    /* checkBackendAvailable() calls unload while LWJGL still owns its handle. */
+    slog("[sdl] SDL_Vulkan_UnloadLibrary (no-op)\n");
+}
+
+SDL_FunctionPointer SDL_Vulkan_GetVkGetInstanceProcAddr(void) {
+    if (!ensure_vk_loader()) return NULL;
+    slog("[sdl] SDL_Vulkan_GetVkGetInstanceProcAddr -> %p\n", g_vk_gipa);
+    return (SDL_FunctionPointer)g_vk_gipa;
+}
+
+char const *const *SDL_Vulkan_GetInstanceExtensions(Uint32 *count) {
+    static const char *const exts[] = {
+        "VK_KHR_surface",
+        "VK_EXT_headless_surface",
+    };
+    if (count) *count = 2;
+    slog("[sdl] SDL_Vulkan_GetInstanceExtensions n=2\n");
+    return exts;
+}
+
+bool SDL_Vulkan_GetPresentationSupport(VkInstance instance, VkPhysicalDevice physicalDevice,
+                                       Uint32 queueFamilyIndex) {
+    (void)instance;
+    (void)physicalDevice;
+    (void)queueFamilyIndex;
+    return true; /* wsi_headless_surface_get_support returns VK_TRUE */
+}
+
+bool SDL_Vulkan_CreateSurface(SDL_Window *window, VkInstance instance,
+                              const struct VkAllocationCallbacks *allocator, VkSurfaceKHR *surface) {
+    (void)window;
+    slog("[sdl] SDL_Vulkan_CreateSurface enter instance=%p window=%p\n",
+         (void *)instance, (void *)window);
+    if (!ensure_vk_loader()) return false;
+
+    typedef void *(*GipaFn)(void *, const char *);
+    typedef int32_t (*CreateHeadlessSurfaceFn)(void *, const void *, const void *, uint64_t *);
+
+    GipaFn gipa = (GipaFn)g_vk_gipa;
+    CreateHeadlessSurfaceFn create_headless = (CreateHeadlessSurfaceFn)(uintptr_t)gipa(
+        (void *)instance, "vkCreateHeadlessSurfaceEXT");
+    if (!create_headless) {
+        set_error("vkCreateHeadlessSurfaceEXT unavailable");
+        slog("[sdl] vkCreateHeadlessSurfaceEXT unavailable\n");
+        return false;
+    }
+
+    struct HeadlessSurfaceCreateInfo {
+        int32_t sType;      /* VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT */
+        uint32_t pad;
+        const void *pNext;
+        uint32_t flags;
+    } ci = { 1000256000, 0, NULL, 0 };
+
+    int32_t rc = create_headless((void *)instance, &ci, (const void *)allocator,
+                                 (uint64_t *)surface);
+    if (rc != 0) {
+        set_error("vkCreateHeadlessSurfaceEXT failed %d", (int)rc);
+        slog("[sdl] vkCreateHeadlessSurfaceEXT failed %d\n", (int)rc);
+        return false;
+    }
+    slog("[sdl] Vulkan headless surface created rc=%d surface=%p\n",
+         (int)rc, (void *)(uintptr_t)(surface ? *surface : 0));
+    return true;
+}

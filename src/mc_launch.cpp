@@ -1,0 +1,368 @@
+#include "mc_launch.h"
+#include "cJSON.h"
+
+#include <algorithm>
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static void set_err(char *err, size_t sz, const char *msg) {
+    if (err && sz) snprintf(err, sz, "%s", msg);
+}
+
+static bool text_ok(const char *s) {
+    if (!s) return false;
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        if (*p < 0x20 || *p == 0x7f) return false;
+    }
+    return true;
+}
+
+static bool json_req(const cJSON *root, const char *key, char *out, size_t sz) {
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(root, key);
+    if (!cJSON_IsString(v) || !v->valuestring || v->valuestring[0] == '\0') return false;
+    size_t n = strlen(v->valuestring);
+    if (n >= sz || !text_ok(v->valuestring)) return false;
+    memcpy(out, v->valuestring, n + 1);
+    return true;
+}
+
+static bool json_opt(const cJSON *root, const char *key, char *out, size_t sz) {
+    out[0] = '\0';
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(root, key);
+    if (!v || cJSON_IsNull(v)) return true;
+    if (!cJSON_IsString(v) || !v->valuestring) return false;
+    size_t n = strlen(v->valuestring);
+    if (n >= sz || !text_ok(v->valuestring)) return false;
+    memcpy(out, v->valuestring, n + 1);
+    return true;
+}
+
+bool mc_account_parse(const char *json, McAccount *out) {
+    if (!out) return false;
+    memset(out, 0, sizeof(*out));
+    if (!json) return false;
+    cJSON *root = cJSON_Parse(json);
+    if (!root || !cJSON_IsObject(root)) {
+        cJSON_Delete(root);
+        return false;
+    }
+    bool ok = json_req(root, "name", out->name, sizeof(out->name)) &&
+              json_req(root, "id", out->id, sizeof(out->id)) &&
+              json_req(root, "mc_access_token", out->access_token, sizeof(out->access_token)) &&
+              json_opt(root, "xuid", out->xuid, sizeof(out->xuid)) &&
+              json_opt(root, "clientId", out->client_id, sizeof(out->client_id));
+    cJSON_Delete(root);
+    if (!ok) {
+        mc_account_clear(out);
+        return false;
+    }
+    return true;
+}
+
+bool mc_account_load(const char *path, McAccount *out, char *err, size_t err_sz) {
+    if (!out) {
+        set_err(err, err_sz, "account output missing");
+        return false;
+    }
+    memset(out, 0, sizeof(*out));
+    if (!path || !path[0]) {
+        set_err(err, err_sz, "account.json path missing");
+        return false;
+    }
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        set_err(err, err_sz, "no saved account; sign in first");
+        return false;
+    }
+    if (fseek(f, 0, SEEK_END) != 0) {
+        fclose(f);
+        set_err(err, err_sz, "account.json unreadable");
+        return false;
+    }
+    long sz = ftell(f);
+    if (sz <= 0 || sz > 1024 * 1024) {
+        fclose(f);
+        set_err(err, err_sz, "account.json unreadable");
+        return false;
+    }
+    if (fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        set_err(err, err_sz, "account.json unreadable");
+        return false;
+    }
+    char *buf = (char *)malloc((size_t)sz + 1);
+    if (!buf) {
+        fclose(f);
+        set_err(err, err_sz, "out of memory reading account.json");
+        return false;
+    }
+    size_t n = fread(buf, 1, (size_t)sz, f);
+    fclose(f);
+    buf[n] = '\0';
+    bool ok = (n == (size_t)sz) && mc_account_parse(buf, out);
+    memset(buf, 0, (size_t)sz + 1);
+    free(buf);
+    if (!ok) {
+        set_err(err, err_sz, "account.json invalid; sign in again");
+        return false;
+    }
+    return true;
+}
+
+void mc_account_clear(McAccount *a) {
+    if (a) memset(a, 0, sizeof(*a));
+}
+
+static bool ends_with(const char *s, const char *suffix) {
+    size_t n = strlen(s), m = strlen(suffix);
+    return n >= m && strcmp(s + n - m, suffix) == 0;
+}
+
+static bool is_native_jar(const char *base) {
+    return ends_with(base, ".jar") && strstr(base, "-natives-") != NULL;
+}
+
+static void scan_jars(const std::string &dir, int depth, std::vector<std::string> &jars) {
+    if (depth > 16) return;
+    DIR *d = opendir(dir.c_str());
+    if (!d) return;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
+        std::string full = dir + "/" + e->d_name;
+        unsigned char type = e->d_type;
+        if (type == DT_UNKNOWN) {
+            struct stat st;
+            if (lstat(full.c_str(), &st) != 0) continue;
+            if (S_ISDIR(st.st_mode)) type = DT_DIR;
+            else if (S_ISREG(st.st_mode)) type = DT_REG;
+        }
+        if (type == DT_DIR) {
+            scan_jars(full, depth + 1, jars);
+        } else if (type == DT_REG) {
+            if (ends_with(e->d_name, ".jar") && !is_native_jar(e->d_name)) {
+                jars.push_back(full);
+            }
+        }
+    }
+    closedir(d);
+}
+
+bool mc_classpath_build(const char *libs_dir, const char *client_jar,
+                        std::string *out, char *err, size_t err_sz) {
+    if (!out) {
+        set_err(err, err_sz, "classpath output missing");
+        return false;
+    }
+    out->clear();
+    if (!libs_dir || !client_jar) {
+        set_err(err, err_sz, "classpath inputs missing");
+        return false;
+    }
+    DIR *root = opendir(libs_dir);
+    if (!root) {
+        set_err(err, err_sz, "libraries directory missing");
+        return false;
+    }
+    closedir(root);
+
+    struct stat st;
+    if (stat(client_jar, &st) != 0 || !S_ISREG(st.st_mode)) {
+        set_err(err, err_sz, "client.jar missing for this version");
+        return false;
+    }
+
+    std::vector<std::string> jars;
+    scan_jars(libs_dir, 0, jars);
+    if (jars.empty()) {
+        set_err(err, err_sz, "no library jars installed");
+        return false;
+    }
+    std::sort(jars.begin(), jars.end());
+    for (size_t i = 0; i < jars.size(); i++) {
+        if (i) out->push_back(':');
+        out->append(jars[i]);
+    }
+    out->push_back(':');
+    out->append(client_jar);
+    return true;
+}
+
+static void add_pair(std::vector<std::string> &args, const char *key, const char *val) {
+    args.push_back(key);
+    args.push_back(val ? val : "");
+}
+
+void mc_launch_spec(const McAccount *acct, const char *version_id,
+                    const char *asset_index, const char *classpath,
+                    const char *game_dir, const char *assets_dir,
+                    const char *natives_dir, const char *tmp_dir,
+                    McLaunchSpec *out, bool offline_mode) {
+    if (!acct || !out) return;
+    out->jvm_opts.clear();
+    out->game_args.clear();
+
+    std::vector<std::string> &o = out->jvm_opts;
+    o.push_back("-Dos.name=FreeBSD");
+    // The Orbis direct-memory pool (~4.6 GiB) backs the Java heap, compressed
+    // class space, thread stacks and native allocations alike. Keep JVM
+    // reservations modest so integrated-server thread stacks fit.
+    o.push_back("-Xmx1536M");
+    o.push_back("-XX:CompressedClassSpaceSize=256m");
+    // Raise the metadata threshold above the steady-state live metaspace
+    // (~150 MiB) so loading doesn't trigger repeated 100-400 ms full GCs.
+    o.push_back("-XX:MetaspaceSize=192m");
+    // Minecraft creates availableProcessors-1 = 5 background workers; leave
+    // more of the 6 PS4 cores for the render and integrated-server threads.
+    o.push_back("-Dmax.bg.threads=3");
+    o.push_back(std::string("-Djava.class.path=") + (classpath ? classpath : ""));
+    o.push_back(std::string("-Djava.library.path=") + (natives_dir ? natives_dir : ""));
+    o.push_back(std::string("-Djna.boot.library.path=") + (natives_dir ? natives_dir : ""));
+    o.push_back(std::string("-Djna.library.path=") + (natives_dir ? natives_dir : ""));
+    o.push_back(std::string("-Dorg.lwjgl.librarypath=") + (natives_dir ? natives_dir : ""));
+    o.push_back("-Dorg.lwjgl.system.allocator=system");
+    o.push_back(std::string("-Djna.tmpdir=") + (tmp_dir ? tmp_dir : "") + "/jna");
+    o.push_back(std::string("-Dorg.lwjgl.system.SharedLibraryExtractPath=") +
+                (tmp_dir ? tmp_dir : "") + "/lwjgl");
+    o.push_back(std::string("-Dio.netty.native.workdir=") + (tmp_dir ? tmp_dir : "") + "/netty");
+    o.push_back("-XX:StackShadowPages=32");
+    // Keep GC diagnostics small; the verbose os/mapping log periodically dumps
+    // 1000+ mappings synchronously and causes a frame hitch on PS4.
+    o.push_back("-Xlog:gc*:file=/data/tessel/gc.log::filecount=2,filesize=4m");
+    o.push_back("--enable-native-access=ALL-UNNAMED");
+    o.push_back("--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED");
+    o.push_back("-Dminecraft.launcher.brand=tessel");
+    o.push_back("-Dminecraft.launcher.version=1.00");
+
+    std::vector<std::string> &g = out->game_args;
+    add_pair(g, "--username", acct->name);
+    add_pair(g, "--version", version_id ? version_id : "");
+    add_pair(g, "--gameDir", game_dir ? game_dir : "");
+    add_pair(g, "--assetsDir", assets_dir ? assets_dir : "");
+    add_pair(g, "--assetIndex", asset_index ? asset_index : "");
+    add_pair(g, "--uuid", acct->id);
+    // Main requires --accessToken even offline; "0" is the conventional dummy.
+    add_pair(g, "--accessToken",
+             acct->access_token[0] ? acct->access_token : "0");
+    add_pair(g, "--versionType", offline_mode ? "offline" : "release");
+    // Offline mode must not touch the services API: without this, Minecraft
+    // blocks the render thread on the discovery-service fetch and black-screens.
+    if (offline_mode) g.push_back("--offlineDeveloperMode");
+    if (acct->client_id[0]) add_pair(g, "--clientId", acct->client_id);
+    if (acct->xuid[0]) add_pair(g, "--xuid", acct->xuid);
+    add_pair(g, "--width", "1920");
+    add_pair(g, "--height", "1080");
+}
+
+// Fancy visuals with a console-friendly view/server distance.  "custom" is
+// required: with graphicsPreset set to "fancy", Options.load re-applies the
+// preset and overwrites renderDistance/simulationDistance back to 16/12.
+static const char *const PERF_OPTIONS[][2] = {
+    {"graphicsPreset", "\"custom\""},
+    {"renderDistance", "6"},
+    {"simulationDistance", "5"},
+    {"prioritizeChunkUpdates", "0"},
+    {"chunkSectionFadeInTime", "0.0"},
+    {"inactivityFpsLimit", "\"minimized\""},
+    {"enableVsync", "true"},
+    {"maxFps", "60"},
+    {"glDebugVerbosity", "0"},
+    {"ao", "true"},
+    {"biomeBlendRadius", "2"},
+    {"cutoutLeaves", "true"},
+    {"entityDistanceScaling", "1.0"},
+    {"entityShadows", "true"},
+    {"improvedFog", "true"},
+    {"improvedTransparency", "false"},
+    {"mipmapLevels", "4"},
+    {"particles", "0"},
+    {"renderClouds", "\"true\""},
+    {"cloudRange", "64"},
+    {"textureFiltering", "1"},
+    {"vignette", "false"},
+    {"weatherRadius", "10"},
+    {"maxAnisotropyBit", "1"},
+};
+
+bool mc_options_apply_perf(const char *path, char *err, size_t err_sz) {
+    if (!path || !path[0]) {
+        set_err(err, err_sz, "options path missing");
+        return false;
+    }
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        if (errno == ENOENT) return true;
+        set_err(err, err_sz, "options.txt unreadable");
+        return false;
+    }
+    std::string data;
+    char chunk[4096];
+    size_t n;
+    while ((n = fread(chunk, 1, sizeof(chunk), f)) > 0) data.append(chunk, n);
+    bool read_ok = !ferror(f);
+    fclose(f);
+    if (!read_ok || data.size() > 4 * 1024 * 1024) {
+        set_err(err, err_sz, "options.txt unreadable or too large");
+        return false;
+    }
+
+    const int nopts = (int)(sizeof(PERF_OPTIONS) / sizeof(PERF_OPTIONS[0]));
+    std::vector<bool> seen((size_t)nopts, false);
+    std::string out;
+    out.reserve(data.size() + 512);
+    size_t pos = 0;
+    while (pos < data.size()) {
+        size_t nl = data.find('\n', pos);
+        bool had_nl = nl != std::string::npos;
+        size_t end = had_nl ? nl : data.size();
+        std::string line = data.substr(pos, end - pos);
+        pos = had_nl ? nl + 1 : data.size();
+        size_t colon = line.find(':');
+        if (colon != std::string::npos && colon > 0) {
+            std::string key = line.substr(0, colon);
+            for (int i = 0; i < nopts; i++) {
+                if (key == PERF_OPTIONS[i][0]) {
+                    line = key;
+                    line.push_back(':');
+                    line += PERF_OPTIONS[i][1];
+                    seen[(size_t)i] = true;
+                    break;
+                }
+            }
+        }
+        out += line;
+        if (had_nl || pos <= data.size()) out.push_back('\n');
+    }
+    for (int i = 0; i < nopts; i++) {
+        if (!seen[(size_t)i]) {
+            out += PERF_OPTIONS[i][0];
+            out.push_back(':');
+            out += PERF_OPTIONS[i][1];
+            out.push_back('\n');
+        }
+    }
+
+    char tmp[512];
+    if (snprintf(tmp, sizeof(tmp), "%s.tessel.tmp", path) >= (int)sizeof(tmp)) {
+        set_err(err, err_sz, "options temp path too long");
+        return false;
+    }
+    FILE *wf = fopen(tmp, "wb");
+    if (!wf) {
+        set_err(err, err_sz, "options temp file unwritable");
+        return false;
+    }
+    bool write_ok = fwrite(out.data(), 1, out.size(), wf) == out.size() && fflush(wf) == 0;
+    if (fclose(wf) != 0) write_ok = false;
+    if (!write_ok || rename(tmp, path) != 0) {
+        unlink(tmp);
+        set_err(err, err_sz, "options.txt write failed");
+        return false;
+    }
+    return true;
+}

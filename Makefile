@@ -1,0 +1,120 @@
+# tessel - native PS4 Minecraft Java launcher. Build: make
+# Requires OO_PS4_TOOLCHAIN pointing at the OpenOrbis v0.5.4 tree.
+
+TITLE      := TESSEL
+VERSION    := 1.00
+TITLE_ID   := TESS00001
+CONTENT_ID := IV0000-TESS00001_00-TESSEL0000000000
+
+TOOLCHAIN  := $(OO_PS4_TOOLCHAIN)
+COMMONDIR  := $(TOOLCHAIN)/samples/_common
+PROJDIR    := $(shell basename $(CURDIR))
+INTDIR     := build
+
+LIBS       := -lc -lkernel -lc++ -lSceVideoOut -lSceSysmodule -lSceFreeType -lScePad -lSceUserService \
+              -lSceNet -lSceSsl -lSceHttp
+EXTRAFLAGS := -DGRAPHICS_USES_FONT -I$(COMMONDIR) -Ithird_party
+
+CC         := clang
+LD         := ld.lld
+CDIR       := linux
+
+# PkgTool.Core is a self-contained .NET app and aborts without ICU otherwise.
+export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT := 1
+
+# PkgTool.Core also links against OpenSSL 1.1, which Arch/CachyOS no longer ships.
+# Drop-in from the Arch archive lives in ~/ps4/ssl11 (see README).
+LD_LIBRARY_PATH := $(HOME)/ps4/ssl11/usr/lib$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
+export LD_LIBRARY_PATH
+
+CFLAGS     := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c $(EXTRAFLAGS) \
+              -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include
+CXXFLAGS   := $(CFLAGS) -isystem $(TOOLCHAIN)/include/c++/v1
+LDFLAGS    := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr \
+              -L$(TOOLCHAIN)/lib $(LIBS) $(TOOLCHAIN)/lib/crt1.o
+
+JNI_INC    := /usr/lib/jvm/java-25-openjdk/include
+
+OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/auth.o \
+              $(INTDIR)/auth_codec.o $(INTDIR)/sha1.o $(INTDIR)/mc_version.o \
+              $(INTDIR)/mc_download.o $(INTDIR)/mc_install.o $(INTDIR)/cJSON.o $(INTDIR)/graphics.o \
+              $(INTDIR)/text_render.o $(INTDIR)/jvm_runner.o $(INTDIR)/mc_launch.o \
+              $(INTDIR)/scene2d_dtor.o
+ASSETS     := assets/font.ttf assets/OFL.txt LICENSE THIRD_PARTY_NOTICES.md
+LIBMODULES := sce_module/libc.prx sce_module/libSceFios2.prx
+
+all: $(CONTENT_ID).pkg
+
+# Toolchain-supplied binaries, copied rather than vendored so they can never drift.
+prepare:
+	@test -n "$(TOOLCHAIN)" || { echo "OO_PS4_TOOLCHAIN is not set"; exit 1; }
+	mkdir -p $(INTDIR) sce_module sce_sys/about
+	cp $(TOOLCHAIN)/samples/hello_world/sce_module/*.prx sce_module/
+	cp $(TOOLCHAIN)/samples/hello_world/sce_sys/about/right.sprx sce_sys/about/
+
+sce_sys/icon0.png: assets/icon0.png | prepare
+	cp $< $@
+
+$(INTDIR)/main.o: src/main.cpp src/launcher_ui.h src/text_render.h | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/text_render.o: src/text_render.cpp src/text_render.h | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/%.o: src/%.cpp | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/cJSON.o: third_party/cJSON.c | prepare
+	$(CC) $(CFLAGS) -o $@ $<
+
+$(INTDIR)/jvm_runner.o: src/jvm_runner.cpp | prepare
+	$(CC) $(CXXFLAGS) -I$(JNI_INC) -I$(JNI_INC)/linux -o $@ $<
+
+$(INTDIR)/graphics.o: $(COMMONDIR)/graphics.cpp | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+eboot.bin: $(OBJS) | prepare
+	$(LD) $(OBJS) -o $(INTDIR)/$(PROJDIR).elf $(LDFLAGS)
+	$(TOOLCHAIN)/bin/$(CDIR)/create-fself -in=$(INTDIR)/$(PROJDIR).elf -out=$(INTDIR)/$(PROJDIR).oelf \
+		--eboot "eboot.bin" --paid 0x3800000000000011
+
+sce_sys/param.sfo: Makefile | prepare
+	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core sfo_new $@
+	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core sfo_setentry $@ APP_TYPE --type Integer --maxsize 4 --value 1
+	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core sfo_setentry $@ APP_VER --type Utf8 --maxsize 8 --value '$(VERSION)'
+	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core sfo_setentry $@ ATTRIBUTE --type Integer --maxsize 4 --value 2
+	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core sfo_setentry $@ CATEGORY --type Utf8 --maxsize 4 --value 'gd'
+	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core sfo_setentry $@ CONTENT_ID --type Utf8 --maxsize 48 --value '$(CONTENT_ID)'
+	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core sfo_setentry $@ DOWNLOAD_DATA_SIZE --type Integer --maxsize 4 --value 0
+	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core sfo_setentry $@ SYSTEM_VER --type Integer --maxsize 4 --value 0
+	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core sfo_setentry $@ TITLE --type Utf8 --maxsize 128 --value '$(TITLE)'
+	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core sfo_setentry $@ TITLE_ID --type Utf8 --maxsize 12 --value '$(TITLE_ID)'
+	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core sfo_setentry $@ VERSION --type Utf8 --maxsize 8 --value '$(VERSION)'
+
+pkg.gp4: eboot.bin sce_sys/about/right.sprx sce_sys/param.sfo sce_sys/icon0.png $(LIBMODULES) $(ASSETS)
+	$(TOOLCHAIN)/bin/$(CDIR)/create-gp4 -out $@ --content-id=$(CONTENT_ID) --files "$^"
+
+$(CONTENT_ID).pkg: pkg.gp4
+	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core pkg_build $< .
+
+# Host-side self-check for the pure sign-in helpers (no PS4 needed).
+test:
+	mkdir -p $(INTDIR)
+	clang -c -Ithird_party -o $(INTDIR)/cJSON_host.o third_party/cJSON.c
+	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_auth_codec \
+		tests/auth_codec_test.cpp src/auth_codec.cpp $(INTDIR)/cJSON_host.o
+	./$(INTDIR)/test_auth_codec
+	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_mc_version \
+		tests/mc_version_test.cpp src/mc_version.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
+	./$(INTDIR)/test_mc_version
+	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_mc_launch \
+		tests/mc_launch_test.cpp src/mc_launch.cpp $(INTDIR)/cJSON_host.o
+	./$(INTDIR)/test_mc_launch
+	clang -std=c11 -Wall -Wextra -DOPENAL_HOST_TEST -o $(INTDIR)/test_openal \
+		native/src/openal_fake.c -lm
+	./$(INTDIR)/test_openal
+
+clean:
+	rm -rf build eboot.bin pkg.gp4 *.pkg sce_module sce_sys
+
+.PHONY: all prepare clean test
