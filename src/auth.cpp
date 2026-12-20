@@ -43,6 +43,8 @@ static char g_mc_access[8192];
 
 static char g_form[8192];
 
+static void auth_offline_init_state(void);
+
 static void zero_secrets(void) {
     memset(g_ms_access, 0, sizeof(g_ms_access));
     memset(g_ms_refresh, 0, sizeof(g_ms_refresh));
@@ -290,6 +292,7 @@ void auth_init(void) {
     memset(g_client_id, 0, sizeof(g_client_id));
     g_st.state = AUTH_IDLE;
     zero_secrets();
+    auth_offline_init_state();
     load_settings();
     load_account();
 }
@@ -449,41 +452,140 @@ const AuthStatus *auth_status(void) {
 static const char DEFAULT_OFFLINE_PROFILE_NAME[] = "OfflinePlayer";
 static const char DEFAULT_OFFLINE_UUID[] = "06d83ff4-0129-4a4b-b97c-5c0e8f7d1234";
 static const char OFFLINE_PROFILE_PATH[] = "/data/tessel/profiles/default_offline.json";
+static const char OFFLINE_PROFILE_TMP_PATH[] = "/data/tessel/profiles/default_offline.json.tmp";
 
 static bool g_offline_mode = false;
 static char g_offline_name[64] = "OfflinePlayer";
 static char g_offline_id[64] = "06d83ff4-0129-4a4b-b97c-5c0e8f7d1234";
 static bool g_offline_initialized = true;
 
-// Create the default offline profile if it doesn't exist
-static bool create_default_offline_profile(void) {
+static bool write_offline_profile(const char *name, const char *id) {
     mkdir("/data/tessel/profiles", 0755);
     cJSON *root = cJSON_CreateObject();
     if (!root) return false;
-    
-    cJSON_AddStringToObject(root, "name", DEFAULT_OFFLINE_PROFILE_NAME);
-    cJSON_AddStringToObject(root, "id", DEFAULT_OFFLINE_UUID);
+    cJSON_AddStringToObject(root, "name", name);
+    cJSON_AddStringToObject(root, "id", id);
     cJSON_AddStringToObject(root, "userType", "offline");
-    cJSON_AddStringToObject(root, "accessToken", "");  // Empty for offline
-    
+    cJSON_AddStringToObject(root, "accessToken", "");
     char *s = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     if (!s) return false;
-    
-    int fd = open(OFFLINE_PROFILE_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+
+    int fd = open(OFFLINE_PROFILE_TMP_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd < 0) {
         free(s);
         return false;
     }
     fchmod(fd, 0644);
     size_t len = strlen(s), off = 0;
+    bool ok = true;
     while (off < len) {
         ssize_t w = write(fd, s + off, len - off);
-        if (w <= 0) break;
+        if (w <= 0) { ok = false; break; }
         off += (size_t)w;
     }
     close(fd);
     free(s);
+    if (!ok) {
+        unlink(OFFLINE_PROFILE_TMP_PATH);
+        return false;
+    }
+    if (rename(OFFLINE_PROFILE_TMP_PATH, OFFLINE_PROFILE_PATH) != 0) {
+        unlink(OFFLINE_PROFILE_TMP_PATH);
+        return false;
+    }
+    return true;
+}
+
+// Create the default offline profile if it doesn't exist
+static bool create_default_offline_profile(void) {
+    return write_offline_profile(DEFAULT_OFFLINE_PROFILE_NAME, DEFAULT_OFFLINE_UUID);
+}
+
+// Reads name/id/userType from the saved offline profile without changing mode.
+static bool read_offline_profile(char *name, size_t nsz, char *id, size_t isz) {
+    if (name && nsz) name[0] = '\0';
+    if (id && isz) id[0] = '\0';
+    FILE *f = fopen(OFFLINE_PROFILE_PATH, "rb");
+    if (!f) return false;
+    fseek(f, 0, SEEK_END);
+    long sz = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (sz <= 0 || sz > 1024) { fclose(f); return false; }
+    char *buf = (char *)malloc((size_t)sz + 1);
+    if (!buf) { fclose(f); return false; }
+    size_t n = fread(buf, 1, (size_t)sz, f);
+    fclose(f);
+    if (n != (size_t)sz) { free(buf); return false; }
+    buf[n] = '\0';
+    bool ok = false;
+    cJSON *root = cJSON_Parse(buf);
+    if (root) {
+        cJSON *type = cJSON_GetObjectItem(root, "userType");
+        cJSON *nm = cJSON_GetObjectItem(root, "name");
+        cJSON *pid = cJSON_GetObjectItem(root, "id");
+        if (cJSON_IsString(type) && strcmp(type->valuestring, "offline") == 0 &&
+            cJSON_IsString(nm) && nm->valuestring[0]) {
+            if (name && nsz) snprintf(name, nsz, "%s", nm->valuestring);
+            if (id && isz && cJSON_IsString(pid) && pid->valuestring[0])
+                snprintf(id, isz, "%s", pid->valuestring);
+            ok = true;
+        }
+        cJSON_Delete(root);
+    }
+    free(buf);
+    return ok;
+}
+
+static void auth_offline_init_state(void) {
+    snprintf(g_st.offline_name, sizeof(g_st.offline_name), "%s", DEFAULT_OFFLINE_PROFILE_NAME);
+    snprintf(g_offline_name, sizeof(g_offline_name), "%s", DEFAULT_OFFLINE_PROFILE_NAME);
+    char name[64] = "";
+    char id[64] = "";
+    if (read_offline_profile(name, sizeof(name), id, sizeof(id)) && name[0]) {
+        snprintf(g_st.offline_name, sizeof(g_st.offline_name), "%s", name);
+        snprintf(g_offline_name, sizeof(g_offline_name), "%s", name);
+        if (id[0]) snprintf(g_offline_id, sizeof(g_offline_id), "%s", id);
+    }
+}
+
+bool auth_offline_rename(const char *name, char *err, size_t err_sz) {
+    if (err && err_sz) err[0] = '\0';
+    if (!name) {
+        if (err && err_sz) snprintf(err, err_sz, "Name cannot be empty.");
+        return false;
+    }
+    char clean[64];
+    const char *s = name;
+    while (*s == ' ' || *s == '\t') s++;
+    size_t n = strlen(s);
+    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t')) n--;
+    if (n == 0) {
+        if (err && err_sz) snprintf(err, err_sz, "Name cannot be empty.");
+        return false;
+    }
+    if (n >= sizeof(clean)) {
+        if (err && err_sz) snprintf(err, err_sz, "Use 1-16 letters, numbers or underscores.");
+        return false;
+    }
+    memcpy(clean, s, n);
+    clean[n] = '\0';
+    if (!offline_name_valid(clean)) {
+        if (err && err_sz) snprintf(err, err_sz, "Use 1-16 letters, numbers or underscores.");
+        return false;
+    }
+    char id[64] = "";
+    char old_name[64] = "";
+    read_offline_profile(old_name, sizeof(old_name), id, sizeof(id));
+    if (!id[0]) snprintf(id, sizeof(id), "%s", DEFAULT_OFFLINE_UUID);
+    if (!write_offline_profile(clean, id)) {
+        if (err && err_sz) snprintf(err, err_sz, "Could not save offline profile.");
+        return false;
+    }
+    snprintf(g_offline_name, sizeof(g_offline_name), "%s", clean);
+    snprintf(g_offline_id, sizeof(g_offline_id), "%s", id);
+    snprintf(g_st.offline_name, sizeof(g_st.offline_name), "%s", clean);
+    logf("offline profile renamed to %s", clean);
     return true;
 }
 
@@ -536,6 +638,7 @@ bool auth_load_offline_profile(McAccount *out) {
     if (ok) {
         snprintf(g_offline_name, sizeof(g_offline_name), "%s", out->name);
         snprintf(g_offline_id, sizeof(g_offline_id), "%s", out->id);
+        snprintf(g_st.offline_name, sizeof(g_st.offline_name), "%s", out->name);
     } else {
         mc_account_clear(out);
     }

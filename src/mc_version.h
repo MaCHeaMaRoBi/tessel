@@ -3,7 +3,7 @@
 #include <cstddef>
 
 // Minecraft Java Edition version constant
-#define MC_VERSION_ID "26.4"
+#define MC_VERSION_ID "26.4.1"
 
 // Pure parsers for Mojang's official piston-meta JSON. Host-testable.
 

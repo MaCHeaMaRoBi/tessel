@@ -773,6 +773,77 @@ static bool g_cursor_visible = true;
  * linear swapchain image because the Vulkan path has no GL swap hook. */
 static void (*g_vk_cursor_state_fn)(int, int, int);
 
+/* Launcher-written controls.cfg options. */
+typedef struct {
+    int look_sensitivity; /* 0 low, 1 normal, 2 high */
+    int invert_y;
+    int sprint_toggle;
+    int swap_triggers;
+    int swap_face;
+    int deadzone;         /* 0 small, 1 normal, 2 large */
+} PadControls;
+static PadControls g_ctl = {1, 0, 0, 0, 0, 1};
+static bool g_ctl_loaded;
+static bool g_sprint_toggle_on;
+
+static char *ctl_trim(char *s) {
+    while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n') s++;
+    size_t n = strlen(s);
+    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t' ||
+                     s[n - 1] == '\r' || s[n - 1] == '\n'))
+        s[--n] = '\0';
+    return s;
+}
+
+static int ctl_tristate(const char *v, const char *lo, const char *hi, int def) {
+    if (strcmp(v, lo) == 0 || strcmp(v, "0") == 0) return 0;
+    if (strcmp(v, "1") == 0 || strcmp(v, "normal") == 0) return 1;
+    if (strcmp(v, hi) == 0 || strcmp(v, "2") == 0) return 2;
+    return def;
+}
+
+static void load_pad_controls(void) {
+    if (g_ctl_loaded) return;
+    g_ctl_loaded = true;
+    int fd = sceKernelOpen("/data/tessel/controls.cfg", 0, 0);
+    if (fd < 0) return;
+    char buf[1024];
+    size_t n = sceKernelRead(fd, buf, sizeof(buf) - 1);
+    sceKernelClose(fd);
+    if (n <= 0) return;
+    buf[n] = '\0';
+    char *line = buf;
+    while (line && *line) {
+        char *end = line;
+        while (*end && *end != '\n' && *end != '\r') end++;
+        char saved = *end;
+        *end = '\0';
+        char *eq = strchr(line, '=');
+        if (eq) {
+            *eq = '\0';
+            char *key = ctl_trim(line);
+            char *val = ctl_trim(eq + 1);
+            if (strcmp(key, "look_sensitivity") == 0)
+                g_ctl.look_sensitivity = ctl_tristate(val, "low", "high", 1);
+            else if (strcmp(key, "invert_y") == 0)
+                g_ctl.invert_y = (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
+            else if (strcmp(key, "sprint_toggle") == 0)
+                g_ctl.sprint_toggle = (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
+            else if (strcmp(key, "swap_triggers") == 0)
+                g_ctl.swap_triggers = (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
+            else if (strcmp(key, "swap_face") == 0)
+                g_ctl.swap_face = (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
+            else if (strcmp(key, "deadzone") == 0)
+                g_ctl.deadzone = ctl_tristate(val, "small", "large", 1);
+        }
+        if (!saved) break;
+        line = end + 1;
+    }
+    slog("[sdl] controls: look=%d invert=%d sprint_toggle=%d swap_triggers=%d swap_face=%d deadzone=%d\n",
+         g_ctl.look_sensitivity, g_ctl.invert_y, g_ctl.sprint_toggle,
+         g_ctl.swap_triggers, g_ctl.swap_face, g_ctl.deadzone);
+}
+
 static void sync_vk_cursor_state(void) {
     if (g_vk_cursor_state_fn)
         g_vk_cursor_state_fn((int)(g_mouse_x + 0.5f), (int)(g_mouse_y + 0.5f),
@@ -1247,6 +1318,7 @@ static float stick_curve(float v, float dz) {
 }
 
 static void pump_pad(void) {
+    load_pad_controls();
     if (!g_pad_tried) {
         g_pad_tried = true;
         if (!g_start_ns) g_start_ns = mono_ns();
@@ -1268,7 +1340,9 @@ static void pump_pad(void) {
     float ly = axis_norm(g_pad.leftStick.y);
     float rx = axis_norm(g_pad.rightStick.x);
     float ry = axis_norm(g_pad.rightStick.y);
-    const float dz = 0.22f;
+    static const float dz_values[3] = {0.14f, 0.20f, 0.28f};
+    int dz_i = (g_ctl.deadzone < 0 || g_ctl.deadzone > 2) ? 1 : g_ctl.deadzone;
+    const float dz = dz_values[dz_i];
     if (g_ime_running || g_ime_pending) {
         /* The system IME panel owns the controller while it is up (or about to
          * open).  Release anything the game still thinks is held, and don't let
@@ -1279,6 +1353,7 @@ static void pump_pad(void) {
         set_mouse_button(2, false);
         set_mouse_button(3, false);
         g_pad_left_down = g_pad_right_down = false;
+        g_sprint_toggle_on = false;
         if (g_ime_pending) {
             bool neutral = (b == 0 &&
                             lx >= -dz && lx <= dz && ly >= -dz && ly <= dz &&
@@ -1335,6 +1410,9 @@ static void pump_pad(void) {
     static Uint64 l1_repeat_ns, r1_repeat_ns;
     const Uint64 now = SDL_GetTicksNS();
 
+    bool inv_btn = g_ctl.swap_face ? square : triangle;
+    bool off_btn = g_ctl.swap_face ? triangle : square;
+
     if (!g_relative_mouse) {
         /* Menu / inventory cursor mode. */
         float dx = stick_curve(lx, dz) * 18.0f;
@@ -1347,8 +1425,8 @@ static void pump_pad(void) {
         set_mouse_button(1, cross);
         set_mouse_button(3, circle);
         if (options != p_options) { p_options = options; set_key(SDL_SCANCODE_ESCAPE, options); }
-        if (square != p_square) { p_square = square; set_key(SDL_SCANCODE_F, square); }
-        if (triangle != p_triangle) { p_triangle = triangle; set_key(SDL_SCANCODE_E, triangle); }
+        if (off_btn != p_square) { p_square = off_btn; set_key(SDL_SCANCODE_F, off_btn); }
+        if (inv_btn != p_triangle) { p_triangle = inv_btn; set_key(SDL_SCANCODE_E, inv_btn); }
         if (up != p_up) p_up = up;
         if (down != p_down) p_down = down;
         if (left != p_left) p_left = left;
@@ -1360,21 +1438,38 @@ static void pump_pad(void) {
         set_key(SDL_SCANCODE_S, s);
         set_key(SDL_SCANCODE_A, a);
         set_key(SDL_SCANCODE_D, d);
-        float dx = stick_curve(rx, dz) * 28.0f;
-        float dy = stick_curve(ry, dz) * 28.0f;
+        static const float look_speed[3] = {0.65f, 1.0f, 1.4f};
+        int li = (g_ctl.look_sensitivity < 0 || g_ctl.look_sensitivity > 2)
+                     ? 1 : g_ctl.look_sensitivity;
+        float dx = stick_curve(rx, dz) * (28.0f * look_speed[li]);
+        float dy = stick_curve(ry, dz) * (28.0f * look_speed[li]);
+        if (g_ctl.invert_y) dy = -dy;
         push_mouse_motion(dx, dy);
-        set_mouse_button(1, r2);
-        set_mouse_button(3, l2);
+        bool attack_btn = g_ctl.swap_triggers ? l2 : r2;
+        bool use_btn = g_ctl.swap_triggers ? r2 : l2;
+        set_mouse_button(1, attack_btn);
+        set_mouse_button(3, use_btn);
         if (cross != p_cross) { p_cross = cross; set_key(SDL_SCANCODE_SPACE, cross); }
         if (circle != p_circle) { p_circle = circle; set_key(SDL_SCANCODE_LSHIFT, circle); }
-        if (triangle != p_triangle) { p_triangle = triangle; set_key(SDL_SCANCODE_E, triangle); }
-        if (square != p_square) { p_square = square; set_key(SDL_SCANCODE_F, square); }
+        if (inv_btn != p_triangle) { p_triangle = inv_btn; set_key(SDL_SCANCODE_E, inv_btn); }
+        if (off_btn != p_square) { p_square = off_btn; set_key(SDL_SCANCODE_F, off_btn); }
         if (options != p_options) { p_options = options; set_key(SDL_SCANCODE_ESCAPE, options); }
         if (up != p_up) { p_up = up; set_key(SDL_SCANCODE_F5, up); }
         if (down != p_down) { p_down = down; set_key(SDL_SCANCODE_Q, down); }
         if (right != p_right) { p_right = right; set_key(SDL_SCANCODE_T, right); }
         if (left != p_left) p_left = left; /* D-pad left: no Java emote equivalent */
-        if (l3 != p_l3) { p_l3 = l3; set_key(SDL_SCANCODE_LCTRL, l3); }
+        if (g_ctl.sprint_toggle) {
+            if (l3 != p_l3) {
+                p_l3 = l3;
+                if (l3) g_sprint_toggle_on = !g_sprint_toggle_on;
+            }
+            set_key(SDL_SCANCODE_LCTRL, g_sprint_toggle_on);
+        } else {
+            if (l3 != p_l3) {
+                p_l3 = l3;
+                set_key(SDL_SCANCODE_LCTRL, l3);
+            }
+        }
         if (r3 != p_r3) { p_r3 = r3; set_key(SDL_SCANCODE_F3, r3); }
         if (touch != p_touch) { p_touch = touch; set_key(SDL_SCANCODE_TAB, touch); }
     }
@@ -1449,6 +1544,7 @@ bool SDL_SetWindowRelativeMouseMode(SDL_Window *window, bool enabled) {
         set_mouse_button(2, false);
         set_mouse_button(3, false);
         g_relative_mouse = enabled;
+        g_sprint_toggle_on = false;
         if (enabled) {
             g_mouse_x = 960.0f;
             g_mouse_y = 540.0f;
@@ -1576,11 +1672,92 @@ static void cursor_rect(int x, int y_top, int w, int h, float r, float g, float 
     g_cgl.clear(CGL_COLOR_BUFFER_BIT);
 }
 
+/* Smooth vector arrow matching the Vulkan WSI cursor.  The GL fallback has no
+ * per-pixel blend path here (it paints with scissor+clear), so precompute the
+ * outline/fill horizontal spans once at 1080p resolution and draw them as 1px
+ * rows instead of the old chunky 3x staircase. */
+typedef struct { float x, y; } CursorPt;
+static const CursorPt g_cursor_arrow[] = {
+    { 0.0f, 0.0f },
+    { 0.0f, 25.5f },
+    { 6.0f, 20.2f },
+    { 10.1f, 29.2f },
+    { 13.4f, 27.8f },
+    { 9.3f, 19.0f },
+    { 17.2f, 19.0f },
+};
+
+static float cursor_sqrt(float v) {
+    if (v <= 0.0f) return 0.0f;
+    union { float f; uint32_t u; } x;
+    x.f = v;
+    x.u = (x.u >> 1) + 0x1fc00000u;
+    float y = x.f;
+    y = 0.5f * (y + v / y);
+    y = 0.5f * (y + v / y);
+    y = 0.5f * (y + v / y);
+    return y;
+}
+
+static float cursor_sdf(float px, float py) {
+    const int n = (int)(sizeof(g_cursor_arrow) / sizeof(g_cursor_arrow[0]));
+    bool inside = false;
+    float min_d2 = 1.0e30f;
+    for (int i = 0, j = n - 1; i < n; j = i++) {
+        const float xi = g_cursor_arrow[i].x, yi = g_cursor_arrow[i].y;
+        const float xj = g_cursor_arrow[j].x, yj = g_cursor_arrow[j].y;
+        if (((yi > py) != (yj > py)) &&
+            (px < (xj - xi) * (py - yi) / (yj - yi) + xi))
+            inside = !inside;
+        const float vx = xj - xi, vy = yj - yi;
+        const float wx = px - xi, wy = py - yi;
+        float t = (wx * vx + wy * vy) / (vx * vx + vy * vy);
+        if (t < 0.0f) t = 0.0f;
+        else if (t > 1.0f) t = 1.0f;
+        const float dx = wx - t * vx, dy = wy - t * vy;
+        const float d2 = dx * dx + dy * dy;
+        if (d2 < min_d2) min_d2 = d2;
+    }
+    const float d = cursor_sqrt(min_d2);
+    return inside ? d : -d;
+}
+
+typedef struct { int x, y, w; } CursorSpan;
+
 static void draw_software_cursor(void) {
     if (!g_cursor_visible || g_relative_mouse) return;
     if (!cgl_load()) return;
 
-    const int S = 3;
+    static bool spans_ready;
+    static CursorSpan dark[160];
+    static CursorSpan light[160];
+    static int ndark, nlight;
+    if (!spans_ready) {
+        spans_ready = true;
+        ndark = nlight = 0;
+        for (int y = -2; y < 32; y++) {
+            bool in_dark = false, in_light = false;
+            int dx0 = 0, lx0 = 0;
+            for (int x = -3; x <= 21; x++) {
+                float sd = cursor_sdf((float)x + 0.5f, (float)y + 0.5f);
+                bool d = (sd > -1.05f);
+                bool l = (sd > 1.05f);
+                if (d && !in_dark) { dx0 = x; in_dark = true; }
+                if (!d && in_dark) {
+                    if (ndark < 160) { dark[ndark].x = dx0; dark[ndark].y = y; dark[ndark].w = x - dx0; ndark++; }
+                    in_dark = false;
+                }
+                if (l && !in_light) { lx0 = x; in_light = true; }
+                if (!l && in_light) {
+                    if (nlight < 160) { light[nlight].x = lx0; light[nlight].y = y; light[nlight].w = x - lx0; nlight++; }
+                    in_light = false;
+                }
+            }
+            if (in_dark && ndark < 160) { dark[ndark].x = dx0; dark[ndark].y = y; dark[ndark].w = 22 - dx0; ndark++; }
+            if (in_light && nlight < 160) { light[nlight].x = lx0; light[nlight].y = y; light[nlight].w = 22 - lx0; nlight++; }
+        }
+    }
+
     int cx = (int)(g_mouse_x + 0.5f);
     int cy = (int)(g_mouse_y + 0.5f);
 
@@ -1600,19 +1777,10 @@ static void draw_software_cursor(void) {
     g_cgl.enable(CGL_SCISSOR_TEST);
     g_cgl.color_mask(1, 1, 1, 1);
 
-    /* Arrowhead rows 0..11 grow from 1 to 12 logical pixels; rows 12..19
-     * are a 3-pixel stem at x=4.  Draw the black silhouette, then the white
-     * interior. */
-    for (int y = 0; y < 20; y++) {
-        int x0 = (y <= 11) ? 0 : 4;
-        int w = (y <= 11) ? (y + 1) : 3;
-        cursor_rect(cx + (x0 - 1) * S, cy + y * S, (w + 2) * S, S, 0.0f, 0.0f, 0.0f);
-    }
-    for (int y = 0; y < 20; y++) {
-        int x0 = (y <= 11) ? 0 : 4;
-        int w = (y <= 11) ? (y + 1) : 3;
-        cursor_rect(cx + x0 * S, cy + y * S, w * S, S, 1.0f, 1.0f, 1.0f);
-    }
+    for (int i = 0; i < ndark; i++)
+        cursor_rect(cx + dark[i].x, cy + dark[i].y, dark[i].w, 1, 0.06f, 0.08f, 0.12f);
+    for (int i = 0; i < nlight; i++)
+        cursor_rect(cx + light[i].x, cy + light[i].y, light[i].w, 1, 0.985f, 0.99f, 1.0f);
 
     g_cgl.color_mask(color_mask[0], color_mask[1], color_mask[2], color_mask[3]);
     g_cgl.clear_color(clear_col[0], clear_col[1], clear_col[2], clear_col[3]);

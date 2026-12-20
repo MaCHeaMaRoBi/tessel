@@ -56,10 +56,16 @@ Known limitations:
 - `src/mc_version.cpp` — pure version manifest / version JSON / asset index parsers
 - `src/mc_download.cpp` — version JSON + verified `client.jar` download
 - `src/mc_install.cpp` — per-frame install job (libraries, asset index, log config, assets)
-- `src/mc_launch.cpp` — account parser, classpath builder, JVM/game args, PS4
-  performance `options.txt` profile (Fancy visuals kept)
+- `src/mc_launch.cpp` — account parser, classpath builders (including version-aware
+  library selection), JVM/game args, PS4 performance `options.txt` profile (Fancy
+  visuals kept)
 - `src/jvm_runner.cpp` — loads the Orbis JDK `libjvm.prx` and invokes
   `net.minecraft.client.main.Main`
+- `src/profiles.cpp`, `src/profiles.h` — launch profiles (name + Minecraft version),
+  active-profile persistence (`/data/tessel/launch_profiles.cfg`), installed-version
+  sync and per-profile game folders
+- `src/launcher_ime.cpp`, `src/launcher_ime.h` — native launcher access to the
+  default PS4 system IME dialog (used for renaming the offline account)
 - `src/scene2d_dtor.cpp` — releases Scene2D video-out/direct memory before launch
 - `src/sha1.cpp` — SHA-1
 - `src/log.cpp` — appends to `/data/tessel/launcher.log` + klog
@@ -160,9 +166,15 @@ the launcher package when only native code changes.
 
 Launcher: **D-pad or left stick** moves; **Cross** selects; **Circle** goes back.
 **Play** uses the saved account; **Play Offline** launches the local offline
-profile; **Accounts** runs Microsoft device-code sign-in; **Versions** downloads
-and installs verified game files; **Settings → Test network** performs an HTTPS GET
-to Mojang's version manifest.
+profile; **Accounts → Rename offline account** uses the PS4 system keyboard to
+change the local offline player name (1-16 letters, numbers or underscores);
+**Profiles** selects which version Play and Play Offline launch (a
+profile is added automatically for every version installed from **Versions**;
+each profile keeps its own game folder under `/data/tessel/games/`, except the
+default 26.4.1 profile which keeps `/data/tessel/game`); **Accounts** runs
+Microsoft device-code sign-in; **Versions** downloads and installs verified game
+files; **Settings → Test network** performs an HTTPS GET to Mojang's version
+manifest.
 
 Minecraft (since Java Edition has no native gamepad support, the SDL shim translates
 the PS4 pad):
@@ -180,6 +192,12 @@ the PS4 pad):
   D-pad right = open chat (`T`); D-pad left = unbound (no Java emote
   equivalent); L3 = sprint (hold `LeftCtrl`); R3 = debug overlay (`F3`);
   touchpad = player list (`Tab`); Options = pause (`Esc`).
+- **Settings → Controls** lets you change look sensitivity, invert Y, sprint
+  mode (hold/toggle L3), swap L2/R2, swap Triangle/Square, and stick deadzone.
+  Changes save automatically to `/data/tessel/controls.cfg` and apply the next
+  time Minecraft launches.
+- The in-game software cursor is a smooth anti-aliased white arrow with a dark
+  outline and soft shadow (replacing the earlier chunky pixel arrow).
 - Text fields use the **default PS4 system keyboard dialog**:
   **Cross = enter/select character, Circle = back/cancel, R2 = confirm text**.
   The dialog is controlled by the PS4 system IME; see `src/sdl3_shim.c`.

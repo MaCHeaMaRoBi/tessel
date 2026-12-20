@@ -84,6 +84,17 @@ int main(void) {
     assert(strcmp(name, "Steve") == 0 && strcmp(pid, "PID") == 0);
     assert(!mc_profile_parse("{\"error\":\"NOT_FOUND\"}", name, sizeof(name), pid, sizeof(pid)));
 
+    assert(offline_name_valid("OfflinePlayer"));
+    assert(offline_name_valid("Steve_123"));
+    assert(offline_name_valid("A"));
+    assert(offline_name_valid("abcdefghijklmnop")); // 16 chars
+    assert(!offline_name_valid(""));
+    assert(!offline_name_valid("abcdefghijklmnopq")); // 17 chars
+    assert(!offline_name_valid("bad name"));
+    assert(!offline_name_valid("bad-name"));
+    assert(!offline_name_valid("bad.name"));
+    assert(!offline_name_valid("caf\xC3\xA9"));
+
     printf("auth_codec self-check OK\n");
     return 0;
 }

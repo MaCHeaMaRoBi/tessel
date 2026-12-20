@@ -112,6 +112,61 @@ int main(void) {
     assert(!mc_classpath_build(empty_libs.c_str(), client.c_str(), &cp, err, sizeof(err)));
     assert(strstr(err, "no library jars") != NULL);
 
+    // Version-aware classpath: only libraries listed for this version, in JSON
+    // order, ignoring other versions' jars in the shared libraries directory.
+    {
+        const char *sha = "a9993e364706816aba3e25717850c26c9cd0d89d";
+        std::string vdir = std::string(BASE) + "/version_plan";
+        std::string vlibs = vdir + "/libs";
+        mkdir_p((vlibs + "/a").c_str());
+        mkdir_p((vlibs + "/sub").c_str());
+        mkdir_p((vlibs + "/other").c_str());
+        write_file((vlibs + "/a/a.jar").c_str(), "x");
+        write_file((vlibs + "/sub/b.jar").c_str(), "x");
+        write_file((vlibs + "/other/old.jar").c_str(), "x");
+        std::string vclient = vdir + "/client.jar";
+        write_file(vclient.c_str(), "x");
+        FILE *jf = fopen((vdir + "/version.json").c_str(), "wb");
+        assert(jf);
+        fprintf(jf,
+            "{\"assetIndex\":{\"id\":\"36\",\"url\":\"https://x/36.json\",\"sha1\":\"%s\",\"size\":1},"
+            "\"libraries\":["
+            "{\"downloads\":{\"artifact\":{\"path\":\"sub/b.jar\",\"url\":\"https://x/b\",\"sha1\":\"%s\",\"size\":1}}},"
+            "{\"rules\":[{\"action\":\"allow\",\"os\":{\"name\":\"windows\"}}],\"downloads\":{\"artifact\":{\"path\":\"a/a.jar\",\"url\":\"https://x/a\",\"sha1\":\"%s\",\"size\":1}}},"
+            "{\"downloads\":{\"artifact\":{\"path\":\"a/a.jar\",\"url\":\"https://x/a\",\"sha1\":\"%s\",\"size\":1}}}"
+            "]}", sha, sha, sha, sha);
+        fclose(jf);
+        assert(mc_classpath_build_version(vlibs.c_str(), (vdir + "/version.json").c_str(),
+                                          vclient.c_str(), &cp, err, sizeof(err)));
+        std::string vexpect = vlibs + "/sub/b.jar:" + vlibs + "/a/a.jar:" + vclient;
+        assert(cp == vexpect);
+        assert(cp.find("old.jar") == std::string::npos);
+
+        assert(!mc_classpath_build_version(vlibs.c_str(), (vdir + "/missing.json").c_str(),
+                                           vclient.c_str(), &cp, err, sizeof(err)));
+        assert(strstr(err, "version JSON missing") != NULL);
+        assert(!mc_classpath_build_version("/tmp/tessel_launch_test/no-such-libs",
+                                           (vdir + "/version.json").c_str(),
+                                           vclient.c_str(), &cp, err, sizeof(err)));
+        assert(strstr(err, "libraries directory missing") != NULL);
+        assert(!mc_classpath_build_version(vlibs.c_str(), (vdir + "/version.json").c_str(),
+                                           "/tmp/tessel_launch_test/no-client.jar", &cp, err, sizeof(err)));
+        assert(strstr(err, "client.jar missing") != NULL);
+
+        std::string miss_json = vdir + "/missing_lib.json";
+        FILE *mf = fopen(miss_json.c_str(), "wb");
+        assert(mf);
+        fprintf(mf,
+            "{\"assetIndex\":{\"id\":\"36\",\"url\":\"https://x/36.json\",\"sha1\":\"%s\",\"size\":1},"
+            "\"libraries\":[{\"downloads\":{\"artifact\":{\"path\":\"nope/missing.jar\",\"url\":\"https://x/m\",\"sha1\":\"%s\",\"size\":1}}}]}",
+            sha, sha);
+        fclose(mf);
+        assert(!mc_classpath_build_version(vlibs.c_str(), miss_json.c_str(),
+                                           vclient.c_str(), &cp, err, sizeof(err)));
+        assert(strstr(err, "missing library") != NULL);
+        assert(strstr(err, "nope/missing.jar") != NULL);
+    }
+
     // Launch spec: JVM options and game arguments.
     McAccount acct;
     memset(&acct, 0, sizeof(acct));

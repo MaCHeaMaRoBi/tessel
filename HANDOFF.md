@@ -25,10 +25,18 @@ points `--patch-module` at `/data/tessel/jdkpatch`, and
 `/data/tessel_new_backup` (its 26.4.1 client jar was moved into
 `/data/tessel/versions/26.4.1`). The old `/data/ps4mc` path no longer exists.
 
-New in 1.02 (hardware confirmation pending): clean exit via
-`sceSystemServiceLoadExec("exit", NULL)` after the game returns instead of
-idling/JVM `System.exit(-8)`, and controller mapping aligned with the PS4
-console layout (see README).
+New in 1.02: clean exit via `sceSystemServiceLoadExec("exit", NULL)` after the
+game returns instead of idling/JVM `System.exit(-8)`, controller mapping aligned
+with the PS4 console layout (see README), Settings -> Controls persisted in
+`/data/tessel/controls.cfg`, faster time-based D-pad hold repeat, 26.4.1 target,
+launcher Profiles page (`/data/tessel/launch_profiles.cfg`) selecting the version
+used by Play / Play Offline, version-aware classpath selection from each version
+JSON, Accounts -> Rename offline account using the PS4 system IME dialog, and a
+smooth anti-aliased software cursor (white arrow, dark outline, soft shadow).
+Profiles are auto-added for installed versions under `/data/tessel/versions/`;
+non-default profiles use separate `/data/tessel/games/<name>` folders. Launching
+older versions such as 1.16.5 still depends on Orbis JDK 25 and the PS4 native PRX
+stack being compatible with that client (not yet verified).
 
 ## Working state (confirmed on hardware)
 
@@ -109,16 +117,16 @@ console layout (see README).
   `vk_shim.log`, `dlopen.log`, `jvm-native.log`, `gc.log`,
   `game/logs/latest.log`.
 - Current remote native files (verified by FTP readback):
-  - `/data/tessel/natives/libSDL3.so` = `acf33f24dfdd874cec7544935fffca3e96e3e6750475271d6fb0c21d69d78dc2`
-  - `/data/tessel/natives/libvulkan.so.1` = `f2ba55419319466862c3d331af0b83faabeec4772dbb9c08e76b788dd6446f2a`
+  - `/data/tessel/natives/libSDL3.so` = `bbe3b9676ea7a41ca51608762f113d51a04307b2bc61fae08dc780bd366957ef`
+  - `/data/tessel/natives/libvulkan.so.1` = `4738c564b6fc5a1423720ea074db137e7411772710104539b42c59461b3d8b37`
   - `/data/tessel/natives/liblwjgl.so` = `6ed9119c5fa21434953f53c0fb377f1a3b3b91a66066b56a6c2ded8ea779d249`
   - `/data/tessel/natives/libopenal.so` = `d1af7f4bcbd3d72e99418e9d019fefba40814e14f9bd0e7af847a8c2670e0444`
   - `/data/tessel/natives/libGL.so.1` = `951cb3fc7d94003330329b1fb103a9cf25f8903f7fcb6d7350327b2592f96d8a`
   - `/data/tessel/natives/libjnidispatch.so` = `1affbc2cbf3c99900db399f30cf6ea7e8ea194121507b23fcaec5676a837c82c`
   - `/data/tessel/jdkpatch/jdk/net/BsdSocketOptions.class` = `583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`
   - `/data/tessel/jvm_extra.txt` contains `--patch-module=jdk.net=/data/tessel/jdkpatch`
-  - remote package `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` (1.02) SHA-256 = `49fa77041539838cb09c2a38297447869da077dcb8fd95f992a7db27840ab242`
-    (includes UI redesign, alpha-blended text renderer, red Home startup-time warning, startup timing logs, opt-in JVM native tracing, clean `sceSystemServiceLoadExec("exit")` shutdown path, `param.sfo ATTRIBUTE=2` IME mapping fix)
+  - release v1.02 package `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 = `919b0a05d770a14e04592980046dceb4a2ec7973deea0622e478822ed5e9eadc`
+    (including UI redesign, alpha-blended text renderer, red Home startup-time warning, clean exit, controls settings, profiles, offline rename, and system-IME launcher entry; native cursor changes are in the updated libSDL3/libvulkan PRXs above)
 
 ## Key technical facts
 
@@ -152,8 +160,10 @@ console layout (see README).
   `-Dorg.lwjgl.librarypath=/data/tessel/natives`.
 - `wsi_orbis.c` (`~/ps4/src/mesa-ps4/src/vulkan/wsi/`): software cursor drawing
   into linear scanout image; `tessel_vk_cursor_state(x,y,visible)` exported from
-  `libvulkan`; `orbis_draw_software_cursor` writes arrow pixels and `clflush`/
-  `sfence`s bounding box. If adding any CPU-drawn overlay to the scanout image,
+  `libvulkan`; `orbis_draw_software_cursor` rasterises the anti-aliased
+  white/outline/shadow arrow and `clflush`/`sfence`s its bounding box. The GL
+  fallback in `native/src/sdl3_shim.c` matches the same vector shape with
+  precomputed spans. If adding any CPU-drawn overlay to the scanout image,
   must flush cache lines before flip. `ac_orbis_drm.c` splits flattened DCB streams
   at packet boundaries into multiple 256-byte-aligned entries under Sony's
   `0x3ffffc` byte limit; staging slots 32 MiB × 4, private slice 128 MiB.

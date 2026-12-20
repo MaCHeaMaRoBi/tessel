@@ -9,7 +9,11 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <atomic>
+#include <mutex>
+#include <thread>
 #include <sys/stat.h>
+#include <time.h>
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
 #include <orbis/SystemService.h>
@@ -25,6 +29,9 @@
 #include "mc_install.h"
 #include "mc_launch.h"
 #include "jvm_runner.h"
+#include "controls.h"
+#include "profiles.h"
+#include "launcher_ime.h"
 
 static const int W = 1920;
 static const int H = 1080;
@@ -34,6 +41,14 @@ std::stringstream debugLogStream;
 
 static const uint8_t STICK_DEADZONE = 56;   // stick.y is uint8_t centred on 128
 static const int STICK_REPEAT_FRAMES = 13;
+static const int DPAD_REPEAT_DELAY_MS = 150;    // pause after first D-pad tap
+static const int DPAD_REPEAT_INTERVAL_MS = 55;  // fast repeat while held
+
+static uint64_t mono_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000ull + (uint64_t)ts.tv_nsec / 1000000ull;
+}
 
 static void die(const char *msg) {
     logf("FATAL %s", msg);
@@ -51,10 +66,28 @@ static McVersion g_versions[MAX_LOADED_VERSIONS];
 static int g_version_count = 0;
 static bool g_versions_loaded = false;
 
+static const char PROFILE_CFG[] = "/data/tessel/launch_profiles.cfg";
+static ProfileStore g_profiles;
+
+static bool profiles_sync_and_save(void) {
+    bool changed = profiles_sync_installed(&g_profiles, "/data/tessel/versions");
+    if (changed) profiles_save(PROFILE_CFG, &g_profiles);
+    return changed;
+}
+
 static const char *item_label(Page page, int i, char *buf, size_t sz) {
     if (page == P_VERSIONS) {
         if (i < g_version_count) {
             snprintf(buf, sz, "%s  (%s)", g_versions[i].id, g_versions[i].type);
+        } else {
+            snprintf(buf, sz, "Back");
+        }
+        return buf;
+    }
+    if (page == P_PROFILES) {
+        if (i >= 0 && i < g_profiles.count) {
+            snprintf(buf, sz, "%s  (Minecraft %s)",
+                     g_profiles.items[i].name, g_profiles.items[i].version);
         } else {
             snprintf(buf, sz, "Back");
         }
@@ -68,36 +101,81 @@ struct Input {
     OrbisPadData d;
     uint32_t prev;
     int stickTimer;
+    uint64_t dpadNextMs;
+    int dpadDir;
     int nav;
     bool cross;
     bool circle;
+
+    // Raw state from the polling thread.
+    int raw_nav;
+    bool raw_cross;
+    bool raw_circle;
+
+    // Queued events drained by the UI loop so fast taps are not lost if a
+    // frame takes longer than the gap between press and release.
+    static const int QN = 64;
+    int q[QN];
+    int qh, qn;
+    std::mutex qlock;
+    std::atomic<bool> stop_flag;
+    std::thread worker;
 
     void init() {
         fd = -1;
         memset(&d, 0, sizeof(d));
         prev = 0;
         stickTimer = 99;
+        dpadNextMs = 0;
+        dpadDir = 0;
         nav = 0;
         cross = circle = false;
+        raw_nav = 0;
+        raw_cross = raw_circle = false;
+        qh = qn = 0;
+        stop_flag.store(false);
     }
 
-    void poll() {
-        nav = 0;
-        cross = circle = false;
+    void poll_once() {
+        raw_nav = 0;
+        raw_cross = raw_circle = false;
         if (fd < 0) return;
         if (scePadReadState(fd, &d) < 0) return;
 
         uint32_t pressed = d.buttons & ~prev;
         prev = d.buttons;
 
-        if (pressed & ORBIS_PAD_BUTTON_UP) nav = -1;
-        if (pressed & ORBIS_PAD_BUTTON_DOWN) nav = 1;
+        bool upHeld = (d.buttons & ORBIS_PAD_BUTTON_UP) != 0;
+        bool downHeld = (d.buttons & ORBIS_PAD_BUTTON_DOWN) != 0;
+        int heldDir = (upHeld && !downHeld) ? -1 : ((downHeld && !upHeld) ? 1 : 0);
+        uint64_t now_ms = mono_ms();
 
-        if (nav == 0) {
+        if (pressed & ORBIS_PAD_BUTTON_UP) {
+            raw_nav = -1;
+            dpadDir = -1;
+            dpadNextMs = now_ms + DPAD_REPEAT_DELAY_MS;
+        } else if (pressed & ORBIS_PAD_BUTTON_DOWN) {
+            raw_nav = 1;
+            dpadDir = 1;
+            dpadNextMs = now_ms + DPAD_REPEAT_DELAY_MS;
+        } else if (heldDir != 0) {
+            if (heldDir != dpadDir) {
+                dpadDir = heldDir;
+                dpadNextMs = now_ms + DPAD_REPEAT_DELAY_MS;
+            } else if (now_ms >= dpadNextMs) {
+                if (raw_nav == 0) raw_nav = heldDir;
+                dpadNextMs = now_ms + DPAD_REPEAT_INTERVAL_MS;
+            }
+        } else {
+            dpadDir = 0;
+            dpadNextMs = 0;
+        }
+
+        if (raw_nav == 0) {
             int y = (int)d.leftStick.y - 128;
             if (y < -(int)STICK_DEADZONE || y > (int)STICK_DEADZONE) {
                 if (++stickTimer > STICK_REPEAT_FRAMES) {
-                    nav = (y < 0) ? -1 : 1;
+                    raw_nav = (y < 0) ? -1 : 1;
                     stickTimer = 0;
                 }
             } else {
@@ -107,8 +185,55 @@ struct Input {
             stickTimer = 99;
         }
 
-        cross = (pressed & ORBIS_PAD_BUTTON_CROSS) != 0;
-        circle = (pressed & ORBIS_PAD_BUTTON_CIRCLE) != 0;
+        raw_cross = (pressed & ORBIS_PAD_BUTTON_CROSS) != 0;
+        raw_circle = (pressed & ORBIS_PAD_BUTTON_CIRCLE) != 0;
+    }
+
+    void run() {
+        while (!stop_flag.load(std::memory_order_relaxed)) {
+            poll_once();
+            if (raw_nav != 0 || raw_cross || raw_circle) {
+                std::lock_guard<std::mutex> lk(qlock);
+                if (raw_nav != 0 && qn < QN) {
+                    q[(qh + qn) % QN] = raw_nav;
+                    qn++;
+                }
+                if (raw_cross && qn < QN) {
+                    q[(qh + qn) % QN] = 2;
+                    qn++;
+                }
+                if (raw_circle && qn < QN) {
+                    q[(qh + qn) % QN] = 3;
+                    qn++;
+                }
+            }
+            sceKernelUsleep(4000);
+        }
+    }
+
+    void start() {
+        if (fd < 0) return;
+        stop_flag.store(false);
+        worker = std::thread(&Input::run, this);
+    }
+
+    void stop() {
+        stop_flag.store(true);
+        if (worker.joinable()) worker.join();
+    }
+
+    void poll() {
+        nav = 0;
+        cross = circle = false;
+        std::lock_guard<std::mutex> lk(qlock);
+        while (qn > 0) {
+            int e = q[qh];
+            qh = (qh + 1) % QN;
+            qn--;
+            if (e == -1 || e == 1) nav += e;
+            else if (e == 2) cross = true;
+            else if (e == 3) circle = true;
+        }
     }
 };
 
@@ -156,28 +281,43 @@ static bool read_asset_index(const char *version_id, char *out, size_t sz) {
     return ok;
 }
 
-static bool prepare_launch(const McAccount *acct, bool offline, McLaunchSpec *spec,
-                           char *err, size_t err_sz) {
-    const char *version_id = MC_VERSION_ID;
+static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
+                           bool offline, McLaunchSpec *spec, char *err, size_t err_sz) {
+    if (!profile || !profile->version[0]) {
+        snprintf(err, err_sz, "no launch profile selected");
+        return false;
+    }
+    const char *version_id = profile->version;
     const char *libs_dir = "/data/tessel/libraries";
-    const char *game_dir = "/data/tessel/game";
     const char *assets_dir = "/data/tessel/assets";
     const char *natives_dir = "/data/tessel/natives";
     const char *tmp_dir = "/data/tessel/tmp";
 
-    char client_jar[384];
+    char game_dir[256];
+    if (!profiles_game_dir(profile, game_dir, sizeof(game_dir))) {
+        snprintf(err, err_sz, "profile game folder path invalid");
+        return false;
+    }
+
+    char version_json[384], client_jar[384];
+    snprintf(version_json, sizeof(version_json), "/data/tessel/versions/%s/%s.json",
+             version_id, version_id);
     snprintf(client_jar, sizeof(client_jar), "/data/tessel/versions/%s/client.jar", version_id);
     std::string cp_str;
-    if (!mc_classpath_build(libs_dir, client_jar, &cp_str, err, err_sz))
+    if (!mc_classpath_build_version(libs_dir, version_json, client_jar, &cp_str, err, err_sz))
         return false;
 
     char ai_buf[64];
     const char *asset_index = read_asset_index(version_id, ai_buf, sizeof(ai_buf)) ? ai_buf : NULL;
-    mkdir_ok(game_dir);
+    if (strncmp(game_dir, "/data/tessel/games/", 20) == 0) mkdir_ok("/data/tessel/games");
+    if (!mkdir_ok(game_dir)) {
+        snprintf(err, err_sz, "could not create profile game folder");
+        return false;
+    }
     char logs_dir[256];
     snprintf(logs_dir, sizeof(logs_dir), "%s/logs", game_dir);
     mkdir_ok(logs_dir);
-    char opt_path[256];
+    char opt_path[320];
     snprintf(opt_path, sizeof(opt_path), "%s/options.txt", game_dir);
     char opt_err[128] = "";
     if (!mc_options_apply_perf(opt_path, opt_err, sizeof(opt_err)))
@@ -187,7 +327,7 @@ static bool prepare_launch(const McAccount *acct, bool offline, McLaunchSpec *sp
     return true;
 }
 
-static int run_jvm(const McLaunchSpec *spec, char *err, size_t err_sz) {
+static int run_jvm(const McLaunchSpec *spec, const char *game_dir, char *err, size_t err_sz) {
     // Optional per-launch extra JVM options for tuning without rebuilding the pkg.
     std::vector<std::string> extra_opts;
     FILE *ef = fopen("/data/tessel/jvm_extra.txt", "rb");
@@ -215,7 +355,7 @@ static int run_jvm(const McLaunchSpec *spec, char *err, size_t err_sz) {
     jargv.reserve(spec->game_args.size());
     for (const auto &a : spec->game_args) jargv.push_back(const_cast<char *>(a.c_str()));
 
-    return jvm_run("/data/tessel/jre/25", "/data/tessel/game", "/data/tessel/tmp",
+    return jvm_run("/data/tessel/jre/25", game_dir, "/data/tessel/tmp",
                    "net.minecraft.client.main.Main",
                    jvm_opts.data(), (int)jvm_opts.size(),
                    jargv.data(), (int)jargv.size(), err, (int)err_sz);
@@ -225,6 +365,18 @@ int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     log_init();
     auth_init();
+    ControlSettings controls;
+    controls_load("/data/tessel/controls.cfg", &controls);
+    logf("controls: look=%d invert=%d sprint_toggle=%d swap_triggers=%d swap_face=%d deadzone=%d",
+         controls.look_sensitivity, controls.invert_y, controls.sprint_toggle,
+         controls.swap_triggers, controls.swap_face, controls.deadzone);
+    profiles_load(PROFILE_CFG, &g_profiles);
+    profiles_sync_and_save();
+    {
+        const LaunchProfile *ap = profiles_active(&g_profiles);
+        logf("profiles: count=%d active=%s version=%s", g_profiles.count,
+             ap ? ap->name : "-", ap ? ap->version : "-");
+    }
 
     Scene2D *scene = new Scene2D(W, H, 4);
     if (!scene->Init(0xC000000, 2)) die("Scene2D init failed");
@@ -256,6 +408,8 @@ int main(void) {
         die("scePadOpen failed");
     }
     logf("pad open on user %d", uid);
+    in.start();
+    LauncherIme ime;
     logf("entering loop");
 
     Page page = P_HOME;
@@ -269,22 +423,63 @@ int main(void) {
         int itick = install_tick();
         if (itick != 0) {
             snprintf(status, sizeof(status), "%s", install_status()->message);
+            if (install_status()->phase == INST_DONE && profiles_sync_and_save()) {
+                const InstallStatus *isd = install_status();
+                char combined[256];
+                snprintf(combined, sizeof(combined),
+                         "%s Profile '%s' added.", status, isd->version_id);
+                snprintf(status, sizeof(status), "%s", combined);
+            }
         }
+        bool ime_busy = ime.active();
+        if (ime_busy) {
+            if (ime.tick()) {
+                if (ime.accepted()) {
+                    char rerr[160] = "";
+                    if (auth_offline_rename(ime.result(), rerr, sizeof(rerr))) {
+                        snprintf(status, sizeof(status), "Offline account renamed to %s",
+                                 auth_status()->offline_name);
+                    } else {
+                        snprintf(status, sizeof(status), "Rename failed: %s", rerr);
+                    }
+                } else {
+                    snprintf(status, sizeof(status), "Offline rename cancelled.");
+                }
+                logf("ime: offline rename closed: %s", status);
+                OrbisPadData pd;
+                memset(&pd, 0, sizeof(pd));
+                if (in.fd >= 0 && scePadReadState(in.fd, &pd) < 0)
+                    memset(&pd, 0, sizeof(pd));
+                in.prev = pd.buttons;
+                in.qh = in.qn = 0;
+                in.nav = 0;
+                in.cross = in.circle = false;
+                in.start();
+            }
+        } else {
         in.poll();
 
         const int count = (page == P_VERSIONS)
             ? (g_version_count > 0 ? g_version_count : 0) + 1
+            : (page == P_PROFILES) ? (g_profiles.count + 1)
             : PAGE_NITEMS[page];
         char label[128];
         if (in.nav != 0) {
-            sel = (sel + in.nav + count) % count;
+            int nv = in.nav % count;
+            sel = (sel + nv + count) % count;
             logf("select %s", item_label(page, sel, label, sizeof(label)));
         }
         if (in.circle && page != P_HOME) {
             if (page == P_ACCOUNTS) auth_cancel();
-            page = P_HOME;
-            sel = 0;
-            logf("back to home");
+            if (page == P_CONTROLS) {
+                page = P_SETTINGS;
+                sel = 1;
+                logf("back to settings");
+            } else {
+                page = P_HOME;
+                sel = 0;
+                logf("back to home");
+            }
         }
         if (in.cross) {
             if (install_busy()) {
@@ -305,26 +500,57 @@ int main(void) {
                 }
                 goto drawn;
             }
+            if (page == P_PROFILES) {
+                if (sel >= 0 && sel < g_profiles.count) {
+                    if (profiles_set_active(&g_profiles, sel) &&
+                        profiles_save(PROFILE_CFG, &g_profiles)) {
+                        const LaunchProfile *pp = &g_profiles.items[sel];
+                        logf("profile active: %s -> version %s", pp->name, pp->version);
+                        snprintf(status, sizeof(status),
+                                 "Active profile: %s (Minecraft %s)", pp->name, pp->version);
+                    } else {
+                        snprintf(status, sizeof(status),
+                                 "Failed to save launch_profiles.cfg");
+                    }
+                } else {
+                    page = P_HOME;
+                    sel = 0;
+                    logf("back to home");
+                }
+                goto drawn;
+            }
             Action a = (page == P_VERSIONS) ? A_BACK : PAGE_ITEMS[page][sel].action;
             logf("activate %s", item_label(page, sel, label, sizeof(label)));
             if (a == A_PLAY || a == A_OFFLINE) {
                 McAccount acct;
                 McLaunchSpec spec;
                 char err[192] = "";
-                bool ok = (a == A_PLAY)
-                    ? mc_account_load("/data/tessel/account.json", &acct, err, sizeof(err))
-                    : auth_load_offline_profile(&acct);
-                if (ok && !err[0]) {
-                    if (!prepare_launch(&acct, a == A_OFFLINE, &spec, err, sizeof(err))) ok = false;
-                } else if (!ok && !err[0]) {
-                    snprintf(err, sizeof(err), "offline profile not loaded");
+                const LaunchProfile *ap = profiles_active(&g_profiles);
+                char launch_game_dir[256] = "/data/tessel/game";
+                bool ok = true;
+                if (!ap) {
+                    ok = false;
+                    snprintf(err, sizeof(err), "no launch profile selected");
+                } else if (!profiles_game_dir(ap, launch_game_dir, sizeof(launch_game_dir))) {
+                    ok = false;
+                    snprintf(err, sizeof(err), "profile game folder invalid");
+                } else if (a == A_PLAY) {
+                    ok = mc_account_load("/data/tessel/account.json", &acct, err, sizeof(err));
+                    if (ok) ok = prepare_launch(ap, &acct, false, &spec, err, sizeof(err));
+                } else {
+                    ok = auth_load_offline_profile(&acct);
+                    if (!ok && !err[0]) snprintf(err, sizeof(err), "offline profile not loaded");
+                    if (ok) ok = prepare_launch(ap, &acct, true, &spec, err, sizeof(err));
                 }
                 if (!ok) {
                     logf("play: %s", err);
                     snprintf(status, sizeof(status), "Play: %s", err);
                     mc_account_clear(&acct);
                 } else {
+                    logf("play: profile=%s version=%s gameDir=%s",
+                         ap->name, ap->version, launch_game_dir);
                     logf("play: scene released, starting JVM");
+                    in.stop();
                     if (in.fd >= 0) {
                         scePadClose(in.fd);
                         in.fd = -1;
@@ -333,7 +559,7 @@ int main(void) {
                     delete scene;
                     scene = NULL;
 
-                    int jrc = run_jvm(&spec, err, sizeof(err));
+                    int jrc = run_jvm(&spec, launch_game_dir, err, sizeof(err));
                     logf("play: %s", jrc == 0 ? "Minecraft returned" : err);
                     mc_account_clear(&acct);
                     // Ask the system service to close the application cleanly.
@@ -350,6 +576,42 @@ int main(void) {
                     for (;;) sceKernelSleep(300);
                 }
             } else switch (a) {
+                case A_RENAME_OFFLINE: {
+                    in.stop();
+                    OrbisPadData pd;
+                    memset(&pd, 0, sizeof(pd));
+                    if (in.fd >= 0) {
+                        for (int tries = 0; tries < 120; tries++) {
+                            if (scePadReadState(in.fd, &pd) < 0) {
+                                memset(&pd, 0, sizeof(pd));
+                                break;
+                            }
+                            uint32_t mask = ORBIS_PAD_BUTTON_CROSS | ORBIS_PAD_BUTTON_CIRCLE |
+                                            ORBIS_PAD_BUTTON_UP | ORBIS_PAD_BUTTON_DOWN;
+                            if ((pd.buttons & mask) == 0) break;
+                            sceKernelUsleep(10000);
+                        }
+                    }
+                    const AuthStatus *as = auth_status();
+                    const char *cur = (as && as->offline_name[0])
+                        ? as->offline_name : "OfflinePlayer";
+                    logf("ime: opening offline rename dialog (current=%s)", cur);
+                    if (!ime.open("Offline account name",
+                                  "1-16 letters, numbers or _", cur, 16, uid)) {
+                        snprintf(status, sizeof(status),
+                                 "Rename failed: could not open keyboard dialog");
+                        in.prev = pd.buttons;
+                        in.qh = in.qn = 0;
+                        in.start();
+                    }
+                    break;
+                }
+                case A_OPEN_PROFILES:
+                    profiles_sync_and_save();
+                    page = P_PROFILES;
+                    sel = (g_profiles.active >= 0 && g_profiles.active < g_profiles.count)
+                        ? g_profiles.active : 0;
+                    break;
                 case A_OPEN_ACCOUNTS: page = P_ACCOUNTS; sel = 0; break;
                 case A_OPEN_VERSIONS:
                     if (!g_versions_loaded) {
@@ -367,11 +629,31 @@ int main(void) {
                     sel = 0;
                     break;
                 case A_OPEN_SETTINGS: page = P_SETTINGS; sel = 0; break;
+                case A_OPEN_CONTROLS: page = P_CONTROLS; sel = 0; break;
+                case A_CONTROL_CYCLE:
+                    if (sel >= 0 && sel < CTRL_OPT_COUNT) {
+                        controls_cycle(&controls, sel);
+                        if (controls_save("/data/tessel/controls.cfg", &controls)) {
+                            snprintf(status, sizeof(status), "Controls: %s = %s",
+                                     controls_option_label(sel),
+                                     controls_option_value(&controls, sel));
+                        } else {
+                            snprintf(status, sizeof(status), "Controls: failed to save controls.cfg");
+                        }
+                        logf("controls: look=%d invert=%d sprint_toggle=%d swap_triggers=%d swap_face=%d deadzone=%d",
+                             controls.look_sensitivity, controls.invert_y, controls.sprint_toggle,
+                             controls.swap_triggers, controls.swap_face, controls.deadzone);
+                    }
+                    break;
                 case A_SIGNIN: auth_begin(); break;
                 case A_NETTEST: net_test(status, sizeof(status)); break;
-                case A_BACK: page = P_HOME; sel = 0; break;
+                case A_BACK:
+                    if (page == P_CONTROLS) { page = P_SETTINGS; sel = 1; }
+                    else { page = P_HOME; sel = 0; }
+                    break;
                 default: break;
             }
+        }
         }
 
 drawn:
@@ -386,6 +668,8 @@ drawn:
         model.install_busy = install_busy();
         model.install = install_status();
         model.status = status;
+        model.controls = &controls;
+        model.profiles = &g_profiles;
         ui.draw_dynamic(model);
 
         scene->SubmitFlip(frameID);

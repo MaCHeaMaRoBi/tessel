@@ -1,4 +1,5 @@
 #include "mc_launch.h"
+#include "mc_version.h"
 #include "cJSON.h"
 
 #include <algorithm>
@@ -187,6 +188,96 @@ bool mc_classpath_build(const char *libs_dir, const char *client_jar,
     for (size_t i = 0; i < jars.size(); i++) {
         if (i) out->push_back(':');
         out->append(jars[i]);
+    }
+    out->push_back(':');
+    out->append(client_jar);
+    return true;
+}
+
+static bool read_small_text(const char *path, std::string *out) {
+    out->clear();
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return false; }
+    long sz = ftell(f);
+    if (sz <= 0 || sz > 4 * 1024 * 1024) { fclose(f); return false; }
+    if (fseek(f, 0, SEEK_SET) != 0) { fclose(f); return false; }
+    out->resize((size_t)sz);
+    size_t n = fread(&(*out)[0], 1, (size_t)sz, f);
+    fclose(f);
+    if (n != (size_t)sz) { out->clear(); return false; }
+    return true;
+}
+
+bool mc_classpath_build_version(const char *libs_dir, const char *version_json_path,
+                                const char *client_jar, std::string *out,
+                                char *err, size_t err_sz) {
+    if (!out) {
+        set_err(err, err_sz, "classpath output missing");
+        return false;
+    }
+    out->clear();
+    if (!libs_dir || !version_json_path || !client_jar) {
+        set_err(err, err_sz, "classpath inputs missing");
+        return false;
+    }
+    DIR *root = opendir(libs_dir);
+    if (!root) {
+        set_err(err, err_sz, "libraries directory missing");
+        return false;
+    }
+    closedir(root);
+
+    std::string json;
+    if (!read_small_text(version_json_path, &json)) {
+        set_err(err, err_sz, "version JSON missing");
+        return false;
+    }
+
+    struct stat st;
+    if (stat(client_jar, &st) != 0 || !S_ISREG(st.st_mode)) {
+        set_err(err, err_sz, "client.jar missing for this version");
+        return false;
+    }
+
+    const int max_libs = 512;
+    std::vector<McLibrary> libs((size_t)max_libs);
+    int nlibs = 0;
+    McAssetIndex ai;
+    McLogConfig log;
+    bool has_log = false;
+    if (!version_plan_parse(json.c_str(), libs.data(), max_libs, &nlibs,
+                            &ai, &log, &has_log)) {
+        set_err(err, err_sz, "version JSON invalid");
+        return false;
+    }
+    if (nlibs <= 0) {
+        set_err(err, err_sz, "no library jars listed");
+        return false;
+    }
+
+    std::vector<std::string> seen;
+    seen.reserve((size_t)nlibs);
+    for (int i = 0; i < nlibs; i++) {
+        std::string full = std::string(libs_dir) + "/" + libs[i].path;
+        bool dup = false;
+        for (size_t j = 0; j < seen.size(); j++) {
+            if (seen[j] == full) { dup = true; break; }
+        }
+        if (dup) continue;
+        if (stat(full.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) {
+            char msg[192];
+            snprintf(msg, sizeof(msg), "missing library: %.140s", libs[i].path);
+            set_err(err, err_sz, msg);
+            return false;
+        }
+        seen.push_back(full);
+        if (!out->empty()) out->push_back(':');
+        out->append(full);
+    }
+    if (out->empty()) {
+        set_err(err, err_sz, "no library jars installed");
+        return false;
     }
     out->push_back(':');
     out->append(client_jar);

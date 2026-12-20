@@ -38,3 +38,6 @@ bool mc_token_parse(const char *json, char *access, size_t sz);
 bool mc_owns_game(const char *json);
 bool mc_profile_parse(const char *json, char *name, size_t nsz,
                       char *id, size_t isz);
+
+// Local offline player names: 1-16 ASCII letters, digits or underscores.
+bool offline_name_valid(const char *name);

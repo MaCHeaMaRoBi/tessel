@@ -19,16 +19,19 @@
 #include "mc_version.h"
 #include "auth.h"
 #include "mc_install.h"
+#include "controls.h"
+#include "profiles.h"
 
 // ---------------------------------------------------------------------------
 // Shared menu model (used by main.cpp for navigation and logging).
 // ---------------------------------------------------------------------------
 
-enum Page { P_HOME, P_ACCOUNTS, P_VERSIONS, P_SETTINGS, P_COUNT };
+enum Page { P_HOME, P_ACCOUNTS, P_VERSIONS, P_PROFILES, P_SETTINGS, P_CONTROLS, P_COUNT };
 
 enum Action {
-    A_PLAY, A_OFFLINE, A_OPEN_ACCOUNTS, A_OPEN_VERSIONS, A_OPEN_SETTINGS,
-    A_BACK, A_SIGNIN, A_NETTEST
+    A_PLAY, A_OFFLINE, A_OPEN_PROFILES, A_OPEN_ACCOUNTS, A_OPEN_VERSIONS,
+    A_OPEN_SETTINGS, A_OPEN_CONTROLS, A_BACK, A_SIGNIN, A_NETTEST, A_CONTROL_CYCLE,
+    A_RENAME_OFFLINE
 };
 
 struct Item { const char *label; Action action; };
@@ -36,25 +39,40 @@ struct Item { const char *label; Action action; };
 static const Item HOME_ITEMS[] = {
     {"Play", A_PLAY},
     {"Play Offline", A_OFFLINE},
+    {"Profiles", A_OPEN_PROFILES},
     {"Accounts", A_OPEN_ACCOUNTS},
     {"Versions", A_OPEN_VERSIONS},
     {"Settings", A_OPEN_SETTINGS},
 };
 static const Item ACCOUNT_ITEMS[] = {
     {"Sign in with Microsoft", A_SIGNIN},
+    {"Rename offline account", A_RENAME_OFFLINE},
     {"Back", A_BACK},
 };
 static const Item VERSION_ITEMS[] = {
     {"Back", A_BACK},
 };
+static const Item PROFILE_ITEMS[] = {
+    {"Back", A_BACK},
+};
 static const Item SETTING_ITEMS[] = {
     {"Test network (Mojang manifest)", A_NETTEST},
+    {"Controls", A_OPEN_CONTROLS},
+    {"Back", A_BACK},
+};
+static const Item CONTROL_ITEMS[] = {
+    {"Look sensitivity", A_CONTROL_CYCLE},
+    {"Invert Y axis", A_CONTROL_CYCLE},
+    {"Sprint mode", A_CONTROL_CYCLE},
+    {"Swap L2 / R2", A_CONTROL_CYCLE},
+    {"Swap Triangle / Square", A_CONTROL_CYCLE},
+    {"Stick deadzone", A_CONTROL_CYCLE},
     {"Back", A_BACK},
 };
 
-static const Item *PAGE_ITEMS[P_COUNT] = {HOME_ITEMS, ACCOUNT_ITEMS, VERSION_ITEMS, SETTING_ITEMS};
-static const int PAGE_NITEMS[P_COUNT] = {5, 2, 1, 2};
-static const char *PAGE_TITLE[P_COUNT] = {"Home", "Accounts", "Versions", "Settings"};
+static const Item *PAGE_ITEMS[P_COUNT] = {HOME_ITEMS, ACCOUNT_ITEMS, VERSION_ITEMS, PROFILE_ITEMS, SETTING_ITEMS, CONTROL_ITEMS};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 3, 7};
+static const char *PAGE_TITLE[P_COUNT] = {"Home", "Accounts", "Versions", "Profiles", "Settings", "Controls"};
 
 struct UiModel {
     Page page;
@@ -67,6 +85,8 @@ struct UiModel {
     bool install_busy;
     const InstallStatus *install;
     const char *status;
+    const ControlSettings *controls;
+    const ProfileStore *profiles;
 };
 
 // ---------------------------------------------------------------------------
@@ -576,11 +596,15 @@ private:
         case A_PLAY: return IC_PLAY;
         case A_OFFLINE: return IC_GAMEPAD;
         case A_SIGNIN: return IC_SIGNIN;
+        case A_OPEN_PROFILES: return IC_LAYERS;
         case A_OPEN_ACCOUNTS: return IC_USER;
         case A_OPEN_VERSIONS: return IC_LAYERS;
         case A_OPEN_SETTINGS: return IC_SLIDERS;
+        case A_OPEN_CONTROLS: return IC_GAMEPAD;
         case A_BACK: return IC_BACK;
         case A_NETTEST: return IC_SIGNAL;
+        case A_CONTROL_CYCLE: return IC_SLIDERS;
+        case A_RENAME_OFFLINE: return IC_USER;
         default: return IC_PLAY;
         }
     }
@@ -770,6 +794,64 @@ private:
         text(info, LEFT_X + 4, 906, 18, dim());
     }
 
+    void draw_profile_list(const UiModel &m) {
+        int pc = m.profiles ? m.profiles->count : 0;
+        int active = m.profiles ? m.profiles->active : -1;
+        if (active < 0 || active >= pc) active = 0;
+        int count = pc + 1;
+        int visible = visible_version_rows();
+        int first = 0;
+        if (count > visible) {
+            first = m.sel - visible / 2;
+            if (first < 0) first = 0;
+            if (first > count - visible) first = count - visible;
+        }
+        int y0 = 284, rh = 76, gap = 10;
+        for (int r = 0; r < visible && first + r < count; r++) {
+            int i = first + r;
+            int y = y0 + r * (rh + gap);
+            bool selected = (i == m.sel);
+            row_surface(LEFT_X, y, LIST_W, rh, selected);
+            int cy = y + rh / 2;
+            if (i < pc) {
+                const LaunchProfile &p = m.profiles->items[i];
+                text_fit_vc(p.name, LEFT_X + 26, cy, 24,
+                            selected ? text() : text_soft(), 250);
+                if (i == active) {
+                    int bw = 86, bx = LEFT_X + LIST_W - 22 - bw;
+                    round_rect(bx, cy - 14, bw, 28, 14,
+                               selected ? c(5, 76, 162) : c(17, 49, 37));
+                    stroke_round_rect(bx, cy - 14, bw, 28, 14, 1,
+                                      selected ? c(122, 190, 255) : c(30, 86, 62));
+                    text_center("ACTIVE", bx + bw / 2, baseline_vc(cy, 13), 13,
+                                selected ? c(232, 244, 255) : c(118, 236, 170));
+                } else if (strcmp(p.name, p.version) != 0) {
+                    text_fit_right(p.version, LEFT_X + LIST_W - 22, cy, 18, dim(), 160);
+                }
+            } else {
+                icon(IC_BACK, LEFT_X + 26, cy - 14, 28, selected ? text() : c(150, 174, 212));
+                text_vc("Back", LEFT_X + 26 + 28 + 20, cy, 24,
+                        selected ? text() : text_soft());
+            }
+        }
+        if (count > visible) {
+            int track_x = LEFT_X + LIST_W + 12;
+            int track_y = y0;
+            int track_h = visible * rh + (visible - 1) * gap;
+            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            int thumb_h = track_h * visible / count;
+            if (thumb_h < 52) thumb_h = 52;
+            int range = count - visible;
+            int thumb_y = track_y + (range > 0 ? (track_h - thumb_h) * first / range : 0);
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+        }
+        char info[96];
+        const LaunchProfile *ap = profiles_active(m.profiles);
+        if (ap) snprintf(info, sizeof(info), "%d profiles - active: %s", pc, ap->name);
+        else snprintf(info, sizeof(info), "No profiles");
+        text_fit(info, LEFT_X + 4, 906, 18, dim(), LIST_W);
+    }
+
     void draw_left_column(const UiModel &m) {
         text(PAGE_TITLE[m.page], LEFT_X, 212, 46, text());
 
@@ -781,11 +863,19 @@ private:
                 snprintf(sub, sizeof(sub), "%d versions from the Mojang manifest.", m.version_count);
             else
                 snprintf(sub, sizeof(sub), "Mojang version manifest.");
+        } else if (m.page == P_PROFILES) {
+            const LaunchProfile *ap = profiles_active(m.profiles);
+            if (ap) snprintf(sub, sizeof(sub), "Active profile: %s (Minecraft %s).", ap->name, ap->version);
+            else snprintf(sub, sizeof(sub), "Choose what Play launches.");
         } else snprintf(sub, sizeof(sub), "Network and launcher information.");
         text_fit(sub, LEFT_X, 252, 20, dim(), LEFT_W);
 
         if (m.page == P_VERSIONS) {
             draw_version_list(m);
+            return;
+        }
+        if (m.page == P_PROFILES) {
+            draw_profile_list(m);
             return;
         }
 
@@ -839,10 +929,11 @@ private:
 
     static ActionCopy home_copy(int sel) {
         switch (sel) {
-        case 0: return {"Play", "Launch Java Edition with your saved", "Microsoft account.", "Cross  Launch Minecraft"};
-        case 1: return {"Play Offline", "Start with a local offline profile. No", "Microsoft sign-in required.", "Cross  Play offline"};
-        case 2: return {"Accounts", "Sign in with Microsoft to verify your", "Minecraft: Java Edition ownership.", "Cross  Open accounts"};
-        case 3: return {"Versions", "Browse Mojang's version manifest and", "install a game version.", "Cross  Open versions"};
+        case 0: return {"Play", "Launch the active profile with your", "saved Microsoft account.", "Cross  Launch Minecraft"};
+        case 1: return {"Play Offline", "Start the active profile with a local", "offline profile. No sign-in required.", "Cross  Play offline"};
+        case 2: return {"Profiles", "Choose which Minecraft version Play", "and Play Offline launch.", "Cross  Open profiles"};
+        case 3: return {"Accounts", "Sign in with Microsoft to verify your", "Minecraft: Java Edition ownership.", "Cross  Open accounts"};
+        case 4: return {"Versions", "Browse Mojang's version manifest and", "install a game version.", "Cross  Open versions"};
         default: return {"Settings", "Test the Mojang manifest connection and", "review launcher details.", "Cross  Open settings"};
         }
     }
@@ -872,8 +963,14 @@ private:
 
         rect(ix, top + 272, 520, 1, c(34, 52, 84));
 
-        text("Version", ix, top + 314, 18, dim());
-        text(MC_VERSION_ID, ix, top + 358, 30, text());
+        const LaunchProfile *ap = profiles_active(m.profiles);
+        const char *ap_name = ap ? ap->name : MC_VERSION_ID;
+        const char *ap_ver = ap ? ap->version : MC_VERSION_ID;
+        char prof_disp[128];
+        if (strcmp(ap_name, ap_ver) == 0) snprintf(prof_disp, sizeof(prof_disp), "%s", ap_name);
+        else snprintf(prof_disp, sizeof(prof_disp), "%s (%s)", ap_name, ap_ver);
+        text("Profile", ix, top + 314, 18, dim());
+        text_fit(prof_disp, ix, top + 358, 28, text(), 210);
 
         Color dot = muted();
         char acct[96];
@@ -927,7 +1024,43 @@ private:
         text_fit_vc(msg, x + 48, y + h / 2, 20, text_soft(), w - 76);
     }
 
+    void draw_offline_account(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const char *name = (m.auth && m.auth->offline_name[0])
+            ? m.auth->offline_name : "OfflinePlayer";
+        text("Offline account", ix, PANEL_Y + 92, 38, text());
+        text("Local player name used by Play Offline. No Microsoft sign-in.", ix,
+             PANEL_Y + 132, 20, dim());
+
+        int av_cx = ix + 60;
+        int av_cy = PANEL_Y + 256;
+        draw_avatar(av_cx, av_cy, 60, name);
+        int tx = ix + 152;
+        text_fit(name, tx, av_cy - 6, 42, text(), 760);
+        fill_circle(tx + 6, av_cy + 30, 5, green());
+        text("Local offline profile", tx + 22, av_cy + 38, 22, green());
+
+        rect(ix, PANEL_Y + 366, 1000, 1, c(34, 52, 84));
+        int c1 = ix, c2 = ix + 360, c3 = ix + 720;
+        text("Player name", c1, PANEL_Y + 408, 18, dim());
+        text_fit(name, c1, PANEL_Y + 450, 28, text(), 330);
+        text("Used by", c2, PANEL_Y + 408, 18, dim());
+        text("Play Offline", c2, PANEL_Y + 450, 28, text());
+        text("Profile file", c3, PANEL_Y + 408, 18, dim());
+        text_fit("/data/tessel/profiles/default_offline.json", c3, PANEL_Y + 448, 20, text(), 280);
+
+        text("Renaming keeps your player ID and existing offline worlds.", ix,
+             PANEL_Y + 548, 21, dim());
+        glyph_cross(ix + 15, PANEL_Y + 624, 15, blue_hi());
+        text_vc("Cross  Change name with the PS4 keyboard", ix + 42, PANEL_Y + 624, 21,
+                c(126, 188, 255));
+    }
+
     void draw_accounts(const UiModel &m) {
+        if (m.sel == 1) {
+            draw_offline_account(m);
+            return;
+        }
         int ix = RIGHT_X + 56;
         const AuthStatus *as = m.auth;
         int state = as ? (int)as->state : 0;
@@ -1100,8 +1233,17 @@ private:
                 text("Versions are installed into /data/tessel on this console.", ix,
                      PANEL_Y + 560, 20, dim());
             }
-            text("Play on Home launches version " MC_VERSION_ID ".", ix,
-                 PANEL_Y + 640, 20, dim());
+            {
+                const LaunchProfile *ap = profiles_active(m.profiles);
+                char pline[160];
+                if (ap)
+                    snprintf(pline, sizeof(pline),
+                             "Play launches active profile %s (Minecraft %s).",
+                             ap->name, ap->version);
+                else
+                    snprintf(pline, sizeof(pline), "Play launches " MC_VERSION_ID ".");
+                text_fit(pline, ix, PANEL_Y + 640, 20, dim(), 1000);
+            }
         } else {
             bool empty = (m.version_count <= 0);
             text(empty ? "No versions loaded" : "Version library", ix, PANEL_Y + 96, 42, text());
@@ -1123,8 +1265,9 @@ private:
             else snprintf(cnt, sizeof(cnt), "Not loaded");
             text(cnt, ix, PANEL_Y + 360, 28, text());
             int c2 = ix + 380;
+            const LaunchProfile *ap = profiles_active(m.profiles);
             text("Launcher target", c2, PANEL_Y + 316, 18, dim());
-            text(MC_VERSION_ID, c2, PANEL_Y + 360, 28, text());
+            text_fit(ap ? ap->version : MC_VERSION_ID, c2, PANEL_Y + 360, 28, text(), 300);
             int c3 = ix + 720;
             text("Source", c3, PANEL_Y + 316, 18, dim());
             text("Mojang manifest", c3, PANEL_Y + 360, 28, text());
@@ -1143,7 +1286,8 @@ private:
         if (strstr(msg, "FAIL") || strstr(msg, "failed") || strstr(msg, "error") ||
             strstr(msg, "Error"))
             return red();
-        if (strstr(msg, "OK") || strstr(msg, "Loaded") || strstr(msg, "done"))
+        if (strstr(msg, "OK") || strstr(msg, "Loaded") || strstr(msg, "done") ||
+            strstr(msg, "renamed") || strstr(msg, "Active profile"))
             return green();
         return blue_hi();
     }
@@ -1173,8 +1317,9 @@ private:
 
         rect(ix, PANEL_Y + 484, 1000, 1, c(34, 52, 84));
         int c1 = ix, c2 = ix + 360, c3 = ix + 720;
+        const LaunchProfile *ap = profiles_active(m.profiles);
         text("Target version", c1, PANEL_Y + 532, 18, dim());
-        text(MC_VERSION_ID, c1, PANEL_Y + 576, 28, text());
+        text_fit(ap ? ap->version : MC_VERSION_ID, c1, PANEL_Y + 576, 28, text(), 300);
         text("Data folder", c2, PANEL_Y + 532, 18, dim());
         text("/data/tessel", c2, PANEL_Y + 576, 28, text());
         text("Offline play", c3, PANEL_Y + 532, 18, dim());
@@ -1183,6 +1328,117 @@ private:
         if (m.sel == 0) {
             glyph_cross(ix + 15, PANEL_Y + 660, 15, blue_hi());
             text_vc("Cross  Run network test", ix + 42, PANEL_Y + 660, 21, c(126, 188, 255));
+        }
+    }
+
+    void draw_profiles(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const ProfileStore *ps = m.profiles;
+        int pc = ps ? ps->count : 0;
+        int active = ps ? ps->active : -1;
+        if (active < 0 || active >= pc) active = 0;
+
+        if (ps && m.sel >= 0 && m.sel < pc) {
+            const LaunchProfile &p = ps->items[m.sel];
+            bool is_active = (m.sel == active);
+            char head[96];
+            snprintf(head, sizeof(head), "%s", p.name);
+            text_fit(head, ix, PANEL_Y + 96, 42, text(), 1000);
+            if (is_active) {
+                fill_circle(ix + 8, PANEL_Y + 140, 6, green());
+                text("Active profile", ix + 26, PANEL_Y + 148, 21, green());
+            } else {
+                fill_circle(ix + 8, PANEL_Y + 140, 6, muted());
+                text("Inactive profile", ix + 26, PANEL_Y + 148, 21, dim());
+            }
+            rect(ix, PANEL_Y + 190, 1000, 1, c(34, 52, 84));
+
+            char gd[256];
+            if (!profiles_game_dir(&p, gd, sizeof(gd))) snprintf(gd, sizeof(gd), "/data/tessel/game");
+            text("Minecraft version", ix, PANEL_Y + 238, 18, dim());
+            text_fit(p.version, ix, PANEL_Y + 284, 30, text(), 300);
+            int c2 = ix + 360;
+            text("Game folder", c2, PANEL_Y + 238, 18, dim());
+            text_fit(gd, c2, PANEL_Y + 284, 24, text(), 640);
+
+            rect(ix, PANEL_Y + 332, 1000, 1, c(34, 52, 84));
+            text("Saves, options.txt and logs for this profile stay in its", ix,
+                 PANEL_Y + 374, 21, dim());
+            text("own game folder, separate from other versions.", ix,
+                 PANEL_Y + 406, 21, dim());
+
+            if (is_active) {
+                panel(ix, PANEL_Y + 456, 1000, 92, 18, c(12, 24, 44), c(38, 62, 104), 1);
+                fill_circle(ix + 30, PANEL_Y + 502, 5, green());
+                text_fit("Play and Play Offline launch this profile.",
+                         ix + 52, PANEL_Y + 511, 21, text_soft(), 920);
+            } else {
+                panel(ix, PANEL_Y + 456, 1000, 92, 18, c(11, 23, 46), blue(), 2);
+                fill_circle(ix + 30, PANEL_Y + 502, 5, blue_hi());
+                text("Press Cross to make this the active profile.", ix + 52,
+                     PANEL_Y + 511, 21, text_soft());
+                glyph_cross(ix + 15, PANEL_Y + 624, 15, blue_hi());
+                text_vc("Cross  Set active profile", ix + 42, PANEL_Y + 624, 21,
+                        c(126, 188, 255));
+            }
+        } else {
+            text("Launch profiles", ix, PANEL_Y + 96, 42, text());
+            const LaunchProfile *ap = profiles_active(ps);
+            if (ap) {
+                char line[160];
+                snprintf(line, sizeof(line), "%s  -  Minecraft %s", ap->name, ap->version);
+                panel(ix, PANEL_Y + 156, 1000, 108, 18, c(12, 24, 44), c(38, 62, 104), 1);
+                fill_circle(ix + 32, PANEL_Y + 210, 6, green());
+                text("Active profile", ix + 56, PANEL_Y + 202, 18, dim());
+                text_fit(line, ix + 56, PANEL_Y + 238, 26, text(), 900);
+            }
+            text("Choose a profile on the left and press Cross to make it active.", ix,
+                 PANEL_Y + 328, 22, dim());
+            text("Play and Play Offline launch the active profile's version.", ix,
+                 PANEL_Y + 360, 22, dim());
+            text("A profile is added automatically for each version installed from", ix,
+                 PANEL_Y + 424, 20, dim());
+            text("the Versions page. New profiles start with a fresh game folder.", ix,
+                 PANEL_Y + 456, 20, dim());
+            text("Profiles are saved in /data/tessel/launch_profiles.cfg.", ix,
+                 PANEL_Y + 528, 20, dim());
+        }
+    }
+
+    void draw_controls(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const ControlSettings *ctl = m.controls;
+        text("Controller settings", ix, PANEL_Y + 96, 42, text());
+        text("Customize the pad mapping used by the Minecraft input shim.", ix,
+             PANEL_Y + 156, 22, dim());
+        text("Changes take effect the next time Minecraft launches.", ix,
+             PANEL_Y + 188, 22, dim());
+        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+
+        if (ctl && m.sel >= 0 && m.sel < CTRL_OPT_COUNT) {
+            static const char *desc[CTRL_OPT_COUNT] = {
+                "Right stick camera speed: Low, Normal or High.",
+                "Invert vertical camera look direction.",
+                "L3 holds sprint while pressed, or toggles sprint on each press.",
+                "Off: R2 attacks and L2 uses/places. On: swap the triggers.",
+                "Off: Triangle inventory, Square off-hand. On: swap them.",
+                "Stick travel needed before movement starts: Small, Normal or Large.",
+            };
+            text(controls_option_label(m.sel), ix, PANEL_Y + 294, 34, text());
+            text(controls_option_value(ctl, m.sel), ix, PANEL_Y + 352, 30, blue_hi());
+            text_fit(desc[m.sel], ix, PANEL_Y + 418, 22, dim(), 1000);
+            panel(ix, PANEL_Y + 484, 1000, 92, 18, c(12, 24, 44), c(38, 62, 104), 1);
+            fill_circle(ix + 30, PANEL_Y + 530, 5, green());
+            text("Saved to /data/tessel/controls.cfg", ix + 52, PANEL_Y + 539, 21, text_soft());
+            glyph_cross(ix + 15, PANEL_Y + 644, 15, blue_hi());
+            text_vc("Cross  Change value", ix + 42, PANEL_Y + 644, 21, c(126, 188, 255));
+        } else {
+            text("Choose an option on the left and press Cross to change it.", ix,
+                 PANEL_Y + 292, 24, dim());
+            text("Settings save automatically to /data/tessel/controls.cfg.", ix,
+                 PANEL_Y + 334, 22, dim());
+            glyph_cross(ix + 15, PANEL_Y + 420, 15, blue_hi());
+            text_vc("Cross  Select option", ix + 42, PANEL_Y + 420, 21, c(126, 188, 255));
         }
     }
 
@@ -1242,7 +1498,9 @@ private:
         case P_HOME: draw_home(m); break;
         case P_ACCOUNTS: draw_accounts(m); break;
         case P_VERSIONS: draw_versions(m); break;
+        case P_PROFILES: draw_profiles(m); break;
         case P_SETTINGS: draw_settings(m); break;
+        case P_CONTROLS: draw_controls(m); break;
         default: break;
         }
     }

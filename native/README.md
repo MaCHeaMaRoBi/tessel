@@ -124,11 +124,13 @@ verifying keyboard changes.
   (`~/ps4/src/mesa-ps4/src/vulkan/wsi/wsi_orbis.c`) and is linked into
   `libvulkan`. It exports `tessel_vk_cursor_state(int x, int y, int visible)`;
   `sdl3_shim.c` resolves this via `sceKernelDlsym` and pushes cursor state.
-- `orbis_draw_software_cursor` writes the arrow into the CPU-mapped linear
-  scan-out/swapchain image during present and flushes the arrow's bounding box
-  with `clflush` + `sfence`. The scan-out memory is cached ONION memory; any
-  CPU-painted overlay must flush its touched cache lines before flip or the
-  display shows stale rows/stripes.
+- `orbis_draw_software_cursor` rasterises a smooth signed-distance arrow (white
+  fill, dark outline, soft drop shadow) into the CPU-mapped linear
+  scan-out/swapchain image during present and flushes the cursor's bounding box
+  with `clflush` + `sfence`. The GL fallback in `sdl3_shim.c` draws the same
+  vector shape as precomputed 1px spans. The scan-out memory is cached ONION
+  memory; any CPU-painted overlay must flush its touched cache lines before flip
+  or the display shows stale rows/stripes.
 - RADV Orbis DCB submissions in `ac_orbis_drm.c` are split at packet boundaries
   into multiple 256-byte-aligned entries submitted in one
   `sceGnmSubmitCommandBuffers` call (Sony `0x3ffffc` byte limit; 32 MiB × 4

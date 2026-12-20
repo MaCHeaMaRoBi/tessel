@@ -26,6 +26,5 @@ void logf(const char *fmt, ...) {
     if (g_log) {
         fprintf(g_log, "%s\n", line);
         fflush(g_log);
-        fsync(fileno(g_log));
     }
 }

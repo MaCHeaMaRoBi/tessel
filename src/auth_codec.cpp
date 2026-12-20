@@ -228,3 +228,16 @@ bool mc_profile_parse(const char *json, char *name, size_t nsz,
     cJSON_Delete(root);
     return ok;
 }
+
+bool offline_name_valid(const char *name) {
+    if (!name) return false;
+    size_t n = 0;
+    for (const char *p = name; *p; p++, n++) {
+        unsigned char c = (unsigned char)*p;
+        bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                  (c >= '0' && c <= '9') || c == '_';
+        if (!ok) return false;
+        if (n >= 16) return false;
+    }
+    return n >= 1;
+}

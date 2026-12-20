@@ -21,6 +21,7 @@ struct AuthStatus {
     char message[256];
     char profile_name[64];
     char profile_id[64];
+    char offline_name[64];
 };
 
 // Loads settings.cfg (client_id) and any saved account.json profile.
@@ -41,3 +42,6 @@ const AuthStatus *auth_status(void);
 bool auth_is_offline(void);              // Are we in offline mode?
 void auth_begin_offline(void);           // Initialize offline mode with default profile
 bool auth_load_offline_profile(McAccount *out);  // Load or create the offline profile
+// Renames the local offline profile (1-16 letters/numbers/underscore), preserving
+// its player UUID and worlds. Returns false and fills err on failure.
+bool auth_offline_rename(const char *name, char *err, size_t err_sz);
