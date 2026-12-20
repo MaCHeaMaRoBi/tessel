@@ -32,7 +32,7 @@ Version-compat (unreleased 1.07, local branch): the launcher now reads the
 version JSON's `org.lwjgl:lwjgl` version and, for LWJGL 3.2.2 clients such as
 1.16.5, selects `/data/tessel/natives-lwjgl/3.2.2/` instead of the modern
 native set. `natives_sync` installs the bundled legacy PRXs there
-(`liblwjgl322.so`, `liblwjgl_opengl322.so`, `liblwjgl_stb322.so`,
+(`liblwjgl322.so`, `liblwjgl_opengl322.so`, `liblwjgl_stb322.so`, `liblwjgl_tinyfd322.so`,
 `libglfw322.so` staged from the legacy LWJGL 3.2.2 build and the owned
 `native/src/glfw_shim.c` GLFW-over-SDL3 shim). `libGL.so.1` also exports
 `glXGetProcAddress`/`glXGetProcAddressARB` for LWJGL 3.2.x GL loading. Hardware

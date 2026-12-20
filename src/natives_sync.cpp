@@ -28,6 +28,7 @@ static const char *const LEGACY_322_FILES[][2] = {
     {"liblwjgl322.so", "liblwjgl.so"},
     {"liblwjgl_opengl322.so", "liblwjgl_opengl.so"},
     {"liblwjgl_stb322.so", "liblwjgl_stb.so"},
+    {"liblwjgl_tinyfd322.so", "liblwjgl_tinyfd.so"},
     {"libglfw322.so", "libglfw.so"},
     {"libGL.so.1", "libGL.so.1"},
     {"libopenal.so", "libopenal.so"},

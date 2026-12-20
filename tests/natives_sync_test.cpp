@@ -12,7 +12,7 @@ static const char *NAMES[] = {
     "liblwjgl_opengl.so", "liblwjgl_stb.so", "libopenal.so", "libfreetype.so",
     "libshaderc.so", "libspirv-cross.so", "libjnidispatch.so", "libGL.so.1",
     "liblwjgl322.so", "liblwjgl_opengl322.so", "liblwjgl_stb322.so",
-    "libglfw322.so",
+    "liblwjgl_tinyfd322.so", "libglfw322.so",
 };
 
 static void mkdir_p(const char *p) {

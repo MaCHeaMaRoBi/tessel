@@ -111,7 +111,7 @@ same clang flags as the modern LWJGL natives, link `lwjgl_glue.o` into core as
 `liblwjgl322.so`, and build `native/src/glfw_shim.c` (using host SDL3 and GLFW
 headers) as `libglfw322.so`. `glfw_shim.c` resolves SDL3 symbols at runtime from
 `/data/tessel/natives/libSDL3.so`. The launcher syncs the staged legacy assets
-(`assets/liblwjgl322.so`, `liblwjgl_opengl322.so`, `liblwjgl_stb322.so`,
+(`assets/liblwjgl322.so`, `liblwjgl_opengl322.so`, `liblwjgl_stb322.so`, `liblwjgl_tinyfd322.so`,
 `libglfw322.so`) into that directory, alongside copies of `libGL.so.1`
 (with `glXGetProcAddress` aliases), `libopenal.so`, and `libjnidispatch.so`.
 

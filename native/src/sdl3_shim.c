@@ -677,27 +677,32 @@ SDL_GLContext SDL_GL_CreateContext(SDL_Window *window) {
     EGLint major = g_gl_attr[SDL_GL_CONTEXT_MAJOR_VERSION];
     EGLint minor = g_gl_attr[SDL_GL_CONTEXT_MINOR_VERSION];
     EGLint profile = g_gl_attr[SDL_GL_CONTEXT_PROFILE_MASK];
-    if (!major) major = 3;
-    if (!minor) minor = 3;
-    if (!profile) profile = SDL_GL_CONTEXT_PROFILE_CORE;
+    /* gl_attr_defaults() seeds 3.3/core; explicit 0 is meaningful (legacy
+     * GLFW clients such as Minecraft 1.16.5 request OpenGL 2.0 with the
+     * GLFW_OPENGL_ANY_PROFILE profile). */
+    if (major <= 0) major = 3;
+    if (minor < 0) minor = 3;
     EGLint attrs[16];
     int n = 0;
     attrs[n++] = EGL_CONTEXT_MAJOR_VERSION;
     attrs[n++] = major;
     attrs[n++] = EGL_CONTEXT_MINOR_VERSION;
     attrs[n++] = minor;
-    attrs[n++] = EGL_CONTEXT_OPENGL_PROFILE_MASK;
-    attrs[n++] = (profile == SDL_GL_CONTEXT_PROFILE_CORE)
-                     ? EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT
-                     : EGL_CONTEXT_OPENGL_COMPATIBILITY_PROFILE_BIT;
+    if (profile == SDL_GL_CONTEXT_PROFILE_CORE ||
+        profile == SDL_GL_CONTEXT_PROFILE_COMPATIBILITY) {
+        attrs[n++] = EGL_CONTEXT_OPENGL_PROFILE_MASK;
+        attrs[n++] = (profile == SDL_GL_CONTEXT_PROFILE_CORE)
+                         ? EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT
+                         : EGL_CONTEXT_OPENGL_COMPATIBILITY_PROFILE_BIT;
+    }
     attrs[n++] = EGL_NONE;
     EGLContext ctx = eglCreateContext(g_egl_dpy, g_egl_cfg, EGL_NO_CONTEXT, attrs);
     if (ctx == EGL_NO_CONTEXT) {
         set_error("eglCreateContext(%d.%d) failed 0x%x", (int)major, (int)minor, eglGetError());
-        slog("[sdl] eglCreateContext(%d.%d) failed 0x%x\n", (int)major, (int)minor, eglGetError());
+        slog("[sdl] eglCreateContext(%d.%d profile=%d) failed 0x%x\n", (int)major, (int)minor, (int)profile, eglGetError());
         return NULL;
     }
-    slog("[sdl] eglCreateContext(%d.%d core) -> %p\n", (int)major, (int)minor, (void *)ctx);
+    slog("[sdl] eglCreateContext(%d.%d profile=%d) -> %p\n", (int)major, (int)minor, (int)profile, (void *)ctx);
     if (!eglMakeCurrent(g_egl_dpy, g_egl_surf, g_egl_surf, ctx)) {
         slog("[sdl] eglMakeCurrent after create failed 0x%x\n", eglGetError());
     }
