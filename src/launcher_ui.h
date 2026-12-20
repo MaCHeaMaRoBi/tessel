@@ -891,6 +891,10 @@ private:
         glyph_cross(ix + 15, top + 556, 15, blue_hi());
         text_vc(cp.hint, ix + 42, top + 556, 21, c(126, 188, 255));
 
+        // Launch warning.
+        text("Game loading may take up to a minute.", ix, top + 614, 20, red());
+        text("A black screen during startup is normal.", ix, top + 644, 20, red());
+
         // Game tile.
         int tile = 352;
         int tx = RIGHT_X + RIGHT_W - 56 - tile;
