@@ -79,6 +79,13 @@ stack being compatible with that client (not yet verified).
   `src/main.cpp` integration), controller navigation, logging, network test,
   version list, SHA-1/size-verified download/install of Minecraft 26.4 (67
   libraries, 5,404 assets, `client.jar`).
+- Launcher loading screen on Play / Play Offline (`src/launcher_ui.h`
+  `draw_loading`, `src/loading_screen.{cpp,h}`, `tessel_copy_active_framebuffer`
+  in `src/text_render.cpp`): paints "tessel / Starting Minecraft..." into
+  Scene2D, copies the 1080p frame into a single 8 MiB GARLIC scan-out buffer,
+  destroys Scene2D to release its memory/video-out before the JVM, then releases
+  the loading buffer from a watcher thread when `libSDL3.so` appears in the
+  process module list (Minecraft display init). Hardware confirmation pending.
 - Orbis OpenJDK 25 runtime at `/data/tessel/jre/25/`; `src/jvm_runner.cpp` loads
   `lib/server/libjvm.prx` and invokes `net.minecraft.client.main.Main` with JVM
   options/game args built by `src/mc_launch.cpp`.

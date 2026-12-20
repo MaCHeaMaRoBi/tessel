@@ -31,6 +31,9 @@ Confirmed on hardware:
 - Redesigned launcher UI (`src/launcher_ui.h`): PS-style backdrop, header/account
   pill, two-column menu + detail panels, controller glyphs, semantic status footer
   and progress states, with alpha-blended FreeType text (`src/text_render.cpp`).
+- Loading screen (`src/loading_screen.cpp`) shown after pressing Play / Play
+  Offline while the JVM and Minecraft start, replacing the black screen until
+  Minecraft takes over the display.
 
 Known limitations:
 
@@ -77,6 +80,7 @@ Known limitations:
 - `tools/make_runtime_bundle.py` — host helper that builds `assets/jre-runtime.bundle`
   from a deployed Orbis OpenJDK 25 runtime and jdkpatch directory
 - `src/scene2d_dtor.cpp` — releases Scene2D video-out/direct memory before launch
+- `src/loading_screen.{cpp,h}` — persistent Tessel loading screen shown during JVM/Minecraft startup; releases its small scan-out buffer once Minecraft loads its display module
 - `src/sha1.cpp` — SHA-1
 - `src/log.cpp` — appends to `/data/tessel/launcher.log` + klog
 

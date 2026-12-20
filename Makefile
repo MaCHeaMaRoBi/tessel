@@ -42,7 +42,7 @@ OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/auth.o
               $(INTDIR)/text_render.o $(INTDIR)/controls.o $(INTDIR)/profiles.o \
               $(INTDIR)/diagnostics.o $(INTDIR)/launcher_ime.o $(INTDIR)/natives_sync.o \
               $(INTDIR)/runtime_sync.o $(INTDIR)/jvm_runner.o $(INTDIR)/mc_launch.o \
-              $(INTDIR)/scene2d_dtor.o
+              $(INTDIR)/loading_screen.o $(INTDIR)/scene2d_dtor.o
 NATIVE_NAMES := libSDL3.so libvulkan.so.1 liblwjgl.so liblwjgl_vma.so \
                 liblwjgl_opengl.so liblwjgl_stb.so libopenal.so libfreetype.so \
                 libshaderc.so libspirv-cross.so libjnidispatch.so libGL.so.1
@@ -63,7 +63,10 @@ prepare:
 sce_sys/icon0.png: assets/icon0.png | prepare
 	cp $< $@
 
-$(INTDIR)/main.o: src/main.cpp src/launcher_ui.h src/text_render.h src/controls.h src/profiles.h src/diagnostics.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h | prepare
+$(INTDIR)/main.o: src/main.cpp src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/loading_screen.o: src/loading_screen.cpp src/loading_screen.h src/log.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/controls.o: src/controls.cpp src/controls.h | prepare
@@ -157,6 +160,9 @@ test:
 	clang -std=c11 -Wall -Wextra -DOPENAL_HOST_TEST -o $(INTDIR)/test_openal \
 		native/src/openal_fake.c -lm
 	./$(INTDIR)/test_openal
+	clang++ -std=c++17 -Wall -Wextra -Isrc -pthread -o $(INTDIR)/test_loading_screen \
+		tests/loading_screen_test.cpp
+	./$(INTDIR)/test_loading_screen
 
 clean:
 	rm -rf build eboot.bin pkg.gp4 *.pkg sce_module sce_sys

@@ -74,3 +74,21 @@ void tessel_draw_text_blended(Scene2D *scene, const char *text, FT_Face face,
         xOffset += slot->advance.x >> 6;
     }
 }
+
+bool tessel_copy_active_framebuffer(Scene2D *scene, void *dst, size_t dst_cap,
+                                    size_t *out_bytes) {
+    if (out_bytes) *out_bytes = 0;
+    if (!scene || !dst || !scene->frameBuffers) return false;
+    int active = scene->activeFrameBufferIdx;
+    if (active < 0) active = 0;
+    char *fb = scene->frameBuffers[active];
+    if (!fb) return false;
+    const size_t width = (size_t)scene->width;
+    const size_t height = (size_t)scene->height;
+    if (width == 0 || height == 0) return false;
+    const size_t bytes = width * height * 4u;
+    if (bytes > dst_cap) return false;
+    memcpy(dst, fb, bytes);
+    if (out_bytes) *out_bytes = bytes;
+    return true;
+}

@@ -21,6 +21,8 @@
 
 #include "graphics.h"
 #include "launcher_ui.h"
+#include "loading_screen.h"
+#include "text_render.h"
 #include <cstdlib>
 #include "log.h"
 #include "http.h"
@@ -436,7 +438,7 @@ static int run_jvm(const McLaunchSpec *spec, const char *game_dir, char *err, si
 }
 
 static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D **scene_ptr,
-                               char *status, size_t status_sz) {
+                               LauncherUI *ui, char *status, size_t status_sz) {
     McAccount acct;
     McLaunchSpec spec;
     char err[192] = "";
@@ -464,18 +466,44 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
         return;
     }
     logf("play: profile=%s version=%s gameDir=%s", ap->name, ap->version, launch_game_dir);
-    logf("play: scene released, starting JVM");
     in->stop();
     if (in->fd >= 0) {
         scePadClose(in->fd);
         in->fd = -1;
     }
+
+    // Paint a full loading frame, take a small copy for the persistent scan-out,
+    // then release Scene2D (192 MiB direct memory + video-out) before the JVM.
+    (*scene_ptr)->SetActiveFrameBuffer(0);
+    ui->draw_loading(ap->name, ap->version, offline);
+    LoadingScreen loading;
+    bool loading_frame_ready = false;
+    if (loading.allocate(W, H)) {
+        size_t copied = 0;
+        loading_frame_ready = tessel_copy_active_framebuffer(
+            *scene_ptr, loading.pixels(), loading.pixel_bytes(), &copied);
+        if (!loading_frame_ready)
+            logf("play: loading screen frame copy failed");
+    } else {
+        logf("play: loading screen buffer allocation failed");
+    }
     FT_Done_Face(*face);
     delete *scene_ptr;
     *scene_ptr = NULL;
 
+    if (loading_frame_ready && loading.present()) {
+        loading.watch_for_game_display();
+        logf("play: loading screen active, starting JVM");
+    } else {
+        if (loading_frame_ready)
+            logf("play: loading screen present failed, starting JVM");
+        loading.stop();
+        logf("play: scene released, starting JVM");
+    }
+
     int jrc = run_jvm(&spec, launch_game_dir, err, sizeof(err));
     logf("play: %s", jrc == 0 ? "Minecraft returned" : err);
+    loading.stop();
     mc_account_clear(&acct);
     logf("app: requesting clean system exit");
     for (int attempt = 0; attempt < 5; attempt++) {
@@ -594,7 +622,7 @@ int main(void) {
                     auto_launch_pending = false;
                     logf("auto launch after install: version=%s offline=%d",
                          isd->version_id, auto_launch_offline ? 1 : 0);
-                    launch_profile_now(auto_launch_offline, &in, &face, &scene,
+                    launch_profile_now(auto_launch_offline, &in, &face, &scene, &ui,
                                        status, sizeof(status));
                 }
             } else if (install_status()->phase == INST_ERROR) {
@@ -721,7 +749,8 @@ int main(void) {
                     }
                     goto drawn;
                 }
-                launch_profile_now(a == A_OFFLINE, &in, &face, &scene, status, sizeof(status));
+                launch_profile_now(a == A_OFFLINE, &in, &face, &scene, &ui,
+                                   status, sizeof(status));
             } else switch (a) {
                 case A_RENAME_OFFLINE: {
                     in.stop();

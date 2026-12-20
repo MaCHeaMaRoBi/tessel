@@ -114,6 +114,8 @@ public:
     void render_backdrop() { draw_backdrop(); }
     // Draws the interactive UI over a previously rendered backdrop.
     void draw_dynamic(const UiModel &m);
+    // Full-frame loading screen shown while the JVM/Minecraft starts.
+    void draw_loading(const char *profile, const char *version, bool offline);
 
 private:
     enum {
@@ -1010,7 +1012,7 @@ private:
 
         // Launch warning.
         text("Game loading may take up to a minute.", ix, top + 614, 20, red());
-        text("A black screen during startup is normal.", ix, top + 644, 20, red());
+        text("A loading screen is shown while Minecraft starts.", ix, top + 644, 20, red());
 
         // Game tile.
         int tile = 352;
@@ -1595,6 +1597,53 @@ inline void LauncherUI::draw_dynamic(const UiModel &m) {
     draw_left_column(m);
     draw_right_panel(m);
     draw_footer(m);
+}
+
+inline void LauncherUI::draw_loading(const char *profile, const char *version, bool offline) {
+    draw_backdrop();
+    int cx = UI_W / 2;
+
+    // Centered tessel brand lockup (same mark/wordmark as the header).
+    int mark = 88;
+    int word_px = 72;
+    const char *word = "tessel";
+    int gap = 26;
+    int total_w = mark + gap + text_w(word, word_px);
+    int bx = cx - total_w / 2;
+    int by = 296;
+    round_rect_vgrad(bx, by, mark, mark, 24, blue_top(), blue_bottom());
+    stroke_round_rect(bx, by, mark, mark, 24, 2, c(102, 184, 255));
+    text_center("ps", bx + mark / 2, baseline_vc(by + mark / 2, 44), 44, text());
+    text_vc(word, bx + mark + gap, by + mark / 2, word_px, text());
+
+    rect(cx - 300, by + mark + 56, 600, 1, c(34, 52, 84));
+
+    text_center("Starting Minecraft...", cx, 548, 52, text());
+
+    char sub[384], shown[512];
+    snprintf(sub, sizeof(sub), "Profile %s  -  Minecraft %s  -  %s",
+             (profile && profile[0]) ? profile : MC_VERSION_ID,
+             (version && version[0]) ? version : MC_VERSION_ID,
+             offline ? "Play Offline" : "Microsoft account");
+    fit_text(sub, 26, 1180, shown, sizeof(shown));
+    text_center(shown, cx, 610, 26, text_soft());
+
+    text_center("Loading the Java runtime and game files.", cx, 686, 24, dim());
+    text_center("This can take up to a minute.", cx, 722, 24, dim());
+
+    int bar_w = 620, bar_h = 8;
+    int bar_x = cx - bar_w / 2, bar_y = 784;
+    round_rect(bar_x, bar_y, bar_w, bar_h, bar_h / 2, c(24, 38, 64));
+    int seg_w = 190;
+    round_rect(bar_x + (bar_w - seg_w) / 2, bar_y, seg_w, bar_h, bar_h / 2, blue_hi());
+
+    panel(LEFT_X, FOOTER_Y, FOOTER_W, FOOTER_H, 24, surface_lo(), border(), 1);
+    fill_circle(LEFT_X + 40, FOOTER_Y + FOOTER_H / 2, 6, blue_hi());
+    text_vc("Please wait - Minecraft will appear when it is ready.",
+            LEFT_X + 60, FOOTER_Y + FOOTER_H / 2, 24, text_soft());
+    text_right("Tessel " TESSEL_VERSION,
+               LEFT_X + FOOTER_W - 36, baseline_vc(FOOTER_Y + FOOTER_H / 2, 20),
+               20, dim());
 }
 
 inline void LauncherUI::draw(const UiModel &m) {
