@@ -12,6 +12,7 @@
 #include <sys/stat.h>
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
+#include <orbis/SystemService.h>
 
 #include "graphics.h"
 #include "launcher_ui.h"
@@ -335,7 +336,17 @@ int main(void) {
                     int jrc = run_jvm(&spec, err, sizeof(err));
                     logf("play: %s", jrc == 0 ? "Minecraft returned" : err);
                     mc_account_clear(&acct);
-                    // The UI was torn down for the JVM; nothing to return to.
+                    // Ask the system service to close the application cleanly.
+                    // Returning from main / JVM System.exit can hit an Orbis
+                    // exit path that the console reports as CE-34878-0, and the
+                    // JVM shutdown watchdog would otherwise fire after ~15 s.
+                    logf("app: requesting clean system exit");
+                    for (int attempt = 0; attempt < 5; attempt++) {
+                        int32_t erc = sceSystemServiceLoadExec("exit", NULL);
+                        logf("app: SceSystemServiceLoadExec rc=%d", (int)erc);
+                        if (erc == 0) break;
+                        sceKernelSleep(60);
+                    }
                     for (;;) sceKernelSleep(300);
                 }
             } else switch (a) {

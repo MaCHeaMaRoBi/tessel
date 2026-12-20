@@ -167,13 +167,19 @@ to Mojang's version manifest.
 Minecraft (since Java Edition has no native gamepad support, the SDL shim translates
 the PS4 pad):
 
-- Menus/cursor mode: left stick moves the pointer; Cross = left click/confirm;
-  Circle = right click; Options = Escape; Square = E; Triangle = Q.
+- Menus/cursor mode: left stick or D-pad moves the pointer; Cross = left
+  click/confirm; Circle = right click; Options = Escape; Triangle = inventory
+  (`E`); Square = swap off-hand (`F`); L1/R1 = scroll wheel.
   In the launcher itself Circle goes back from subpages.
-- In-world (`relative mouse` mode): left stick = WASD; right stick = look;
-  R2 = attack/left click; L2 = use/right click; Cross = jump; Circle = sneak;
-  Square = inventory; Triangle = drop; Options = pause; L1 = R; R1 = F;
-  L3 = F3; R3 = F5; touchpad = Tab.
+- In-world (`relative mouse` mode), matching the PS4 console controller layout:
+  left stick = move (WASD); right stick = camera look with fine-aim curve;
+  R2 = attack/destroy (left click); L2 = use/place (right click);
+  Cross = jump/fly up; Circle = sneak/fly down; Triangle = inventory (`E`);
+  Square = swap off-hand (`F`); L1 = previous hotbar slot; R1 = next hotbar
+  slot; D-pad up = toggle perspective (`F5`); D-pad down = drop item (`Q`);
+  D-pad right = open chat (`T`); D-pad left = unbound (no Java emote
+  equivalent); L3 = sprint (hold `LeftCtrl`); R3 = debug overlay (`F3`);
+  touchpad = player list (`Tab`); Options = pause (`Esc`).
 - Text fields use the **default PS4 system keyboard dialog**:
   **Cross = enter/select character, Circle = back/cancel, R2 = confirm text**.
   The dialog is controlled by the PS4 system IME; see `src/sdl3_shim.c`.

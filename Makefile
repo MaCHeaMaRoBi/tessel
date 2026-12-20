@@ -2,7 +2,7 @@
 # Requires OO_PS4_TOOLCHAIN pointing at the OpenOrbis v0.5.4 tree.
 
 TITLE      := TESSEL
-VERSION    := 1.01
+VERSION    := 1.02
 TITLE_ID   := TESS00001
 CONTENT_ID := IV0000-TESS00001_00-TESSEL0000000000
 
@@ -12,7 +12,7 @@ PROJDIR    := $(shell basename $(CURDIR))
 INTDIR     := build
 
 LIBS       := -lc -lkernel -lc++ -lSceVideoOut -lSceSysmodule -lSceFreeType -lScePad -lSceUserService \
-              -lSceNet -lSceSsl -lSceHttp
+              -lSceNet -lSceSsl -lSceHttp -lSceSystemService
 EXTRAFLAGS := -DGRAPHICS_USES_FONT -I$(COMMONDIR) -Ithird_party
 
 CC         := clang

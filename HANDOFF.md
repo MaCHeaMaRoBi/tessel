@@ -7,22 +7,28 @@ Mojang official servers.
 
 `main` is the active branch (the old `native-vulkan` branch was removed).
 
-## Tessel rename / deployment status
+## Tessel repository / deployment status
 
 Repository, package metadata, UI text, logs and runtime paths now use **Tessel**
 (`TITLE=TESSEL`, `TITLE_ID=TESS00001`,
 `CONTENT_ID=IV0000-TESS00001_00-TESSEL0000000000`, data root `/data/tessel`,
-`tessel_vk_cursor_state`). The project is **not public yet** and will get a fresh
-history/new repo.
+`tessel_vk_cursor_state`). The public repo is
+`https://github.com/MaCHeaMaRoBi/tessel` with fresh single-commit history; the
+old ps4mc repo remains private as remote `legacy`.
 
-The PS4 was powered off during the rename, so the console still has the previous
-deployment (old data root, package metadata and native PRXs). Before installing a
-new Tessel package: migrate the existing console data directory to `/data/tessel`,
-rebuild/reupload native PRXs with the new path/symbol names (including the
-external Mesa WSI cursor symbol and link scripts), update
-`/data/tessel/jvm_extra.txt` to point `--patch-module` at
-`/data/tessel/jdkpatch`, and verify via FTP readback. The remote hashes listed
-later in this file predate the rename.
+Console deployment is complete for package **1.02** and rebuilt native PRXs:
+`/data/tessel` was migrated from the old data root, all path/symbol-renamed
+native PRXs were uploaded and readback-verified, `/data/tessel/jvm_extra.txt`
+points `--patch-module` at `/data/tessel/jdkpatch`, and
+`IV0000-TESS00001_00-TESSEL0000000000.pkg` is in `/data/pkg/`. A partial fresh
+26.4.1 install created during the transition was preserved at
+`/data/tessel_new_backup` (its 26.4.1 client jar was moved into
+`/data/tessel/versions/26.4.1`). The old `/data/ps4mc` path no longer exists.
+
+New in 1.02 (hardware confirmation pending): clean exit via
+`sceSystemServiceLoadExec("exit", NULL)` after the game returns instead of
+idling/JVM `System.exit(-8)`, and controller mapping aligned with the PS4
+console layout (see README).
 
 ## Working state (confirmed on hardware)
 
@@ -102,15 +108,17 @@ later in this file predate the rename.
 - Logs via FTP: `/data/tessel/launcher.log`, `sdl.log`, `mesa.log`, `java.log`,
   `vk_shim.log`, `dlopen.log`, `jvm-native.log`, `gc.log`,
   `game/logs/latest.log`.
-- Current remote native files (last verified during this work):
-  - `/data/tessel/natives/libSDL3.so` = `9bd815e252af7707f1ac5a89a2884ab6e479fffbf263038a3e9868504ef73bb0`
-    (diagnostic IME logging build; includes IME + menu cursor fixes)
-  - `/data/tessel/natives/libvulkan.so.1` = `0a46a2b9d4bff7c40f584cbe1f5e115849d289270f234bbe300f5fde8d1d5f36`
+- Current remote native files (verified by FTP readback):
+  - `/data/tessel/natives/libSDL3.so` = `acf33f24dfdd874cec7544935fffca3e96e3e6750475271d6fb0c21d69d78dc2`
+  - `/data/tessel/natives/libvulkan.so.1` = `f2ba55419319466862c3d331af0b83faabeec4772dbb9c08e76b788dd6446f2a`
+  - `/data/tessel/natives/liblwjgl.so` = `6ed9119c5fa21434953f53c0fb377f1a3b3b91a66066b56a6c2ded8ea779d249`
+  - `/data/tessel/natives/libopenal.so` = `d1af7f4bcbd3d72e99418e9d019fefba40814e14f9bd0e7af847a8c2670e0444`
+  - `/data/tessel/natives/libGL.so.1` = `951cb3fc7d94003330329b1fb103a9cf25f8903f7fcb6d7350327b2592f96d8a`
+  - `/data/tessel/natives/libjnidispatch.so` = `1affbc2cbf3c99900db399f30cf6ea7e8ea194121507b23fcaec5676a837c82c`
   - `/data/tessel/jdkpatch/jdk/net/BsdSocketOptions.class` = `583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`
   - `/data/tessel/jvm_extra.txt` contains `--patch-module=jdk.net=/data/tessel/jdkpatch`
-  - latest local Tessel package SHA-256 = `34fc6be43e4df8f9128f51cc98700fa455291324767ac331f63137a322f01606`
-    (`IV0000-TESS00001_00-TESSEL0000000000.pkg`, includes UI redesign, alpha-blended text renderer, startup timing logs and opt-in JVM native tracing, `param.sfo ATTRIBUTE=2` IME mapping fix; not yet uploaded)
-  - previously deployed package (pre-rename) SHA-256 = `8d769255463fa87e85cfe6f2dc0a8d5d925833d9fc78e24966c5b37cf1a05efd`
+  - remote package `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` (1.02) SHA-256 = `49fa77041539838cb09c2a38297447869da077dcb8fd95f992a7db27840ab242`
+    (includes UI redesign, alpha-blended text renderer, red Home startup-time warning, startup timing logs, opt-in JVM native tracing, clean `sceSystemServiceLoadExec("exit")` shutdown path, `param.sfo ATTRIBUTE=2` IME mapping fix)
 
 ## Key technical facts
 

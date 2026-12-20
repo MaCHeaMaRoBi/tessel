@@ -1236,6 +1236,16 @@ static float axis_norm(uint8_t v) {
     return f;
 }
 
+/* Radial dead-zone + quadratic response: fine aim near centre, full speed at
+ * the rim (standard console gamepad look curve). */
+static float stick_curve(float v, float dz) {
+    float a = v < 0.0f ? -v : v;
+    if (a <= dz) return 0.0f;
+    float t = (a - dz) / (1.0f - dz);
+    float c = t * (0.35f + 0.65f * t);
+    return v < 0.0f ? -c : c;
+}
+
 static void pump_pad(void) {
     if (!g_pad_tried) {
         g_pad_tried = true;
@@ -1316,13 +1326,19 @@ static void pump_pad(void) {
     bool l3 = (b & ORBIS_PAD_BUTTON_L3) != 0;
     bool r3 = (b & ORBIS_PAD_BUTTON_R3) != 0;
     bool touch = (b & ORBIS_PAD_BUTTON_TOUCH_PAD) != 0;
-    bool r2 = (b & ORBIS_PAD_BUTTON_R2) != 0 || g_pad.analogButtons.r2 > 64;
-    bool l2 = (b & ORBIS_PAD_BUTTON_L2) != 0 || g_pad.analogButtons.l2 > 64;
+    bool r2 = (b & ORBIS_PAD_BUTTON_R2) != 0 || g_pad.analogButtons.r2 > 110;
+    bool l2 = (b & ORBIS_PAD_BUTTON_L2) != 0 || g_pad.analogButtons.l2 > 110;
+
+    static bool p_cross, p_circle, p_square, p_triangle, p_options;
+    static bool p_up, p_down, p_left, p_right, p_l1, p_r1;
+    static bool p_l3, p_r3, p_touch;
+    static Uint64 l1_repeat_ns, r1_repeat_ns;
+    const Uint64 now = SDL_GetTicksNS();
 
     if (!g_relative_mouse) {
-        float dx = 0, dy = 0;
-        if (lx < -dz || lx > dz) dx += lx * 16.0f;
-        if (ly < -dz || ly > dz) dy += ly * 16.0f;
+        /* Menu / inventory cursor mode. */
+        float dx = stick_curve(lx, dz) * 18.0f;
+        float dy = stick_curve(ly, dz) * 18.0f;
         if (left) dx -= 12.0f;
         if (right) dx += 12.0f;
         if (up) dy -= 12.0f;
@@ -1330,44 +1346,51 @@ static void pump_pad(void) {
         push_mouse_motion(dx, dy);
         set_mouse_button(1, cross);
         set_mouse_button(3, circle);
-        static bool prev_options;
-        if (options != prev_options) {
-            prev_options = options;
-            set_key(SDL_SCANCODE_ESCAPE, options);
-        }
-        static bool prev_square;
-        if (square != prev_square) {
-            prev_square = square;
-            set_key(SDL_SCANCODE_E, square);
-        }
-        static bool prev_triangle;
-        if (triangle != prev_triangle) {
-            prev_triangle = triangle;
-            set_key(SDL_SCANCODE_Q, triangle);
-        }
+        if (options != p_options) { p_options = options; set_key(SDL_SCANCODE_ESCAPE, options); }
+        if (square != p_square) { p_square = square; set_key(SDL_SCANCODE_F, square); }
+        if (triangle != p_triangle) { p_triangle = triangle; set_key(SDL_SCANCODE_E, triangle); }
+        if (up != p_up) p_up = up;
+        if (down != p_down) p_down = down;
+        if (left != p_left) p_left = left;
+        if (right != p_right) p_right = right;
     } else {
+        /* In-world gameplay: PS4 console-style layout. */
         bool w = ly < -dz, s = ly > dz, a = lx < -dz, d = lx > dz;
         set_key(SDL_SCANCODE_W, w);
         set_key(SDL_SCANCODE_S, s);
         set_key(SDL_SCANCODE_A, a);
         set_key(SDL_SCANCODE_D, d);
-        float dx = 0, dy = 0;
-        if (rx < -dz || rx > dz) dx = rx * 24.0f;
-        if (ry < -dz || ry > dz) dy = ry * 24.0f;
+        float dx = stick_curve(rx, dz) * 28.0f;
+        float dy = stick_curve(ry, dz) * 28.0f;
         push_mouse_motion(dx, dy);
         set_mouse_button(1, r2);
         set_mouse_button(3, l2);
-        static bool p_cross, p_circle, p_square, p_triangle, p_options, p_l1, p_r1, p_l3, p_r3, p_touch;
         if (cross != p_cross) { p_cross = cross; set_key(SDL_SCANCODE_SPACE, cross); }
         if (circle != p_circle) { p_circle = circle; set_key(SDL_SCANCODE_LSHIFT, circle); }
-        if (square != p_square) { p_square = square; set_key(SDL_SCANCODE_E, square); }
-        if (triangle != p_triangle) { p_triangle = triangle; set_key(SDL_SCANCODE_Q, triangle); }
+        if (triangle != p_triangle) { p_triangle = triangle; set_key(SDL_SCANCODE_E, triangle); }
+        if (square != p_square) { p_square = square; set_key(SDL_SCANCODE_F, square); }
         if (options != p_options) { p_options = options; set_key(SDL_SCANCODE_ESCAPE, options); }
-        if (l1 != p_l1) { p_l1 = l1; set_key(SDL_SCANCODE_R, l1); }
-        if (r1 != p_r1) { p_r1 = r1; set_key(SDL_SCANCODE_F, r1); }
-        if (l3 != p_l3) { p_l3 = l3; set_key(SDL_SCANCODE_F3, l3); }
-        if (r3 != p_r3) { p_r3 = r3; set_key(SDL_SCANCODE_F5, r3); }
+        if (up != p_up) { p_up = up; set_key(SDL_SCANCODE_F5, up); }
+        if (down != p_down) { p_down = down; set_key(SDL_SCANCODE_Q, down); }
+        if (right != p_right) { p_right = right; set_key(SDL_SCANCODE_T, right); }
+        if (left != p_left) p_left = left; /* D-pad left: no Java emote equivalent */
+        if (l3 != p_l3) { p_l3 = l3; set_key(SDL_SCANCODE_LCTRL, l3); }
+        if (r3 != p_r3) { p_r3 = r3; set_key(SDL_SCANCODE_F3, r3); }
         if (touch != p_touch) { p_touch = touch; set_key(SDL_SCANCODE_TAB, touch); }
+    }
+
+    /* L1/R1 cycle the hotbar (mouse wheel), works in menus for scroll lists. */
+    if (l1 != p_l1) {
+        p_l1 = l1;
+        if (l1) { push_mouse_wheel(0.0f, 1.0f); l1_repeat_ns = now + 350000000ull; }
+    } else if (l1 && now >= l1_repeat_ns) {
+        push_mouse_wheel(0.0f, 1.0f); l1_repeat_ns = now + 130000000ull;
+    }
+    if (r1 != p_r1) {
+        p_r1 = r1;
+        if (r1) { push_mouse_wheel(0.0f, -1.0f); r1_repeat_ns = now + 350000000ull; }
+    } else if (r1 && now >= r1_repeat_ns) {
+        push_mouse_wheel(0.0f, -1.0f); r1_repeat_ns = now + 130000000ull;
     }
 
     if (!g_relative_mouse) {
