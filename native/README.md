@@ -6,6 +6,14 @@ the launcher and the official Minecraft Java client. The launcher package
 on the host in `~/ps4/build-tessel` and deployed to `/data/tessel/natives/` on the
 console as `.so` files (PRX containers).
 
+Package builds from 1.05 onward expect the deployed PRXs to be staged under
+`assets/` in the repo worktree (gitignored; flat names such as
+`assets/libSDL3.so`, `assets/libvulkan.so.1`). `create-gp4` packs them and the
+launcher's `natives_sync_bundle` copies them to `/data/tessel/natives/` on first
+launch when the version stamp differs. New directories under `assets/` are not
+auto-created by the OpenOrbis `create-gp4` CLI, so keep the staged PRX files flat
+in `assets/`.
+
 ## Source files
 
 | File | Purpose |

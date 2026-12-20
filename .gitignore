@@ -22,3 +22,6 @@
 /lwjgl3/
 /opk/
 /orbis-compat/
+
+# native PRX binaries staged locally for package builds
+/assets/lib*.so*

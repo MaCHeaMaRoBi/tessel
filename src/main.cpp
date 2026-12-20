@@ -33,6 +33,7 @@
 #include "profiles.h"
 #include "diagnostics.h"
 #include "launcher_ime.h"
+#include "natives_sync.h"
 
 extern "C" int32_t tessel_launch_web_browser(const char *uri, void *param)
     __asm__("sceSystemServiceLaunchWebBrowser");
@@ -398,6 +399,17 @@ static int run_jvm(const McLaunchSpec *spec, const char *game_dir, char *err, si
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     log_init();
+    {
+        char nerr[192] = "";
+        int nrc = natives_sync_bundle("/app0/assets", "/data/tessel/natives",
+                                      TESSEL_VERSION, nerr, sizeof(nerr));
+        if (nrc < 0)
+            logf("natives sync: %s", nerr[0] ? nerr : "failed");
+        else if (nrc > 0)
+            logf("natives sync: installed bundled native PRXs (version %s)", TESSEL_VERSION);
+        else
+            logf("natives sync: up to date (version %s)", TESSEL_VERSION);
+    }
     auth_init();
     ControlSettings controls;
     controls_load("/data/tessel/controls.cfg", &controls);
@@ -662,8 +674,16 @@ int main(void) {
                         snprintf(status, sizeof(status), "Loading version list...");
                         if (versions_load(g_versions, MAX_LOADED_VERSIONS, &g_version_count,
                                           verr, sizeof(verr)) == 0) {
+                            // Hide snapshots by default; show only releases / old releases.
+                            int kept = 0;
+                            for (int i = 0; i < g_version_count; i++) {
+                                if (strcmp(g_versions[i].type, "snapshot") != 0)
+                                    g_versions[kept++] = g_versions[i];
+                            }
+                            g_version_count = kept;
                             g_versions_loaded = true;
-                            snprintf(status, sizeof(status), "Loaded %d versions", g_version_count);
+                            snprintf(status, sizeof(status), "Loaded %d versions (snapshots hidden)",
+                                     g_version_count);
                         } else {
                             snprintf(status, sizeof(status), "Versions: %s", verr);
                         }

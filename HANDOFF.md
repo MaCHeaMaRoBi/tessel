@@ -16,7 +16,7 @@ Repository, package metadata, UI text, logs and runtime paths now use **Tessel**
 `https://github.com/MaCHeaMaRoBi/tessel` with fresh single-commit history; the
 old ps4mc repo remains private as remote `legacy`.
 
-Console deployment is complete for package **1.04** and rebuilt native PRXs:
+Console deployment is complete for package **1.05** and rebuilt native PRXs:
 `/data/tessel` was migrated from the old data root, all path/symbol-renamed
 native PRXs were uploaded and readback-verified, `/data/tessel/jvm_extra.txt`
 points `--patch-module` at `/data/tessel/jdkpatch`, and
@@ -24,6 +24,14 @@ points `--patch-module` at `/data/tessel/jdkpatch`, and
 26.4.1 install created during the transition was preserved at
 `/data/tessel_new_backup` (its 26.4.1 client jar was moved into
 `/data/tessel/versions/26.4.1`). The old `/data/ps4mc` path no longer exists.
+
+New in 1.05: the package now bundles the owned native PRX shims (`assets/lib*.so*`)
+and the launcher copies/updates them into `/data/tessel/natives/` on first launch
+or package-version change via `src/natives_sync.cpp` (stamp
+`.tessel_natives_version`), so installing the `.pkg` gives the same native stack
+without separate PRX uploads; the Versions page hides snapshot entries by default.
+Build note: deployed PRXs are staged locally under `assets/` (gitignored) before
+`make` packages them.
 
 New in 1.04: Settings -> Report a bug opens the GitHub new-issue page in the PS4
 web browser; editing existing Minecraft text fields now opens the PS4 IME
@@ -141,7 +149,7 @@ stack being compatible with that client (not yet verified).
   - `/data/tessel/natives/libjnidispatch.so` = `1affbc2cbf3c99900db399f30cf6ea7e8ea194121507b23fcaec5676a837c82c`
   - `/data/tessel/jdkpatch/jdk/net/BsdSocketOptions.class` = `583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`
   - `/data/tessel/jvm_extra.txt` contains `--patch-module=jdk.net=/data/tessel/jdkpatch`
-  - release v1.04 package `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 = `22222da45845a76189e3c3274562f4c7d188ca5349c0f85241e166086e726fbd`
+  - release v1.05 package `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 = `dd69433a9eb59396ac7d3c8849d2cdb0fcd8ddc0ab234948c4c338eec1a4063b`
     (including UI redesign, alpha-blended text renderer, red Home startup-time warning, clean exit, controls settings, profiles, offline rename, system-IME launcher entry, stick scroll fix, Settings -> Diagnostic logging and existing-field IME prefill; native cursor/chat/diagnostic/close fix changes are in the updated libSDL3/libvulkan PRXs above)
 
 ## Key technical facts

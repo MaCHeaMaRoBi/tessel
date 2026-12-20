@@ -23,6 +23,10 @@
 #include "profiles.h"
 #include "diagnostics.h"
 
+#ifndef TESSEL_VERSION
+#define TESSEL_VERSION "1.05"
+#endif
+
 // ---------------------------------------------------------------------------
 // Shared menu model (used by main.cpp for navigation and logging).
 // ---------------------------------------------------------------------------
@@ -1352,7 +1356,7 @@ private:
         text("GitHub Issues", ix + 56, PANEL_Y + 316, 20, dim());
         text_fit("github.com/MaCHeaMaRoBi/tessel/issues/new", ix + 56, PANEL_Y + 352,
                  26, text(), 900);
-        text("Tessel 1.04", ix, PANEL_Y + 438, 18, dim());
+        text("Tessel " TESSEL_VERSION, ix, PANEL_Y + 438, 18, dim());
         text("Press Cross to open the new issue page in the PS4 web browser,", ix,
              PANEL_Y + 542, 21, dim());
         text("or type the address on your phone or PC.", ix, PANEL_Y + 574, 21, dim());

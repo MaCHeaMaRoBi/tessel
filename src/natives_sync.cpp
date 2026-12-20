@@ -1,0 +1,147 @@
+#include "natives_sync.h"
+
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static const char *const NATIVE_FILES[] = {
+    "libSDL3.so",
+    "libvulkan.so.1",
+    "liblwjgl.so",
+    "liblwjgl_vma.so",
+    "liblwjgl_opengl.so",
+    "liblwjgl_stb.so",
+    "libopenal.so",
+    "libfreetype.so",
+    "libshaderc.so",
+    "libspirv-cross.so",
+    "libjnidispatch.so",
+    "libGL.so.1",
+};
+
+static void set_err(char *err, size_t err_sz, const char *msg) {
+    if (err && err_sz) snprintf(err, err_sz, "%s", msg);
+}
+
+static bool read_stamp(const char *path, char *out, size_t out_sz) {
+    if (!out || out_sz == 0) return false;
+    out[0] = '\0';
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    char buf[128];
+    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    if (n == 0) return false;
+    buf[n] = '\0';
+    while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == '\r' ||
+                     buf[n - 1] == ' ' || buf[n - 1] == '\t'))
+        buf[--n] = '\0';
+    snprintf(out, out_sz, "%s", buf);
+    return out[0] != '\0';
+}
+
+static bool copy_file(const char *src, const char *dst, char *err, size_t err_sz) {
+    char tmp[512];
+    if (snprintf(tmp, sizeof(tmp), "%s.tmp", dst) >= (int)sizeof(tmp)) {
+        set_err(err, err_sz, "native destination path too long");
+        return false;
+    }
+    FILE *in = fopen(src, "rb");
+    if (!in) {
+        char msg[160];
+        snprintf(msg, sizeof(msg), "bundled native missing: %.110s", src);
+        set_err(err, err_sz, msg);
+        return false;
+    }
+    FILE *out = fopen(tmp, "wb");
+    if (!out) {
+        fclose(in);
+        set_err(err, err_sz, "could not write /data/tessel/natives (storage full?)");
+        return false;
+    }
+    bool ok = true;
+    char buf[64 * 1024];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), in)) > 0) {
+        if (fwrite(buf, 1, n, out) != n) { ok = false; break; }
+    }
+    if (ferror(in)) ok = false;
+    if (fflush(out) != 0) ok = false;
+    if (fclose(out) != 0) ok = false;
+    fclose(in);
+    if (!ok || rename(tmp, dst) != 0) {
+        unlink(tmp);
+        set_err(err, err_sz, "failed writing a native library; storage full?");
+        return false;
+    }
+    chmod(dst, 0755);
+    return true;
+}
+
+int natives_sync_bundle(const char *src_dir, const char *dst_dir,
+                        const char *version, char *err, size_t err_sz) {
+    if (err && err_sz) err[0] = '\0';
+    if (!src_dir || !dst_dir || !version || !version[0]) {
+        set_err(err, err_sz, "natives sync inputs missing");
+        return -1;
+    }
+    if (mkdir(dst_dir, 0755) != 0 && errno != EEXIST) {
+        set_err(err, err_sz, "could not create /data/tessel/natives");
+        return -1;
+    }
+
+    char stamp_path[512];
+    if (snprintf(stamp_path, sizeof(stamp_path), "%s/.tessel_natives_version", dst_dir)
+        >= (int)sizeof(stamp_path)) {
+        set_err(err, err_sz, "natives stamp path too long");
+        return -1;
+    }
+
+    char have[64];
+    bool up_to_date = read_stamp(stamp_path, have, sizeof(have)) &&
+                      strcmp(have, version) == 0;
+    if (up_to_date) {
+        int count = (int)(sizeof(NATIVE_FILES) / sizeof(NATIVE_FILES[0]));
+        for (int i = 0; i < count; i++) {
+            char dst[512];
+            snprintf(dst, sizeof(dst), "%s/%s", dst_dir, NATIVE_FILES[i]);
+            struct stat st;
+            if (stat(dst, &st) != 0 || !S_ISREG(st.st_mode)) {
+                up_to_date = false;
+                break;
+            }
+        }
+        if (up_to_date) return 0;
+    }
+
+    int count = (int)(sizeof(NATIVE_FILES) / sizeof(NATIVE_FILES[0]));
+    for (int i = 0; i < count; i++) {
+        char src[512], dst[512];
+        if (snprintf(src, sizeof(src), "%s/%s", src_dir, NATIVE_FILES[i]) >= (int)sizeof(src) ||
+            snprintf(dst, sizeof(dst), "%s/%s", dst_dir, NATIVE_FILES[i]) >= (int)sizeof(dst)) {
+            set_err(err, err_sz, "native path too long");
+            return -1;
+        }
+        if (!copy_file(src, dst, err, err_sz)) return -1;
+    }
+
+    char stamp_tmp[520];
+    if (snprintf(stamp_tmp, sizeof(stamp_tmp), "%s.tmp", stamp_path) >= (int)sizeof(stamp_tmp)) {
+        set_err(err, err_sz, "natives stamp path too long");
+        return -1;
+    }
+    FILE *sf = fopen(stamp_tmp, "wb");
+    if (!sf) {
+        set_err(err, err_sz, "could not write natives version stamp");
+        return -1;
+    }
+    bool ok = fprintf(sf, "%s\n", version) > 0 && fflush(sf) == 0;
+    if (fclose(sf) != 0 || !ok || rename(stamp_tmp, stamp_path) != 0) {
+        unlink(stamp_tmp);
+        set_err(err, err_sz, "could not finalize natives version stamp");
+        return -1;
+    }
+    return 1;
+}

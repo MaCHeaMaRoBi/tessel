@@ -69,6 +69,8 @@ Known limitations:
   default PS4 system IME dialog (used for renaming the offline account)
 - `src/diagnostics.cpp`, `src/diagnostics.h` — persisted verbose diagnostic logging
   toggle (`/data/tessel/diagnostics.cfg`), consumed by the native shims
+- `src/natives_sync.cpp`, `src/natives_sync.h` — copies bundled native PRXs from
+  `/app0/assets/` into `/data/tessel/natives/` on first launch or version change
 - `src/scene2d_dtor.cpp` — releases Scene2D video-out/direct memory before launch
 - `src/sha1.cpp` — SHA-1
 - `src/log.cpp` — appends to `/data/tessel/launcher.log` + klog
@@ -144,8 +146,11 @@ Then on the PS4: **Debug Settings → Game → Package Installer → Package Sou
 `hdd:/data/pkg/` → install**, and launch **TESSEL** from the home screen. Reinstall
 over the existing title when updating the launcher/package.
 
-Native PRXs under `/data/tessel/natives/` can be updated via FTP without rebuilding
-the launcher package when only native code changes.
+Packages from 1.05 onward bundle the owned native PRX shims (`assets/lib*.so*`);
+on first launch the launcher copies them into `/data/tessel/natives/` and records
+a version stamp. The Orbis OpenJDK runtime and Minecraft files are still separate
+(see below). During development, native PRXs can also be updated directly via FTP
+without rebuilding the launcher package.
 
 ## Runtime data on the console
 
