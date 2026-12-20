@@ -108,7 +108,7 @@ later in this file predate the rename.
   - `/data/tessel/natives/libvulkan.so.1` = `0a46a2b9d4bff7c40f584cbe1f5e115849d289270f234bbe300f5fde8d1d5f36`
   - `/data/tessel/jdkpatch/jdk/net/BsdSocketOptions.class` = `583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`
   - `/data/tessel/jvm_extra.txt` contains `--patch-module=jdk.net=/data/tessel/jdkpatch`
-  - latest local Tessel package SHA-256 = `857fc8c94a00bc874d4c2350d22cad42e4e9959e3a09e513e77f698a7087486d`
+  - latest local Tessel package SHA-256 = `34fc6be43e4df8f9128f51cc98700fa455291324767ac331f63137a322f01606`
     (`IV0000-TESS00001_00-TESSEL0000000000.pkg`, includes UI redesign, alpha-blended text renderer, startup timing logs and opt-in JVM native tracing, `param.sfo ATTRIBUTE=2` IME mapping fix; not yet uploaded)
   - previously deployed package (pre-rename) SHA-256 = `8d769255463fa87e85cfe6f2dc0a8d5d925833d9fc78e24966c5b37cf1a05efd`
 
