@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Tessel README and setup guide
+    url: https://github.com/MaCHeaMaRoBi/tessel/blob/main/README.md
+    about: Installation, controls, sign-in setup, logging and known limitations before filing an issue.
+  - name: Legal and third-party notices
+    url: https://github.com/MaCHeaMaRoBi/tessel/blob/main/LEGAL.md
+    about: Licensing, attribution and legal information for Tessel.
+  - name: Tessel repository
+    url: https://github.com/MaCHeaMaRoBi/tessel
+    about: Source code, releases and documentation.

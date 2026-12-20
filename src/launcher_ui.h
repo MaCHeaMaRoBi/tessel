@@ -32,8 +32,11 @@ enum Page { P_HOME, P_ACCOUNTS, P_VERSIONS, P_PROFILES, P_SETTINGS, P_CONTROLS, 
 enum Action {
     A_PLAY, A_OFFLINE, A_OPEN_PROFILES, A_OPEN_ACCOUNTS, A_OPEN_VERSIONS,
     A_OPEN_SETTINGS, A_OPEN_CONTROLS, A_BACK, A_SIGNIN, A_NETTEST, A_CONTROL_CYCLE,
-    A_RENAME_OFFLINE, A_DIAG_CYCLE
+    A_RENAME_OFFLINE, A_DIAG_CYCLE, A_REPORT_BUG
 };
+
+static const char BUG_REPORT_URL[] =
+    "https://github.com/MaCHeaMaRoBi/tessel/issues/new";
 
 struct Item { const char *label; Action action; };
 
@@ -60,6 +63,7 @@ static const Item SETTING_ITEMS[] = {
     {"Test network (Mojang manifest)", A_NETTEST},
     {"Controls", A_OPEN_CONTROLS},
     {"Diagnostic logging", A_DIAG_CYCLE},
+    {"Report a bug", A_REPORT_BUG},
     {"Back", A_BACK},
 };
 static const Item CONTROL_ITEMS[] = {
@@ -73,7 +77,7 @@ static const Item CONTROL_ITEMS[] = {
 };
 
 static const Item *PAGE_ITEMS[P_COUNT] = {HOME_ITEMS, ACCOUNT_ITEMS, VERSION_ITEMS, PROFILE_ITEMS, SETTING_ITEMS, CONTROL_ITEMS};
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 4, 7};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 5, 7};
 static const char *PAGE_TITLE[P_COUNT] = {"Home", "Accounts", "Versions", "Profiles", "Settings", "Controls"};
 
 struct UiModel {
@@ -609,6 +613,7 @@ private:
         case A_CONTROL_CYCLE: return IC_SLIDERS;
         case A_RENAME_OFFLINE: return IC_USER;
         case A_DIAG_CYCLE: return IC_SLIDERS;
+        case A_REPORT_BUG: return IC_SIGNIN;
         default: return IC_PLAY;
         }
     }
@@ -1332,9 +1337,37 @@ private:
                 c(126, 188, 255));
     }
 
+    void draw_bug_report_settings(const UiModel &m) {
+        (void)m;
+        int ix = RIGHT_X + 56;
+        text("Report a bug", ix, PANEL_Y + 96, 42, text());
+        text("Found a problem? Open a GitHub issue and describe what happened.", ix,
+             PANEL_Y + 156, 22, dim());
+        text("Include the steps to reproduce it, what you expected, and any error message.", ix,
+             PANEL_Y + 188, 22, dim());
+        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+
+        panel(ix, PANEL_Y + 268, 1000, 112, 18, c(12, 24, 44), c(38, 62, 104), 1);
+        fill_circle(ix + 32, PANEL_Y + 324, 6, blue_hi());
+        text("GitHub Issues", ix + 56, PANEL_Y + 316, 20, dim());
+        text_fit("github.com/MaCHeaMaRoBi/tessel/issues/new", ix + 56, PANEL_Y + 352,
+                 26, text(), 900);
+        text("Tessel 1.04", ix, PANEL_Y + 438, 18, dim());
+        text("Press Cross to open the new issue page in the PS4 web browser,", ix,
+             PANEL_Y + 542, 21, dim());
+        text("or type the address on your phone or PC.", ix, PANEL_Y + 574, 21, dim());
+        glyph_cross(ix + 15, PANEL_Y + 648, 15, blue_hi());
+        text_vc("Cross  Open bug report page", ix + 42, PANEL_Y + 648, 21,
+                c(126, 188, 255));
+    }
+
     void draw_settings(const UiModel &m) {
         if (m.sel == 2) {
             draw_diagnostics_settings(m);
+            return;
+        }
+        if (m.sel == 3) {
+            draw_bug_report_settings(m);
             return;
         }
         int ix = RIGHT_X + 56;

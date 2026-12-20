@@ -1,0 +1,109 @@
+name: Bug report
+description: Report a problem with Tessel on PS4
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve Tessel. Please fill in as much detail as you can.
+        **Before posting logs, remove Microsoft tokens, client IDs, account names and private server addresses.**
+  - type: input
+    id: ps4-firmware
+    attributes:
+      label: PS4 model, firmware and GoldHEN
+      placeholder: "e.g. PS4 Slim, FW 9.00, GoldHEN 2.4b18.14"
+    validations:
+      required: true
+  - type: input
+    id: tessel-version
+    attributes:
+      label: Tessel version
+      description: Shown in the launcher UI / package name.
+      placeholder: "e.g. 1.04"
+    validations:
+      required: true
+  - type: input
+    id: minecraft-version
+    attributes:
+      label: Minecraft version / profile
+      description: Version and launcher profile used (Play or Play Offline).
+      placeholder: "e.g. 26.4.1, default profile"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Play mode
+      options:
+        - Play Offline
+        - Online Play
+        - Launcher only (before launching the game)
+        - Server / multiplayer
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: reinstalled
+    attributes:
+      label: Did reinstalling the package or updating native PRXs change anything?
+      options:
+        - "No — not tried / not applicable"
+        - "Yes — problem persists after reinstall"
+        - "Yes — problem is fixed after reinstall"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What did you do, in order, before the problem appeared?
+      placeholder: |
+        1. Launch Tessel
+        2. Open ...
+        3. Select ...
+        4. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include error codes (e.g. CE-34878-0), visual glitches or where it crashed/froze.
+    validations:
+      required: true
+  - type: dropdown
+    id: diagnostics
+    attributes:
+      label: Was "Settings → Diagnostic logging" enabled?
+      options:
+        - "No"
+        - "Yes — enabled before reproducing"
+        - "Not sure"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: |
+        Paste or attach relevant sections from:
+        `/data/tessel/launcher.log`, `/data/tessel/sdl.log`, `/data/tessel/mesa.log`,
+        `/data/tessel/java.log`, `/data/tessel/game/logs/latest.log` (and `/data/tessel/vk_shim.log` if present).
+        `sdl.log`, `mesa.log` and `vk_shim.log` only contain verbose output when Diagnostic logging is enabled.
+      render: text
+  - type: checkboxes
+    id: redaction
+    attributes:
+      label: Checks
+      options:
+        - label: I removed Microsoft tokens, client IDs, account details and private server addresses from the logs above.
+          required: true
+        - label: I am using game files downloaded from Mojang's official servers, not redistributed copies.
+          required: true

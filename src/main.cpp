@@ -34,6 +34,9 @@
 #include "diagnostics.h"
 #include "launcher_ime.h"
 
+extern "C" int32_t tessel_launch_web_browser(const char *uri, void *param)
+    __asm__("sceSystemServiceLaunchWebBrowser");
+
 static const int W = 1920;
 static const int H = 1080;
 
@@ -670,6 +673,17 @@ int main(void) {
                     break;
                 case A_OPEN_SETTINGS: page = P_SETTINGS; sel = 0; break;
                 case A_OPEN_CONTROLS: page = P_CONTROLS; sel = 0; break;
+                case A_REPORT_BUG: {
+                    logf("bug report: opening %s", BUG_REPORT_URL);
+                    int32_t b_rc = tessel_launch_web_browser(BUG_REPORT_URL, NULL);
+                    logf("bug report: LaunchWebBrowser rc=0x%08x", (unsigned)b_rc);
+                    if (b_rc == 0)
+                        snprintf(status, sizeof(status), "Opened GitHub bug report page");
+                    else
+                        snprintf(status, sizeof(status),
+                                 "Could not open browser; visit github.com/MaCHeaMaRoBi/tessel/issues/new");
+                    break;
+                }
                 case A_DIAG_CYCLE:
                     diagnostics_cycle(&diagnostics);
                     if (diagnostics_save("/data/tessel/diagnostics.cfg", &diagnostics)) {

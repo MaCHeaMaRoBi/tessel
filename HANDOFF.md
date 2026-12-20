@@ -16,7 +16,7 @@ Repository, package metadata, UI text, logs and runtime paths now use **Tessel**
 `https://github.com/MaCHeaMaRoBi/tessel` with fresh single-commit history; the
 old ps4mc repo remains private as remote `legacy`.
 
-Console deployment is complete for package **1.03** and rebuilt native PRXs:
+Console deployment is complete for package **1.04** and rebuilt native PRXs:
 `/data/tessel` was migrated from the old data root, all path/symbol-renamed
 native PRXs were uploaded and readback-verified, `/data/tessel/jvm_extra.txt`
 points `--patch-module` at `/data/tessel/jdkpatch`, and
@@ -24,6 +24,15 @@ points `--patch-module` at `/data/tessel/jdkpatch`, and
 26.4.1 install created during the transition was preserved at
 `/data/tessel_new_backup` (its 26.4.1 client jar was moved into
 `/data/tessel/versions/26.4.1`). The old `/data/ps4mc` path no longer exists.
+
+New in 1.04: Settings -> Report a bug opens the GitHub new-issue page in the PS4
+web browser; editing existing Minecraft text fields now opens the PS4 IME
+prefilled with the current field text (captured via synthetic Ctrl+A/C copy into
+the shim clipboard) so backspace/editing works and confirming replaces the old
+selection; empty fields stay empty. Vulkan WSI now calls `sceGnmSubmitDone()`
+once per present by default (after the GPU-idle wait; `ORBIS_SUBMIT_DONE=0` is a
+debug opt-out) because the PS4 driver expects it from a GPU-using app and without
+it closing from the PS button could end in CE-34878-0.
 
 New in 1.03: left-stick scrolling sampled once per UI frame (no queued double
 moves/random skips), chat IME confirm with R2 now also sends Enter so Minecraft
@@ -124,16 +133,16 @@ stack being compatible with that client (not yet verified).
   `vk_shim.log`, `dlopen.log`, `jvm-native.log`, `gc.log`,
   `game/logs/latest.log`.
 - Current remote native files (verified by FTP readback):
-  - `/data/tessel/natives/libSDL3.so` = `c5127e63048c56711889b5398a074a60d13678de065929cbed7b5469aabf5426`
-  - `/data/tessel/natives/libvulkan.so.1` = `74bd61f88455d9c40d3bae615a53dc7b8a8febb42ec135c995d7855beda6928d`
+  - `/data/tessel/natives/libSDL3.so` = `02bfdb7be6e27fc5340618cf7f01874249878ed2b00d69e25a4461e149bb49c6`
+  - `/data/tessel/natives/libvulkan.so.1` = `7545dfae56d43eda7d5523895c9f1103d5d870e0d8e7442bde10d4746d8093c1`
   - `/data/tessel/natives/liblwjgl.so` = `6ed9119c5fa21434953f53c0fb377f1a3b3b91a66066b56a6c2ded8ea779d249`
   - `/data/tessel/natives/libopenal.so` = `d1af7f4bcbd3d72e99418e9d019fefba40814e14f9bd0e7af847a8c2670e0444`
   - `/data/tessel/natives/libGL.so.1` = `951cb3fc7d94003330329b1fb103a9cf25f8903f7fcb6d7350327b2592f96d8a`
   - `/data/tessel/natives/libjnidispatch.so` = `1affbc2cbf3c99900db399f30cf6ea7e8ea194121507b23fcaec5676a837c82c`
   - `/data/tessel/jdkpatch/jdk/net/BsdSocketOptions.class` = `583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`
   - `/data/tessel/jvm_extra.txt` contains `--patch-module=jdk.net=/data/tessel/jdkpatch`
-  - release v1.03 package `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 = `1cf77aa11b48ee3c61c0c24caa33b663b887b427c2c9b5afcc55cceac4bc52b3`
-    (including UI redesign, alpha-blended text renderer, red Home startup-time warning, clean exit, controls settings, profiles, offline rename, system-IME launcher entry, stick scroll fix and Settings -> Diagnostic logging; native cursor/chat/diagnostic changes are in the updated libSDL3/libvulkan PRXs above)
+  - release v1.04 package `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 = `22222da45845a76189e3c3274562f4c7d188ca5349c0f85241e166086e726fbd`
+    (including UI redesign, alpha-blended text renderer, red Home startup-time warning, clean exit, controls settings, profiles, offline rename, system-IME launcher entry, stick scroll fix, Settings -> Diagnostic logging and existing-field IME prefill; native cursor/chat/diagnostic/close fix changes are in the updated libSDL3/libvulkan PRXs above)
 
 ## Key technical facts
 

@@ -1,0 +1,43 @@
+name: Feature request
+description: Suggest an improvement or new capability for Tessel
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the current limitation or frustration, not just the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What would you like Tessel to do? Include UI/controller flow details if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other approaches or workarounds you have tried.
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and PS4 constraints
+      description: |
+        How does this fit PS4 hardware/firmware and the project constraints?
+        Note any impact on native PRXs, OpenJDK, Mesa/Vulkan, SDL, packaging, or online/auth behavior.
+        Features requiring kernel work, DRM/ownership bypasses, or bundled game files are out of scope.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: This request respects the project license and does not rely on unlicensed third-party code or binaries.
+          required: true
+        - label: I searched existing issues to avoid duplicates.
+          required: true

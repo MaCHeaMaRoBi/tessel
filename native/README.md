@@ -128,6 +128,14 @@ verifying keyboard changes.
   by `/data/tessel/diagnostics.cfg` (`verbose_logs=1`, toggled from launcher
   Settings -> Diagnostic logging). Off by default; when off no new `sdl.log`,
   `mesa.log` or `vk_shim.log` output is written.
+- `wsi_orbis_scanout_present` calls `sceGnmSubmitDone()` once per frame by
+  default (after the GPU-idle wait) because Sony's driver expects it from a
+  GPU-using app; without it, closing from the PS menu can end in CE-34878-0.
+  `ORBIS_SUBMIT_DONE=0` is a debug-only opt-out.
+- `SDL_StartTextInput` asks the focused Minecraft `EditBox` for its existing
+  text via synthetic Ctrl+A/C and snapshots the resulting clipboard into the
+  PS4 IME input buffer, so editing existing fields opens prefilled and
+  backspace works; the selected old text is replaced on confirm.
 - `orbis_draw_software_cursor` rasterises a smooth signed-distance arrow (white
   fill, dark outline, soft drop shadow) into the CPU-mapped linear
   scan-out/swapchain image during present and flushes the cursor's bounding box

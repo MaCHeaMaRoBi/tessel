@@ -914,6 +914,10 @@ static uint32_t g_ime_dbg_buttons;
 static uint32_t g_ime_none_runs;
 static uint32_t g_ime_opened;
 static int32_t g_ime_user = ORBIS_USER_SERVICE_USER_ID_SYSTEM;
+static char g_ime_prefill[IME_MAX_TEXT * 4 + 1];
+static bool g_ime_prefill_have;
+static bool g_ime_capture_active;
+static Uint64 g_ime_capture_start_ns;
 
 static void ime_ascii_to_utf16(const char *s, uint16_t *out, size_t out_count) {
     if (!out || out_count == 0) return;
@@ -922,6 +926,45 @@ static void ime_ascii_to_utf16(const char *s, uint16_t *out, size_t out_count) {
         for (size_t i = 0; s[i] && o + 1 < out_count; i++) {
             unsigned char c = (unsigned char)s[i];
             out[o++] = (c < 0x80) ? (uint16_t)c : (uint16_t)'?';
+        }
+    }
+    out[o] = 0;
+}
+
+static void ime_utf8_to_utf16(const char *s, uint16_t *out, size_t out_count) {
+    if (!out || out_count == 0) return;
+    size_t o = 0;
+    const unsigned char *p = (const unsigned char *)(s ? s : "");
+    while (*p && o + 1 < out_count) {
+        uint32_t c = *p++;
+        if (c < 0x80) {
+            /* ascii */
+        } else if ((c & 0xE0) == 0xC0 && (p[0] & 0xC0) == 0x80) {
+            c = ((c & 0x1F) << 6) | (p[0] & 0x3F);
+            p += 1;
+            if (c < 0x80) continue;
+        } else if ((c & 0xF0) == 0xE0 && (p[0] & 0xC0) == 0x80 &&
+                   (p[1] & 0xC0) == 0x80) {
+            c = ((c & 0x0F) << 12) | ((p[0] & 0x3F) << 6) | (p[1] & 0x3F);
+            p += 2;
+            if (c < 0x800) continue;
+        } else if ((c & 0xF8) == 0xF0 && (p[0] & 0xC0) == 0x80 &&
+                   (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80) {
+            c = ((c & 0x07) << 18) | ((p[0] & 0x3F) << 12) |
+                ((p[1] & 0x3F) << 6) | (p[2] & 0x3F);
+            p += 3;
+            if (c < 0x10000 || c > 0x10FFFF) continue;
+        } else {
+            continue;
+        }
+        if (c <= 0xFFFF) {
+            if (c >= 0xD800 && c <= 0xDFFF) continue;
+            out[o++] = (uint16_t)c;
+        } else {
+            if (o + 2 >= out_count) break;
+            c -= 0x10000;
+            out[o++] = (uint16_t)(0xD800 + (c >> 10));
+            out[o++] = (uint16_t)(0xDC00 + (c & 0x3FF));
         }
     }
     out[o] = 0;
@@ -1017,6 +1060,8 @@ static bool ime_begin(void) {
     if (!ime_init()) return false;
     if (g_ime_running) return true;
     memset(g_ime_text, 0, sizeof g_ime_text);
+    if (g_ime_prefill_have && g_ime_prefill[0])
+        ime_utf8_to_utf16(g_ime_prefill, g_ime_text, IME_MAX_TEXT + 1);
     ime_ascii_to_utf16("Minecraft", g_ime_title, sizeof g_ime_title / sizeof g_ime_title[0]);
     ime_ascii_to_utf16("Enter text", g_ime_placeholder,
                        sizeof g_ime_placeholder / sizeof g_ime_placeholder[0]);
@@ -1407,6 +1452,14 @@ static void pump_pad(void) {
                             lx >= -dz && lx <= dz && ly >= -dz && ly <= dz &&
                             rx >= -dz && rx <= dz && ry >= -dz && ry <= dz);
             if (!neutral) return;
+            if (g_ime_capture_active) {
+                /* Wait briefly for the synthetic Ctrl+A/C events to let the
+                 * focused EditBox copy its existing text into the clipboard so
+                 * the PS4 IME can open prefilled with it. */
+                if (SDL_GetTicksNS() - g_ime_capture_start_ns < 300000000ull)
+                    return;
+                g_ime_capture_active = false;
+            }
             g_ime_pending = false;
             g_ime_needs_neutral = true;
             g_ime_dbg_buttons = 0;
@@ -1846,6 +1899,20 @@ bool SDL_StartTextInput(SDL_Window *window) {
     slog("[sdl] StartTextInput\n");
     if (!g_ime_running) {
         g_ime_pending = true;
+        g_ime_prefill_have = false;
+        g_ime_prefill[0] = '\0';
+        g_ime_capture_active = true;
+        g_ime_capture_start_ns = SDL_GetTicksNS();
+        /* Copy the focused Minecraft EditBox's current text into the shim
+         * clipboard so the PS4 IME can open prefilled and editable. Ctrl+A
+         * also leaves the old text selected, so confirming the IME replaces it
+         * with the edited value instead of appending to it. */
+        set_key(SDL_SCANCODE_LCTRL, true);
+        set_key(SDL_SCANCODE_A, true);
+        set_key(SDL_SCANCODE_A, false);
+        set_key(SDL_SCANCODE_C, true);
+        set_key(SDL_SCANCODE_C, false);
+        set_key(SDL_SCANCODE_LCTRL, false);
         sync_vk_cursor_state();
     }
     return true;
@@ -1865,6 +1932,9 @@ bool SDL_StopTextInput(SDL_Window *window) {
     (void)window;
     g_text_input_active = false;
     slog("[sdl] StopTextInput\n");
+    g_ime_capture_active = false;
+    g_ime_prefill_have = false;
+    g_ime_prefill[0] = '\0';
     if (g_ime_pending) {
         g_ime_pending = false;
         sync_vk_cursor_state();
@@ -1902,6 +1972,13 @@ char *SDL_GetClipboardText(void) {
 }
 
 bool SDL_SetClipboardText(const char *text) {
+    if (g_ime_capture_active) {
+        snprintf(g_ime_prefill, sizeof(g_ime_prefill), "%s", text ? text : "");
+        g_ime_prefill_have = true;
+        g_ime_capture_active = false;
+        slog("[sdl] ime: captured field text len=%u\n",
+             (unsigned)strlen(g_ime_prefill));
+    }
     free(g_clipboard);
     g_clipboard = text ? strdup(text) : NULL;
     return true;

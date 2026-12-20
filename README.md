@@ -177,7 +177,8 @@ each profile keeps its own game folder under `/data/tessel/games/`, except the
 default 26.4.1 profile which keeps `/data/tessel/game`); **Accounts** runs
 Microsoft device-code sign-in; **Versions** downloads and installs verified game
 files; **Settings → Test network** performs an HTTPS GET to Mojang's version
-manifest.
+manifest; **Settings → Report a bug** opens the GitHub new-issue page in the PS4
+web browser.
 
 Minecraft (since Java Edition has no native gamepad support, the SDL shim translates
 the PS4 pad):
@@ -207,7 +208,10 @@ the PS4 pad):
   outline and soft shadow (replacing the earlier chunky pixel arrow).
 - Text fields use the **default PS4 system keyboard dialog**:
   **Cross = enter/select character, Circle = back/cancel, R2 = confirm text**.
-  The dialog is controlled by the PS4 system IME; see `src/sdl3_shim.c`.
+  When editing an existing field (server name/address, etc.) the IME opens
+  prefilled with the field's current text so it can be edited/backspaced, and
+  confirming replaces the field with the edited value; R2 confirm also sends
+  Enter (sending chat/closing the chat box). Controlled by `src/sdl3_shim.c`.
 
 ## Logs on the console
 
