@@ -40,6 +40,9 @@ Known limitations:
 - The main-menu Exit button shuts Minecraft down, but the launcher does not yet
   return to its UI; the JVM runner currently idles after the game returns.
 - Online Play requires a Mojang-approved Entra client ID (see sign-in setup below).
+- Legacy versions: local `version-compat` wires a separate LWJGL 3.2.2 native
+  set (GLFW-over-SDL3 shim) for 1.16.5-era clients; hardware testing is pending
+  and older LWJGL versions are not yet covered.
 - Verbose native diagnostic logging is off by default; enable **Settings →
   Diagnostic logging** when troubleshooting (saved to `/data/tessel/diagnostics.cfg`).
 

@@ -324,8 +324,10 @@ static void net_test(char *status, size_t status_sz) {
     logf("net test rc=%d %s", rc, status);
 }
 
-// Reads assetIndex.id from /data/tessel/versions/<id>/<id>.json.
-static bool read_asset_index(const char *version_id, char *out, size_t sz) {
+// Reads assetIndex.id or LWJGL version from
+// /data/tessel/versions/<id>/<id>.json.
+static bool read_version_json_field(const char *version_id, bool want_lwjgl,
+                                    char *out, size_t sz) {
     char path[384];
     snprintf(path, sizeof(path), "/data/tessel/versions/%s/%s.json", version_id, version_id);
     FILE *f = fopen(path, "rb");
@@ -345,9 +347,30 @@ static bool read_asset_index(const char *version_id, char *out, size_t sz) {
     size_t got = fread(buf, 1, (size_t)n, f);
     fclose(f);
     buf[got] = '\0';
-    bool ok = version_asset_index_id(buf, out, sz);
+    bool ok = want_lwjgl ? version_lwjgl_version(buf, out, sz)
+                         : version_asset_index_id(buf, out, sz);
     free(buf);
     return ok;
+}
+
+static bool read_asset_index(const char *version_id, char *out, size_t sz) {
+    return read_version_json_field(version_id, false, out, sz);
+}
+
+static bool read_lwjgl_version(const char *version_id, char *out, size_t sz) {
+    return read_version_json_field(version_id, true, out, sz);
+}
+
+// Picks the native library directory for a version. Modern 26.x uses the main
+// package set; legacy LWJGL 3.2.2 clients (1.14-1.16.5 era) use their own
+// compatible PRX set synced by natives_sync_bundle().
+static const char *select_natives_dir(const char *version_id) {
+    char lwjgl[64] = "";
+    if (read_lwjgl_version(version_id, lwjgl, sizeof(lwjgl))) {
+        if (strcmp(lwjgl, "3.2.2") == 0) return "/data/tessel/natives-lwjgl/3.2.2";
+        logf("play: lwjgl %s for %s uses main native set", lwjgl, version_id);
+    }
+    return "/data/tessel/natives";
 }
 
 static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
@@ -359,8 +382,9 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
     const char *version_id = profile->version;
     const char *libs_dir = "/data/tessel/libraries";
     const char *assets_dir = "/data/tessel/assets";
-    const char *natives_dir = "/data/tessel/natives";
+    const char *natives_dir = select_natives_dir(version_id);
     const char *tmp_dir = "/data/tessel/tmp";
+    logf("play: %s natives dir %s", version_id, natives_dir);
 
     char game_dir[256];
     if (!profiles_game_dir(profile, game_dir, sizeof(game_dir))) {

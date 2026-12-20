@@ -54,6 +54,10 @@ bool version_client_parse(const char *json, McClientFile *out);
 // Extracts assetIndex.id from a version JSON.
 bool version_asset_index_id(const char *json, char *out, size_t sz);
 
+// Extracts the allowed Linux x86_64 LWJGL version from a version JSON's
+// org.lwjgl:lwjgl library entry (e.g. "3.2.2" or "3.4.3-mojang").
+bool version_lwjgl_version(const char *json, char *out, size_t sz);
+
 // Parses what a Linux x86_64 client install needs from a version JSON:
 // allowed library artifacts (rules evaluated for linux x86_64), the asset
 // index, and the optional log4j config. Returns false if the JSON is invalid

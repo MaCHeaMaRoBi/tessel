@@ -11,6 +11,8 @@ static const char *NAMES[] = {
     "libSDL3.so", "libvulkan.so.1", "liblwjgl.so", "liblwjgl_vma.so",
     "liblwjgl_opengl.so", "liblwjgl_stb.so", "libopenal.so", "libfreetype.so",
     "libshaderc.so", "libspirv-cross.so", "libjnidispatch.so", "libGL.so.1",
+    "liblwjgl322.so", "liblwjgl_opengl322.so", "liblwjgl_stb322.so",
+    "libglfw322.so",
 };
 
 static void mkdir_p(const char *p) {
@@ -50,6 +52,12 @@ int main(void) {
     assert(file_is(p, "one"));
     // New version recopies.
     assert(natives_sync_bundle(src, dst, "1.06", err, sizeof(err)) == 1);
+    snprintf(p, sizeof(p), "%s-lwjgl/3.2.2/libglfw.so", dst); assert(file_is(p, "one"));
+    snprintf(p, sizeof(p), "%s-lwjgl/3.2.2/libGL.so.1", dst); assert(file_is(p, "one"));
+    // Missing legacy file triggers a recopy.
+    remove(p);
+    assert(natives_sync_bundle(src, dst, "1.06", err, sizeof(err)) == 1);
+    assert(file_is(p, "one"));
     // Missing source is an error and reports the missing file.
     snprintf(p, sizeof(p), "%s/libGL.so.1", src); remove(p);
     assert(natives_sync_bundle(src, dst, "1.07", err, sizeof(err)) == -1);

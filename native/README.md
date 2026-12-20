@@ -22,6 +22,7 @@ in `assets/`.
 | `src/sdl_stubs.c` | Generated link-only SDL3 stubs for the remaining LWJGL SDL symbol set (do not hand-edit; edit only if removing symbols implemented in `sdl3_shim.c`) |
 | `src/vulkan_shim.c` | `libvulkan.so.1` loader entry point over Mesa RADV Orbis (`vk_icdGetInstanceProcAddr`): loader-style `vkEnumerateInstanceLayerProperties`, Mesa logging env, present/submit diagnostics |
 | `src/lwjgl_glue.c` | POSIX dlopen/dlsym/dlclose over Orbis modules, LWJGL library-path override (handle/path registry), Orbis JDK PRX contract hooks |
+| `src/glfw_shim.c` | GLFW 3.3 C ABI shim over the libSDL3 PRX, used by legacy LWJGL 3.2.2 clients (1.16.5-era) instead of modern SDL3 bindings; loaded as `libglfw.so` in the per-version legacy native directory |
 | `src/openal_fake.c` | OpenAL 1.1 software mixer over 48 kHz stereo S16 `sceAudioOut` |
 | `src/jnidispatch.c` | Minimal JNA `jnidispatch` JNI entry points (JNA 7.0.4 ABI) |
 | `src/ffi_orbis.c`, `src/ffi_stub.c` | libffi executable closure arena + link-time stubs |
@@ -99,6 +100,20 @@ corresponding `native/src` sources and host libraries, then uploaded to
 `/data/tessel/natives/` with `.so`/`.so.1` names. The JVM loads them from
 `/data/tessel/natives/` via `java.library.path`, JNA paths and
 `org.lwjgl.librarypath`.
+
+### Legacy LWJGL 3.2.2 native set (`natives-lwjgl/3.2.2/`)
+
+For old Minecraft clients (1.14-1.16.5 era) the launcher selects the separate
+`/data/tessel/natives-lwjgl/3.2.2/` directory when the version JSON's
+`org.lwjgl:lwjgl` artifact is `3.2.2`. Build the LWJGL 3.2.2 core/opengl/stb
+native sources from a `lwjgl3` 3.2.2 source checkout plus dyncall 1.x with the
+same clang flags as the modern LWJGL natives, link `lwjgl_glue.o` into core as
+`liblwjgl322.so`, and build `native/src/glfw_shim.c` (using host SDL3 and GLFW
+headers) as `libglfw322.so`. `glfw_shim.c` resolves SDL3 symbols at runtime from
+`/data/tessel/natives/libSDL3.so`. The launcher syncs the staged legacy assets
+(`assets/liblwjgl322.so`, `liblwjgl_opengl322.so`, `liblwjgl_stb322.so`,
+`libglfw322.so`) into that directory, alongside copies of `libGL.so.1`
+(with `glXGetProcAddress` aliases), `libopenal.so`, and `libjnidispatch.so`.
 
 ## PS4 keyboard (IME) notes
 

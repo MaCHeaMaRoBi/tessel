@@ -48,3 +48,14 @@ __attribute__((visibility("default"))) void *eglGetProcAddress(const char *name)
     }
     return gpa(name);
 }
+
+/* LWJGL 3.2.x GL.create() on Linux resolves glXGetProcAddress from
+ * libGL.so.1 (newer LWJGL/SDL uses eglGetProcAddress). Both land on Mesa's
+ * EGL/zink proc table here. */
+__attribute__((visibility("default"))) void *glXGetProcAddress(const unsigned char *name) {
+    return eglGetProcAddress((const char *)name);
+}
+
+__attribute__((visibility("default"))) void *glXGetProcAddressARB(const unsigned char *name) {
+    return eglGetProcAddress((const char *)name);
+}
