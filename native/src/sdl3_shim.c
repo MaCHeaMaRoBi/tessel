@@ -33,6 +33,44 @@ static int g_diag_verbose;
 
 /* Optional verbose native logging, controlled by /data/tessel/diagnostics.cfg
  * (launcher Settings -> Diagnostic logging). Off by default for normal play. */
+/* Optional runtime environment overrides for Mesa/RADV experiments, e.g.
+ * ORBIS_DRM_TRACE=1 or ZINK_DEBUG=flushsync. Read once before Mesa initialises
+ * so driver knobs can be changed over FTP without rebuilding this PRX. */
+static void load_runtime_env(void) {
+    static int done;
+    if (done) return;
+    done = 1;
+    int fd = sceKernelOpen("/data/tessel/runtime_env.cfg", 0, 0);
+    if (fd < 0) return;
+    char buf[4096];
+    size_t n = sceKernelRead(fd, buf, sizeof(buf) - 1);
+    sceKernelClose(fd);
+    if (n <= 0 || n >= sizeof(buf)) return;
+    buf[n] = '\0';
+    char *p = buf;
+    while (p && *p) {
+        char *line = p;
+        char *nl = strchr(p, '\n');
+        if (nl) { *nl = '\0'; p = nl + 1; }
+        else p = NULL;
+        size_t l = strlen(line);
+        while (l && (line[l - 1] == '\r' || line[l - 1] == ' ' || line[l - 1] == '\t'))
+            line[--l] = '\0';
+        while (*line == ' ' || *line == '\t') line++;
+        if (!*line || *line == '#') continue;
+        char *eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq = '\0';
+        char *key = line;
+        size_t kl = strlen(key);
+        while (kl && (key[kl - 1] == ' ' || key[kl - 1] == '\t')) key[--kl] = '\0';
+        char *val = eq + 1;
+        while (*val == ' ' || *val == '\t') val++;
+        if (*key && strchr(key, ' ') == NULL && strchr(key, '\t') == NULL)
+            setenv(key, val, 1);
+    }
+}
+
 static bool diag_verbose_enabled(void) {
     if (g_diag_loaded) return g_diag_verbose != 0;
     g_diag_loaded = 1;
@@ -577,6 +615,7 @@ static void gl_attr_defaults(void) {
 bool SDL_GL_LoadLibrary(const char *path) {
     (void)path;
     if (g_gl_loaded) return true;
+    load_runtime_env();
     if (!g_start_ns) g_start_ns = mono_ns();
     slog("[sdl] GL_LoadLibrary enter (build 2)\n");
     slog("[sdl] eglGetDisplay enter\n");
@@ -677,27 +716,32 @@ SDL_GLContext SDL_GL_CreateContext(SDL_Window *window) {
     EGLint major = g_gl_attr[SDL_GL_CONTEXT_MAJOR_VERSION];
     EGLint minor = g_gl_attr[SDL_GL_CONTEXT_MINOR_VERSION];
     EGLint profile = g_gl_attr[SDL_GL_CONTEXT_PROFILE_MASK];
-    if (!major) major = 3;
-    if (!minor) minor = 3;
-    if (!profile) profile = SDL_GL_CONTEXT_PROFILE_CORE;
+    /* gl_attr_defaults() seeds 3.3/core; explicit 0 is meaningful (legacy
+     * GLFW clients such as Minecraft 1.16.5 request OpenGL 2.0 with the
+     * GLFW_OPENGL_ANY_PROFILE profile). */
+    if (major <= 0) major = 3;
+    if (minor < 0) minor = 3;
     EGLint attrs[16];
     int n = 0;
     attrs[n++] = EGL_CONTEXT_MAJOR_VERSION;
     attrs[n++] = major;
     attrs[n++] = EGL_CONTEXT_MINOR_VERSION;
     attrs[n++] = minor;
-    attrs[n++] = EGL_CONTEXT_OPENGL_PROFILE_MASK;
-    attrs[n++] = (profile == SDL_GL_CONTEXT_PROFILE_CORE)
-                     ? EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT
-                     : EGL_CONTEXT_OPENGL_COMPATIBILITY_PROFILE_BIT;
+    if (profile == SDL_GL_CONTEXT_PROFILE_CORE ||
+        profile == SDL_GL_CONTEXT_PROFILE_COMPATIBILITY) {
+        attrs[n++] = EGL_CONTEXT_OPENGL_PROFILE_MASK;
+        attrs[n++] = (profile == SDL_GL_CONTEXT_PROFILE_CORE)
+                         ? EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT
+                         : EGL_CONTEXT_OPENGL_COMPATIBILITY_PROFILE_BIT;
+    }
     attrs[n++] = EGL_NONE;
     EGLContext ctx = eglCreateContext(g_egl_dpy, g_egl_cfg, EGL_NO_CONTEXT, attrs);
     if (ctx == EGL_NO_CONTEXT) {
         set_error("eglCreateContext(%d.%d) failed 0x%x", (int)major, (int)minor, eglGetError());
-        slog("[sdl] eglCreateContext(%d.%d) failed 0x%x\n", (int)major, (int)minor, eglGetError());
+        slog("[sdl] eglCreateContext(%d.%d profile=%d) failed 0x%x\n", (int)major, (int)minor, (int)profile, eglGetError());
         return NULL;
     }
-    slog("[sdl] eglCreateContext(%d.%d core) -> %p\n", (int)major, (int)minor, (void *)ctx);
+    slog("[sdl] eglCreateContext(%d.%d profile=%d) -> %p\n", (int)major, (int)minor, (int)profile, (void *)ctx);
     if (!eglMakeCurrent(g_egl_dpy, g_egl_surf, g_egl_surf, ctx)) {
         slog("[sdl] eglMakeCurrent after create failed 0x%x\n", eglGetError());
     }
@@ -750,12 +794,19 @@ bool SDL_GL_SetSwapInterval(int interval) {
     return eglSwapInterval(g_egl_dpy, interval) == EGL_TRUE;
 }
 
+static void (*g_self_cursor_fn)(int, int, int);
 static void draw_software_cursor(void);
+static void ensure_self_cursor_hook(void);
 
 bool SDL_GL_SwapWindow(SDL_Window *window) {
     (void)window;
     if (!g_gl_loaded || g_egl_dpy == EGL_NO_DISPLAY || g_egl_surf == EGL_NO_SURFACE) return false;
-    draw_software_cursor();
+    ensure_self_cursor_hook();
+    /* The zink/kopper GL path still presents through RADV's Orbis WSI, which
+     * draws the cursor into the scanout image when tessel_vk_cursor_state is
+     * available.  Only use the GL overlay as a fallback: drawing both leaves a
+     * second cursor at the WSI's default position. */
+    if (!g_self_cursor_fn) draw_software_cursor();
     if (!eglSwapBuffers(g_egl_dpy, g_egl_surf)) {
         set_error("eglSwapBuffers failed 0x%x", eglGetError());
         return false;
@@ -808,11 +859,14 @@ static bool g_pad_tried;
 static OrbisPadData g_pad;
 static bool g_pad_left_down, g_pad_right_down;
 static Uint64 g_last_pump;
+static Uint64 g_pad_last_ns;
 static SDL_Cursor *g_cursor;
 static bool g_cursor_visible = true;
 /* Exported by libvulkan's Orbis WSI; draws the in-menu software cursor into the
  * linear swapchain image because the Vulkan path has no GL swap hook. */
 static void (*g_vk_cursor_state_fn)(int, int, int);
+/* In the legacy GL path the executing WSI is the copy linked into this PRX. */
+static bool g_self_cursor_tried;
 
 /* Launcher-written controls.cfg options. */
 typedef struct {
@@ -887,11 +941,42 @@ static void load_pad_controls(void) {
 
 static void set_key(SDL_Scancode sc, bool down);
 
+static void ensure_self_cursor_hook(void) {
+    if (g_self_cursor_tried) return;
+    g_self_cursor_tried = true;
+    OrbisKernelModule mods[128];
+    size_t avail = 0;
+    if (sceKernelGetModuleList(mods, 128, &avail) < 0) return;
+    size_t n = avail < 128 ? avail : 128;
+    for (size_t i = 0; i < n; i++) {
+        OrbisKernelModuleInfo info;
+        memset(&info, 0, sizeof(info));
+        info.size = sizeof(info);
+        if (sceKernelGetModuleInfo(mods[i], &info) < 0) continue;
+        info.name[sizeof(info.name) - 1] = '\0';
+        if (strstr(info.name, "libSDL3") == NULL) continue;
+        void *cp = NULL;
+        if (sceKernelDlsym((int32_t)mods[i], "tessel_vk_cursor_state", &cp) == 0 && cp) {
+            memcpy(&g_self_cursor_fn, &cp, sizeof(cp));
+            slog("[sdl] self WSI cursor hook ready mod=0x%08x name=%s\n",
+                 (unsigned)(int32_t)mods[i], info.name);
+        } else {
+            slog("[sdl] self WSI cursor hook unavailable in %s\n", info.name);
+        }
+        return;
+    }
+    slog("[sdl] self WSI cursor hook: libSDL3 module not found among %llu modules\n",
+         (unsigned long long)n);
+}
+
 static void sync_vk_cursor_state(void) {
-    if (g_vk_cursor_state_fn)
-        g_vk_cursor_state_fn((int)(g_mouse_x + 0.5f), (int)(g_mouse_y + 0.5f),
-                             (g_cursor_visible && !g_relative_mouse && !g_ime_running &&
-                              !g_ime_pending) ? 1 : 0);
+    ensure_self_cursor_hook();
+    int x = (int)(g_mouse_x + 0.5f);
+    int y = (int)(g_mouse_y + 0.5f);
+    int visible = (g_cursor_visible && !g_relative_mouse && !g_ime_running &&
+                   !g_ime_pending) ? 1 : 0;
+    if (g_self_cursor_fn) g_self_cursor_fn(x, y, visible);
+    if (g_vk_cursor_state_fn) g_vk_cursor_state_fn(x, y, visible);
 }
 
 static Uint32 input_window_id(void) {
@@ -1436,6 +1521,16 @@ static void pump_pad(void) {
     static const float dz_values[3] = {0.14f, 0.20f, 0.28f};
     int dz_i = (g_ctl.deadzone < 0 || g_ctl.deadzone > 2) ? 1 : g_ctl.deadzone;
     const float dz = dz_values[dz_i];
+    const Uint64 now = SDL_GetTicksNS();
+    float dt = 0.016f;
+    if (g_pad_last_ns) {
+        if (now > g_pad_last_ns)
+            dt = (float)(now - g_pad_last_ns) / 1000000000.0f;
+        else
+            dt = 0.0f;
+    }
+    g_pad_last_ns = now;
+    if (dt > 0.1f) dt = 0.1f;
     if (g_ime_running || g_ime_pending) {
         /* The system IME panel owns the controller while it is up (or about to
          * open).  Release anything the game still thinks is held, and don't let
@@ -1509,19 +1604,18 @@ static void pump_pad(void) {
     static bool p_up, p_down, p_left, p_right, p_l1, p_r1;
     static bool p_l3, p_r3, p_touch;
     static Uint64 l1_repeat_ns, r1_repeat_ns;
-    const Uint64 now = SDL_GetTicksNS();
 
     bool inv_btn = g_ctl.swap_face ? square : triangle;
     bool off_btn = g_ctl.swap_face ? triangle : square;
 
     if (!g_relative_mouse) {
-        /* Menu / inventory cursor mode. */
-        float dx = stick_curve(lx, dz) * 18.0f;
-        float dy = stick_curve(ly, dz) * 18.0f;
-        if (left) dx -= 12.0f;
-        if (right) dx += 12.0f;
-        if (up) dy -= 12.0f;
-        if (down) dy += 12.0f;
+        /* Menu / inventory cursor mode: 12 px per 60 Hz frame at full stick. */
+        float dx = stick_curve(lx, dz) * (12.0f * 60.0f * dt);
+        float dy = stick_curve(ly, dz) * (12.0f * 60.0f * dt);
+        if (left) dx -= 8.0f * 60.0f * dt;
+        if (right) dx += 8.0f * 60.0f * dt;
+        if (up) dy -= 8.0f * 60.0f * dt;
+        if (down) dy += 8.0f * 60.0f * dt;
         push_mouse_motion(dx, dy);
         set_mouse_button(1, cross);
         set_mouse_button(3, circle);
@@ -1542,8 +1636,8 @@ static void pump_pad(void) {
         static const float look_speed[3] = {0.65f, 1.0f, 1.4f};
         int li = (g_ctl.look_sensitivity < 0 || g_ctl.look_sensitivity > 2)
                      ? 1 : g_ctl.look_sensitivity;
-        float dx = stick_curve(rx, dz) * (28.0f * look_speed[li]);
-        float dy = stick_curve(ry, dz) * (28.0f * look_speed[li]);
+        float dx = stick_curve(rx, dz) * (28.0f * 60.0f * look_speed[li] * dt);
+        float dy = stick_curve(ry, dz) * (28.0f * 60.0f * look_speed[li] * dt);
         if (g_ctl.invert_y) dy = -dy;
         push_mouse_motion(dx, dy);
         bool attack_btn = g_ctl.swap_triggers ? l2 : r2;
@@ -1600,6 +1694,17 @@ static void pump_pad(void) {
     (void)g_pad_right_down;
 }
 
+static bool g_poll_auto_pump = true;
+
+/* GLFW's glfwPollEvents() calls SDL_PumpEvents() itself and then drains the
+ * queue; without this opt-out the fallback below can re-pump the pad inside the
+ * drain loop and flood it with motion events.  Modern SDL-only clients keep the
+ * default auto-pump. */
+__attribute__((visibility("default")))
+void tessel_sdl_poll_pump(int enable) {
+    g_poll_auto_pump = enable != 0;
+}
+
 void SDL_PumpEvents(void) {
     ime_poll();
     pump_pad();
@@ -1609,7 +1714,7 @@ void SDL_PumpEvents(void) {
 bool SDL_PollEvent(SDL_Event *event) {
     if (g_evq_count == 0) {
         ime_poll();
-        if (g_evq_count == 0) {
+        if (g_evq_count == 0 && g_poll_auto_pump) {
             Uint64 now = mono_ns();
             if (now - g_last_pump >= 8000000ull) {
                 pump_pad();
@@ -1988,6 +2093,7 @@ bool SDL_SetClipboardText(const char *text) {
 bool SDL_Init(SDL_InitFlags flags) {
     (void)flags;
     if (!g_start_ns) g_start_ns = mono_ns();
+    load_runtime_env();
     orbis_set_log(orbis_slog);
     if (diag_verbose_enabled()) {
         setenv("MESA_LOG_FILE", "/data/tessel/mesa.log", 1);

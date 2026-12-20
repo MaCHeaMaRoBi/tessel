@@ -2,7 +2,7 @@
 # Requires OO_PS4_TOOLCHAIN pointing at the OpenOrbis v0.5.4 tree.
 
 TITLE      := TESSEL
-VERSION    := 1.06
+VERSION    := 1.07
 TITLE_ID   := TESS00001
 CONTENT_ID := IV0000-TESS00001_00-TESSEL0000000000
 
@@ -45,7 +45,9 @@ OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/auth.o
               $(INTDIR)/loading_screen.o $(INTDIR)/scene2d_dtor.o
 NATIVE_NAMES := libSDL3.so libvulkan.so.1 liblwjgl.so liblwjgl_vma.so \
                 liblwjgl_opengl.so liblwjgl_stb.so libopenal.so libfreetype.so \
-                libshaderc.so libspirv-cross.so libjnidispatch.so libGL.so.1
+                libshaderc.so libspirv-cross.so libjnidispatch.so libGL.so.1 \
+                liblwjgl322.so liblwjgl_opengl322.so liblwjgl_stb322.so \
+                liblwjgl_tinyfd322.so libglfw322.so
 NATIVE_FILES := $(addprefix assets/,$(NATIVE_NAMES))
 RUNTIME_BUNDLE := assets/jre-runtime.bundle
 ASSETS     := assets/font.ttf assets/OFL.txt LICENSE THIRD_PARTY_NOTICES.md $(NATIVE_FILES) $(RUNTIME_BUNDLE)
@@ -63,7 +65,7 @@ prepare:
 sce_sys/icon0.png: assets/icon0.png | prepare
 	cp $< $@
 
-$(INTDIR)/main.o: src/main.cpp src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h | prepare
+$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/loading_screen.o: src/loading_screen.cpp src/loading_screen.h src/log.h | prepare

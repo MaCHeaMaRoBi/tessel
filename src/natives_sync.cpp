@@ -21,6 +21,20 @@ static const char *const NATIVE_FILES[] = {
     "libGL.so.1",
 };
 
+// Legacy LWJGL 3.2.2 (Minecraft 1.16.5 era) native set. Same source assets
+// copied under matching library names into a separate directory selected by
+// the launcher from the version JSON.
+static const char *const LEGACY_322_FILES[][2] = {
+    {"liblwjgl322.so", "liblwjgl.so"},
+    {"liblwjgl_opengl322.so", "liblwjgl_opengl.so"},
+    {"liblwjgl_stb322.so", "liblwjgl_stb.so"},
+    {"liblwjgl_tinyfd322.so", "liblwjgl_tinyfd.so"},
+    {"libglfw322.so", "libglfw.so"},
+    {"libGL.so.1", "libGL.so.1"},
+    {"libopenal.so", "libopenal.so"},
+    {"libjnidispatch.so", "libjnidispatch.so"},
+};
+
 static void set_err(char *err, size_t err_sz, const char *msg) {
     if (err && err_sz) snprintf(err, err_sz, "%s", msg);
 }
@@ -113,6 +127,18 @@ int natives_sync_bundle(const char *src_dir, const char *dst_dir,
                 break;
             }
         }
+        if (up_to_date) {
+            int lcount = (int)(sizeof(LEGACY_322_FILES) / sizeof(LEGACY_322_FILES[0]));
+            for (int i = 0; i < lcount; i++) {
+                char dst[512];
+                snprintf(dst, sizeof(dst), "%s-lwjgl/3.2.2/%s", dst_dir, LEGACY_322_FILES[i][1]);
+                struct stat st;
+                if (stat(dst, &st) != 0 || !S_ISREG(st.st_mode)) {
+                    up_to_date = false;
+                    break;
+                }
+            }
+        }
         if (up_to_date) return 0;
     }
 
@@ -122,6 +148,33 @@ int natives_sync_bundle(const char *src_dir, const char *dst_dir,
         if (snprintf(src, sizeof(src), "%s/%s", src_dir, NATIVE_FILES[i]) >= (int)sizeof(src) ||
             snprintf(dst, sizeof(dst), "%s/%s", dst_dir, NATIVE_FILES[i]) >= (int)sizeof(dst)) {
             set_err(err, err_sz, "native path too long");
+            return -1;
+        }
+        if (!copy_file(src, dst, err, err_sz)) return -1;
+    }
+
+    char legacy_parent[512], legacy_dir[512];
+    if (snprintf(legacy_parent, sizeof(legacy_parent), "%s-lwjgl", dst_dir) >=
+            (int)sizeof(legacy_parent) ||
+        snprintf(legacy_dir, sizeof(legacy_dir), "%s-lwjgl/3.2.2", dst_dir) >=
+            (int)sizeof(legacy_dir)) {
+        set_err(err, err_sz, "legacy native destination path too long");
+        return -1;
+    }
+    if (mkdir(legacy_parent, 0755) != 0 && errno != EEXIST) {
+        set_err(err, err_sz, "could not create /data/tessel/natives-lwjgl");
+        return -1;
+    }
+    if (mkdir(legacy_dir, 0755) != 0 && errno != EEXIST) {
+        set_err(err, err_sz, "could not create /data/tessel/natives-lwjgl/3.2.2");
+        return -1;
+    }
+    int lcount = (int)(sizeof(LEGACY_322_FILES) / sizeof(LEGACY_322_FILES[0]));
+    for (int i = 0; i < lcount; i++) {
+        char src[512], dst[512];
+        if (snprintf(src, sizeof(src), "%s/%s", src_dir, LEGACY_322_FILES[i][0]) >= (int)sizeof(src) ||
+            snprintf(dst, sizeof(dst), "%s/%s", legacy_dir, LEGACY_322_FILES[i][1]) >= (int)sizeof(dst)) {
+            set_err(err, err_sz, "legacy native path too long");
             return -1;
         }
         if (!copy_file(src, dst, err, err_sz)) return -1;

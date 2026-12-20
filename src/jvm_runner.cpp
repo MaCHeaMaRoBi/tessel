@@ -36,6 +36,15 @@ int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
             const char *const *jvm_opts, int n_jvm_opts,
             char *const *argv, int argc, char *err, int err_sz) {
     const double t0 = mono_ms();
+    /* Capture native stderr (JVM fatal error reports, LWJGL native
+     * diagnostics) at the fd level; it is not part of Java System.err. */
+    {
+        int efd = open("/data/tessel/jvm_stderr.log", 0x1 | 0x8 | 0x200, 0666);
+        if (efd >= 0) {
+            dup2(efd, 2);
+            if (efd != 2) close(efd);
+        }
+    }
     char path[512];
     snprintf(path, sizeof(path), "%s/lib/server/libjvm.prx", jre_dir);
     logf("jvm: loading %s (t=%.0fms)", path, mono_ms() - t0);
@@ -79,6 +88,7 @@ int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
     opts.push_back(std::string("-Djava.io.tmpdir=") + tmp_dir);
     opts.push_back(std::string("-Duser.home=") + cwd);
     opts.push_back(std::string("-Duser.dir=") + cwd);
+    opts.push_back("-XX:ErrorFile=/data/tessel/hs_err_%p.log");
     for (int i = 0; i < n_jvm_opts; i++) {
         if (jvm_opts && jvm_opts[i]) opts.push_back(jvm_opts[i]);
     }

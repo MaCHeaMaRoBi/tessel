@@ -124,6 +124,33 @@ static bool rules_allow(const cJSON *rules) {
     return allow;
 }
 
+bool version_lwjgl_version(const char *json, char *out, size_t sz) {
+    if (!json || !out || sz == 0) return false;
+    out[0] = '\0';
+    cJSON *root = cJSON_Parse(json);
+    if (!root) return false;
+    bool ok = false;
+    const cJSON *libs = cJSON_GetObjectItemCaseSensitive(root, "libraries");
+    if (cJSON_IsArray(libs)) {
+        const cJSON *it = NULL;
+        cJSON_ArrayForEach(it, libs) {
+            const cJSON *name = cJSON_GetObjectItemCaseSensitive(it, "name");
+            if (!cJSON_IsString(name) || !name->valuestring) continue;
+            if (strncmp(name->valuestring, "org.lwjgl:lwjgl:", 16) != 0) continue;
+            if (!rules_allow(cJSON_GetObjectItemCaseSensitive(it, "rules"))) continue;
+            const char *ver = name->valuestring + 16;
+            size_t n = strcspn(ver, ":");
+            if (n == 0 || n >= sz) continue;
+            memcpy(out, ver, n);
+            out[n] = '\0';
+            ok = true;
+            break;
+        }
+    }
+    cJSON_Delete(root);
+    return ok;
+}
+
 bool version_plan_parse(const char *json, McLibrary *libs, int max_libs, int *nlibs,
                         McAssetIndex *ai, McLogConfig *log, bool *has_log) {
     if (nlibs) *nlibs = 0;

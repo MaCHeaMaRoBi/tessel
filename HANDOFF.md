@@ -6,6 +6,9 @@ code/binaries, no DRM or ownership bypasses, no kernel work; game files only fro
 Mojang official servers.
 
 `main` is the active branch (the old `native-vulkan` branch was removed).
+Local `fabric-support` holds the unreleased Fabric work; local `version-compat`
+(branched from `main`) is for legacy-version compatibility (starting with
+1.16.5/LWJGL 3.2.2). Its test package is version 1.07.
 
 ## Tessel repository / deployment status
 
@@ -24,6 +27,17 @@ points `--patch-module` at `/data/tessel/jdkpatch`, and
 26.4.1 install created during the transition was preserved at
 `/data/tessel_new_backup` (its 26.4.1 client jar was moved into
 `/data/tessel/versions/26.4.1`). The old `/data/ps4mc` path no longer exists.
+
+Version-compat (unreleased 1.07, local branch): the launcher now reads the
+version JSON's `org.lwjgl:lwjgl` version and, for LWJGL 3.2.2 clients such as
+1.16.5, selects `/data/tessel/natives-lwjgl/3.2.2/` instead of the modern
+native set. `natives_sync` installs the bundled legacy PRXs there
+(`liblwjgl322.so`, `liblwjgl_opengl322.so`, `liblwjgl_stb322.so`, `liblwjgl_tinyfd322.so`,
+`libglfw322.so` staged from the legacy LWJGL 3.2.2 build and the owned
+`native/src/glfw_shim.c` GLFW-over-SDL3 shim). `libGL.so.1` also exports
+`glXGetProcAddress`/`glXGetProcAddressARB` for LWJGL 3.2.x GL loading. Hardware
+testing of 1.16.5 on the legacy native set is pending; other LWJGL versions and
+LWJGL 2-era versions are not yet covered.
 
 New in 1.06: package also bundles the Orbis OpenJDK 25 runtime + jdkpatch as
 `assets/jre-runtime.bundle` (generated with `tools/make_runtime_bundle.py` from
@@ -71,7 +85,8 @@ software cursor (white arrow, dark outline, soft shadow).
 Profiles are auto-added for installed versions under `/data/tessel/versions/`;
 non-default profiles use separate `/data/tessel/games/<name>` folders. Launching
 older versions such as 1.16.5 still depends on Orbis JDK 25 and the PS4 native PRX
-stack being compatible with that client (not yet verified).
+stack being compatible with that client (first legacy 3.2.2 native set is now
+wired on local branch `version-compat`; hardware verification pending).
 
 ## Working state (confirmed on hardware)
 

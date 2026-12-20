@@ -2,15 +2,21 @@
 
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <sys/stat.h>
 #include <orbis/libkernel.h>
 #include <unistd.h>
 
 static FILE *g_log = NULL;
 
+static void tessel_atexit_log(void) {
+    logf("launcher: atexit reached");
+}
+
 void log_init(void) {
     mkdir("/data/tessel", 0777);
     g_log = fopen("/data/tessel/launcher.log", "a");
+    atexit(tessel_atexit_log);
     logf("==== launcher start ====");
 }
 

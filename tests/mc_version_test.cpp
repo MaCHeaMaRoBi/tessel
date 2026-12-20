@@ -95,6 +95,16 @@ int main(void) {
     assert(version_asset_index_id(plan, ai_id, sizeof(ai_id)));
     assert(strcmp(ai_id, "36") == 0);
     assert(!version_asset_index_id("{\"libraries\":[]}", ai_id, sizeof(ai_id)));
+    char lwjgl_ver[32];
+    assert(!version_lwjgl_version(plan, lwjgl_ver, sizeof(lwjgl_ver)));
+    const char *lwjgl_plan =
+        "{\"libraries\":["
+        "{\"name\":\"org.lwjgl:lwjgl:3.2.1\",\"rules\":[{\"action\":\"allow\",\"os\":{\"name\":\"osx\"}}]},"
+        "{\"name\":\"org.lwjgl:lwjgl:3.2.2\",\"rules\":[{\"action\":\"allow\"},{\"action\":\"disallow\",\"os\":{\"name\":\"osx\"}}]},"
+        "{\"name\":\"org.lwjgl:lwjgl:3.4.3-mojang\"}]}";
+    assert(version_lwjgl_version(lwjgl_plan, lwjgl_ver, sizeof(lwjgl_ver)));
+    assert(strcmp(lwjgl_ver, "3.2.2") == 0);
+    assert(!version_lwjgl_version("{\"libraries\":[]}", lwjgl_ver, sizeof(lwjgl_ver)));
     // max_libs overflow is an error
     assert(!version_plan_parse(plan, libs, 1, &nl, &ai, &lc, &has_log));
     // missing assetIndex is an error
