@@ -16,7 +16,7 @@ Repository, package metadata, UI text, logs and runtime paths now use **Tessel**
 `https://github.com/MaCHeaMaRoBi/tessel` with fresh single-commit history; the
 old ps4mc repo remains private as remote `legacy`.
 
-Console deployment is complete for package **1.05** and rebuilt native PRXs:
+Console deployment is complete for package **1.06** and rebuilt native PRXs:
 `/data/tessel` was migrated from the old data root, all path/symbol-renamed
 native PRXs were uploaded and readback-verified, `/data/tessel/jvm_extra.txt`
 points `--patch-module` at `/data/tessel/jdkpatch`, and
@@ -24,6 +24,17 @@ points `--patch-module` at `/data/tessel/jdkpatch`, and
 26.4.1 install created during the transition was preserved at
 `/data/tessel_new_backup` (its 26.4.1 client jar was moved into
 `/data/tessel/versions/26.4.1`). The old `/data/ps4mc` path no longer exists.
+
+New in 1.06: package also bundles the Orbis OpenJDK 25 runtime + jdkpatch as
+`assets/jre-runtime.bundle` (generated with `tools/make_runtime_bundle.py` from
+the deployed runtime/jdkpatch; staged locally, gitignored). `src/runtime_sync.cpp`
+extracts it to `/data/tessel/jre/25` and `/data/tessel/jdkpatch` on first launch
+or version change, and creates `/data/tessel/jvm_extra.txt` if missing. Pressing
+Play / Play Offline with an uninstalled active version now auto-downloads
+`client.jar`, runs the normal verified install job, then launches automatically;
+finishing any install also makes that version's profile active. Fresh install
+`.pkg` -> launch -> press Play Offline downloads MC 26.4.1 from Mojang and starts
+it without manual runtime/PRX setup (online Play still requires account/sign-in).
 
 New in 1.05: the package now bundles the owned native PRX shims (`assets/lib*.so*`)
 and the launcher copies/updates them into `/data/tessel/natives/` on first launch
@@ -149,7 +160,7 @@ stack being compatible with that client (not yet verified).
   - `/data/tessel/natives/libjnidispatch.so` = `1affbc2cbf3c99900db399f30cf6ea7e8ea194121507b23fcaec5676a837c82c`
   - `/data/tessel/jdkpatch/jdk/net/BsdSocketOptions.class` = `583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`
   - `/data/tessel/jvm_extra.txt` contains `--patch-module=jdk.net=/data/tessel/jdkpatch`
-  - release v1.05 package `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 = `dd69433a9eb59396ac7d3c8849d2cdb0fcd8ddc0ab234948c4c338eec1a4063b`
+  - release v1.06 package `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 = `97b40d9aab7cb641c11ab133e29df287e3b1d72fb768d96b63c069477267e5ff`
     (including UI redesign, alpha-blended text renderer, red Home startup-time warning, clean exit, controls settings, profiles, offline rename, system-IME launcher entry, stick scroll fix, Settings -> Diagnostic logging and existing-field IME prefill; native cursor/chat/diagnostic/close fix changes are in the updated libSDL3/libvulkan PRXs above)
 
 ## Key technical facts

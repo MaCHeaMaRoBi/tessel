@@ -13,15 +13,25 @@ JNA, or any other third party. "Minecraft", "PlayStation", "PS4", "Orbis",
 "GoldHEN" and other names are trademarks or marks of their respective owners
 and are used only for identification and interoperability.
 
-## No game files, runtime binaries, or console SDK binaries
+## No game files or console SDK binaries; bundled runtime notice
 
 This repository does not contain or distribute:
 
 - Minecraft: Java Edition game files (`client.jar`, libraries, assets, or
   other Minecraft content);
 - Microsoft/Mojang account credentials, tokens, or client secrets;
-- OpenJDK runtime binaries;
 - Sony proprietary SDK/console binaries or kernel/exploit code.
+
+**Bundled OpenJDK runtime:** starting with release 1.06, the `.pkg` bundles an
+externally built Orbis OpenJDK 25 runtime and the `jdk.net.BsdSocketOptions`
+patch class inside `assets/jre-runtime.bundle`; the launcher extracts them to
+`/data/tessel/jre/25/` and `/data/tessel/jdkpatch/` on first launch. OpenJDK is
+distributed under GPL-2.0 with the Classpath Exception (GPLv2+CE); the runtime's
+`legal/` notices are included in the bundle and extracted with it. The JDK
+sources are not in this repository. Anyone redistributing or modifying the
+package must comply with GPLv2+CE source/notice obligations and OpenJDK
+trademark guidance, and confirm the runtime build's provenance/license. The
+project's own source code remains GPL-3.0-only.
 
 Game files are downloaded at runtime only from Mojang's official servers by the
 user. Online Play uses the user's own Microsoft account and the official

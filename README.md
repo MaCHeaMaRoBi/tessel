@@ -71,6 +71,11 @@ Known limitations:
   toggle (`/data/tessel/diagnostics.cfg`), consumed by the native shims
 - `src/natives_sync.cpp`, `src/natives_sync.h` — copies bundled native PRXs from
   `/app0/assets/` into `/data/tessel/natives/` on first launch or version change
+- `src/runtime_sync.cpp`, `src/runtime_sync.h` — extracts the bundled JRE/jdkpatch
+  archive (`assets/jre-runtime.bundle`) into `/data/tessel/` on first launch or
+  version change
+- `tools/make_runtime_bundle.py` — host helper that builds `assets/jre-runtime.bundle`
+  from a deployed Orbis OpenJDK 25 runtime and jdkpatch directory
 - `src/scene2d_dtor.cpp` — releases Scene2D video-out/direct memory before launch
 - `src/sha1.cpp` — SHA-1
 - `src/log.cpp` — appends to `/data/tessel/launcher.log` + klog
@@ -125,7 +130,7 @@ OO_PS4_TOOLCHAIN=$HOME/ps4/OpenOrbis/PS4Toolchain make
 make test          # host-side auth/version/launch helper self-checks
 ```
 
-Output package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` (~6.3 MB).
+Output package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` (~229 MB with bundled natives/runtime).
 
 The package `param.sfo` attribute is intentionally `2` (**Enter Button for the Common
 Dialog is Cross**). Do not revert it to `0`; `ATTRIBUTE = 0` makes the PS4 IME fall
@@ -148,9 +153,14 @@ over the existing title when updating the launcher/package.
 
 Packages from 1.05 onward bundle the owned native PRX shims (`assets/lib*.so*`);
 on first launch the launcher copies them into `/data/tessel/natives/` and records
-a version stamp. The Orbis OpenJDK runtime and Minecraft files are still separate
-(see below). During development, native PRXs can also be updated directly via FTP
-without rebuilding the launcher package.
+a version stamp. Packages from 1.06 onward also bundle the Orbis OpenJDK 25
+runtime and the `jdk.net.BsdSocketOptions` patch (`assets/jre-runtime.bundle`),
+which the launcher extracts to `/data/tessel/jre/25` and `/data/tessel/jdkpatch`
+on first launch (and creates `/data/tessel/jvm_extra.txt` if missing). Minecraft
+game files are never bundled: they are downloaded from Mojang's official servers,
+either from **Versions** or automatically when pressing **Play**/ **Play Offline**
+for a version that is not installed yet. During development, native PRXs can
+also be updated directly via FTP without rebuilding the launcher package.
 
 ## Runtime data on the console
 
@@ -266,11 +276,13 @@ third party. "Minecraft", "PlayStation", "PS4" and other names are trademarks
 of their respective owners. See `LEGAL.md` for disclaimers and
 `THIRD_PARTY_NOTICES.md` for third-party license/attribution information.
 
-This repository does not contain Minecraft game files, account credentials, an
-OpenJDK runtime, or Sony proprietary SDK binaries. Online Play uses the user's
-own legitimate Microsoft account owning Minecraft: Java Edition and downloads
-game files only from Mojang's official servers; do not use this project to
-bypass ownership or licensing requirements. The public build keeps the local
+This repository does not contain Minecraft game files, account credentials, or
+Sony proprietary SDK binaries. Release packages from 1.06 onward bundle the owned
+native PRX shims and the Orbis OpenJDK 25 runtime (GPLv2+CE; see `LEGAL.md` and
+`THIRD_PARTY_NOTICES.md`). Online Play uses the user's own legitimate Microsoft
+account owning Minecraft: Java Edition and downloads game files only from
+Mojang's official servers; do not use this project to bypass ownership or
+licensing requirements. The public build keeps the local
 "Play Offline" profile path for local/offline use with a legitimate copy of the
 game; it does not grant any rights to Minecraft or provide online services.
 The project's own source code is licensed under **GPL-3.0-only**; see `LICENSE`

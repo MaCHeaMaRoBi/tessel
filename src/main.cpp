@@ -13,6 +13,7 @@
 #include <mutex>
 #include <thread>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <time.h>
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
@@ -34,6 +35,7 @@
 #include "diagnostics.h"
 #include "launcher_ime.h"
 #include "natives_sync.h"
+#include "runtime_sync.h"
 
 extern "C" int32_t tessel_launch_web_browser(const char *uri, void *param)
     __asm__("sceSystemServiceLaunchWebBrowser");
@@ -72,6 +74,43 @@ static const int MAX_LOADED_VERSIONS = 1200;
 static McVersion g_versions[MAX_LOADED_VERSIONS];
 static int g_version_count = 0;
 static bool g_versions_loaded = false;
+static bool g_versions_filtered = false;
+
+static void filter_versions_for_ui(void) {
+    if (g_versions_filtered) return;
+    int kept = 0;
+    for (int i = 0; i < g_version_count; i++) {
+        if (strcmp(g_versions[i].type, "snapshot") != 0)
+            g_versions[kept++] = g_versions[i];
+    }
+    g_version_count = kept;
+    g_versions_filtered = true;
+}
+
+static int find_manifest_version(const char *id, McVersion *out, char *err, size_t err_sz) {
+    if (g_versions_loaded) {
+        for (int i = 0; i < g_version_count; i++) {
+            if (strcmp(g_versions[i].id, id) == 0) { *out = g_versions[i]; return 1; }
+        }
+    }
+    if (versions_load(g_versions, MAX_LOADED_VERSIONS, &g_version_count, err, err_sz) != 0)
+        return -1;
+    g_versions_loaded = true;
+    g_versions_filtered = false;
+    for (int i = 0; i < g_version_count; i++) {
+        if (strcmp(g_versions[i].id, id) == 0) { *out = g_versions[i]; return 1; }
+    }
+    return 0;
+}
+
+static bool version_files_present(const char *version_id) {
+    char json[384], jar[384];
+    snprintf(json, sizeof(json), "/data/tessel/versions/%s/%s.json", version_id, version_id);
+    snprintf(jar, sizeof(jar), "/data/tessel/versions/%s/client.jar", version_id);
+    struct stat st;
+    return stat(json, &st) == 0 && S_ISREG(st.st_mode) &&
+           stat(jar, &st) == 0 && S_ISREG(st.st_mode);
+}
 
 static const char PROFILE_CFG[] = "/data/tessel/launch_profiles.cfg";
 static ProfileStore g_profiles;
@@ -396,6 +435,58 @@ static int run_jvm(const McLaunchSpec *spec, const char *game_dir, char *err, si
                    jargv.data(), (int)jargv.size(), err, (int)err_sz);
 }
 
+static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D **scene_ptr,
+                               char *status, size_t status_sz) {
+    McAccount acct;
+    McLaunchSpec spec;
+    char err[192] = "";
+    const LaunchProfile *ap = profiles_active(&g_profiles);
+    char launch_game_dir[256] = "/data/tessel/game";
+    bool ok = true;
+    if (!ap) {
+        ok = false;
+        snprintf(err, sizeof(err), "no launch profile selected");
+    } else if (!profiles_game_dir(ap, launch_game_dir, sizeof(launch_game_dir))) {
+        ok = false;
+        snprintf(err, sizeof(err), "profile game folder invalid");
+    } else if (!offline) {
+        ok = mc_account_load("/data/tessel/account.json", &acct, err, sizeof(err));
+        if (ok) ok = prepare_launch(ap, &acct, false, &spec, err, sizeof(err));
+    } else {
+        ok = auth_load_offline_profile(&acct);
+        if (!ok && !err[0]) snprintf(err, sizeof(err), "offline profile not loaded");
+        if (ok) ok = prepare_launch(ap, &acct, true, &spec, err, sizeof(err));
+    }
+    if (!ok) {
+        logf("play: %s", err);
+        snprintf(status, status_sz, "Play: %s", err);
+        mc_account_clear(&acct);
+        return;
+    }
+    logf("play: profile=%s version=%s gameDir=%s", ap->name, ap->version, launch_game_dir);
+    logf("play: scene released, starting JVM");
+    in->stop();
+    if (in->fd >= 0) {
+        scePadClose(in->fd);
+        in->fd = -1;
+    }
+    FT_Done_Face(*face);
+    delete *scene_ptr;
+    *scene_ptr = NULL;
+
+    int jrc = run_jvm(&spec, launch_game_dir, err, sizeof(err));
+    logf("play: %s", jrc == 0 ? "Minecraft returned" : err);
+    mc_account_clear(&acct);
+    logf("app: requesting clean system exit");
+    for (int attempt = 0; attempt < 5; attempt++) {
+        int32_t erc = sceSystemServiceLoadExec("exit", NULL);
+        logf("app: SceSystemServiceLoadExec rc=%d", (int)erc);
+        if (erc == 0) break;
+        sceKernelSleep(60);
+    }
+    for (;;) sceKernelSleep(300);
+}
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     log_init();
@@ -409,6 +500,17 @@ int main(void) {
             logf("natives sync: installed bundled native PRXs (version %s)", TESSEL_VERSION);
         else
             logf("natives sync: up to date (version %s)", TESSEL_VERSION);
+    }
+    {
+        char rerr[192] = "";
+        int rrc = runtime_sync_bundle("/app0/assets/jre-runtime.bundle", "/data/tessel",
+                                      TESSEL_VERSION, rerr, sizeof(rerr));
+        if (rrc < 0)
+            logf("runtime sync: %s", rerr[0] ? rerr : "failed");
+        else if (rrc > 0)
+            logf("runtime sync: installed bundled Java runtime (version %s)", TESSEL_VERSION);
+        else
+            logf("runtime sync: up to date (version %s)", TESSEL_VERSION);
     }
     auth_init();
     ControlSettings controls;
@@ -464,6 +566,8 @@ int main(void) {
     Page page = P_HOME;
     int sel = 0;
     char status[256] = "D-pad or left stick to move, Cross to select, Circle to go back.";
+    bool auto_launch_pending = false;
+    bool auto_launch_offline = false;
 
     int frameID = 0;
     for (;;) {
@@ -472,12 +576,29 @@ int main(void) {
         int itick = install_tick();
         if (itick != 0) {
             snprintf(status, sizeof(status), "%s", install_status()->message);
-            if (install_status()->phase == INST_DONE && profiles_sync_and_save()) {
+            if (install_status()->phase == INST_DONE) {
+                bool added = profiles_sync_and_save();
                 const InstallStatus *isd = install_status();
-                char combined[256];
-                snprintf(combined, sizeof(combined),
-                         "%s Profile '%s' added.", status, isd->version_id);
-                snprintf(status, sizeof(status), "%s", combined);
+                int pi = profiles_find_version(&g_profiles, isd->version_id);
+                if (pi >= 0) {
+                    profiles_set_active(&g_profiles, pi);
+                    profiles_save(PROFILE_CFG, &g_profiles);
+                }
+                if (added) {
+                    char combined[256];
+                    snprintf(combined, sizeof(combined),
+                             "%s Profile '%s' added.", status, isd->version_id);
+                    snprintf(status, sizeof(status), "%s", combined);
+                }
+                if (auto_launch_pending) {
+                    auto_launch_pending = false;
+                    logf("auto launch after install: version=%s offline=%d",
+                         isd->version_id, auto_launch_offline ? 1 : 0);
+                    launch_profile_now(auto_launch_offline, &in, &face, &scene,
+                                       status, sizeof(status));
+                }
+            } else if (install_status()->phase == INST_ERROR) {
+                auto_launch_pending = false;
             }
         }
         bool ime_busy = ime.active();
@@ -574,59 +695,33 @@ int main(void) {
             Action a = (page == P_VERSIONS) ? A_BACK : PAGE_ITEMS[page][sel].action;
             logf("activate %s", item_label(page, sel, label, sizeof(label)));
             if (a == A_PLAY || a == A_OFFLINE) {
-                McAccount acct;
-                McLaunchSpec spec;
-                char err[192] = "";
                 const LaunchProfile *ap = profiles_active(&g_profiles);
-                char launch_game_dir[256] = "/data/tessel/game";
-                bool ok = true;
-                if (!ap) {
-                    ok = false;
-                    snprintf(err, sizeof(err), "no launch profile selected");
-                } else if (!profiles_game_dir(ap, launch_game_dir, sizeof(launch_game_dir))) {
-                    ok = false;
-                    snprintf(err, sizeof(err), "profile game folder invalid");
-                } else if (a == A_PLAY) {
-                    ok = mc_account_load("/data/tessel/account.json", &acct, err, sizeof(err));
-                    if (ok) ok = prepare_launch(ap, &acct, false, &spec, err, sizeof(err));
-                } else {
-                    ok = auth_load_offline_profile(&acct);
-                    if (!ok && !err[0]) snprintf(err, sizeof(err), "offline profile not loaded");
-                    if (ok) ok = prepare_launch(ap, &acct, true, &spec, err, sizeof(err));
-                }
-                if (!ok) {
-                    logf("play: %s", err);
-                    snprintf(status, sizeof(status), "Play: %s", err);
-                    mc_account_clear(&acct);
-                } else {
-                    logf("play: profile=%s version=%s gameDir=%s",
-                         ap->name, ap->version, launch_game_dir);
-                    logf("play: scene released, starting JVM");
-                    in.stop();
-                    if (in.fd >= 0) {
-                        scePadClose(in.fd);
-                        in.fd = -1;
+                if (ap && !version_files_present(ap->version)) {
+                    McVersion mv;
+                    char verr[160] = "";
+                    logf("auto install for play: profile=%s version=%s",
+                         ap->name, ap->version);
+                    snprintf(status, sizeof(status), "Preparing Minecraft %s...", ap->version);
+                    int frc = find_manifest_version(ap->version, &mv, verr, sizeof(verr));
+                    if (frc != 1) {
+                        snprintf(status, sizeof(status), "Play: %s",
+                                 frc < 0 ? verr : "version not found in Mojang manifest");
+                    } else {
+                        int drc = client_download(&mv, verr, sizeof(verr));
+                        if (drc != 0) {
+                            snprintf(status, sizeof(status), "Download failed: %s", verr);
+                        } else if (install_begin(&mv) != 0) {
+                            snprintf(status, sizeof(status), "%s", install_status()->message);
+                        } else {
+                            auto_launch_pending = true;
+                            auto_launch_offline = (a == A_OFFLINE);
+                            snprintf(status, sizeof(status), "%s",
+                                     install_status()->message);
+                        }
                     }
-                    FT_Done_Face(face);
-                    delete scene;
-                    scene = NULL;
-
-                    int jrc = run_jvm(&spec, launch_game_dir, err, sizeof(err));
-                    logf("play: %s", jrc == 0 ? "Minecraft returned" : err);
-                    mc_account_clear(&acct);
-                    // Ask the system service to close the application cleanly.
-                    // Returning from main / JVM System.exit can hit an Orbis
-                    // exit path that the console reports as CE-34878-0, and the
-                    // JVM shutdown watchdog would otherwise fire after ~15 s.
-                    logf("app: requesting clean system exit");
-                    for (int attempt = 0; attempt < 5; attempt++) {
-                        int32_t erc = sceSystemServiceLoadExec("exit", NULL);
-                        logf("app: SceSystemServiceLoadExec rc=%d", (int)erc);
-                        if (erc == 0) break;
-                        sceKernelSleep(60);
-                    }
-                    for (;;) sceKernelSleep(300);
+                    goto drawn;
                 }
+                launch_profile_now(a == A_OFFLINE, &in, &face, &scene, status, sizeof(status));
             } else switch (a) {
                 case A_RENAME_OFFLINE: {
                     in.stop();
@@ -674,19 +769,16 @@ int main(void) {
                         snprintf(status, sizeof(status), "Loading version list...");
                         if (versions_load(g_versions, MAX_LOADED_VERSIONS, &g_version_count,
                                           verr, sizeof(verr)) == 0) {
-                            // Hide snapshots by default; show only releases / old releases.
-                            int kept = 0;
-                            for (int i = 0; i < g_version_count; i++) {
-                                if (strcmp(g_versions[i].type, "snapshot") != 0)
-                                    g_versions[kept++] = g_versions[i];
-                            }
-                            g_version_count = kept;
                             g_versions_loaded = true;
-                            snprintf(status, sizeof(status), "Loaded %d versions (snapshots hidden)",
-                                     g_version_count);
+                            g_versions_filtered = false;
                         } else {
                             snprintf(status, sizeof(status), "Versions: %s", verr);
                         }
+                    }
+                    if (g_versions_loaded) {
+                        filter_versions_for_ui();
+                        snprintf(status, sizeof(status), "Loaded %d versions (snapshots hidden)",
+                                 g_version_count);
                     }
                     page = P_VERSIONS;
                     sel = 0;

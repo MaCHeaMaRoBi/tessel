@@ -2,7 +2,7 @@
 # Requires OO_PS4_TOOLCHAIN pointing at the OpenOrbis v0.5.4 tree.
 
 TITLE      := TESSEL
-VERSION    := 1.05
+VERSION    := 1.06
 TITLE_ID   := TESS00001
 CONTENT_ID := IV0000-TESS00001_00-TESSEL0000000000
 
@@ -41,12 +41,14 @@ OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/auth.o
               $(INTDIR)/mc_download.o $(INTDIR)/mc_install.o $(INTDIR)/cJSON.o $(INTDIR)/graphics.o \
               $(INTDIR)/text_render.o $(INTDIR)/controls.o $(INTDIR)/profiles.o \
               $(INTDIR)/diagnostics.o $(INTDIR)/launcher_ime.o $(INTDIR)/natives_sync.o \
-              $(INTDIR)/jvm_runner.o $(INTDIR)/mc_launch.o $(INTDIR)/scene2d_dtor.o
+              $(INTDIR)/runtime_sync.o $(INTDIR)/jvm_runner.o $(INTDIR)/mc_launch.o \
+              $(INTDIR)/scene2d_dtor.o
 NATIVE_NAMES := libSDL3.so libvulkan.so.1 liblwjgl.so liblwjgl_vma.so \
                 liblwjgl_opengl.so liblwjgl_stb.so libopenal.so libfreetype.so \
                 libshaderc.so libspirv-cross.so libjnidispatch.so libGL.so.1
 NATIVE_FILES := $(addprefix assets/,$(NATIVE_NAMES))
-ASSETS     := assets/font.ttf assets/OFL.txt LICENSE THIRD_PARTY_NOTICES.md $(NATIVE_FILES)
+RUNTIME_BUNDLE := assets/jre-runtime.bundle
+ASSETS     := assets/font.ttf assets/OFL.txt LICENSE THIRD_PARTY_NOTICES.md $(NATIVE_FILES) $(RUNTIME_BUNDLE)
 LIBMODULES := sce_module/libc.prx sce_module/libSceFios2.prx
 
 all: $(CONTENT_ID).pkg
@@ -61,7 +63,7 @@ prepare:
 sce_sys/icon0.png: assets/icon0.png | prepare
 	cp $< $@
 
-$(INTDIR)/main.o: src/main.cpp src/launcher_ui.h src/text_render.h src/controls.h src/profiles.h src/diagnostics.h src/launcher_ime.h src/natives_sync.h | prepare
+$(INTDIR)/main.o: src/main.cpp src/launcher_ui.h src/text_render.h src/controls.h src/profiles.h src/diagnostics.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/controls.o: src/controls.cpp src/controls.h | prepare
@@ -79,8 +81,11 @@ $(INTDIR)/launcher_ime.o: src/launcher_ime.cpp src/launcher_ime.h | prepare
 $(INTDIR)/natives_sync.o: src/natives_sync.cpp src/natives_sync.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-$(NATIVE_FILES):
-	@test -f $@ || { echo "Missing $@ - stage the deployed PRXs in assets/ before packaging"; exit 1; }
+$(INTDIR)/runtime_sync.o: src/runtime_sync.cpp src/runtime_sync.h | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(NATIVE_FILES) $(RUNTIME_BUNDLE):
+	@test -f $@ || { echo "Missing $@ - stage the deployed PRXs / runtime bundle in assets/ before packaging"; exit 1; }
 
 $(INTDIR)/text_render.o: src/text_render.cpp src/text_render.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
@@ -146,6 +151,9 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_natives_sync \
 		tests/natives_sync_test.cpp src/natives_sync.cpp
 	./$(INTDIR)/test_natives_sync
+	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_runtime_sync \
+		tests/runtime_sync_test.cpp src/runtime_sync.cpp
+	./$(INTDIR)/test_runtime_sync
 	clang -std=c11 -Wall -Wextra -DOPENAL_HOST_TEST -o $(INTDIR)/test_openal \
 		native/src/openal_fake.c -lm
 	./$(INTDIR)/test_openal

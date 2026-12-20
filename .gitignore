@@ -25,3 +25,4 @@
 
 # native PRX binaries staged locally for package builds
 /assets/lib*.so*
+/assets/jre-runtime.bundle
