@@ -417,6 +417,9 @@ typedef struct GWindow {
     int focused;
     int iconified;
     int maximized;
+#ifdef TESSEL_GLFW_EXTENDED
+    char title[256];
+#endif
     int cursor_mode;
     double cursor_x, cursor_y;
     int cursor_entered;
@@ -595,13 +598,32 @@ void glfwTerminate(void) {
 
 void glfwInitHint(int hint, int value) { (void)hint; (void)value; }
 
+#ifdef TESSEL_GLFW_EXTENDED
+/* GLFW 3.3+/3.4 API additions needed by LWJGL 3.3.x GLFW bindings.  Kept
+ * behind a compile-time guard so the legacy 1.16.5 libglfw322.so build and
+ * behavior remain unchanged. */
+void glfwInitAllocator(const GLFWallocator *allocator) { (void)allocator; }
+void glfwInitVulkanLoader(void *loader) { (void)loader; }
+void *glfwGetCocoaWindow(GLFWwindow *window) { (void)window; return NULL; }
+#endif
+
 void glfwGetVersion(int *major, int *minor, int *rev) {
     if (major) *major = 3;
+#ifdef TESSEL_GLFW_EXTENDED
+    if (minor) *minor = 4;
+#else
     if (minor) *minor = 3;
+#endif
     if (rev) *rev = 0;
 }
 
-const char *glfwGetVersionString(void) { return "3.3.0 PS4 Tessel"; }
+const char *glfwGetVersionString(void) {
+#ifdef TESSEL_GLFW_EXTENDED
+    return "3.4.0 PS4 Tessel";
+#else
+    return "3.3.0 PS4 Tessel";
+#endif
+}
 
 int glfwGetError(const char **description) {
     if (description) *description = g_last_error_desc[0] ? g_last_error_desc : NULL;
@@ -726,6 +748,9 @@ GLFWwindow *glfwCreateWindow(int width, int height, const char *title, GLFWmonit
         return NULL;
     }
     if (!g_hints_init) hints_defaults();
+#ifdef TESSEL_GLFW_EXTENDED
+    if (g_hints.client_api != GLFW_NO_API)
+#endif
     apply_gl_hints();
     SDL_WindowFlags flags = 0;
     if (g_hints.resizable == GLFW_TRUE) flags |= SDL_WINDOW_RESIZABLE;
@@ -742,6 +767,9 @@ GLFWwindow *glfwCreateWindow(int width, int height, const char *title, GLFWmonit
         return NULL;
     }
     w->sdl = sw;
+#ifdef TESSEL_GLFW_EXTENDED
+    snprintf(w->title, sizeof(w->title), "%s", title ? title : "");
+#endif
     int real_w = width, real_h = height;
     if (sdl.SDL_GetWindowSize) sdl.SDL_GetWindowSize(sw, &real_w, &real_h);
     if (real_w <= 0) real_w = 1920;
@@ -755,6 +783,9 @@ GLFWwindow *glfwCreateWindow(int width, int height, const char *title, GLFWmonit
     w->cursor_x = real_w / 2.0;
     w->cursor_y = real_h / 2.0;
     w->monitor = monitor;
+#ifdef TESSEL_GLFW_EXTENDED
+    if (g_hints.client_api != GLFW_NO_API) {
+#endif
     w->gl = sdl.SDL_GL_CreateContext(sw);
     if (!w->gl) {
         set_error(GLFW_PLATFORM_ERROR, sdl.SDL_GetError());
@@ -762,7 +793,14 @@ GLFWwindow *glfwCreateWindow(int width, int height, const char *title, GLFWmonit
         free(w);
         return NULL;
     }
+#ifdef TESSEL_GLFW_EXTENDED
+    }
+#endif
+#ifdef TESSEL_GLFW_EXTENDED
+    if (w->gl && sdl.SDL_GL_GetProcAddress) {
+#else
     if (sdl.SDL_GL_GetProcAddress) {
+#endif
         const unsigned char *(*get_str)(unsigned int) =
             (const unsigned char *(*)(unsigned int))sdl.SDL_GL_GetProcAddress("glGetString");
         if (get_str) {
@@ -777,7 +815,11 @@ GLFWwindow *glfwCreateWindow(int width, int height, const char *title, GLFWmonit
     int slot = -1;
     for (int i = 0; i < MAX_GLFW_WINDOWS; i++) if (!g_windows[i]) { slot = i; break; }
     if (slot < 0) {
+#ifdef TESSEL_GLFW_EXTENDED
+        if (w->gl && sdl.SDL_GL_DestroyContext) sdl.SDL_GL_DestroyContext(w->gl);
+#else
         sdl.SDL_GL_DestroyContext(w->gl);
+#endif
         sdl.SDL_DestroyWindow(sw);
         free(w);
         set_error(GLFW_OUT_OF_MEMORY, "too many windows");
@@ -813,11 +855,19 @@ void glfwSetWindowShouldClose(GLFWwindow *window, int value) {
     if (w) w->should_close = value ? 1 : 0;
 }
 const char *glfwGetWindowTitle(GLFWwindow *window) {
+#ifdef TESSEL_GLFW_EXTENDED
+    GWindow *w = as_gw(window);
+    return w ? w->title : "";
+#else
     (void)window;
     return "";
+#endif
 }
 void glfwSetWindowTitle(GLFWwindow *window, const char *title) {
     GWindow *w = as_gw(window);
+#ifdef TESSEL_GLFW_EXTENDED
+    if (w) snprintf(w->title, sizeof(w->title), "%s", title ? title : "");
+#endif
     if (w && w->sdl) sdl.SDL_SetWindowTitle(w->sdl, title ? title : "");
 }
 void glfwSetWindowIcon(GLFWwindow *window, int count, const GLFWimage *images) {
@@ -1326,7 +1376,11 @@ void glfwMakeContextCurrent(GLFWwindow *window) {
         g_current = NULL;
         return;
     }
+#ifdef TESSEL_GLFW_EXTENDED
+    if (w->gl && sdl.SDL_GL_MakeCurrent) sdl.SDL_GL_MakeCurrent(w->sdl, w->gl);
+#else
     if (sdl.SDL_GL_MakeCurrent) sdl.SDL_GL_MakeCurrent(w->sdl, w->gl);
+#endif
     g_current = w;
 }
 GLFWwindow *glfwGetCurrentContext(void) { return (GLFWwindow *)g_current; }
@@ -1336,7 +1390,11 @@ void glfwSwapBuffers(GLFWwindow *window) {
     unsigned long n = swaps + 1;
     if (n <= 4 || n == 10 || n == 60 || n == 300 || n == 600 || n == 1200 || (n % 3600) == 0)
         flog("[glfw] swap %lu begin\n", n);
+#ifdef TESSEL_GLFW_EXTENDED
+    if (w && w->sdl && w->gl && sdl.SDL_GL_SwapWindow) sdl.SDL_GL_SwapWindow(w->sdl);
+#else
     if (w && w->sdl && sdl.SDL_GL_SwapWindow) sdl.SDL_GL_SwapWindow(w->sdl);
+#endif
     swaps = n;
     if (n <= 4 || n == 10 || n == 60 || n == 300 || n == 600 || n == 1200 || (n % 3600) == 0)
         flog("[glfw] swap %lu end\n", n);
