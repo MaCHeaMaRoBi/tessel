@@ -1114,6 +1114,14 @@ bool auth_refresh_pending(void) {
     return g_refresh.phase == AUTH_REFRESH_DUE;
 }
 
+bool auth_refresh_waiting(void) {
+    std::lock_guard<std::mutex> lk(g_st_mu);
+    auth_refresh_tick(&g_refresh, auth_mono_ms());
+    if (g_refresh.phase == AUTH_REFRESH_DUE || g_refresh.phase == AUTH_REFRESH_IN_FLIGHT)
+        return true;
+    return g_refresh_job.active();
+}
+
 bool auth_refresh_step(void) {
     std::lock_guard<std::mutex> ops_lock(g_ops_mu);
     uint64_t auth_gen = 0;

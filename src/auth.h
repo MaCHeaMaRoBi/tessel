@@ -48,6 +48,9 @@ void auth_shutdown(void);
 // thread.
 bool auth_refresh_pending(void);
 bool auth_refresh_step(void);
+// True while a scheduled token refresh is due or running; online Play should
+// wait briefly rather than cancelling the worker and launching stale tokens.
+bool auth_refresh_waiting(void);
 
 // Copies a consistent status snapshot for the UI thread.
 void auth_snapshot(AuthStatus *out);

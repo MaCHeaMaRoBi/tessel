@@ -549,6 +549,11 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
         ok = false;
         snprintf(err, sizeof(err), "profile game folder invalid");
     }
+    if (ok && !offline && auth_refresh_waiting()) {
+        logf("play: waiting for sign-in refresh before online launch");
+        snprintf(status, status_sz, "Play: refreshing sign-in, please wait...");
+        return;
+    }
     if (ok) stop_all_background_jobs();
     if (ok && !offline) {
         ok = mc_account_load("/data/tessel/account.json", &acct, err, sizeof(err));
@@ -1003,6 +1008,10 @@ int main(void) {
             Action a = (page == P_VERSIONS) ? A_BACK : PAGE_ITEMS[page][sel].action;
             logf("activate %s", item_label(page, sel, label, sizeof(label)));
             if (a == A_PLAY || a == A_OFFLINE) {
+                if (a == A_PLAY && auth_refresh_waiting()) {
+                    snprintf(status, sizeof(status), "Play: refreshing sign-in, please wait...");
+                    goto drawn;
+                }
                 const LaunchProfile *ap = profiles_active(&g_profiles);
                 if (ap) {
                     // Check the install marker/layout on a worker (legacy
