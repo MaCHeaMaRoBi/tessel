@@ -7,17 +7,18 @@ Mojang official servers.
 
 `main` is the active branch (the old `native-vulkan` branch was removed).
 Local `fabric-support` holds the unreleased Fabric work. The `version-compat`
-work has been merged into `main`; the current launcher/package version is
-**1.08**.
+work has been merged into `main`; `main`'s current released launcher/package
+version is **1.08**.
 
-The current round-2 worktree adds relaunch, non-blocking workers, auth refresh,
-HTTP hardening, PS4 file/stat ABI helpers, fsync/negative caching and legacy
-log gating (commits `349bea3`..`5a2219a` plus tests/docs). **These round-2
-changes are pending PS4 hardware confirmation; no package has been built,
-uploaded or released for them yet, and the staged `assets/` PRXs still predate
-the legacy-log-gating change.** The existing 1.08 hardware-confirmed status
-below remains the last deployed baseline. `make test` passes the expanded host
-suite.
+The `round2` branch adds relaunch, non-blocking workers, auth refresh, HTTP
+hardening, PS4 file/stat ABI helpers, fsync/negative caching and legacy log
+gating. Its test package is version **1.09** (uploaded to `/data/pkg/`, not
+merged/released). **Round-2 changes are pending PS4 hardware confirmation.**
+The earlier round-2 upload at 1.08 was never installed/replaced on the console
+(the old 1.08 app stayed active), so the 1.09 version bump was made to force a
+new install and native/runtime sync. The existing 1.08 hardware-confirmed
+status below remains the last deployed baseline. `make test` passes the
+expanded host suite.
 
 ## Tessel repository / deployment status
 
@@ -73,15 +74,16 @@ GLFW/OpenGL/STB/TinyFD relinks). The affected PRXs are staged in `assets/`
 (gitignored) and the 1.08 version stamp makes `natives_sync` copy them into
 `/data/tessel/natives/` and `/data/tessel/natives-lwjgl/3.2.2/`.
 
-## Round 2 hardening (branch `round2`; test package uploaded, pending PS4 hardware confirmation)
+## Round 2 hardening (branch `round2`; test package 1.09 uploaded, pending PS4 hardware confirmation)
 
-Implemented, host-tested, built and uploaded as a test package. **Not merged or
-released; not yet installed/confirmed on console.** Test package:
-`/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` (readback SHA-256
-`a0587f08fe2a201e95b9af46aec1f833e8c0b946fd4ade33e913e46b7d1a79b8`; package
-version still 1.08, bump before release). The remote
-`/data/tessel/natives/.tessel_natives_version` stamp was removed so the first
-launch after installing syncs the rebuilt round-2 PRXs from the package.
+Implemented, host-tested, built and uploaded as test package version **1.09**.
+**Not merged or released; not yet installed/confirmed on console.** Test
+package: `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` (readback SHA-256
+`3bf70753f6cff5654de3a90095ce31a06799bf71a1f0b2ce95a778776308b33b`). The
+earlier round-2 1.08 upload (`a058...`) was not installed on the console; the
+old 1.08 app stayed active and re-synced old PRXs. The 1.09 package is built
+from the round-2 branch with the rebuilt PRXs; the remote native/runtime stamps
+are still 1.08, so the first 1.09 launch syncs the new natives and runtime.
 
 - **Fresh-process relaunch**: `src/relaunch.{cpp,h}` replaces the sleep/exit
   path. After `jvm_run` returns (success or failure), calls
@@ -321,17 +323,17 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
   rebuild/restage). Native parser vs launcher parser edge-case parity gap
   (`enabled=` alias, last-line-wins, truthy prefix) is documented above; the
   launcher only writes `verbose_logs=0/1`.
-- **Round-2 test package uploaded, pending hardware verification**: the
-  round-2 `.pkg` (SHA-256
-  `a0587f08fe2a201e95b9af46aec1f833e8c0b946fd4ade33e913e46b7d1a79b8`) is at
+- **Round-2 test package 1.09 uploaded, pending hardware verification**: the
+  round-2 `.pkg` (version 1.09, SHA-256
+  `3bf70753f6cff5654de3a90095ce31a06799bf71a1f0b2ce95a778776308b33b`) is at
   `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` with rebuilt/restaged
   native PRXs (SDL3, Vulkan, GL, modern/legacy LWJGL, OpenAL, GLFW, tinyfd).
-  Install with Debug Settings -> Game -> Package Installer (same 1.08 version
-  test build; not released), then verify relaunch, async UI, auth refresh, HTTP
-  policy/resume/temp sweep, 0700/0644/0600 permissions, stat ABI, fsync marker/
-  negative cache, legacy log gating and hardware-confirmed Vulkan/controls/IME
-  behavior. The remote natives stamp was deleted so the first launch syncs the
-  rebuilt PRXs.
+  The earlier 1.08 round-2 upload (`a0587f...`) was not installed; the old app
+  stayed active. Install 1.09 with Debug Settings -> Game -> Package Installer,
+  then verify relaunch, async UI, auth refresh, HTTP policy/resume/temp sweep,
+  0700/0644/0600 permissions, stat ABI, fsync marker/negative cache, legacy log
+  gating and hardware-confirmed Vulkan/controls/IME behavior. Remote native and
+  runtime stamps are 1.08, so the first 1.09 launch syncs the new PRXs/runtime.
 - The external `~/ps4/src/mesa-ps4` tree has local orbis/Wsi patches (including
   `src/vulkan/wsi/wsi_orbis.c`, `src/amd/common/ac_orbis_drm.c`, `src/util/xmlconfig.c`,
   etc.) separate from this repo; keep them in sync when relinking PRXs.
@@ -529,12 +531,13 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
    redesigned launcher UI on hardware; the native PRX fixes and bundled legacy
    LWJGL 3.2.2 set are hardware-confirmed.
 2. Verify redesigned launcher UI on hardware; fix any layout/readability issues.
-3. Install the uploaded round-2 test package from `hdd:/data/pkg/` and verify
-   on PS4 console: fresh-process relaunch/Exit fallback, non-blocking UI during
-   manifest/download/install/auth, token refresh/backoff/0600 account writes,
-   HTTP allowlist/timeouts/.part resume/temp sweep, 0700 tmp dirs, fsynced
-   marker/negative cache, legacy log gating/0644 modes, and no regressions in
-   Vulkan 60 FPS/controls/IME/ATTRIBUTE=2. Bump version before release.
+3. Install the uploaded round-2 test package **1.09** from `hdd:/data/pkg/`
+   and verify on PS4 console: fresh-process relaunch/Exit fallback, non-blocking
+   UI during manifest/download/install/auth, token refresh/backoff/0600 account
+   writes, HTTP allowlist/timeouts/.part resume/temp sweep, 0700 tmp dirs,
+   fsynced marker/negative cache, legacy log gating/0644 modes, and no
+   regressions in Vulkan 60 FPS/controls/IME/ATTRIBUTE=2. Confirm 26.4.1 and
+   26.3 launch past the red Mojang screen with the new Vulkan heap-report fix.
 5. Optionally resolve the diagnostics parser parity gap (`enabled=` alias/last
    line wins/truthy prefix) in a small source change, and verify
    `tests/native_diag_test.cpp` + `diagnostics_test.cpp` after.

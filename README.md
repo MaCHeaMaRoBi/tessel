@@ -37,10 +37,12 @@ Confirmed on hardware:
 
 ### Round 2 hardening (in worktree; pending PS4 hardware confirmation)
 
-These changes are implemented and host-tested. A round-2 test package was built
-and uploaded to `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg`
-(SHA-256 `a0587f08fe2a201e95b9af46aec1f833e8c0b946fd4ade33e913e46b7d1a79b8`);
-it is **not merged or released and still needs PS4 hardware verification**:
+These changes are implemented and host-tested. A round-2 test package **1.09**
+was built and uploaded to `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg`
+(SHA-256 `3bf70753f6cff5654de3a90095ce31a06799bf71a1f0b2ce95a778776308b33b`);
+it is **not merged or released and still needs PS4 hardware verification**. (The
+earlier 1.08 round-2 upload was not replaced/installed on console; 1.09 forces
+the new install and native/runtime sync.)
 
 - **Fresh-process relaunch**: after Minecraft returns (or fails), the launcher
   requests `sceSystemServiceLoadExec("/app0/eboot.bin", NULL)` up to 3 times,
@@ -274,10 +276,10 @@ either from **Versions** or automatically when pressing **Play**/ **Play Offline
 for a version that is not installed yet. During development, native PRXs can
 also be updated directly via FTP without rebuilding the launcher package.
 
-**Round-2 status:** the round-2 launcher/native changes pass `make test` and a
-test package was built and uploaded to
+**Round-2 status:** the round-2 launcher/native changes pass `make test` and
+test package **1.09** was built and uploaded to
 `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` (SHA-256
-`a0587f08fe2a201e95b9af46aec1f833e8c0b946fd4ade33e913e46b7d1a79b8`), with the
+`3bf70753f6cff5654de3a90095ce31a06799bf71a1f0b2ce95a778776308b33b`), with the
 affected legacy-log-gating PRXs rebuilt/relinked and restaged under `assets/`.
 It is not merged or released; PS4 hardware confirmation is pending. The
 previously committed 26.3 low-memory JVM flags are included, while the
