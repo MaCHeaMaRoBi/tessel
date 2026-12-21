@@ -164,6 +164,9 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_runtime_sync \
 		tests/runtime_sync_test.cpp src/runtime_sync.cpp
 	./$(INTDIR)/test_runtime_sync
+	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_fs_util \
+		tests/fs_util_test.cpp
+	./$(INTDIR)/test_fs_util
 	clang -std=c11 -Wall -Wextra -DOPENAL_HOST_TEST -o $(INTDIR)/test_openal \
 		native/src/openal_fake.c -lm
 	./$(INTDIR)/test_openal

@@ -1,4 +1,5 @@
 #include "runtime_sync.h"
+#include "fs_util.h"
 
 #include <cerrno>
 #include <cstdint>
@@ -159,8 +160,8 @@ static bool critical_present(const char *dst_root) {
         char p[512];
         if (snprintf(p, sizeof(p), "%s/%s", dst_root, CRITICAL_FILES[i]) >= (int)sizeof(p))
             return false;
-        struct stat st;
-        if (stat(p, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0) return false;
+        long long size = 0;
+        if (!tessel_file_size(p, &size) || size <= 0) return false;
     }
     return true;
 }
