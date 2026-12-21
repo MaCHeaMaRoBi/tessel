@@ -1,19 +1,21 @@
 #include "auth.h"
 #include "auth_codec.h"
+#include "auth_refresh.h"
 #include "http.h"
 #include "log.h"
 #include "cJSON.h"
 
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #define SETTINGS_PATH "/data/tessel/settings.cfg"
 #define ACCOUNT_PATH "/data/tessel/account.json"
-#define ACCOUNT_TMP_PATH "/data/tessel/account.json.tmp"
 
 static const char *URL_DEVICECODE = "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode";
 static const char *URL_TOKEN = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
@@ -43,7 +45,26 @@ static char g_mc_access[8192];
 
 static char g_form[8192];
 
+// Persisted Microsoft token expiry estimate (wall-clock seconds) and lifetime;
+// the in-process refresh schedule uses monotonic deadlines only.
+static uint64_t g_ms_expires_at = 0;
+static int g_ms_expires_in = 0;
+static AuthRefreshState g_refresh;
+static unsigned g_tmp_seq = 0;
+
 static void auth_offline_init_state(void);
+
+static uint64_t auth_mono_ms(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
+    return (uint64_t)ts.tv_sec * 1000ull + (uint64_t)ts.tv_nsec / 1000000ull;
+}
+
+static uint64_t auth_wall_s(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_REALTIME, &ts) != 0) return 0;
+    return ts.tv_sec > 0 ? (uint64_t)ts.tv_sec : 0;
+}
 
 static void wipe_mem(void *ptr, size_t n) {
     if (!ptr) return;
@@ -71,15 +92,19 @@ static void clear_code_display(void) {
     wipe_mem(g_st.verify_uri, sizeof(g_st.verify_uri));
 }
 
-static void zero_secrets(void) {
+static void zero_transient_secrets(void) {
     wipe_mem(g_ms_access, sizeof(g_ms_access));
-    wipe_mem(g_ms_refresh, sizeof(g_ms_refresh));
     wipe_mem(g_xbl_token, sizeof(g_xbl_token));
     wipe_mem(g_xsts_token, sizeof(g_xsts_token));
     wipe_mem(g_uhs, sizeof(g_uhs));
     wipe_mem(g_mc_access, sizeof(g_mc_access));
     wipe_mem(&g_dc, sizeof(g_dc));
     wipe_mem(g_form, sizeof(g_form));
+}
+
+static void zero_secrets(void) {
+    wipe_mem(g_ms_refresh, sizeof(g_ms_refresh));
+    zero_transient_secrets();
 }
 
 static void set_error(const char *msg) {
@@ -115,6 +140,16 @@ static void ensure_account_mode(void) {
         logf("saved account permissions tightened to 0600");
 }
 
+static bool json_copy_str(const cJSON *root, const char *key, char *out, size_t sz) {
+    if (!root || !out || sz == 0) return false;
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(root, key);
+    if (!cJSON_IsString(v) || !v->valuestring || v->valuestring[0] == '\0') return false;
+    size_t len = strlen(v->valuestring);
+    if (len >= sz) return false;
+    memcpy(out, v->valuestring, len + 1);
+    return true;
+}
+
 static void load_account(void) {
     struct stat st;
     if (lstat(ACCOUNT_PATH, &st) == 0 && !S_ISREG(st.st_mode)) {
@@ -143,63 +178,116 @@ static void load_account(void) {
     size_t n = fread(buf, 1, (size_t)sz, f);
     fclose(f);
     buf[n] = '\0';
-    if (mc_profile_parse(buf, g_st.profile_name, sizeof(g_st.profile_name),
-                         g_st.profile_id, sizeof(g_st.profile_id))) {
-        logf("saved account loaded: %s", g_st.profile_name);
-    } else {
+    cJSON *root = cJSON_Parse(buf);
+    if (!root || !cJSON_IsObject(root)) {
         logf("saved account unreadable (parse)");
+        if (root) cJSON_Delete(root);
+    } else {
+        char name[64] = "", id[64] = "";
+        if (json_copy_str(root, "name", name, sizeof(name)) &&
+            json_copy_str(root, "id", id, sizeof(id))) {
+            snprintf(g_st.profile_name, sizeof(g_st.profile_name), "%s", name);
+            snprintf(g_st.profile_id, sizeof(g_st.profile_id), "%s", id);
+            logf("saved account loaded: %s", g_st.profile_name);
+        } else {
+            logf("saved account unreadable (parse)");
+        }
+        const cJSON *rt = cJSON_GetObjectItemCaseSensitive(root, "refresh_token");
+        if (cJSON_IsString(rt) && rt->valuestring && rt->valuestring[0]) {
+            size_t rlen = strlen(rt->valuestring);
+            if (rlen < sizeof(g_ms_refresh))
+                memcpy(g_ms_refresh, rt->valuestring, rlen + 1);
+            else
+                logf("saved refresh token invalid (length)");
+        }
+        const cJSON *exat = cJSON_GetObjectItemCaseSensitive(root, "ms_expires_at");
+        if (cJSON_IsNumber(exat) && exat->valuedouble > 0)
+            g_ms_expires_at = (uint64_t)exat->valuedouble;
+        const cJSON *exin = cJSON_GetObjectItemCaseSensitive(root, "ms_expires_in");
+        if (cJSON_IsNumber(exin) && exin->valueint > 0)
+            g_ms_expires_in = exin->valueint;
+        wipe_json_strings(root);
+        cJSON_Delete(root);
     }
     wipe_mem(buf, (size_t)sz + 1);
     free(buf);
 }
 
-static bool save_account(const char *mc_access, const char *refresh) {
+// Atomically replace account.json from a unique 0600 temp file in the same
+// directory: O_EXCL|O_NOFOLLOW, pre-write fchmod(0600), fsync, rename, dir sync.
+static bool write_account_file(const char *data, size_t len) {
+    char tmp[256];
+    int fd = -1;
+    for (int tries = 0; tries < 8 && fd < 0; tries++) {
+        int n = snprintf(tmp, sizeof(tmp), "%s.tmp.%ld.%u", ACCOUNT_PATH,
+                         (long)getpid(), g_tmp_seq++);
+        if (n < 0 || (size_t)n >= sizeof(tmp)) return false;
+        int flags = O_WRONLY | O_CREAT | O_EXCL;
+#ifdef O_NOFOLLOW
+        flags |= O_NOFOLLOW;
+#endif
+        fd = open(tmp, flags, 0600);
+        if (fd < 0 && errno != EEXIST) return false;
+    }
+    if (fd < 0) return false;
+    if (fchmod(fd, 0600) != 0) {
+        close(fd);
+        unlink(tmp);
+        return false;
+    }
+    size_t off = 0;
+    bool ok = true;
+    while (off < len) {
+        ssize_t w = write(fd, data + off, len - off);
+        if (w <= 0) {
+            if (w < 0 && errno == EINTR) continue;
+            ok = false;
+            break;
+        }
+        off += (size_t)w;
+    }
+    if (ok && fsync(fd) != 0) ok = false;
+    if (close(fd) != 0) ok = false;
+    if (!ok) {
+        unlink(tmp);
+        return false;
+    }
+    if (rename(tmp, ACCOUNT_PATH) != 0) {
+        unlink(tmp);
+        return false;
+    }
+    chmod(ACCOUNT_PATH, 0600);
+#ifdef O_DIRECTORY
+    int dfd = open("/data/tessel", O_RDONLY | O_DIRECTORY);
+#else
+    int dfd = open("/data/tessel", O_RDONLY);
+#endif
+    if (dfd >= 0) {
+        fsync(dfd);
+        close(dfd);
+    }
+    return true;
+}
+
+static bool save_account(const char *mc_access, const char *refresh,
+                         uint64_t ms_expires_at, int ms_expires_in) {
     cJSON *root = cJSON_CreateObject();
     if (!root) return false;
     cJSON_AddStringToObject(root, "name", g_st.profile_name);
     cJSON_AddStringToObject(root, "id", g_st.profile_id);
     cJSON_AddStringToObject(root, "mc_access_token", mc_access);
     cJSON_AddStringToObject(root, "refresh_token", refresh);
+    cJSON_AddNumberToObject(root, "ms_expires_at", (double)ms_expires_at);
+    cJSON_AddNumberToObject(root, "ms_expires_in", (double)ms_expires_in);
     char *s = cJSON_PrintUnformatted(root);
     wipe_json_strings(root);
     cJSON_Delete(root);
     if (!s) return false;
-
-    int flags = O_WRONLY | O_CREAT | O_TRUNC;
-#ifdef O_NOFOLLOW
-    flags |= O_NOFOLLOW;
-#endif
-    int fd = open(ACCOUNT_TMP_PATH, flags, 0600);
-    if (fd < 0) {
-        free_secret(s);
-        return false;
-    }
-    if (fchmod(fd, 0600) != 0) {
-        close(fd);
-        unlink(ACCOUNT_TMP_PATH);
-        free_secret(s);
-        return false;
-    }
-    size_t len = strlen(s), off = 0;
-    bool ok = true;
-    while (off < len) {
-        ssize_t w = write(fd, s + off, len - off);
-        if (w <= 0) { ok = false; break; }
-        off += (size_t)w;
-    }
-    if (close(fd) != 0) ok = false;
+    size_t len = strlen(s);
+    bool ok = write_account_file(s, len);
     wipe_mem(s, len);
     free(s);
-    if (!ok) {
-        unlink(ACCOUNT_TMP_PATH);
-        return false;
-    }
-    if (rename(ACCOUNT_TMP_PATH, ACCOUNT_PATH) != 0) {
-        unlink(ACCOUNT_TMP_PATH);
-        return false;
-    }
-    chmod(ACCOUNT_PATH, 0600);
-    return true;
+    return ok;
 }
 
 // One HTTPS call. Never logs URL query/body/headers (tokens live there).
@@ -242,116 +330,147 @@ static int call_api(bool post, const char *url, const char *body,
     return rc;
 }
 
-static void finish_signin(void) {
+static void chain_fail(char *err, size_t err_sz, const char *msg) {
+    if (err && err_sz) snprintf(err, err_sz, "%s", msg);
+}
+
+// Runs XBL -> XSTS -> Minecraft login -> entitlements -> profile using
+// g_ms_access. On success fills g_mc_access and profile name/id. Does not log
+// or expose tokens.
+static bool run_mc_chain(char *err, size_t err_sz) {
     char *resp = NULL;
     char *req = NULL;
-    int st = 0, err = 0;
+    int st = 0, net_err = 0;
     int rc;
     long long xerr = 0;
     bool ok;
 
     // 1. Xbox Live authentication.
     req = xbl_request_body(g_ms_access);
-    if (!req) { set_error("Out of memory."); return; }
-    rc = call_api(true, URL_XBL, req, "application/json", NULL, &resp, &st, &err);
+    if (!req) { chain_fail(err, err_sz, "Out of memory."); return false; }
+    rc = call_api(true, URL_XBL, req, "application/json", NULL, &resp, &st, &net_err);
     free_secret(req);
     if (rc != 0) {
-        logf("xbl auth failed http=%d err=0x%08x", st, (unsigned)err);
+        logf("xbl auth failed http=%d err=0x%08x", st, (unsigned)net_err);
         free_secret(resp);
-        set_error("Xbox Live sign-in failed (network).");
-        return;
+        chain_fail(err, err_sz, "Xbox Live sign-in failed (network).");
+        return false;
     }
     ok = jwt_response_parse(resp, g_xbl_token, sizeof(g_xbl_token),
                             g_uhs, sizeof(g_uhs), &xerr);
     free_secret(resp);
     resp = NULL;
-    if (!ok) { set_error("Xbox Live returned an unexpected response."); return; }
+    if (!ok) {
+        chain_fail(err, err_sz, "Xbox Live returned an unexpected response.");
+        return false;
+    }
     logf("xbl auth ok");
 
     // 2. XSTS authorization (Minecraft relying party).
     req = xsts_request_body(g_xbl_token);
-    if (!req) { set_error("Out of memory."); return; }
-    rc = call_api(true, URL_XSTS, req, "application/json", NULL, &resp, &st, &err);
+    if (!req) { chain_fail(err, err_sz, "Out of memory."); return false; }
+    rc = call_api(true, URL_XSTS, req, "application/json", NULL, &resp, &st, &net_err);
     free_secret(req);
     if (rc != 0) {
         long long xe = 0;
         if (resp) jwt_response_parse(resp, NULL, 0, NULL, 0, &xe);
         logf("xsts failed http=%d xerr=%lld", st, xe);
         free_secret(resp);
-        if (xe == 2148916233LL) set_error("No Xbox profile. Create one at xbox.com, then retry.");
-        else if (xe == 2148916235LL) set_error("Xbox Live is not available in this region.");
-        else if (xe == 2148916238LL) set_error("Child account: an adult must add it to a family.");
-        else set_error("Xbox security token request failed.");
-        return;
+        if (xe == 2148916233LL) chain_fail(err, err_sz, "No Xbox profile. Create one at xbox.com, then retry.");
+        else if (xe == 2148916235LL) chain_fail(err, err_sz, "Xbox Live is not available in this region.");
+        else if (xe == 2148916238LL) chain_fail(err, err_sz, "Child account: an adult must add it to a family.");
+        else chain_fail(err, err_sz, "Xbox security token request failed.");
+        return false;
     }
     ok = jwt_response_parse(resp, g_xsts_token, sizeof(g_xsts_token),
                             g_uhs, sizeof(g_uhs), &xerr);
     free_secret(resp);
     resp = NULL;
-    if (!ok) { set_error("XSTS returned an unexpected response."); return; }
+    if (!ok) {
+        chain_fail(err, err_sz, "XSTS returned an unexpected response.");
+        return false;
+    }
     logf("xsts ok");
 
     // 3. Minecraft services login.
     req = mc_login_body(g_uhs, g_xsts_token);
-    if (!req) { set_error("Out of memory."); return; }
-    rc = call_api(true, URL_MC_LOGIN, req, "application/json", NULL, &resp, &st, &err);
+    if (!req) { chain_fail(err, err_sz, "Out of memory."); return false; }
+    rc = call_api(true, URL_MC_LOGIN, req, "application/json", NULL, &resp, &st, &net_err);
     free_secret(req);
     if (rc != 0) {
-        logf("mc login failed http=%d err=0x%08x", st, (unsigned)err);
+        logf("mc login failed http=%d err=0x%08x", st, (unsigned)net_err);
         free_secret(resp);
-        set_error("Minecraft login failed.");
-        return;
+        chain_fail(err, err_sz, "Minecraft login failed.");
+        return false;
     }
     ok = mc_token_parse(resp, g_mc_access, sizeof(g_mc_access));
     free_secret(resp);
     resp = NULL;
-    if (!ok) { set_error("Minecraft login returned an unexpected response."); return; }
+    if (!ok) {
+        chain_fail(err, err_sz, "Minecraft login returned an unexpected response.");
+        return false;
+    }
     logf("mc login ok");
 
     // 4. Ownership check (entitlements).
-    rc = call_api(false, URL_MC_ENTITLEMENTS, NULL, NULL, g_mc_access, &resp, &st, &err);
+    rc = call_api(false, URL_MC_ENTITLEMENTS, NULL, NULL, g_mc_access, &resp, &st, &net_err);
     if (rc != 0) {
-        logf("mc entitlements failed http=%d err=0x%08x", st, (unsigned)err);
+        logf("mc entitlements failed http=%d err=0x%08x", st, (unsigned)net_err);
         free_secret(resp);
-        set_error(st == 401 ? "Minecraft rejected the login token."
-                            : "Could not check Minecraft ownership.");
-        return;
+        chain_fail(err, err_sz, st == 401 ? "Minecraft rejected the login token."
+                                          : "Could not check Minecraft ownership.");
+        return false;
     }
     ok = mc_owns_game(resp);
     free_secret(resp);
     resp = NULL;
     if (!ok) {
-        set_error("This Microsoft account does not own Minecraft: Java Edition.");
-        return;
+        chain_fail(err, err_sz, "This Microsoft account does not own Minecraft: Java Edition.");
+        return false;
     }
     logf("entitlements: java edition owned");
 
     // 5. Profile (also proves the account has a Java username).
-    rc = call_api(false, URL_MC_PROFILE, NULL, NULL, g_mc_access, &resp, &st, &err);
+    rc = call_api(false, URL_MC_PROFILE, NULL, NULL, g_mc_access, &resp, &st, &net_err);
     if (rc != 0) {
-        logf("mc profile failed http=%d err=0x%08x", st, (unsigned)err);
+        logf("mc profile failed http=%d err=0x%08x", st, (unsigned)net_err);
         free_secret(resp);
-        set_error(st == 404 ? "No Minecraft Java profile. Pick a username at minecraft.net."
-                            : "Could not read the Minecraft profile.");
-        return;
+        chain_fail(err, err_sz,
+                   st == 404 ? "No Minecraft Java profile. Pick a username at minecraft.net."
+                             : "Could not read the Minecraft profile.");
+        return false;
     }
     ok = mc_profile_parse(resp, g_st.profile_name, sizeof(g_st.profile_name),
                           g_st.profile_id, sizeof(g_st.profile_id));
     free_secret(resp);
     resp = NULL;
-    if (!ok) { set_error("Minecraft profile response was unexpected."); return; }
+    if (!ok) {
+        chain_fail(err, err_sz, "Minecraft profile response was unexpected.");
+        return false;
+    }
+    return true;
+}
 
-    // 6. Persist tokens (0600, temp+rename) and finish.
-    if (!save_account(g_mc_access, g_ms_refresh)) {
+static void finish_signin(void) {
+    char err[256] = "";
+    if (!run_mc_chain(err, sizeof(err))) {
+        set_error(err[0] ? err : "Sign-in failed.");
+        return;
+    }
+    // 6. Persist tokens (0600, unique temp+fsync+rename) and finish.
+    if (!save_account(g_mc_access, g_ms_refresh, g_ms_expires_at, g_ms_expires_in)) {
         set_error("Signed in, but could not save /data/tessel/account.json.");
         return;
     }
     logf("account saved for %s", g_st.profile_name);
-    zero_secrets();
+    zero_transient_secrets();
     clear_code_display();
 
     g_st.state = AUTH_DONE;
     g_st.message[0] = '\0';
+    uint64_t exp_s = g_ms_expires_in > 0 ? (uint64_t)g_ms_expires_in : 0;
+    auth_refresh_on_success(&g_refresh, auth_mono_ms(), exp_s,
+                            auth_refresh_default_config());
     logf("signed in as %s", g_st.profile_name);
 }
 
@@ -359,11 +478,19 @@ void auth_init(void) {
     memset(&g_st, 0, sizeof(g_st));
     memset(&g_dc, 0, sizeof(g_dc));
     memset(g_client_id, 0, sizeof(g_client_id));
+    memset(&g_refresh, 0, sizeof(g_refresh));
+    g_ms_expires_at = 0;
+    g_ms_expires_in = 0;
     g_st.state = AUTH_IDLE;
     zero_secrets();
     auth_offline_init_state();
     load_settings();
     load_account();
+    auth_refresh_init(&g_refresh, auth_mono_ms(), g_ms_refresh[0] != '\0',
+                      auth_wall_s(), g_ms_expires_at,
+                      g_ms_expires_in > 0 ? (uint64_t)g_ms_expires_in : 0);
+    if (g_refresh.phase == AUTH_REFRESH_DUE)
+        logf("saved account token refresh due");
 }
 
 bool auth_has_client_id(void) {
@@ -376,6 +503,9 @@ void auth_begin(void) {
     clear_code_display();
     g_st.message[0] = '\0';
     zero_secrets();
+    g_ms_expires_at = 0;
+    g_ms_expires_in = 0;
+    memset(&g_refresh, 0, sizeof(g_refresh));
     if (!g_client_id[0]) {
         set_error("Missing client_id in /data/tessel/settings.cfg");
         return;
@@ -425,6 +555,7 @@ void auth_cancel(void) {
 }
 
 void auth_tick(void) {
+    auth_refresh_tick(&g_refresh, auth_mono_ms());
     if (g_st.state != AUTH_WAITING) return;
 
     g_frame++;
@@ -455,6 +586,8 @@ void auth_tick(void) {
             set_error("Microsoft returned an unexpected token response.");
             return;
         }
+        g_ms_expires_in = expires > 0 ? expires : 0;
+        g_ms_expires_at = auth_wall_s() + (uint64_t)g_ms_expires_in;
         logf("microsoft token ok");
         finish_signin();
         return;
@@ -467,7 +600,7 @@ void auth_tick(void) {
         if (strcmp(ecode, "authorization_pending") == 0) {
             logf("sign-in pending");
         } else if (strcmp(ecode, "slow_down") == 0) {
-            g_dc.interval += 5;
+            g_dc.interval = auth_slow_down_interval_s(g_dc.interval, 5);
             logf("sign-in slow_down, interval=%ds", g_dc.interval);
         } else if (strcmp(ecode, "expired_token") == 0) {
             set_error("Sign-in code expired. Start again.");
@@ -498,6 +631,131 @@ void auth_tick(void) {
         return;
     }
     g_poll_at = g_frame + g_dc.interval * FRAMES_PER_SECOND;
+}
+
+static void on_refresh_failure(AuthFailureClass fail) {
+    AuthRefreshConfig cfg = auth_refresh_default_config();
+    auth_refresh_on_failure(&g_refresh, auth_mono_ms(), fail, 5000, cfg);
+    if (auth_refresh_should_wipe(fail)) {
+        zero_secrets();
+        g_ms_expires_at = 0;
+        g_ms_expires_in = 0;
+        if (unlink(ACCOUNT_PATH) == 0)
+            logf("saved account cleared (sign-in required)");
+        wipe_mem(g_st.profile_name, sizeof(g_st.profile_name));
+        wipe_mem(g_st.profile_id, sizeof(g_st.profile_id));
+        clear_code_display();
+        g_st.state = AUTH_ERROR;
+        snprintf(g_st.message, sizeof(g_st.message), "Sign-in expired. Sign in again.");
+        logf("token refresh rejected: sign-in required");
+    } else if (g_refresh.phase == AUTH_REFRESH_FAILED) {
+        // Preserve the old saved account and refresh token on transient failures.
+        g_st.state = AUTH_ERROR;
+        snprintf(g_st.message, sizeof(g_st.message),
+                 "Could not refresh sign-in. Check network and try again.");
+        logf("token refresh failed after retries; saved account preserved");
+    } else {
+        if (g_st.state != AUTH_WAITING)
+            snprintf(g_st.message, sizeof(g_st.message),
+                     "Could not refresh sign-in; retrying...");
+        logf("token refresh failed; retry %d scheduled", g_refresh.attempt);
+    }
+}
+
+bool auth_refresh_pending(void) {
+    auth_refresh_tick(&g_refresh, auth_mono_ms());
+    return g_refresh.phase == AUTH_REFRESH_DUE;
+}
+
+bool auth_refresh_step(void) {
+    AuthRefreshConfig cfg = auth_refresh_default_config();
+    if (!auth_refresh_begin(&g_refresh)) return false;
+    if (!g_client_id[0] || !g_ms_refresh[0]) {
+        logf("token refresh unavailable (missing client_id or refresh token)");
+        on_refresh_failure(AUTH_FAIL_FATAL);
+        return false;
+    }
+
+    wipe_mem(g_form, sizeof(g_form));
+    form_add(g_form, sizeof(g_form), "grant_type", "refresh_token");
+    form_add(g_form, sizeof(g_form), "client_id", g_client_id);
+    form_add(g_form, sizeof(g_form), "refresh_token", g_ms_refresh);
+    form_add(g_form, sizeof(g_form), "scope", "XboxLive.signin offline_access");
+
+    char *resp = NULL;
+    int st = 0, err = 0;
+    int rc = call_api(true, URL_TOKEN, g_form, "application/x-www-form-urlencoded",
+                      NULL, &resp, &st, &err);
+    wipe_mem(g_form, sizeof(g_form));
+
+    if (rc == 0) {
+        char new_access[sizeof(g_ms_access)];
+        char new_refresh[sizeof(g_ms_refresh)];
+        wipe_mem(new_access, sizeof(new_access));
+        wipe_mem(new_refresh, sizeof(new_refresh));
+        int expires = 0;
+        bool ok = oauth_token_parse(resp, new_access, sizeof(new_access),
+                                    new_refresh, sizeof(new_refresh), &expires);
+        free_secret(resp);
+        resp = NULL;
+        if (!ok) {
+            wipe_mem(new_access, sizeof(new_access));
+            wipe_mem(new_refresh, sizeof(new_refresh));
+            logf("token refresh parse failed");
+            on_refresh_failure(AUTH_FAIL_RETRY);
+            return false;
+        }
+        wipe_mem(g_ms_access, sizeof(g_ms_access));
+        wipe_mem(g_ms_refresh, sizeof(g_ms_refresh));
+        memcpy(g_ms_access, new_access, sizeof(g_ms_access));
+        memcpy(g_ms_refresh, new_refresh, sizeof(g_ms_refresh));
+        wipe_mem(new_access, sizeof(new_access));
+        wipe_mem(new_refresh, sizeof(new_refresh));
+
+        int exp_s = expires > 0 ? expires : 0;
+        uint64_t issued_wall = auth_wall_s();
+        uint64_t exp_at = issued_wall + (uint64_t)exp_s;
+        logf("microsoft token refreshed (expires=%ds)", exp_s);
+
+        char cerr[256] = "";
+        if (!run_mc_chain(cerr, sizeof(cerr))) {
+            logf("token refresh chain failed: %s", cerr);
+            zero_transient_secrets();
+            on_refresh_failure(AUTH_FAIL_RETRY);
+            return false;
+        }
+        if (!save_account(g_mc_access, g_ms_refresh, exp_at, exp_s)) {
+            logf("token refresh save failed");
+            zero_transient_secrets();
+            on_refresh_failure(AUTH_FAIL_RETRY);
+            return false;
+        }
+        g_ms_expires_at = exp_at;
+        g_ms_expires_in = exp_s;
+        zero_transient_secrets();
+        clear_code_display();
+        g_st.state = AUTH_DONE;
+        g_st.message[0] = '\0';
+        auth_refresh_on_success(&g_refresh, auth_mono_ms(), (uint64_t)exp_s, cfg);
+        logf("account refreshed for %s", g_st.profile_name);
+        return true;
+    }
+
+    AuthFailureClass fail;
+    if (st == 400 && resp) {
+        char ecode[64];
+        oauth_error_parse(resp, ecode, sizeof(ecode));
+        fail = auth_classify_http(st, ecode);
+        logf("token refresh failed http=%d error=%s", st,
+             ecode[0] ? ecode : "unknown");
+        wipe_mem(ecode, sizeof(ecode));
+    } else {
+        fail = auth_classify_http(st, NULL);
+        logf("token refresh failed http=%d err=0x%08x", st, (unsigned)err);
+    }
+    free_secret(resp);
+    on_refresh_failure(fail);
+    return false;
 }
 
 const AuthStatus *auth_status(void) {

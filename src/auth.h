@@ -32,9 +32,18 @@ bool auth_has_client_id(void);
 void auth_begin(void);
 // Cancels a pending flow (Circle on the Accounts page).
 void auth_cancel(void);
-// Call once per rendered frame; advances token polling without blocking the UI
-// between polls.
+// Call once per rendered frame; advances token polling and refresh deadlines
+// without blocking the UI between polls (it never performs network I/O for
+// token refresh).
 void auth_tick(void);
+
+// Token refresh worker hooks. auth_refresh_pending() is a cheap non-blocking
+// poll; when it returns true, call auth_refresh_step() from a worker thread
+// (it performs one blocking OAuth refresh + Minecraft sign-in chain attempt and
+// updates account.json atomically). Never call auth_refresh_step() on the UI
+// thread.
+bool auth_refresh_pending(void);
+bool auth_refresh_step(void);
 
 const AuthStatus *auth_status(void);
 

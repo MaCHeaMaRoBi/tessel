@@ -37,7 +37,7 @@ LDFLAGS    := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr \
 JNI_INC    := /usr/lib/jvm/java-25-openjdk/include
 
 OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/http_policy.o $(INTDIR)/auth.o \
-              $(INTDIR)/auth_codec.o $(INTDIR)/sha1.o $(INTDIR)/mc_version.o \
+              $(INTDIR)/auth_codec.o $(INTDIR)/auth_refresh.o $(INTDIR)/sha1.o $(INTDIR)/mc_version.o \
               $(INTDIR)/mc_download.o $(INTDIR)/mc_install.o $(INTDIR)/cJSON.o $(INTDIR)/graphics.o \
               $(INTDIR)/text_render.o $(INTDIR)/controls.o $(INTDIR)/profiles.o \
               $(INTDIR)/diagnostics.o $(INTDIR)/launcher_ime.o $(INTDIR)/natives_sync.o \
@@ -138,6 +138,9 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_auth_codec \
 		tests/auth_codec_test.cpp src/auth_codec.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_auth_codec
+	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_auth_refresh \
+		tests/auth_refresh_test.cpp src/auth_refresh.cpp
+	./$(INTDIR)/test_auth_refresh
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_mc_version \
 		tests/mc_version_test.cpp src/mc_version.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_mc_version
