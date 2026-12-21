@@ -32,6 +32,7 @@
 #include "mc_install.h"
 #include "mc_launch.h"
 #include "jvm_runner.h"
+#include "relaunch.h"
 #include "controls.h"
 #include "profiles.h"
 #include "diagnostics.h"
@@ -543,19 +544,9 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
     logf("play: %s", jrc == 0 ? "Minecraft returned" : err);
     loading.stop();
     mc_account_clear(&acct);
-    logf("app: requesting clean system exit");
-    int32_t erc = sceSystemServiceLoadExec("exit", NULL);
-    logf("app: SceSystemServiceLoadExec rc=%d", (int)erc);
-    for (int attempt = 1; erc != 0 && attempt < 5; attempt++) {
-        sceKernelUsleep(60000);
-        erc = sceSystemServiceLoadExec("exit", NULL);
-        logf("app: SceSystemServiceLoadExec retry %d rc=%d", attempt, (int)erc);
-    }
-    if (erc != 0) {
-        logf("app: SceSystemServiceLoadExec still failed; terminating via _exit(0)");
-        _exit(0);
-    }
-    for (;;) sceKernelUsleep(100000);
+    // Fresh-process relaunch (the JVM is one-shot); clean "exit" and _exit(0)
+    // remain as fallbacks inside the helper.
+    tessel_return_to_launcher_or_exit(jrc);
 }
 
 int main(void) {
