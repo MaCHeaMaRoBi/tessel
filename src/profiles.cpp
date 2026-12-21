@@ -46,11 +46,20 @@ bool profiles_valid_version(const char *version) {
     return true;
 }
 
+static bool valid_loader_pair(const char *loader, const char *fabric_loader) {
+    if (!loader || !loader[0] || strcmp(loader, "vanilla") == 0) return true;
+    if (strcmp(loader, "fabric") != 0) return false;
+    return fabric_loader && fabric_loader[0] &&
+           strlen(fabric_loader) < PROFILE_FABRIC_LOADER_MAX &&
+           profiles_valid_version(fabric_loader);
+}
+
 void profiles_defaults(ProfileStore *s) {
     if (!s) return;
     memset(s, 0, sizeof(*s));
     snprintf(s->items[0].name, sizeof(s->items[0].name), "%s", MC_VERSION_ID);
     snprintf(s->items[0].version, sizeof(s->items[0].version), "%s", MC_VERSION_ID);
+    snprintf(s->items[0].loader, sizeof(s->items[0].loader), "vanilla");
     s->count = 1;
     s->active = 0;
 }
@@ -71,17 +80,55 @@ int profiles_find_version(const ProfileStore *s, const char *version) {
     return -1;
 }
 
-bool profiles_add(ProfileStore *s, const char *name, const char *version) {
+bool profiles_add_ex(ProfileStore *s, const char *name, const char *version,
+                     const char *loader, const char *fabric_loader) {
     if (!s || !valid_name(name) || !profiles_valid_version(version)) return false;
+    const char *ld = (loader && loader[0]) ? loader : "vanilla";
+    if (!valid_loader_pair(ld, fabric_loader)) return false;
     if (profiles_find_name(s, name) >= 0) return false;
     if (s->count >= MAX_LAUNCH_PROFILES) return false;
     LaunchProfile &p = s->items[s->count];
     memset(&p, 0, sizeof(p));
     snprintf(p.name, sizeof(p.name), "%s", name);
     snprintf(p.version, sizeof(p.version), "%s", version);
+    snprintf(p.loader, sizeof(p.loader), "%s", ld);
+    if (strcmp(ld, "fabric") == 0)
+        snprintf(p.fabric_loader, sizeof(p.fabric_loader), "%s",
+                 fabric_loader ? fabric_loader : "");
     s->count++;
     if (s->active < 0 || s->active >= s->count) s->active = 0;
     return true;
+}
+
+bool profiles_add(ProfileStore *s, const char *name, const char *version) {
+    return profiles_add_ex(s, name, version, "vanilla", "");
+}
+
+bool profiles_upsert_ex(ProfileStore *s, const char *name, const char *version,
+                        const char *loader, const char *fabric_loader, bool *added) {
+    if (added) *added = false;
+    if (!s || !valid_name(name) || !profiles_valid_version(version)) return false;
+    const char *ld = (loader && loader[0]) ? loader : "vanilla";
+    if (!valid_loader_pair(ld, fabric_loader)) return false;
+    int i = profiles_find_name(s, name);
+    if (i < 0) {
+        if (!profiles_add_ex(s, name, version, ld, fabric_loader)) return false;
+        if (added) *added = true;
+        return true;
+    }
+    LaunchProfile &p = s->items[i];
+    memset(p.loader, 0, sizeof(p.loader));
+    memset(p.fabric_loader, 0, sizeof(p.fabric_loader));
+    snprintf(p.version, sizeof(p.version), "%s", version);
+    snprintf(p.loader, sizeof(p.loader), "%s", ld);
+    if (strcmp(ld, "fabric") == 0)
+        snprintf(p.fabric_loader, sizeof(p.fabric_loader), "%s",
+                 fabric_loader ? fabric_loader : "");
+    return true;
+}
+
+bool profiles_is_fabric(const LaunchProfile *p) {
+    return p && strcmp(p->loader, "fabric") == 0 && p->fabric_loader[0] != '\0';
 }
 
 bool profiles_set_active(ProfileStore *s, int index) {
@@ -129,18 +176,38 @@ bool profiles_load(const char *path, ProfileStore *s) {
             if (valid_name(val))
                 snprintf(active_name, sizeof(active_name), "%s", val);
         } else if (strcmp(key, "profile") == 0) {
-            char *bar = strchr(val, '|');
-            if (!bar) continue;
-            *bar = '\0';
-            char *name = trim_line(val);
-            char *version = trim_line(bar + 1);
+            char *parts[4];
+            int np = 0;
+            char *cursor = val;
+            while (np < 4) {
+                parts[np++] = cursor;
+                char *bar = strchr(cursor, '|');
+                if (!bar) break;
+                *bar = '\0';
+                cursor = bar + 1;
+            }
+            if (np < 2) continue;
+            char *name = trim_line(parts[0]);
+            char *version = trim_line(parts[1]);
+            const char *loader = "vanilla";
+            const char *fabric_loader = "";
+            if (np >= 3) {
+                loader = trim_line(parts[2]);
+                if (!loader[0]) loader = "vanilla";
+            }
+            if (np >= 4) fabric_loader = trim_line(parts[3]);
             if (!valid_name(name) || !profiles_valid_version(version)) continue;
+            if (!valid_loader_pair(loader, fabric_loader)) continue;
             if (profiles_find_name(&parsed, name) >= 0) continue;
             if (parsed.count >= MAX_LAUNCH_PROFILES) continue;
             LaunchProfile &p = parsed.items[parsed.count++];
             memset(&p, 0, sizeof(p));
             snprintf(p.name, sizeof(p.name), "%s", name);
             snprintf(p.version, sizeof(p.version), "%s", version);
+            snprintf(p.loader, sizeof(p.loader), "%s", loader);
+            if (strcmp(loader, "fabric") == 0)
+                snprintf(p.fabric_loader, sizeof(p.fabric_loader), "%s",
+                         fabric_loader);
             saw_profile = true;
         }
     }
@@ -173,7 +240,12 @@ bool profiles_save(const char *path, const ProfileStore *s) {
     int ai = (s->active >= 0 && s->active < s->count) ? s->active : 0;
     bool ok = fprintf(f, "active=%s\n", s->items[ai].name) > 0;
     for (int i = 0; ok && i < s->count; i++) {
-        ok = fprintf(f, "profile=%s|%s\n", s->items[i].name, s->items[i].version) > 0;
+        const LaunchProfile &p = s->items[i];
+        if (strcmp(p.loader, "fabric") == 0 && p.fabric_loader[0])
+            ok = fprintf(f, "profile=%s|%s|fabric|%s\n",
+                         p.name, p.version, p.fabric_loader) > 0;
+        else
+            ok = fprintf(f, "profile=%s|%s\n", p.name, p.version) > 0;
     }
     if (fflush(f) != 0) ok = false;
     if (fclose(f) != 0) ok = false;

@@ -199,7 +199,7 @@ int http_get(const char *url, const char *out_path, int *status, size_t *bytes, 
     if (bytes) *bytes = 0;
     if (err) *err = 0;
 
-    if (!url || !http_url_mojang_allowed(url)) {
+    if (!url || !http_url_download_allowed(url)) {
         if (err) *err = HTTP_ERR_POLICY;
         if (out_path) unlink(out_path);
         return -1;

@@ -64,6 +64,57 @@ static void test_urls(void) {
     assert(!http_url_parse("https://piston-meta.mojang.com/x", host, 8, &port));
     assert(!http_mojang_host_allowed("evil.com"));
     assert(!http_mojang_host_allowed(NULL));
+
+    // Fabric official servers: exact HTTPS allowlist, same strict parser.
+    assert(http_fabric_host_allowed("meta.fabricmc.net"));
+    assert(http_fabric_host_allowed("MAVEN.FABRICMC.NET"));
+    assert(http_url_fabric_allowed(
+        "https://meta.fabricmc.net/v2/versions/loader/26.4.1"));
+    assert(http_url_fabric_allowed(
+        "https://maven.fabricmc.net/net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar"));
+    assert(http_url_fabric_allowed("https://meta.fabricmc.net:443/x"));
+    assert(http_url_download_allowed(
+        "https://meta.fabricmc.net/v2/versions/loader/26.4.1"));
+    assert(http_url_download_allowed(
+        "https://libraries.minecraft.net/a/b.jar"));
+    assert(!http_url_mojang_allowed("https://meta.fabricmc.net/x"));
+    assert(!http_url_fabric_allowed(
+        "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"));
+
+    const char *bad_fabric[] = {
+        "http://meta.fabricmc.net/x",
+        "https://meta.fabricmc.net:8443/x",
+        "https://user@meta.fabricmc.net/x",
+        "https://meta.fabricmc.net@evil.example/x",
+        "https://meta.fabricmc.net.evil.example/x",
+        "https://evil-meta.fabricmc.net/x",
+        "https://meta.fabricmc.net./x",
+        "https://.meta.fabricmc.net/x",
+        "https://meta..fabricmc.net/x",
+        "https://fabricmc.net/x",
+        "https://maven.fabricmc.net.evil/x",
+        "https://maven_fabricmc.net/x",
+        "https://cdn.modrinth.com/data/x.jar",
+        "https://127.0.0.1/x",
+        "https://[::1]/x",
+        "https://meta.fabricmc.net:0/x",
+        "https://meta.fabricmc.net:/x",
+        "https://meta.fabricmc.net/a b",
+        "https://meta.fabricmc.net\\@evil/x",
+        "",
+        "https://",
+    };
+    for (size_t i = 0; i < sizeof(bad_fabric) / sizeof(bad_fabric[0]); i++) {
+        assert(!http_url_fabric_allowed(bad_fabric[i]));
+        assert(!http_url_download_allowed(bad_fabric[i]));
+    }
+    assert(!http_fabric_host_allowed("mojang.com"));
+    assert(!http_fabric_host_allowed(NULL));
+    assert(http_download_host_allowed("meta.fabricmc.net"));
+    assert(http_download_host_allowed("maven.fabricmc.net"));
+    assert(http_download_host_allowed("piston-meta.mojang.com"));
+    assert(!http_download_host_allowed("cdn.modrinth.com"));
+    assert(!http_download_host_allowed(NULL));
 }
 
 static void test_content_range(void) {

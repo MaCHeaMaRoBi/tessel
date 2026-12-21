@@ -35,6 +35,7 @@ bool mc_classpath_build_version(const char *libs_dir, const char *version_json_p
                                 char *err, size_t err_sz);
 
 struct McLaunchSpec {
+    std::string main_class; // defaults to net.minecraft.client.main.Main
     std::vector<std::string> jvm_opts;
     std::vector<std::string> game_args;
 };

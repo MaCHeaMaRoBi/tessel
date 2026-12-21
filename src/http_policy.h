@@ -27,6 +27,15 @@ bool http_mojang_host_allowed(const char *host);
 // Rejects IPv4/IPv6 literals, userinfo and non-default ports.
 bool http_url_mojang_allowed(const char *url);
 
+// Exact case-insensitive Fabric official server allowlist
+// (meta.fabricmc.net for metadata/profiles, maven.fabricmc.net for libraries).
+bool http_fabric_host_allowed(const char *host);
+bool http_url_fabric_allowed(const char *url);
+
+// Combined launcher download allowlist (Mojang + Fabric official servers).
+bool http_download_host_allowed(const char *host);
+bool http_url_download_allowed(const char *url);
+
 // Parses `bytes <start>-<end>/<total>`. Wildcard (`/*`) totals are rejected
 // because resumable downloads must know the complete file size.
 bool http_content_range_parse(const char *value, unsigned long long *start,

@@ -235,8 +235,10 @@ int main(void) {
     snprintf(acct.id, sizeof(acct.id), "uuid-1");
     snprintf(acct.access_token, sizeof(acct.access_token), "AT-1");
     McLaunchSpec spec;
+    spec.main_class = "stale.Main";
     mc_launch_spec(&acct, "26.4", "36", "/lib/a.jar:/client.jar",
                    "/game", "/assets", "/natives", "/tmp", &spec, false);
+    assert(spec.main_class == "net.minecraft.client.main.Main");
     assert(has_opt(spec.jvm_opts, "-Dos.name=FreeBSD"));
     assert(has_opt(spec.jvm_opts, "-Xmx768M"));
     assert(has_opt(spec.jvm_opts, "-XX:CompressedClassSpaceSize=64m"));
@@ -307,6 +309,7 @@ int main(void) {
     mc_launch_spec(&acct, "26.4", "36", "/cp", "/game", "/assets", "/natives", "/tmp", &spec, false);
     assert(strcmp(arg_val(spec.game_args, "--clientId"), "cid-9") == 0);
     assert(strcmp(arg_val(spec.game_args, "--xuid"), "xuid-7") == 0);
+    assert(spec.main_class == "net.minecraft.client.main.Main");
 
     // Performance options: Fancy visuals preserved, CPU-heavy distances capped,
     // preset switched to custom so Options.load doesn't reset them.

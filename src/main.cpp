@@ -40,6 +40,8 @@
 #include "launcher_ime.h"
 #include "natives_sync.h"
 #include "runtime_sync.h"
+#include "fabric.h"
+#include "fs_util.h"
 
 extern "C" int32_t tessel_launch_web_browser(const char *uri, void *param)
     __asm__("sceSystemServiceLaunchWebBrowser");
@@ -108,6 +110,18 @@ static char g_check_profile[64] = "";
 static bool g_check_installed = false;
 static bool g_check_active = false;
 static bool g_check_offline = false;
+static bool g_check_is_fabric = false;
+static bool g_check_base_installed = false;
+static bool g_check_fabric_ready = false;
+static bool g_check_for_fabric_install = false;
+
+// Pending Fabric install state (settings action or auto-install for Play on a
+// Fabric profile whose base version or Fabric files are missing).
+static bool g_fabric_after_install = false;
+static bool g_fabric_then_launch = false;
+static bool g_fabric_launch_offline = false;
+static char g_fabric_target_version[64] = "";
+static char g_fabric_target_profile[64] = "";
 
 static AsyncJob g_net_job;
 static char g_net_result[256] = "";
@@ -458,6 +472,35 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
     if (!mc_classpath_build_version(libs_dir, version_json, client_jar, &cp_str, err, err_sz))
         return false;
 
+    FabricProfile fabric_profile;
+    bool is_fabric = profiles_is_fabric(profile);
+    if (is_fabric) {
+        if (!fabric_load_profile(version_id, profile->fabric_loader, &fabric_profile,
+                                 err, err_sz))
+            return false;
+        for (int i = 0; i < fabric_profile.n_libs; i++) {
+            char fp[700];
+            if (!fabric_library_full_path(version_id, profile->fabric_loader,
+                                          fabric_profile.libs[i].path, fp,
+                                          sizeof(fp))) {
+                snprintf(err, err_sz, "Fabric library path invalid");
+                return false;
+            }
+            long long actual = 0;
+            if (!tessel_is_regular(fp) || !tessel_file_size(fp, &actual)) {
+                snprintf(err, err_sz, "Fabric library missing; reinstall Fabric");
+                return false;
+            }
+            if (fabric_profile.libs[i].size > 0 &&
+                actual != fabric_profile.libs[i].size) {
+                snprintf(err, err_sz, "Fabric library incomplete; reinstall Fabric");
+                return false;
+            }
+            cp_str.push_back(':');
+            cp_str.append(fp);
+        }
+    }
+
     char ai_buf[64];
     const char *asset_index = read_asset_index(version_id, ai_buf, sizeof(ai_buf)) ? ai_buf : NULL;
     if (strncmp(game_dir, "/data/tessel/games/", 19) == 0) {
@@ -473,6 +516,11 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
     char logs_dir[256];
     snprintf(logs_dir, sizeof(logs_dir), "%s/logs", game_dir);
     mkdir_ok(logs_dir);
+    if (is_fabric) {
+        char mods_dir[256];
+        snprintf(mods_dir, sizeof(mods_dir), "%s/mods", game_dir);
+        mkdir_ok(mods_dir);
+    }
     char opt_path[320];
     snprintf(opt_path, sizeof(opt_path), "%s/options.txt", game_dir);
     char opt_err[128] = "";
@@ -480,6 +528,14 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
         logf("options patch: %s", opt_err);
     mc_launch_spec(acct, version_id, asset_index, cp_str.c_str(),
                    game_dir, assets_dir, natives_dir, tmp_dir, spec, offline);
+    if (is_fabric) {
+        spec->main_class = fabric_profile.main_class;
+        for (int i = 0; i < fabric_profile.n_jvm_args; i++)
+            spec->jvm_opts.push_back(fabric_profile.jvm_args[i]);
+        logf("fabric: launching mainClass=%s loader=%s libs=%d",
+             fabric_profile.main_class, profile->fabric_loader,
+             fabric_profile.n_libs);
+    }
     return true;
 }
 
@@ -511,8 +567,10 @@ static int run_jvm(const McLaunchSpec *spec, const char *game_dir, char *err, si
     jargv.reserve(spec->game_args.size());
     for (const auto &a : spec->game_args) jargv.push_back(const_cast<char *>(a.c_str()));
 
+    const char *main_class = spec->main_class.empty()
+        ? "net.minecraft.client.main.Main" : spec->main_class.c_str();
     return jvm_run("/data/tessel/jre/25", game_dir, "/data/tessel/tmp",
-                   "net.minecraft.client.main.Main",
+                   main_class,
                    jvm_opts.data(), (int)jvm_opts.size(),
                    jargv.data(), (int)jargv.size(), err, (int)err_sz);
 }
@@ -532,6 +590,7 @@ static void stop_all_background_jobs(void) {
     g_pending_manifest_play = false;
     install_stop();
     mc_install_verify_stop();
+    fabric_stop();
     auth_shutdown();
 }
 
@@ -651,6 +710,8 @@ static void poll_manifest(char *status, size_t status_sz) {
         const char *e = g_manifest_job_err[0] ? g_manifest_job_err : "Network error";
         if (g_pending_manifest_play) {
             g_pending_manifest_play = false;
+            g_fabric_after_install = false;
+            g_fabric_then_launch = false;
             snprintf(status, status_sz, "Play: %s", e);
         } else {
             snprintf(status, status_sz, "Versions: %s", e);
@@ -723,6 +784,8 @@ static void poll_download(char *status, size_t status_sz,
     if (g_download_rc != 0) {
         const char *e = g_download_err[0] ? g_download_err : "download failed";
         logf("download error: %s", e);
+        g_fabric_after_install = false;
+        g_fabric_then_launch = false;
         snprintf(status, status_sz, "Download failed: %s", e);
         return;
     }
@@ -742,7 +805,7 @@ static void poll_download(char *status, size_t status_sz,
     }
 }
 
-static void request_auto_install(const char *version_id, bool offline,
+static bool request_auto_install(const char *version_id, bool offline,
                                  char *status, size_t status_sz) {
     snprintf(status, status_sz, "Preparing Minecraft %s...", version_id);
     if (!g_versions_loaded) {
@@ -754,9 +817,10 @@ static void request_auto_install(const char *version_id, bool offline,
             if (!start_manifest_load()) {
                 g_pending_manifest_play = false;
                 snprintf(status, status_sz, "Play: could not start version list load");
+                return false;
             }
         }
-        return;
+        return true;
     }
     McVersion mv;
     int frc = find_manifest_version(version_id, &mv);
@@ -764,13 +828,76 @@ static void request_auto_install(const char *version_id, bool offline,
         snprintf(status, status_sz, "Play: %s",
                  frc < 0 ? "version list not loaded"
                          : "version not found in Mojang manifest");
-        return;
+        return false;
     }
     if (!start_client_download(&mv, true, offline)) {
         snprintf(status, status_sz, "Install in progress, please wait...");
-        return;
+        return false;
     }
     snprintf(status, status_sz, "Downloading client.jar for %s...", version_id);
+    return true;
+}
+
+static bool start_install_check(const char *version, const char *profile,
+                                bool is_fabric, const char *fabric_loader,
+                                bool offline, bool for_fabric_install) {
+    g_check_job.poll();
+    if (g_check_job.active() || install_busy() || fabric_busy() ||
+        g_download_active)
+        return false;
+    snprintf(g_check_version, sizeof(g_check_version), "%s", version);
+    snprintf(g_check_profile, sizeof(g_check_profile), "%s", profile);
+    g_check_offline = offline;
+    g_check_is_fabric = is_fabric;
+    g_check_for_fabric_install = for_fabric_install;
+    g_check_base_installed = false;
+    g_check_fabric_ready = false;
+    g_check_installed = false;
+    g_check_active = true;
+    std::string ver(version ? version : "");
+    std::string floader((is_fabric && fabric_loader) ? fabric_loader : "");
+    bool isfab = is_fabric;
+    if (!g_check_job.start([ver, floader, isfab](AsyncJob &job, uint64_t gen) {
+            (void)job;
+            (void)gen;
+            bool base = mc_install_version_installed("/data/tessel", ver.c_str());
+            bool fab_ok = true;
+            if (isfab) {
+                if (!base) {
+                    fab_ok = false;
+                } else {
+                    char ferr[128] = "";
+                    fab_ok = fabric_profile_ready(ver.c_str(), floader.c_str(),
+                                                  ferr, sizeof(ferr));
+                }
+            }
+            g_check_base_installed = base;
+            g_check_fabric_ready = fab_ok;
+            g_check_installed = base && fab_ok;
+        })) {
+        g_check_active = false;
+        return false;
+    }
+    return true;
+}
+
+static bool begin_fabric_job(const char *version, const char *profile_name,
+                             bool then_launch, bool offline, char *err,
+                             size_t err_sz) {
+    char ferr[160] = "";
+    if (fabric_begin(version, profile_name, ferr, sizeof(ferr)) != 0) {
+        if (err && err_sz)
+            snprintf(err, err_sz, "Fabric: %s",
+                     ferr[0] ? ferr : "could not start install");
+        return false;
+    }
+    snprintf(g_fabric_target_version, sizeof(g_fabric_target_version), "%s",
+             version);
+    snprintf(g_fabric_target_profile, sizeof(g_fabric_target_profile), "%s",
+             profile_name);
+    g_fabric_then_launch = then_launch;
+    g_fabric_launch_offline = offline;
+    return true;
 }
 
 static void poll_installed_check(Input *in, FT_Face *face, Scene2D **scene_ptr,
@@ -781,15 +908,52 @@ static void poll_installed_check(Input *in, FT_Face *face, Scene2D **scene_ptr,
     g_check_active = false;
     bool installed = g_check_installed;
     bool offline = g_check_offline;
+    bool is_fabric = g_check_is_fabric;
+    bool base_installed = g_check_base_installed;
+    bool for_fabric_install = g_check_for_fabric_install;
     char vid[64], prof[64];
     snprintf(vid, sizeof(vid), "%s", g_check_version);
     snprintf(prof, sizeof(prof), "%s", g_check_profile);
+    if (for_fabric_install) {
+        if (base_installed) {
+            if (begin_fabric_job(vid, prof, false, false, status, status_sz)) {
+                FabricStatus fs;
+                fabric_snapshot(&fs);
+                snprintf(status, status_sz, "%s", fs.message);
+            }
+            return;
+        }
+        logf("fabric: auto install vanilla %s first", vid);
+        if (request_auto_install(vid, false, status, status_sz)) {
+            snprintf(g_fabric_target_version, sizeof(g_fabric_target_version), "%s", vid);
+            snprintf(g_fabric_target_profile, sizeof(g_fabric_target_profile), "%s", prof);
+            g_fabric_after_install = true;
+            g_fabric_then_launch = false;
+            g_fabric_launch_offline = false;
+        }
+        return;
+    }
     if (installed) {
         launch_profile_now(offline, in, face, scene_ptr, ui, status, status_sz);
         return;
     }
+    if (is_fabric && base_installed) {
+        if (begin_fabric_job(vid, prof, true, offline, status, status_sz)) {
+            FabricStatus fs;
+            fabric_snapshot(&fs);
+            snprintf(status, status_sz, "%s", fs.message);
+        }
+        return;
+    }
     logf("auto install for play: profile=%s version=%s", prof, vid);
-    request_auto_install(vid, offline, status, status_sz);
+    bool started = request_auto_install(vid, offline, status, status_sz);
+    if (started && is_fabric) {
+        snprintf(g_fabric_target_version, sizeof(g_fabric_target_version), "%s", vid);
+        snprintf(g_fabric_target_profile, sizeof(g_fabric_target_profile), "%s", prof);
+        g_fabric_after_install = true;
+        g_fabric_then_launch = true;
+        g_fabric_launch_offline = offline;
+    }
 }
 
 int main(void) {
@@ -883,6 +1047,8 @@ int main(void) {
     bool auto_launch_offline = false;
     AuthStatus auth_view;
     InstallStatus install_view;
+    FabricStatus fabric_view;
+    memset(&fabric_view, 0, sizeof(fabric_view));
 
     int frameID = 0;
     for (;;) {
@@ -916,7 +1082,22 @@ int main(void) {
                              "%s Profile '%s' added.", status, install_view.version_id);
                     snprintf(status, sizeof(status), "%s", combined);
                 }
-                if (auto_launch_pending) {
+                if (g_fabric_after_install) {
+                    g_fabric_after_install = false;
+                    auto_launch_pending = false;
+                    char tv[64], tp[64];
+                    snprintf(tv, sizeof(tv), "%s", g_fabric_target_version);
+                    snprintf(tp, sizeof(tp), "%s", g_fabric_target_profile);
+                    bool then_launch = g_fabric_then_launch;
+                    bool launch_offline = g_fabric_launch_offline;
+                    logf("fabric: vanilla install done; starting Fabric for %s", tv);
+                    if (begin_fabric_job(tv, tp, then_launch, launch_offline,
+                                         status, sizeof(status))) {
+                        FabricStatus fs;
+                        fabric_snapshot(&fs);
+                        snprintf(status, sizeof(status), "%s", fs.message);
+                    }
+                } else if (auto_launch_pending) {
                     auto_launch_pending = false;
                     logf("auto launch after install: version=%s offline=%d",
                          install_view.version_id, auto_launch_offline ? 1 : 0);
@@ -925,6 +1106,54 @@ int main(void) {
                 }
             } else if (install_view.phase == INST_ERROR) {
                 auto_launch_pending = false;
+                g_fabric_after_install = false;
+                g_fabric_then_launch = false;
+            }
+        }
+        int ftick = fabric_tick();
+        if (ftick != 0) {
+            fabric_snapshot(&fabric_view);
+            if (ftick == 2) {
+                if (fabric_view.phase == FAB_DONE) {
+                    bool added = false;
+                    char fstatus[256];
+                    if (profiles_upsert_ex(&g_profiles, g_fabric_target_profile,
+                                           fabric_view.mc_version, "fabric",
+                                           fabric_view.loader_version, &added)) {
+                        int fpi = profiles_find_name(&g_profiles,
+                                                     g_fabric_target_profile);
+                        if (fpi >= 0) profiles_set_active(&g_profiles, fpi);
+                        if (profiles_save(PROFILE_CFG, &g_profiles)) {
+                            snprintf(fstatus, sizeof(fstatus),
+                                     "Installed Fabric %s for Minecraft %s - profile active",
+                                     fabric_view.loader_version,
+                                     fabric_view.mc_version);
+                        } else {
+                            snprintf(fstatus, sizeof(fstatus),
+                                     "Fabric installed, but failed to save profile");
+                        }
+                    } else {
+                        snprintf(fstatus, sizeof(fstatus),
+                                 "Fabric installed, but profile add failed");
+                    }
+                    snprintf(status, sizeof(status), "%s", fstatus);
+                    logf("fabric: profile ready %s loader=%s added=%d",
+                         g_fabric_target_profile, fabric_view.loader_version,
+                         added ? 1 : 0);
+                    if (g_fabric_then_launch) {
+                        bool launch_offline = g_fabric_launch_offline;
+                        g_fabric_then_launch = false;
+                        launch_profile_now(launch_offline, &in, &face, &scene, &ui,
+                                           status, sizeof(status));
+                    }
+                } else {
+                    g_fabric_then_launch = false;
+                    snprintf(status, sizeof(status), "%s",
+                             fabric_view.message[0] ? fabric_view.message
+                                                    : "Fabric install failed");
+                }
+            } else {
+                snprintf(status, sizeof(status), "%s", fabric_view.message);
             }
         }
         {
@@ -997,7 +1226,8 @@ int main(void) {
                 logf("back to home");
             }
         } else if (in.cross) {
-            if (install_busy() || g_download_active || g_check_active) {
+            if (install_busy() || g_download_active || g_check_active ||
+                fabric_busy()) {
                 snprintf(status, sizeof(status), "Install in progress, please wait...");
                 goto drawn;
             }
@@ -1038,28 +1268,17 @@ int main(void) {
                 }
                 const LaunchProfile *ap = profiles_active(&g_profiles);
                 if (ap) {
-                    // Check the install marker/layout on a worker (legacy
-                    // migration may verify thousands of files); the result
-                    // launches directly or enters the auto-install path.
-                    g_check_job.poll();
-                    if (g_check_job.active()) {
+                    // Check the install marker/layout and Fabric files on a
+                    // worker; the result launches directly, installs Fabric,
+                    // or enters the vanilla auto-install path.
+                    if (start_install_check(ap->version, ap->name,
+                                            profiles_is_fabric(ap),
+                                            ap->fabric_loader, a == A_OFFLINE,
+                                            false)) {
+                        snprintf(status, sizeof(status), "Preparing Minecraft %s...",
+                                 ap->version);
+                    } else {
                         snprintf(status, sizeof(status), "Play: please wait...");
-                        goto drawn;
-                    }
-                    snprintf(g_check_version, sizeof(g_check_version), "%s", ap->version);
-                    snprintf(g_check_profile, sizeof(g_check_profile), "%s", ap->name);
-                    g_check_installed = false;
-                    g_check_offline = (a == A_OFFLINE);
-                    g_check_active = true;
-                    snprintf(status, sizeof(status), "Preparing Minecraft %s...", ap->version);
-                    if (!g_check_job.start([](AsyncJob &job, uint64_t gen) {
-                            (void)job;
-                            (void)gen;
-                            g_check_installed =
-                                mc_install_version_installed("/data/tessel", g_check_version);
-                        })) {
-                        g_check_active = false;
-                        snprintf(status, sizeof(status), "Play: could not start install check");
                     }
                 } else {
                     launch_profile_now(a == A_OFFLINE, &in, &face, &scene, &ui,
@@ -1136,6 +1355,23 @@ int main(void) {
                                  "Could not open browser; visit github.com/MaCHeaMaRoBi/tessel/issues/new");
                     break;
                 }
+                case A_INSTALL_FABRIC: {
+                    const LaunchProfile *ap = profiles_active(&g_profiles);
+                    char fver[64], fprof[64];
+                    snprintf(fver, sizeof(fver), "%s",
+                             (ap && ap->version[0]) ? ap->version : MC_VERSION_ID);
+                    if (ap && profiles_is_fabric(ap))
+                        snprintf(fprof, sizeof(fprof), "%s", ap->name);
+                    else
+                        snprintf(fprof, sizeof(fprof), "Fabric %s", fver);
+                    if (start_install_check(fver, fprof, false, "", false, true)) {
+                        snprintf(status, sizeof(status),
+                                 "Checking Minecraft %s for Fabric...", fver);
+                    } else {
+                        snprintf(status, sizeof(status), "Fabric: could not start check");
+                    }
+                    break;
+                }
                 case A_DIAG_CYCLE:
                     diagnostics_cycle(&diagnostics);
                     if (diagnostics_save("/data/tessel/diagnostics.cfg", &diagnostics)) {
@@ -1176,6 +1412,7 @@ int main(void) {
 drawn:
         auth_snapshot(&auth_view);
         install_snapshot(&install_view);
+        fabric_snapshot(&fabric_view);
         UiModel model;
         model.page = page;
         model.sel = sel;
@@ -1190,6 +1427,7 @@ drawn:
         model.controls = &controls;
         model.profiles = &g_profiles;
         model.diagnostics = &diagnostics;
+        model.fabric = &fabric_view;
         ui.draw_dynamic(model);
 
         scene->SubmitFlip(frameID);

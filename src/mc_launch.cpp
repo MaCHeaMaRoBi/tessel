@@ -301,6 +301,7 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
                     const char *natives_dir, const char *tmp_dir,
                     McLaunchSpec *out, bool offline_mode) {
     if (!acct || !out) return;
+    out->main_class = "net.minecraft.client.main.Main";
     out->jvm_opts.clear();
     out->game_args.clear();
 

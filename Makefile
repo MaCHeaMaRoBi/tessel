@@ -41,7 +41,8 @@ OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/http_p
               $(INTDIR)/mc_download.o $(INTDIR)/mc_install.o $(INTDIR)/cJSON.o $(INTDIR)/graphics.o \
               $(INTDIR)/text_render.o $(INTDIR)/controls.o $(INTDIR)/profiles.o \
               $(INTDIR)/diagnostics.o $(INTDIR)/launcher_ime.o $(INTDIR)/natives_sync.o \
-              $(INTDIR)/runtime_sync.o $(INTDIR)/jvm_runner.o $(INTDIR)/mc_launch.o \
+              $(INTDIR)/runtime_sync.o $(INTDIR)/fabric_codec.o $(INTDIR)/fabric.o \
+              $(INTDIR)/jvm_runner.o $(INTDIR)/mc_launch.o \
               $(INTDIR)/loading_screen.o $(INTDIR)/scene2d_dtor.o $(INTDIR)/relaunch.o
 NATIVE_NAMES := libSDL3.so libvulkan.so.1 liblwjgl.so liblwjgl_vma.so \
                 liblwjgl_opengl.so liblwjgl_stb.so libopenal.so libfreetype.so \
@@ -65,7 +66,7 @@ prepare:
 sce_sys/icon0.png: assets/icon0.png | prepare
 	cp $< $@
 
-$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h | prepare
+$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_codec.h src/fs_util.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/loading_screen.o: src/loading_screen.cpp src/loading_screen.h src/log.h Makefile | prepare
@@ -90,6 +91,12 @@ $(INTDIR)/natives_sync.o: src/natives_sync.cpp src/natives_sync.h Makefile | pre
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/runtime_sync.o: src/runtime_sync.cpp src/runtime_sync.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/fabric_codec.o: src/fabric_codec.cpp src/fabric_codec.h src/http_policy.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/fabric.o: src/fabric.cpp src/fabric.h src/fabric_codec.h src/async_job.h src/fs_util.h src/http.h src/http_policy.h src/log.h src/mc_version.h src/profiles.h src/sha1.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(NATIVE_FILES) $(RUNTIME_BUNDLE):
@@ -169,6 +176,9 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_http_policy \
 		tests/http_policy_test.cpp src/http_policy.cpp
 	./$(INTDIR)/test_http_policy
+	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_fabric_codec \
+		tests/fabric_codec_test.cpp src/fabric_codec.cpp src/http_policy.cpp $(INTDIR)/cJSON_host.o
+	./$(INTDIR)/test_fabric_codec
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_diagnostics \
 		tests/diagnostics_test.cpp src/diagnostics.cpp
 	./$(INTDIR)/test_diagnostics

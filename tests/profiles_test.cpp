@@ -116,15 +116,43 @@ int main(void) {
     assert(profiles_set_active_name(&s, "My World"));
     assert(profiles_active(&s)->version[0]);
     assert(strcmp(profiles_active(&s)->name, "My World") == 0);
+    assert(strcmp(s.items[0].loader, "vanilla") == 0);
+    assert(!profiles_is_fabric(&s.items[0]));
+    assert(!profiles_is_fabric(NULL));
+
+    // Fabric profile fields, validation and upsert.
+    assert(profiles_add_ex(&s, "Fabric 26.4.1", "26.4.1", "fabric", "0.20.1"));
+    assert(profiles_is_fabric(&s.items[3]));
+    assert(strcmp(s.items[3].loader, "fabric") == 0);
+    assert(strcmp(s.items[3].fabric_loader, "0.20.1") == 0);
+    assert(!profiles_add_ex(&s, "Bad Fabric", "26.4.1", "fabric", ""));
+    assert(!profiles_add_ex(&s, "Bad Loader", "26.4.1", "quilt", "1.0"));
+    assert(!profiles_add_ex(&s, "Bad Fabric Ver", "26.4.1", "fabric", "../x"));
+    assert(!profiles_add_ex(&s, "Fabric 26.4.1", "26.4.1", "fabric", "0.20.1"));
+    bool added = true;
+    assert(profiles_upsert_ex(&s, "Fabric 26.4.1", "26.4.1", "fabric", "0.20.2", &added));
+    assert(!added && strcmp(s.items[3].fabric_loader, "0.20.2") == 0);
+    assert(profiles_upsert_ex(&s, "Fabric Extra", "1.16.5", "fabric", "0.20.2", &added));
+    assert(added && profiles_is_fabric(&s.items[4]));
+    // Upsert back to vanilla clears loader fields.
+    assert(profiles_upsert_ex(&s, "Fabric Extra", "1.16.5", "vanilla", "", NULL));
+    assert(!profiles_is_fabric(&s.items[4]) && s.items[4].fabric_loader[0] == '\0');
+    // Remove the extra profile so the saved roundtrip count stays predictable.
+    s.count = 4;
     assert(profiles_save(cfg, &s));
 
     ProfileStore r;
     assert(profiles_load(cfg, &r));
-    assert(r.count == 3);
+    assert(r.count == 4);
     assert(r.active == 2);
     assert(strcmp(r.items[1].name, "1.16.5") == 0);
     assert(strcmp(r.items[1].version, "1.16.5") == 0);
     assert(strcmp(profiles_active(&r)->name, "My World") == 0);
+    assert(strcmp(r.items[0].loader, "vanilla") == 0);
+    assert(strcmp(r.items[3].loader, "fabric") == 0);
+    assert(strcmp(r.items[3].fabric_loader, "0.20.2") == 0);
+    assert(profiles_game_dir(&r.items[3], gd, sizeof(gd)));
+    assert(strcmp(gd, "/data/tessel/games/Fabric_26.4.1") == 0);
 
     // Unknown active name falls back to first profile; invalid/duplicate lines ignored.
     char badcfg[256];
@@ -202,6 +230,41 @@ int main(void) {
     assert(r.count == 1 && r.active == 0);
     assert(strcmp(r.items[0].name, "ok") == 0);
     assert(strcmp(r.items[0].version, "1.20.1") == 0);
+    assert(strcmp(r.items[0].loader, "vanilla") == 0);
+
+    // Backwards-compatible config: old name|version lines remain vanilla;
+    // Fabric entries persist name|version|loader|fabric_version; malformed
+    // Fabric pairs are ignored.
+    const char *fcfg = "/tmp/tessel_profiles_test/fabric_profiles.cfg";
+    write_file(fcfg,
+        "active=fab\n"
+        "profile=legacy|1.20.1\n"
+        "profile=fab|26.4.1|fabric|0.20.1\n"
+        "profile=badfab|26.4.1|fabric|../x\n"
+        "profile=badloader|26.4.1|quilt|1.0\n"
+        "profile=fabempty|26.4.1|fabric|\n");
+    assert(profiles_load(fcfg, &r));
+    assert(r.count == 2 && r.active == 1);
+    assert(strcmp(r.items[0].name, "legacy") == 0);
+    assert(strcmp(r.items[0].loader, "vanilla") == 0 && r.items[0].fabric_loader[0] == '\0');
+    assert(strcmp(r.items[1].name, "fab") == 0);
+    assert(profiles_is_fabric(&r.items[1]));
+    assert(strcmp(r.items[1].fabric_loader, "0.20.1") == 0);
+    // Saving preserves legacy 2-field lines and Fabric 4-field lines.
+    char fout[256];
+    snprintf(fout, sizeof(fout), "%s/fabric_profiles_saved.cfg", ROOT);
+    assert(profiles_save(fout, &r));
+    char fbuf[1024];
+    FILE *ff = fopen(fout, "rb");
+    assert(ff);
+    size_t fn = fread(fbuf, 1, sizeof(fbuf) - 1, ff);
+    fclose(ff);
+    fbuf[fn] = '\0';
+    assert(strstr(fbuf, "profile=legacy|1.20.1\n") != NULL);
+    assert(strstr(fbuf, "profile=fab|26.4.1|fabric|0.20.1\n") != NULL);
+    ProfileStore r2;
+    assert(profiles_load(fout, &r2));
+    assert(r2.count == 2 && r2.active == 1 && profiles_is_fabric(&r2.items[1]));
 
     printf("profiles_test OK\n");
     return 0;

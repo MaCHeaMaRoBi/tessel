@@ -7,10 +7,14 @@
 #define MAX_LAUNCH_PROFILES 32
 #define PROFILE_NAME_MAX 64
 #define PROFILE_VERSION_MAX 64
+#define PROFILE_LOADER_MAX 16
+#define PROFILE_FABRIC_LOADER_MAX 32
 
 struct LaunchProfile {
     char name[PROFILE_NAME_MAX];
     char version[PROFILE_VERSION_MAX];
+    char loader[PROFILE_LOADER_MAX];               // "vanilla" or "fabric"
+    char fabric_loader[PROFILE_FABRIC_LOADER_MAX]; // Fabric Loader version
 };
 
 struct ProfileStore {
@@ -23,6 +27,13 @@ void profiles_defaults(ProfileStore *s);
 bool profiles_load(const char *path, ProfileStore *s);
 bool profiles_save(const char *path, const ProfileStore *s);
 bool profiles_add(ProfileStore *s, const char *name, const char *version);
+// Adds a profile with loader = "vanilla" or "fabric" (+ Fabric Loader version).
+bool profiles_add_ex(ProfileStore *s, const char *name, const char *version,
+                     const char *loader, const char *fabric_loader);
+// Adds or updates a profile by name (used when installing/refreshing Fabric).
+bool profiles_upsert_ex(ProfileStore *s, const char *name, const char *version,
+                        const char *loader, const char *fabric_loader, bool *added);
+bool profiles_is_fabric(const LaunchProfile *p);
 int profiles_find_name(const ProfileStore *s, const char *name);
 int profiles_find_version(const ProfileStore *s, const char *version);
 bool profiles_set_active(ProfileStore *s, int index);

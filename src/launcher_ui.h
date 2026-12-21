@@ -21,6 +21,7 @@
 #include "controls.h"
 #include "profiles.h"
 #include "diagnostics.h"
+#include "fabric.h"
 
 #ifndef TESSEL_VERSION
 #define TESSEL_VERSION "1.09"
@@ -35,7 +36,7 @@ enum Page { P_HOME, P_ACCOUNTS, P_VERSIONS, P_PROFILES, P_SETTINGS, P_CONTROLS, 
 enum Action {
     A_PLAY, A_OFFLINE, A_OPEN_PROFILES, A_OPEN_ACCOUNTS, A_OPEN_VERSIONS,
     A_OPEN_SETTINGS, A_OPEN_CONTROLS, A_BACK, A_SIGNIN, A_NETTEST, A_CONTROL_CYCLE,
-    A_RENAME_OFFLINE, A_DIAG_CYCLE, A_REPORT_BUG
+    A_RENAME_OFFLINE, A_DIAG_CYCLE, A_REPORT_BUG, A_INSTALL_FABRIC
 };
 
 static const char BUG_REPORT_URL[] =
@@ -67,6 +68,7 @@ static const Item SETTING_ITEMS[] = {
     {"Controls", A_OPEN_CONTROLS},
     {"Diagnostic logging", A_DIAG_CYCLE},
     {"Report a bug", A_REPORT_BUG},
+    {"Install Fabric", A_INSTALL_FABRIC},
     {"Back", A_BACK},
 };
 static const Item CONTROL_ITEMS[] = {
@@ -80,7 +82,7 @@ static const Item CONTROL_ITEMS[] = {
 };
 
 static const Item *PAGE_ITEMS[P_COUNT] = {HOME_ITEMS, ACCOUNT_ITEMS, VERSION_ITEMS, PROFILE_ITEMS, SETTING_ITEMS, CONTROL_ITEMS};
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 5, 7};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 6, 7};
 static const char *PAGE_TITLE[P_COUNT] = {"Home", "Accounts", "Versions", "Profiles", "Settings", "Controls"};
 
 struct UiModel {
@@ -97,6 +99,7 @@ struct UiModel {
     const ControlSettings *controls;
     const ProfileStore *profiles;
     const DiagnosticsSettings *diagnostics;
+    const FabricStatus *fabric;
 };
 
 // ---------------------------------------------------------------------------
@@ -684,6 +687,7 @@ private:
         case A_RENAME_OFFLINE: return IC_USER;
         case A_DIAG_CYCLE: return IC_SLIDERS;
         case A_REPORT_BUG: return IC_SIGNIN;
+        case A_INSTALL_FABRIC: return IC_LAYERS;
         default: return IC_PLAY;
         }
     }
@@ -1378,7 +1382,8 @@ private:
             strstr(msg, "Error"))
             return red();
         if (strstr(msg, "OK") || strstr(msg, "Loaded") || strstr(msg, "done") ||
-            strstr(msg, "renamed") || strstr(msg, "Active profile"))
+            strstr(msg, "renamed") || strstr(msg, "Active profile") ||
+            strstr(msg, "Installed Fabric"))
             return green();
         return blue_hi();
     }
@@ -1436,6 +1441,62 @@ private:
                 c(126, 188, 255));
     }
 
+    void draw_fabric_settings(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const LaunchProfile *ap = profiles_active(m.profiles);
+        const char *ver = ap ? ap->version : MC_VERSION_ID;
+        char profile_name[80], mods[320], line[200];
+        snprintf(profile_name, sizeof(profile_name), "Fabric %s", ver);
+        LaunchProfile fp;
+        memset(&fp, 0, sizeof(fp));
+        if (ap && profiles_is_fabric(ap)) {
+            snprintf(fp.name, sizeof(fp.name), "%s", ap->name);
+            snprintf(fp.version, sizeof(fp.version), "%s", ap->version);
+        } else {
+            snprintf(fp.name, sizeof(fp.name), "%s", profile_name);
+            snprintf(fp.version, sizeof(fp.version), "%s", ver);
+        }
+        char gd[256];
+        if (!profiles_game_dir(&fp, gd, sizeof(gd)))
+            snprintf(gd, sizeof(gd), "/data/tessel/games/Fabric");
+        snprintf(mods, sizeof(mods), "%s/mods", gd);
+
+        text("Fabric mod loader", ix, PANEL_Y + 96, 42, text());
+        text("Install Fabric Loader for the active Minecraft version and", ix,
+             PANEL_Y + 156, 22, dim());
+        text("create/select a Fabric profile. Mods are user-supplied only.", ix,
+             PANEL_Y + 188, 22, dim());
+        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+
+        panel(ix, PANEL_Y + 252, 1000, 150, 18, c(12, 24, 44), c(38, 62, 104), 1);
+        fill_circle(ix + 32, PANEL_Y + 288, 6, blue_hi());
+        snprintf(line, sizeof(line), "Fabric profile: %s (Minecraft %s)",
+                 fp.name, fp.version);
+        text_fit(line, ix + 56, PANEL_Y + 296, 22, text(), 900);
+        if (ap && profiles_is_fabric(ap)) {
+            snprintf(line, sizeof(line), "Fabric Loader %s", ap->fabric_loader);
+            text_fit(line, ix + 56, PANEL_Y + 330, 20, dim(), 900);
+        } else {
+            text("Loader version is chosen from meta.fabricmc.net on install.",
+                 ix + 56, PANEL_Y + 330, 20, dim());
+        }
+        text("Mods folder (create/copy user mods here):", ix + 56,
+             PANEL_Y + 364, 19, dim());
+
+        text_fit(mods, ix, PANEL_Y + 432, 24, text_soft(), 1000);
+        text("Fabric official servers: meta.fabricmc.net, maven.fabricmc.net", ix,
+             PANEL_Y + 478, 19, dim());
+        const FabricStatus *fs = m.fabric;
+        if (fs && fs->phase != FAB_IDLE) {
+            text("Status", ix, PANEL_Y + 528, 18, dim());
+            text_fit(fs->message, ix, PANEL_Y + 562, 21,
+                     result_color(fs->message), 1000);
+        }
+        glyph_cross(ix + 15, PANEL_Y + 660, 15, blue_hi());
+        text_vc("Cross  Install Fabric and select profile", ix + 42,
+                PANEL_Y + 660, 21, c(126, 188, 255));
+    }
+
     void draw_settings(const UiModel &m) {
         if (m.sel == 2) {
             draw_diagnostics_settings(m);
@@ -1443,6 +1504,10 @@ private:
         }
         if (m.sel == 3) {
             draw_bug_report_settings(m);
+            return;
+        }
+        if (m.sel == 4) {
+            draw_fabric_settings(m);
             return;
         }
         int ix = RIGHT_X + 56;
@@ -1516,10 +1581,22 @@ private:
             text_fit(gd, c2, PANEL_Y + 284, 24, text(), 640);
 
             rect(ix, PANEL_Y + 332, 1000, 1, c(34, 52, 84));
-            text("Saves, options.txt and logs for this profile stay in its", ix,
-                 PANEL_Y + 374, 21, dim());
-            text("own game folder, separate from other versions.", ix,
-                 PANEL_Y + 406, 21, dim());
+            if (profiles_is_fabric(&p)) {
+                char fline[200], mods[320];
+                snprintf(fline, sizeof(fline),
+                         "Fabric Loader %s - put user mods (.jar) in:",
+                         p.fabric_loader);
+                text_fit(fline, ix, PANEL_Y + 374, 21, dim(), 1000);
+                snprintf(mods, sizeof(mods), "%s/mods", gd);
+                text_fit(mods, ix, PANEL_Y + 406, 21, text_soft(), 1000);
+                text("Saves, options.txt and logs stay in this profile folder.", ix,
+                     PANEL_Y + 438, 19, dim());
+            } else {
+                text("Saves, options.txt and logs for this profile stay in its", ix,
+                     PANEL_Y + 374, 21, dim());
+                text("own game folder, separate from other versions.", ix,
+                     PANEL_Y + 406, 21, dim());
+            }
 
             if (is_active) {
                 panel(ix, PANEL_Y + 456, 1000, 92, 18, c(12, 24, 44), c(38, 62, 104), 1);

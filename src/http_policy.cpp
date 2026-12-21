@@ -114,8 +114,15 @@ bool http_url_parse(const char *url, char *host, size_t host_sz, int *port) {
     return true;
 }
 
-bool http_mojang_host_allowed(const char *host) {
+static bool host_in_list(const char *host, const char *const *list, size_t n) {
     if (!host || !host[0]) return false;
+    for (size_t i = 0; i < n; i++) {
+        if (strcasecmp(host, list[i]) == 0) return true;
+    }
+    return false;
+}
+
+bool http_mojang_host_allowed(const char *host) {
     static const char *const ALLOWED[] = {
         "piston-meta.mojang.com",
         "piston-data.mojang.com",
@@ -124,18 +131,40 @@ bool http_mojang_host_allowed(const char *host) {
         "libraries.minecraft.net",
         "resources.download.minecraft.net",
     };
-    for (size_t i = 0; i < sizeof(ALLOWED) / sizeof(ALLOWED[0]); i++) {
-        if (strcasecmp(host, ALLOWED[i]) == 0) return true;
-    }
-    return false;
+    return host_in_list(host, ALLOWED, sizeof(ALLOWED) / sizeof(ALLOWED[0]));
 }
 
-bool http_url_mojang_allowed(const char *url) {
+bool http_fabric_host_allowed(const char *host) {
+    static const char *const ALLOWED[] = {
+        "meta.fabricmc.net",
+        "maven.fabricmc.net",
+    };
+    return host_in_list(host, ALLOWED, sizeof(ALLOWED) / sizeof(ALLOWED[0]));
+}
+
+bool http_download_host_allowed(const char *host) {
+    return http_mojang_host_allowed(host) || http_fabric_host_allowed(host);
+}
+
+static bool url_allowed_for(const char *url,
+                            bool (*host_allowed)(const char *)) {
     char host[128];
     int port = 0;
     if (!http_url_parse(url, host, sizeof(host), &port)) return false;
     if (port != 443) return false;
-    return http_mojang_host_allowed(host);
+    return host_allowed(host);
+}
+
+bool http_url_mojang_allowed(const char *url) {
+    return url_allowed_for(url, http_mojang_host_allowed);
+}
+
+bool http_url_fabric_allowed(const char *url) {
+    return url_allowed_for(url, http_fabric_host_allowed);
+}
+
+bool http_url_download_allowed(const char *url) {
+    return url_allowed_for(url, http_download_host_allowed);
 }
 
 bool http_content_range_parse(const char *value, unsigned long long *start,

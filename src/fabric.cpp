@@ -1,0 +1,609 @@
+#include "fabric.h"
+#include "async_job.h"
+#include "fs_util.h"
+#include "http.h"
+#include "http_policy.h"
+#include "log.h"
+#include "mc_version.h"
+#include "profiles.h"
+#include "sha1.h"
+
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
+#include <string>
+#include <sys/stat.h>
+#include <thread>
+#include <unistd.h>
+
+#define FABRIC_ROOT "/data/tessel/fabric"
+
+static FabricStatus g_st;             // worker-owned while active
+static std::mutex g_st_mu;            // protects g_pub_st and g_event_pending
+static FabricStatus g_pub_st;         // snapshot for the UI thread
+static bool g_fab_event_pending = false;
+static AsyncJob g_fabric_job;
+static FabricProfile g_profile;       // worker-owned parsed profile
+static int g_lib_index = 0;
+
+static void set_err(char *err, size_t sz, const char *msg) {
+    if (err && sz) snprintf(err, sz, "%s", msg);
+}
+
+static bool mkdir_ok(const char *path) {
+    return mkdir(path, 0755) == 0 || errno == EEXIST;
+}
+
+static bool mkdir_parents(const char *file_path) {
+    char dir[700];
+    if (snprintf(dir, sizeof(dir), "%s", file_path) >= (int)sizeof(dir))
+        return false;
+    char *slash = strrchr(dir, '/');
+    if (!slash) return true;
+    *slash = '\0';
+    for (char *p = dir + 1; *p; p++) {
+        if (*p == '/') {
+            *p = '\0';
+            if (!mkdir_ok(dir)) return false;
+            *p = '/';
+        }
+    }
+    return mkdir_ok(dir);
+}
+
+static void fsync_parent_dir(const char *path) {
+    char dir[700];
+    if (snprintf(dir, sizeof(dir), "%s", path) >= (int)sizeof(dir)) return;
+    char *slash = strrchr(dir, '/');
+    if (!slash || slash == dir) return;
+    *slash = '\0';
+    int dfd = open(dir, O_RDONLY);
+    if (dfd >= 0) {
+        fsync(dfd);
+        close(dfd);
+    }
+}
+
+static void set_msg(const char *msg) {
+    snprintf(g_st.message, sizeof(g_st.message), "%s", msg);
+}
+
+static void publish_status(void) {
+    std::lock_guard<std::mutex> lk(g_st_mu);
+    g_pub_st = g_st;
+}
+
+static void publish_final_event(void) {
+    std::lock_guard<std::mutex> lk(g_st_mu);
+    g_pub_st = g_st;
+    g_fab_event_pending = true;
+}
+
+static void fail(const char *msg) {
+    g_st.phase = FAB_ERROR;
+    set_msg(msg);
+    logf("fabric error: %s", msg);
+}
+
+static bool profile_name_ok(const char *name) {
+    if (!name || !name[0]) return false;
+    size_t n = strlen(name);
+    if (n >= PROFILE_NAME_MAX) return false;
+    if (name[0] == ' ' || name[n - 1] == ' ') return false;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)name[i];
+        if (c < 0x20 || c == 0x7f || c == '|' || c == '/' || c == '\\')
+            return false;
+    }
+    return true;
+}
+
+static bool file_sha1_ok(const char *path, const char *hex, long long size,
+                         long long *actual_out) {
+    if (actual_out) *actual_out = 0;
+    if (!hex || strlen(hex) != 40) return false;
+    if (!tessel_is_regular(path)) return false;
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    Sha1 ctx;
+    sha1_init(&ctx);
+    unsigned char buf[16 * 1024];
+    long long total = 0;
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
+        sha1_update(&ctx, buf, n);
+        total += (long long)n;
+        if (total < 0 || (unsigned long long)total >
+                             TESSEL_HTTP_MAX_DOWNLOAD_BYTES) {
+            fclose(f);
+            return false;
+        }
+    }
+    bool read_ok = !ferror(f);
+    fclose(f);
+    if (actual_out) *actual_out = total;
+    if (!read_ok || total <= 0) return false;
+    if ((unsigned long long)total > TESSEL_HTTP_MAX_DOWNLOAD_BYTES) return false;
+    if (size > 0 && total != size) return false;
+    uint8_t digest[20];
+    sha1_final(&ctx, digest);
+    return sha1_hex_equal(hex, digest);
+}
+
+static int http_get_json(const char *url, char **out, char *err, size_t err_sz) {
+    *out = NULL;
+    if (!url || !http_url_fabric_allowed(url)) {
+        set_err(err, err_sz, "Blocked Fabric URL");
+        return -1;
+    }
+    int st = 0, neterr = 0;
+    size_t bytes = 0;
+    int rc = http_request(false, url, NULL, NULL, 0, out, &bytes, &st, &neterr);
+    if (rc != 0) {
+        logf("fabric fetch failed http=%d err=0x%08x url=%s", st,
+             (unsigned)neterr, url);
+        free(*out);
+        *out = NULL;
+        set_err(err, err_sz, st ? "Fabric server HTTP error" : "Network error");
+        return -1;
+    }
+    return 0;
+}
+
+static bool fetch_sidecar_sha1(const char *url, char *out, size_t out_sz,
+                               char *err, size_t err_sz) {
+    char side[600];
+    int n = snprintf(side, sizeof(side), "%s.sha1", url);
+    if (n <= 0 || (size_t)n >= sizeof(side)) {
+        set_err(err, err_sz, "Fabric URL too long");
+        return false;
+    }
+    if (!http_url_download_allowed(side)) {
+        set_err(err, err_sz, "Blocked Fabric URL");
+        return false;
+    }
+    char *resp = NULL;
+    size_t bytes = 0;
+    int st = 0, neterr = 0;
+    int rc = http_request(false, side, NULL, NULL, 0, &resp, &bytes, &st, &neterr);
+    if (rc != 0) {
+        logf("fabric sidecar failed http=%d err=0x%08x url=%s", st,
+             (unsigned)neterr, side);
+        free(resp);
+        set_err(err, err_sz, st ? "Fabric server HTTP error" : "Network error");
+        return false;
+    }
+    bool ok = fabric_sha1_from_sidecar(resp, out, out_sz);
+    free(resp);
+    if (!ok) set_err(err, err_sz, "Fabric library checksum missing");
+    return ok;
+}
+
+static bool download_verified(const char *url, const char *dest,
+                              const char *sha1_hex, long long size,
+                              char *err, size_t err_sz) {
+    if (!url || !http_url_download_allowed(url)) {
+        set_err(err, err_sz, "Blocked Fabric download URL");
+        return false;
+    }
+    if (size > 0 &&
+        !http_download_expected_size_ok((unsigned long long)size,
+                                        TESSEL_HTTP_MAX_DOWNLOAD_BYTES)) {
+        set_err(err, err_sz, "Fabric download size out of range");
+        return false;
+    }
+    char expected[41] = "";
+    if (sha1_hex && strlen(sha1_hex) == 40) {
+        snprintf(expected, sizeof(expected), "%s", sha1_hex);
+    } else if (!fetch_sidecar_sha1(url, expected, sizeof(expected), err, err_sz)) {
+        return false;
+    }
+    if (file_sha1_ok(dest, expected, size, NULL)) return true;
+
+    if (!mkdir_parents(dest)) {
+        set_err(err, err_sz, "Could not create Fabric folder");
+        return false;
+    }
+    char part[700];
+    if (!http_part_path(dest, part, sizeof(part))) {
+        set_err(err, err_sz, "Fabric destination path too long");
+        return false;
+    }
+    int st = 0, neterr = 0;
+    size_t bytes = 0;
+    int rc = http_get(url, part, &st, &bytes, &neterr);
+    if (rc != 0) {
+        logf("fabric download failed http=%d err=0x%08x url=%s", st,
+             (unsigned)neterr, url);
+        if (!http_failure_keeps_part(st, neterr)) unlink(part);
+        set_err(err, err_sz, st ? "Fabric download HTTP error" : "Network error");
+        return false;
+    }
+    if (size > 0) {
+        if (!http_download_complete_size_ok((unsigned long long)bytes,
+                                            (unsigned long long)size,
+                                            TESSEL_HTTP_MAX_DOWNLOAD_BYTES)) {
+            unlink(part);
+            set_err(err, err_sz, "Fabric download size mismatch");
+            return false;
+        }
+    } else if (bytes == 0 ||
+               !http_size_within_limit((unsigned long long)bytes,
+                                       TESSEL_HTTP_MAX_DOWNLOAD_BYTES)) {
+        unlink(part);
+        set_err(err, err_sz, "Fabric download size invalid");
+        return false;
+    }
+    if (!file_sha1_ok(part, expected, size, NULL)) {
+        unlink(part);
+        set_err(err, err_sz, "Fabric download SHA-1 mismatch");
+        return false;
+    }
+    if (rename(part, dest) != 0) {
+        unlink(part);
+        set_err(err, err_sz, "Could not finalize Fabric file");
+        return false;
+    }
+    fsync_parent_dir(dest);
+    return true;
+}
+
+static bool write_text_atomic(const char *path, const char *data, size_t len,
+                              char *err, size_t err_sz) {
+    if (!mkdir_parents(path)) {
+        set_err(err, err_sz, "Could not create Fabric folder");
+        return false;
+    }
+    char tmp[700];
+    int fd = tessel_open_atomic_temp(path, tmp, sizeof(tmp), 0644);
+    if (fd < 0) {
+        set_err(err, err_sz, "Could not create Fabric profile temp file");
+        return false;
+    }
+    bool ok = true;
+    size_t off = 0;
+    while (off < len) {
+        ssize_t w = write(fd, data + off, len - off);
+        if (w < 0) {
+            if (errno == EINTR) continue;
+            ok = false;
+            break;
+        }
+        if (w == 0) { ok = false; break; }
+        off += (size_t)w;
+    }
+    if (ok && fsync(fd) != 0) ok = false;
+    if (close(fd) != 0) ok = false;
+    if (!ok || rename(tmp, path) != 0) {
+        unlink(tmp);
+        set_err(err, err_sz, "Could not save Fabric profile JSON");
+        return false;
+    }
+    fsync_parent_dir(path);
+    return true;
+}
+
+static bool read_text(const char *path, size_t max_bytes, char **out) {
+    *out = NULL;
+    if (!tessel_is_regular(path)) return false;
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    fseek(f, 0, SEEK_END);
+    long sz = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (sz <= 0 || (size_t)sz > max_bytes) { fclose(f); return false; }
+    char *buf = (char *)malloc((size_t)sz + 1);
+    if (!buf) { fclose(f); return false; }
+    size_t n = fread(buf, 1, (size_t)sz, f);
+    bool read_ok = !ferror(f);
+    fclose(f);
+    if (!read_ok || n != (size_t)sz) { free(buf); return false; }
+    buf[n] = '\0';
+    *out = buf;
+    return true;
+}
+
+bool fabric_library_full_path(const char *mc_version, const char *loader,
+                              const char *rel_path, char *out, size_t out_sz) {
+    if (!mc_version || !loader || !rel_path || !out || out_sz == 0) return false;
+    if (!mc_id_valid(mc_version, 64) ||
+        !fabric_loader_version_valid(loader, PROFILE_FABRIC_LOADER_MAX) ||
+        !fabric_safe_rel_path(rel_path))
+        return false;
+    int n = snprintf(out, out_sz, FABRIC_ROOT "/%s/%s/libs/%s",
+                     mc_version, loader, rel_path);
+    return n > 0 && (size_t)n < out_sz;
+}
+
+bool fabric_load_profile(const char *mc_version, const char *loader,
+                         FabricProfile *out, char *err, size_t err_sz) {
+    if (err && err_sz) err[0] = '\0';
+    if (!mc_version || !loader || !out) {
+        set_err(err, err_sz, "Fabric profile inputs missing");
+        return false;
+    }
+    if (!mc_id_valid(mc_version, 64) ||
+        !fabric_loader_version_valid(loader, PROFILE_FABRIC_LOADER_MAX)) {
+        set_err(err, err_sz, "Fabric profile id invalid");
+        return false;
+    }
+    char path[512];
+    if (snprintf(path, sizeof(path), FABRIC_ROOT "/%s/%s/profile.json",
+                 mc_version, loader) >= (int)sizeof(path)) {
+        set_err(err, err_sz, "Fabric profile path too long");
+        return false;
+    }
+    char *json = NULL;
+    if (!read_text(path, 1024 * 1024, &json)) {
+        set_err(err, err_sz, "Fabric profile missing; reinstall Fabric");
+        return false;
+    }
+    bool ok = fabric_profile_parse(json, out);
+    free(json);
+    if (!ok) {
+        set_err(err, err_sz, "Fabric profile JSON invalid");
+        return false;
+    }
+    if (strcmp(out->inherits_from, mc_version) != 0) {
+        set_err(err, err_sz, "Fabric profile targets another Minecraft version");
+        return false;
+    }
+    return true;
+}
+
+bool fabric_profile_ready(const char *mc_version, const char *loader,
+                          char *err, size_t err_sz) {
+    FabricProfile profile;
+    if (!fabric_load_profile(mc_version, loader, &profile, err, err_sz))
+        return false;
+    for (int i = 0; i < profile.n_libs; i++) {
+        char fp[700];
+        if (!fabric_library_full_path(mc_version, loader, profile.libs[i].path,
+                                      fp, sizeof(fp))) {
+            set_err(err, err_sz, "Fabric library path invalid");
+            return false;
+        }
+        long long actual = 0;
+        if (!tessel_is_regular(fp) || !tessel_file_size(fp, &actual)) {
+            set_err(err, err_sz, "Fabric library missing; reinstall Fabric");
+            return false;
+        }
+        if (profile.libs[i].sha1[0]) {
+            if (!file_sha1_ok(fp, profile.libs[i].sha1, profile.libs[i].size,
+                              NULL)) {
+                set_err(err, err_sz,
+                        "Fabric library checksum mismatch; reinstall Fabric");
+                return false;
+            }
+        } else if (profile.libs[i].size > 0 &&
+                   actual != profile.libs[i].size) {
+            set_err(err, err_sz, "Fabric library incomplete; reinstall Fabric");
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool ensure_mods_folder(void) {
+    LaunchProfile p;
+    memset(&p, 0, sizeof(p));
+    snprintf(p.name, sizeof(p.name), "%s", g_st.profile_name);
+    snprintf(p.version, sizeof(p.version), "%s", g_st.mc_version);
+    snprintf(p.loader, sizeof(p.loader), "fabric");
+    snprintf(p.fabric_loader, sizeof(p.fabric_loader), "%s",
+             g_st.loader_version);
+    char gd[256], mods[320];
+    if (!profiles_game_dir(&p, gd, sizeof(gd))) return false;
+    if (snprintf(mods, sizeof(mods), "%s/mods", gd) >= (int)sizeof(mods))
+        return false;
+    if (strncmp(gd, "/data/tessel/games/", 19) == 0)
+        mkdir_ok("/data/tessel/games");
+    if (!mkdir_ok(gd)) return false;
+    return mkdir_ok(mods);
+}
+
+static int fabric_step(void) {
+    char err[160] = "";
+    if (g_st.phase == FAB_LOADER) {
+        char url[320], *resp = NULL;
+        snprintf(url, sizeof(url),
+                 "https://meta.fabricmc.net/v2/versions/loader/%s",
+                 g_st.mc_version);
+        if (http_get_json(url, &resp, err, sizeof(err)) != 0) {
+            fail(err[0] ? err : "could not fetch Fabric loader list");
+            return 2;
+        }
+        char loader[PROFILE_FABRIC_LOADER_MAX];
+        bool picked = fabric_loader_pick(resp, loader, sizeof(loader));
+        free(resp);
+        if (!picked) {
+            fail("no Fabric loader for this Minecraft version");
+            return 2;
+        }
+        snprintf(g_st.loader_version, sizeof(g_st.loader_version), "%s", loader);
+        logf("fabric: picked loader %s for MC %s", g_st.loader_version,
+             g_st.mc_version);
+        g_st.phase = FAB_PROFILE;
+        char msg[200];
+        snprintf(msg, sizeof(msg), "Fetching Fabric %s profile...",
+                 g_st.loader_version);
+        set_msg(msg);
+        return 1;
+    }
+    if (g_st.phase == FAB_PROFILE) {
+        char url[352], profile_path[512], *resp = NULL;
+        snprintf(url, sizeof(url),
+                 "https://meta.fabricmc.net/v2/versions/loader/%s/%s/profile/json",
+                 g_st.mc_version, g_st.loader_version);
+        if (http_get_json(url, &resp, err, sizeof(err)) != 0) {
+            fail(err[0] ? err : "could not fetch Fabric profile");
+            return 2;
+        }
+        if (!fabric_profile_parse(resp, &g_profile)) {
+            free(resp);
+            fail("unexpected Fabric profile JSON");
+            return 2;
+        }
+        if (strcmp(g_profile.inherits_from, g_st.mc_version) != 0) {
+            free(resp);
+            fail("Fabric profile targets another Minecraft version");
+            return 2;
+        }
+        snprintf(profile_path, sizeof(profile_path),
+                 FABRIC_ROOT "/%s/%s/profile.json",
+                 g_st.mc_version, g_st.loader_version);
+        bool wrote = write_text_atomic(profile_path, resp, strlen(resp),
+                                       err, sizeof(err));
+        free(resp);
+        if (!wrote) {
+            fail(err[0] ? err : "could not save Fabric profile JSON");
+            return 2;
+        }
+        g_st.total = g_profile.n_libs;
+        g_st.done = 0;
+        g_lib_index = 0;
+        g_st.phase = FAB_LIBS;
+        char msg[200];
+        snprintf(msg, sizeof(msg), "Downloading Fabric libraries 0/%d...",
+                 g_profile.n_libs);
+        set_msg(msg);
+        return 1;
+    }
+    if (g_st.phase == FAB_LIBS) {
+        if (g_lib_index >= g_profile.n_libs) {
+            if (!ensure_mods_folder()) {
+                fail("could not create profile mods folder");
+                return 2;
+            }
+            g_st.phase = FAB_DONE;
+            char msg[200];
+            snprintf(msg, sizeof(msg), "Installed Fabric %s for Minecraft %s.",
+                     g_st.loader_version, g_st.mc_version);
+            set_msg(msg);
+            logf("fabric: ready loader=%s profile=%s", g_st.loader_version,
+                 g_st.profile_name);
+            return 2;
+        }
+        const FabricLibrary &lib = g_profile.libs[g_lib_index];
+        char dest[700], failmsg[220];
+        if (!fabric_library_full_path(g_st.mc_version, g_st.loader_version,
+                                      lib.path, dest, sizeof(dest)) ||
+            !download_verified(lib.url, dest, lib.sha1, lib.size, err,
+                               sizeof(err))) {
+            snprintf(failmsg, sizeof(failmsg), "Fabric library download failed: %.120s",
+                     err[0] ? err : lib.path);
+            fail(failmsg);
+            return 2;
+        }
+        g_lib_index++;
+        g_st.done = g_lib_index;
+        char msg[200];
+        snprintf(msg, sizeof(msg), "Downloading Fabric libraries %d/%d...",
+                 g_lib_index, g_profile.n_libs);
+        set_msg(msg);
+        return 1;
+    }
+    return 0;
+}
+
+static void fabric_worker(AsyncJob &job, uint64_t gen) {
+    publish_status();
+    for (;;) {
+        if (job.cancelled() || !job.current(gen)) {
+            g_st.phase = FAB_IDLE;
+            set_msg("Fabric install cancelled.");
+            publish_status();
+            logf("fabric cancelled %s", g_st.mc_version);
+            return;
+        }
+        int rc = fabric_step();
+        bool cancelled = job.cancelled() || !job.current(gen);
+        if (cancelled) {
+            g_st.phase = FAB_IDLE;
+            set_msg("Fabric install cancelled.");
+            publish_status();
+            logf("fabric cancelled %s", g_st.mc_version);
+            return;
+        }
+        if (rc == 2) {
+            publish_final_event();
+            return;
+        }
+        publish_status();
+        if (rc == 0) return;
+        std::this_thread::yield();
+    }
+}
+
+int fabric_begin(const char *mc_version, const char *profile_name,
+                 char *err, size_t err_sz) {
+    if (err && err_sz) err[0] = '\0';
+    g_fabric_job.poll();
+    if (fabric_busy() || g_fabric_job.active()) {
+        set_err(err, err_sz, "Fabric install already in progress");
+        return -1;
+    }
+    if (!mc_version || !mc_id_valid(mc_version, 64)) {
+        set_err(err, err_sz, "Fabric Minecraft version invalid");
+        return -1;
+    }
+    if (!profile_name_ok(profile_name)) {
+        set_err(err, err_sz, "Fabric profile name invalid");
+        return -1;
+    }
+    memset(&g_st, 0, sizeof(g_st));
+    memset(&g_profile, 0, sizeof(g_profile));
+    {
+        std::lock_guard<std::mutex> lk(g_st_mu);
+        g_fab_event_pending = false;
+    }
+    snprintf(g_st.mc_version, sizeof(g_st.mc_version), "%s", mc_version);
+    snprintf(g_st.profile_name, sizeof(g_st.profile_name), "%s", profile_name);
+    g_st.phase = FAB_LOADER;
+    set_msg("Fetching Fabric loader list...");
+    g_lib_index = 0;
+    publish_status();
+    if (!g_fabric_job.start([](AsyncJob &job, uint64_t gen) {
+            fabric_worker(job, gen);
+        })) {
+        fail("Could not start Fabric install worker.");
+        publish_status();
+        return -1;
+    }
+    logf("fabric: start MC %s profile %s", mc_version, profile_name);
+    return 0;
+}
+
+int fabric_tick(void) {
+    g_fabric_job.poll();
+    bool running = g_fabric_job.running();
+    bool final_event = false;
+    {
+        std::lock_guard<std::mutex> lk(g_st_mu);
+        if (!running && g_fab_event_pending) {
+            g_fab_event_pending = false;
+            final_event = true;
+        }
+    }
+    if (final_event) return 2;
+    if (running) return 1;
+    if (fabric_busy()) return 1;
+    return 0;
+}
+
+void fabric_cancel(void) { g_fabric_job.cancel(); }
+void fabric_stop(void) { g_fabric_job.stop(); }
+
+bool fabric_busy(void) {
+    std::lock_guard<std::mutex> lk(g_st_mu);
+    return g_pub_st.phase == FAB_LOADER || g_pub_st.phase == FAB_PROFILE ||
+           g_pub_st.phase == FAB_LIBS;
+}
+
+void fabric_snapshot(FabricStatus *out) {
+    if (!out) return;
+    std::lock_guard<std::mutex> lk(g_st_mu);
+    *out = g_pub_st;
+}
