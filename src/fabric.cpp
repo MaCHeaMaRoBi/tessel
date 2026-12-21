@@ -355,35 +355,47 @@ bool fabric_load_profile(const char *mc_version, const char *loader,
 
 bool fabric_profile_ready(const char *mc_version, const char *loader,
                           char *err, size_t err_sz) {
-    FabricProfile profile;
-    if (!fabric_load_profile(mc_version, loader, &profile, err, err_sz))
+    // This runs on an AsyncJob worker. PS4 worker threads have 64 KiB
+    // stacks by default, while FabricProfile is ~57 KiB (64 library slots);
+    // keeping it on the stack overflowed the worker during Play Offline checks.
+    FabricProfile *profile =
+        (FabricProfile *)calloc(1, sizeof(FabricProfile));
+    if (!profile) {
+        set_err(err, err_sz, "Fabric profile out of memory");
         return false;
-    for (int i = 0; i < profile.n_libs; i++) {
+    }
+    bool ok = fabric_load_profile(mc_version, loader, profile, err, err_sz);
+    for (int i = 0; ok && i < profile->n_libs; i++) {
         char fp[700];
-        if (!fabric_library_full_path(mc_version, loader, profile.libs[i].path,
+        if (!fabric_library_full_path(mc_version, loader, profile->libs[i].path,
                                       fp, sizeof(fp))) {
             set_err(err, err_sz, "Fabric library path invalid");
-            return false;
+            ok = false;
+            break;
         }
         long long actual = 0;
         if (!tessel_is_regular(fp) || !tessel_file_size(fp, &actual)) {
             set_err(err, err_sz, "Fabric library missing; reinstall Fabric");
-            return false;
+            ok = false;
+            break;
         }
-        if (profile.libs[i].sha1[0]) {
-            if (!file_sha1_ok(fp, profile.libs[i].sha1, profile.libs[i].size,
+        if (profile->libs[i].sha1[0]) {
+            if (!file_sha1_ok(fp, profile->libs[i].sha1, profile->libs[i].size,
                               NULL)) {
                 set_err(err, err_sz,
                         "Fabric library checksum mismatch; reinstall Fabric");
-                return false;
+                ok = false;
+                break;
             }
-        } else if (profile.libs[i].size > 0 &&
-                   actual != profile.libs[i].size) {
+        } else if (profile->libs[i].size > 0 &&
+                   actual != profile->libs[i].size) {
             set_err(err, err_sz, "Fabric library incomplete; reinstall Fabric");
-            return false;
+            ok = false;
+            break;
         }
     }
-    return true;
+    free(profile);
+    return ok;
 }
 
 static bool ensure_mods_folder(void) {
