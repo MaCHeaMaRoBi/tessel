@@ -641,9 +641,32 @@ static bool line_has_exception_class(const char *s) {
     return false;
 }
 
+static bool line_is_known_benign(const char *s) {
+    if (!s) return false;
+    // Known non-fatal noise from supported configurations:
+    //  - LWJGL 3.2.2 on Orbis JDK 25 prints version-mismatch/JNI warnings on
+    //    every 1.16.5 launch (hardware-confirmed working despite the text).
+    //  - Realms notification auth failures are handled INFO log lines.
+    return strstr(s, "Incompatible Java and native library versions detected.") ||
+           strstr(s, "Unsupported JNI version detected, this may result in a crash.") ||
+           strstr(s, "Could not authorize you against Realms server:");
+}
+
+static bool line_is_info_or_warn_log(const char *s) {
+    if (!s) return false;
+    return strstr(s, "/INFO]:") || strstr(s, "/WARN]:");
+}
+
 static bool line_is_strong_crash(const char *s) {
-    return line_has_crash_header(s) || line_has_fatal_marker(s) ||
-           line_has_exception_class(s);
+    if (line_has_crash_header(s) || line_has_fatal_marker(s)) return true;
+    if (line_is_known_benign(s)) return false;
+    if (strstr(s, "Exception in thread") || strstr(s, "Uncaught exception") ||
+        strstr(s, "Caused by:"))
+        return true;
+    // Handled exceptions and logging details inside INFO/WARN messages (for
+    // example Realms notification failures) are normal log noise, not a crash.
+    if (line_is_info_or_warn_log(s)) return false;
+    return line_has_exception_class(s);
 }
 
 static bool line_has_error_log_tag(const char *s) {
@@ -654,7 +677,7 @@ static bool line_has_error_log_tag(const char *s) {
 }
 
 static bool line_is_summary_relevant(const char *s) {
-    if (!s) return false;
+    if (!s || line_is_known_benign(s)) return false;
     const char *t = trim_left(s);
     if (starts_with(t, "Description:") || starts_with(t, "at ") ||
         starts_with(t, "Supplied") || starts_with(t, "Stacktrace") ||
@@ -718,7 +741,7 @@ static void extract_latest_log(const std::string &data, bool file_truncated,
     bool got_summary = false;
     for (int i = start; i < end; i++) {
         const char *raw = lines[(size_t)i].c_str();
-        if (!raw[0]) continue;
+        if (!raw[0] || line_is_known_benign(raw)) continue;
         if (!tail_mode && out->strong && !line_is_summary_relevant(raw))
             continue;
         if (!crash_redact_line(raw, NULL, 0, red, sizeof(red))) continue;

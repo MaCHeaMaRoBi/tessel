@@ -365,6 +365,76 @@ static void test_latest_tail_and_truncation(const char *root) {
     assert(crash_has_latest_crash_signature("/tmp/tessel_crash_no_such_dir") == false);
 }
 
+static void test_benign_log_noise(const char *root) {
+    char game[512], logdir[600], crdir[600], p[800];
+    snprintf(game, sizeof(game), "%s/noise_game", root);
+    snprintf(logdir, sizeof(logdir), "%s/logs", game);
+    snprintf(crdir, sizeof(crdir), "%s/crash-reports", game);
+    mkdir_p(logdir);
+    snprintf(p, sizeof(p), "%s/latest.log", logdir);
+    write_file(p,
+        "[21:49:20] [Render thread/INFO]: Environment: name='PROD'\n"
+        "[21:49:24] [Render thread/INFO]: Setting user: TestPlayer\n"
+        "[21:49:24] [Render thread/INFO]: [STDERR]: [LWJGL] [ERROR] "
+        "Incompatible Java and native library versions detected.\n"
+        "Possible reasons:\n"
+        "[21:49:27] [Render thread/INFO]: [STDERR]: [LWJGL] [ThreadLocalUtil] "
+        "Unsupported JNI version detected, this may result in a crash. Please "
+        "inform LWJGL developers.\n"
+        "[21:49:32] [Realms Notification Availability checker #1/INFO]: "
+        "Could not authorize you against Realms server: "
+        "java.lang.RuntimeException: Failed to parse into SignedJWT: 0\n"
+        "[21:49:56] [Render thread/INFO]: Sound engine started\n"
+        "[21:51:01] [Render thread/INFO]: Stopping!\n");
+
+    CrashReportView v;
+    // The known 1.16.5 LWJGL 3.2.2 warnings and Realms INFO failure are not
+    // crash evidence and are filtered out of the viewer's log excerpts.
+    assert(!crash_has_latest_crash_signature(game));
+    assert(crash_report_load(game, "1.16.5", "1.16.5", NULL, NULL, NULL, 0,
+                             &v));
+    assert(v.has_crash_evidence == 0);
+    assert(!view_contains(v, "Incompatible Java"));
+    assert(!view_contains(v, "Unsupported JNI"));
+    assert(!view_contains(v, "Could not authorize you"));
+    assert(!view_contains(v, "SignedJWT"));
+
+    // A pre-existing crash report whose filename matches the pre-launch
+    // snapshot is not new evidence either.
+    mkdir_p(crdir);
+    snprintf(p, sizeof(p), "%s/crash-2026-12-20_16.24.08-client.txt", crdir);
+    write_file(p,
+        "---- Minecraft Crash Report ----\n"
+        "Description: Initializing game\n"
+        "java.lang.UnsatisfiedLinkError: old failure\n");
+    assert(crash_report_load(game, "1.16.5", "1.16.5", NULL,
+                             "crash-2026-12-20_16.24.08-client.txt", NULL, 0,
+                             &v));
+    assert(v.has_crash_evidence == 0);
+    assert(!view_contains(v, "Incompatible Java"));
+    assert(!view_contains(v, "Could not authorize you"));
+
+    // A real uncaught crash after the same noise is still detected and shown.
+    snprintf(p, sizeof(p), "%s/latest.log", logdir);
+    write_file(p,
+        "[21:49:24] [Render thread/INFO]: [STDERR]: [LWJGL] [ERROR] "
+        "Incompatible Java and native library versions detected.\n"
+        "[21:49:32] [Realms Notification Availability checker #1/INFO]: "
+        "Could not authorize you against Realms server: "
+        "java.lang.RuntimeException: Failed to parse into SignedJWT: 0\n"
+        "[21:50:00] [Render thread/ERROR]: Something broke\n"
+        "java.lang.IllegalStateException: real crash boom\n"
+        "    at net.minecraft.client.Main.tick(Main.java:42)\n");
+    assert(crash_has_latest_crash_signature(game));
+    assert(crash_report_load(game, "1.16.5", "1.16.5", NULL,
+                             "crash-2026-12-20_16.24.08-client.txt", NULL, 0,
+                             &v));
+    assert(v.has_crash_evidence == 1);
+    assert(view_contains(v, "IllegalStateException: real crash boom"));
+    assert(!view_contains(v, "Incompatible Java"));
+    assert(!view_contains(v, "Could not authorize you"));
+}
+
 static void test_marker(const char *root) {
     char marker_dir[512], path[600];
     snprintf(marker_dir, sizeof(marker_dir), "%s/marker", root);
@@ -469,6 +539,7 @@ int main(void) {
     test_newest_report(root);
     test_load_latest_and_crash(root);
     test_latest_tail_and_truncation(root);
+    test_benign_log_noise(root);
     test_marker(root);
     test_scroll_clamp();
     char cmd[600];
