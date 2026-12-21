@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -32,6 +33,50 @@ static int g_cur = 0;
 static bool g_index_parsed = false;
 static bool g_index_done = false;
 static bool g_log_done = false;
+
+// Negative legacy-migration results cached per session. Keyed by data root and
+// version id so a failed check in one root cannot poison another (the launcher
+// is single-threaded and uses a fixed BSS table).
+#define MC_NEG_CACHE_MAX 8
+struct NegMigrationEntry {
+    char root[256];
+    char id[64];
+};
+static NegMigrationEntry g_neg_cache[MC_NEG_CACHE_MAX];
+static int g_neg_cache_count = 0;
+
+static int neg_cache_find(const char *data_root, const char *version_id) {
+    for (int i = 0; i < g_neg_cache_count; i++) {
+        if (strcmp(g_neg_cache[i].root, data_root) == 0 &&
+            strcmp(g_neg_cache[i].id, version_id) == 0)
+            return i;
+    }
+    return -1;
+}
+
+static void neg_cache_clear(const char *data_root, const char *version_id) {
+    int i = neg_cache_find(data_root, version_id);
+    if (i < 0) return;
+    g_neg_cache[i] = g_neg_cache[g_neg_cache_count - 1];
+    g_neg_cache_count--;
+}
+
+static void neg_cache_add(const char *data_root, const char *version_id) {
+    if (!data_root || !version_id || !version_id[0] ||
+        strlen(data_root) >= sizeof(g_neg_cache[0].root) ||
+        strlen(version_id) >= sizeof(g_neg_cache[0].id))
+        return;
+    if (neg_cache_find(data_root, version_id) >= 0) return;
+    if (g_neg_cache_count >= MC_NEG_CACHE_MAX) {
+        // Drop the oldest entry (table is tiny and linear).
+        memmove(&g_neg_cache[0], &g_neg_cache[1],
+                (MC_NEG_CACHE_MAX - 1) * sizeof(g_neg_cache[0]));
+        g_neg_cache_count = MC_NEG_CACHE_MAX - 1;
+    }
+    NegMigrationEntry *e = &g_neg_cache[g_neg_cache_count++];
+    snprintf(e->root, sizeof(e->root), "%s", data_root);
+    snprintf(e->id, sizeof(e->id), "%s", version_id);
+}
 
 static bool read_text_file(const char *path, char **out);
 
@@ -104,6 +149,25 @@ McInstallMarkerState mc_install_marker_check(const char *data_root, const char *
     return MC_INSTALL_MARKER_VALID;
 }
 
+static void fsync_parent_dir(const char *path) {
+    char dir[640];
+    int n = snprintf(dir, sizeof(dir), "%s", path);
+    if (n <= 0 || (size_t)n >= sizeof(dir)) return;
+    char *slash = strrchr(dir, '/');
+    if (!slash) return;
+    *slash = '\0';
+    if (!dir[0]) return;
+    int flags = O_RDONLY;
+#ifdef O_DIRECTORY
+    flags |= O_DIRECTORY;
+#endif
+    int fd = open(dir, flags);
+    if (fd < 0) return;
+    // Best effort: some filesystems do not support directory fsync.
+    (void)fsync(fd);
+    close(fd);
+}
+
 bool mc_install_marker_write(const char *data_root, const char *version_id) {
     char path[640], tmp[648], expected[256];
     if (!install_marker_path(data_root, version_id, path, sizeof(path))) return false;
@@ -115,11 +179,14 @@ bool mc_install_marker_write(const char *data_root, const char *version_id) {
     if (!f) return false;
     bool ok = fwrite(expected, 1, (size_t)elen, f) == (size_t)elen;
     if (fflush(f) != 0) ok = false;
+    if (ok && fsync(fileno(f)) != 0) ok = false;
     if (fclose(f) != 0) ok = false;
     if (!ok || rename(tmp, path) != 0) {
         unlink(tmp);
         return false;
     }
+    fsync_parent_dir(path);
+    neg_cache_clear(data_root, version_id);
     return true;
 }
 
@@ -129,6 +196,7 @@ void mc_install_marker_remove(const char *data_root, const char *version_id) {
         unlink(path);
         int tn = snprintf(tmp, sizeof(tmp), "%s.tmp", path);
         if (tn > 0 && (size_t)tn < sizeof(tmp)) unlink(tmp);
+        neg_cache_clear(data_root, version_id);
     }
 }
 
@@ -284,7 +352,13 @@ bool mc_install_version_installed(const char *data_root, const char *version_id)
     McInstallMarkerState state = mc_install_marker_check(data_root, version_id);
     if (state == MC_INSTALL_MARKER_VALID) return true;
     if (state == MC_INSTALL_MARKER_CORRUPT) return false;
-    if (!mc_install_required_files_ok(data_root, version_id)) return false;
+    if (neg_cache_find(data_root, version_id) >= 0) return false;
+    if (!mc_install_required_files_ok(data_root, version_id)) {
+        neg_cache_add(data_root, version_id);
+        logf("install: legacy migration verification failed for %s (cached for session)",
+             version_id);
+        return false;
+    }
     if (!mc_install_marker_write(data_root, version_id)) return false;
     logf("install: migrated legacy install marker for %s", version_id);
     return true;

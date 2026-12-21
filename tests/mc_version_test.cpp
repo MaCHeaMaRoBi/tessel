@@ -225,6 +225,18 @@ int main(void) {
     assert(!mc_id_valid("a\\b", 64));
     assert(!mc_id_valid("a\tb", 64));
     assert(!mc_id_valid("caf\xC3\xA9", 64));
+    // Odd but allowed identifier characters (space, plus, single/trailing dot).
+    assert(mc_id_valid("1.20.1 Pre-Release+1", 64));
+    assert(mc_id_valid("snapshot 24w01a+test", 64));
+    assert(mc_id_valid("a.b.", 64));
+    assert(!mc_id_valid("a..", 64));
+    assert(!mc_id_valid("...", 64));
+    assert(!mc_id_valid("a\x1f" "b", 64));
+    assert(!mc_id_valid("a\x7f" "b", 64));
+    assert(!mc_id_valid("a!b", 64));
+    assert(!mc_id_valid("a@b", 64));
+    assert(!mc_id_valid("a:b", 64));
+    assert(!mc_id_valid("a,b", 64));
     char id63[65];
     memset(id63, 'x', 63); id63[63] = '\0';
     assert(mc_id_valid(id63, 64));

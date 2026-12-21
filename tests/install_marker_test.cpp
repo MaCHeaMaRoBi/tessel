@@ -228,6 +228,56 @@ int main(void) {
     assert(mc_install_version_installed(ROOT, corrupt));
     assert(mc_install_marker_check(ROOT, corrupt) == MC_INSTALL_MARKER_VALID);
 
+    // 4. Negative legacy-migration results are cached per session, keyed by
+    // data root + version id. Restoring the missing file does not re-run the
+    // scan in the same root, while the same id in another root still migrates.
+    const char *cached = "cache-partial";
+    create_full_layout(cached);
+    snprintf(rel, sizeof(rel), "assets/objects/b9/%s", HEX2);
+    path_for(p, sizeof(p), rel);
+    unlink(p);
+    assert(!mc_install_version_installed(ROOT, cached));
+    write_sized(p, 7, 'B');
+    assert(!mc_install_version_installed(ROOT, cached));
+    marker_path_for(cached, p, sizeof(p));
+    assert(!file_exists(p));
+
+    const char *main_root = ROOT;
+    const char *other_root = "/tmp/tessel_install_marker_test_other";
+    char other_cmd[128];
+    snprintf(other_cmd, sizeof(other_cmd), "rm -rf %s", other_root);
+    assert(system(other_cmd) == 0);
+    ROOT = other_root;
+    mkdir_p(ROOT);
+    create_full_layout(cached);
+    assert(mc_install_version_installed(ROOT, cached));
+    assert(mc_install_marker_check(ROOT, cached) == MC_INSTALL_MARKER_VALID);
+    assert(system(other_cmd) == 0);
+    ROOT = main_root;
+
+    // Explicit removal clears the cached failure so a later migration can run.
+    mc_install_marker_remove(ROOT, cached);
+    assert(mc_install_version_installed(ROOT, cached));
+    assert(mc_install_marker_check(ROOT, cached) == MC_INSTALL_MARKER_VALID);
+
+    // 5. Odd but valid version id round-trips through the marker format/path.
+    const char *odd_id = "1.20.1 Pre-Release+1";
+    char expected2[256];
+    create_full_layout(odd_id);
+    assert(mc_install_required_files_ok(ROOT, odd_id));
+    assert(mc_install_marker_check(ROOT, odd_id) == MC_INSTALL_MARKER_MISSING);
+    assert(mc_install_version_installed(ROOT, odd_id));
+    assert(mc_install_marker_check(ROOT, odd_id) == MC_INSTALL_MARKER_VALID);
+    marker_path_for(odd_id, p, sizeof(p));
+    assert(file_exists(p));
+    int oelen = snprintf(expected2, sizeof(expected2), "TESSEL_INSTALL_V1\n%s\n", odd_id);
+    FILE *of = fopen(p, "rb");
+    assert(of != NULL);
+    char ogot[256];
+    size_t odd_n = fread(ogot, 1, sizeof(ogot), of);
+    assert(fclose(of) == 0);
+    assert(oelen > 0 && (int)odd_n == oelen && memcmp(ogot, expected2, (size_t)oelen) == 0);
+
     // Invalid arguments must not create anything.
     assert(!mc_install_version_installed(NULL, legacy));
     assert(!mc_install_version_installed(ROOT, NULL));

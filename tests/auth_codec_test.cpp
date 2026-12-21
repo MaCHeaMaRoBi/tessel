@@ -69,6 +69,31 @@ int main(void) {
     assert(!jwt_response_parse("{\"XErr\":2148916233}", NULL, 0, NULL, 0, &xerr));
     assert(xerr == 2148916233LL);
 
+    // Realistic XSTS success fixture: token JWT punctuation and xui uhs are
+    // copied, stale outputs cleared, and a previous XErr reset to zero.
+    strcpy(tok, "STALE");
+    strcpy(uhs, "STALE");
+    xerr = 2148916233LL;
+    const char *xsts_ok_json =
+        "{\"IssueInstant\":\"2026-12-21T00:00:00.0000000Z\","
+        "\"NotAfter\":\"2026-12-21T04:00:00.0000000Z\","
+        "\"Token\":\"eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJ4dWlkIjoiMjUzIn0.c2ln\","
+        "\"DisplayClaims\":{\"xui\":[{\"uhs\":\"2535412345678901\"}]}}";
+    assert(jwt_response_parse(xsts_ok_json, tok, sizeof(tok), uhs, sizeof(uhs), &xerr));
+    assert(strcmp(tok, "eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJ4dWlkIjoiMjUzIn0.c2ln") == 0);
+    assert(strcmp(uhs, "2535412345678901") == 0);
+    assert(xerr == 0);
+
+    // Realistic XSTS error fixture (child account): no Token/xui, numeric XErr.
+    strcpy(tok, "STALE");
+    strcpy(uhs, "STALE");
+    xerr = 0;
+    const char *xsts_xerr_json =
+        "{\"Identity\":\"0\",\"XErr\":2148916238,\"Message\":\"\","
+        "\"Redirect\":\"https://start.ui.xboxlive.com/Family\"}";
+    assert(!jwt_response_parse(xsts_xerr_json, tok, sizeof(tok), uhs, sizeof(uhs), &xerr));
+    assert(xerr == 2148916238LL && tok[0] == '\0' && uhs[0] == '\0');
+
     assert(mc_token_parse("{\"access_token\":\"MCAT\"}", tok, sizeof(tok)));
     assert(strcmp(tok, "MCAT") == 0);
     assert(!mc_token_parse("{\"error\":\"x\"}", tok, sizeof(tok)));
