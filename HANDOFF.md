@@ -395,7 +395,10 @@ runtime bundle) must still be present when the 1.11 package is built.
   Unknown free space warns but still permits an ENOSPC-safe staged copy.
   `src/world_manager.{cpp,h}` runs scans/backup/restore/delete on one background
   `AsyncJob` with mutex-protected progress/result snapshots, cooperative cancel
-  and `world_manager_stop()` before launch/teardown; `main.cpp` adds
+  and `world_manager_stop()` before launch/teardown; PS4 worker stacks are
+  ~64 KiB, so backup copy buffers and large result lists are heap-allocated
+  (a 64 KiB stack copy buffer crashed CE-34878-0 on the first copied file);
+  `main.cpp` adds
   **Profiles → profile → Worlds** with world detail/options, backup list,
   restore confirmation and delete confirmation. Host tests:
   `tests/world_level_test.cpp`, `tests/worlds_test.cpp`,

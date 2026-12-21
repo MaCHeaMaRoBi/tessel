@@ -209,10 +209,21 @@ bool copy_file_no_follow(const char *src, const char *dst,
         set_err(err, err_sz, "could not set backup file mode");
         return false;
     }
-    unsigned char buf[64 * 1024];
+    // This runs on an AsyncJob worker whose PS4 stack is ~64 KiB; a 64 KiB
+    // local buffer here overflowed the stack and crashed the launcher on the
+    // first copied file. Keep the copy buffer on the heap.
+    const size_t copy_buf_bytes = 64 * 1024;
+    unsigned char *buf = (unsigned char *)malloc(copy_buf_bytes);
+    if (!buf) {
+        close(sfd);
+        close(dfd);
+        unlink(dst);
+        set_err(err, err_sz, "out of memory while copying world");
+        return false;
+    }
     bool ok = true;
     for (;;) {
-        ssize_t r = read(sfd, buf, sizeof(buf));
+        ssize_t r = read(sfd, buf, copy_buf_bytes);
         if (r < 0) {
             if (errno == EINTR) continue;
             ok = false;
@@ -262,6 +273,7 @@ bool copy_file_no_follow(const char *src, const char *dst,
         if (ok) set_err(err, err_sz, "close failed on source file");
         ok = false;
     }
+    free(buf);
     if (!ok) unlink(dst);
     if (ok) {
         prog->done_files++;

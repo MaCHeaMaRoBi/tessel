@@ -201,6 +201,11 @@ int main(void) {
     write_file((std::string(region) + "/r.0.0.mca").c_str(), "1234567890");
     write_file((std::string(alpha) + "/session.lock").c_str(), "x");
     write_file((std::string(alpha) + "/extra.txt").c_str(), "extra");
+    // Larger than the 64 KiB copy chunk to exercise heap-buffered copying.
+    std::string big_payload(150000, 'A');
+    big_payload[0] = 'S';
+    big_payload[big_payload.size() - 1] = 'E';
+    write_file((std::string(alpha) + "/large.bin").c_str(), big_payload.c_str());
     write_file((std::string(beta) + "/data.bin").c_str(), "12345");
     write_file((std::string(percent) + "/level.dat").c_str(), "not gzip");
     write_file((std::string(saves) + "/notadir").c_str(), "x");
@@ -257,6 +262,8 @@ int main(void) {
     std::string b1 = std::string(backups) + "/" + id + "/world/region/r.0.0.mca";
     assert(read_file(b1.c_str()) == "1234567890");
     assert(read_file((std::string(backups) + "/" + id + "/world/extra.txt").c_str()) == "extra");
+    std::string copied_big = read_file((std::string(backups) + "/" + id + "/world/large.bin").c_str());
+    assert(copied_big == big_payload);
     WorldBackupList bl;
     memset(&bl, 0x7f, sizeof(bl));
     assert(worlds_list_backups(backups, "Alpha", &bl) == 1);
