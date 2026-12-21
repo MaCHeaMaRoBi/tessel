@@ -238,8 +238,9 @@ int main(void) {
     mc_launch_spec(&acct, "26.4", "36", "/lib/a.jar:/client.jar",
                    "/game", "/assets", "/natives", "/tmp", &spec, false);
     assert(has_opt(spec.jvm_opts, "-Dos.name=FreeBSD"));
-    assert(has_opt(spec.jvm_opts, "-Xmx1536M"));
-    assert(has_opt(spec.jvm_opts, "-XX:CompressedClassSpaceSize=256m"));
+    assert(has_opt(spec.jvm_opts, "-Xmx768M"));
+    assert(has_opt(spec.jvm_opts, "-XX:CompressedClassSpaceSize=64m"));
+    assert(has_opt(spec.jvm_opts, "-XX:ReservedCodeCacheSize=128m"));
     assert(has_opt(spec.jvm_opts, "-XX:MetaspaceSize=192m"));
     assert(has_opt(spec.jvm_opts, "-Dmax.bg.threads=3"));
     assert(has_opt(spec.jvm_opts, "-Djava.class.path=/lib/a.jar:/client.jar"));
@@ -314,6 +315,7 @@ int main(void) {
         write_file(optpath.c_str(),
             "version:5136\n"
             "ao:false\n"
+            "preferredGraphicsBackend:\"opengl\"\n"
             "graphicsPreset:\"fancy\"\n"
             "renderDistance:16\n"
             "simulationDistance:12\n"
@@ -330,6 +332,8 @@ int main(void) {
         obuf[on] = '\0';
         std::string text(obuf);
         assert(text.find("version:5136\n") != std::string::npos);
+        assert(text.find("preferredGraphicsBackend:\"vulkan\"\n") != std::string::npos);
+        assert(text.find("preferredGraphicsBackend:\"opengl\"") == std::string::npos);
         assert(text.find("graphicsPreset:\"custom\"\n") != std::string::npos);
         assert(text.find("renderDistance:6\n") != std::string::npos);
         assert(text.find("simulationDistance:5\n") != std::string::npos);
@@ -371,6 +375,7 @@ int main(void) {
         write_file(p.c_str(), "");
         assert(mc_options_apply_perf(p.c_str(), e, sizeof(e)));
         text = read_file(p.c_str());
+        assert(text.find("preferredGraphicsBackend:\"vulkan\"\n") != std::string::npos);
         assert(text.find("graphicsPreset:\"custom\"\n") != std::string::npos);
         assert(text.find("renderDistance:6\n") != std::string::npos);
         assert(text.find("maxFps:60\n") != std::string::npos);

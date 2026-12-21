@@ -161,6 +161,41 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
 
 ## Active / known issues
 
+- **26.3 OOM/VA crashes resolved on hardware (26.3 fixes not yet packaged)**:
+  - Original new-world OOM: direct-memory exhaustion (`0x80020023`) because
+    the JVM heap/class-space reservations fall back to full direct mappings.
+    `src/mc_launch.cpp` now passes `-Xmx768M`,
+    `-XX:CompressedClassSpaceSize=64m`, `-XX:ReservedCodeCacheSize=128m`,
+    `-XX:MetaspaceSize=192m`. `-Xmx768M` + small class space leave direct
+    headroom; the 128m code cache leaves the process's ~448 MiB flexible
+    mapping budget for metaspace growth and thread stacks. Hardware-confirmed
+    with 26.3: new world loaded, crafting table placed, ~14 minutes in world
+    and clean quit, no `hs_err_*`/crash report and no `0x80020023` failures.
+  - `libvulkan` VA crash: at 1024 MiB arena, `orbis_query_memory()` reported
+    the same 896 MiB RADV window as VRAM, visible VRAM and GTT; RADV sums
+    visible+GTT on FUSION so VMA saw ~1792 MiB, filled the arena with blocks and
+    starved RADV's 256 KiB shader arenas (`out of 32-bit VA for 262144
+    bytes`). Fixed in external Mesa `ac_orbis_drm.c` to split the pool between
+    VRAM/visible and GTT (sum = pool), added the pool-report and richer
+    VA-failure logs, and gated a direct/flexible mapping census behind
+    `ORBIS_MEM_CENSUS=1`. Rebuilt `libvulkan.prx`, staged it as
+    `assets/libvulkan.so.1`, and uploaded it to
+    `/data/tessel/natives/libvulkan.so.1` (SHA-256
+    `be64a98e4076a31b09f554d7def7bbcf8c1d6025df6329ebde3ba007905e3d40`).
+  - Direct-memory census on the stable run showed 4117/4608 MiB mapped and only
+    ~18 MiB direct free at steady state. Largest mappings: 1024 MiB `libvulkan`
+    arena, a second 1024 MiB arena split as 128 + 895 MiB (the embedded RADV
+    copy inside `libSDL3.so`, initialized when Minecraft tried OpenGL first),
+    and the 774 MiB Java heap. `options.txt` had
+    `preferredGraphicsBackend:"opengl"` (the game also forces OpenGL after an
+    unclean startup). Adding `preferredGraphicsBackend:"vulkan"` to
+    `PERF_OPTIONS` in `src/mc_launch.cpp` avoids the OpenGL/SDL embedded-RADV
+    arena and should leave ~1 GiB more direct headroom; the console
+    `26.3/options.txt` was patched to `"vulkan"` manually. Hardware
+    confirmation of this last option change is still pending.
+  - On-console `/data/tessel/jvm_extra.txt` still carries the same optimised
+    JVM flags for testing with the current 1.08 launcher; after a new package
+    is built/synced it can be trimmed to just the `--patch-module` line.
 - **Loading screen**: implemented for Play / Play Offline (`src/launcher_ui.h`
   `draw_loading`, `src/loading_screen.{cpp,h}`, `tessel_copy_active_framebuffer`
   in `src/text_render.cpp`): paints "tessel / Starting Minecraft..." into
@@ -218,7 +253,9 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
   syncs them to `/data/tessel/natives/` and the legacy directory on first launch
   or version change):
   - `assets/libSDL3.so` = `07c541df598f987277ebf6ab9a84338c6b770f585f547371f84f404e58d487f8`
-  - `assets/libvulkan.so.1` = `a81cd2129f9aa725f56b225c2ce7f13ad63b8ee6e6bab71d6fc1d861cf35173d`
+  - `assets/libvulkan.so.1` = `be64a98e4076a31b09f554d7def7bbcf8c1d6025df6329ebde3ba007905e3d40`
+    (26.3 heap-report fix staged after 1.08; the 1.08 package used
+    `a81cd2129f9aa725f56b225c2ce7f13ad63b8ee6e6bab71d6fc1d861cf35173d`)
   - `assets/liblwjgl.so` = `df2b78f826b3930da26e7319d487e479ad528193e881cd9820aab44c22721788`
   - `assets/libopenal.so` = `1ae5625e572e4d9110e7ec1706eea6fd2f7c478ac54c4821a9a0f6ef98020e41`
   - `assets/libGL.so.1` = `07447cabaa4ab7f5a9b87ea0bb45ea0df44b63f699df1f1f15fd3e8fa64f37bc`
@@ -297,8 +334,9 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
   `ENTER_BUTTON_ASSIGN=1`.** The system IME intercepts pad input (`0x80000000`
   Intercepted bit in `OrbisPadData.buttons`; normal button bits are masked while
   dialog is up).
-- `mc_launch.cpp`: JVM opts include `-Dos.name=FreeBSD`, `-Xmx1536M`,
-  `CompressedClassSpaceSize=256m`, `MetaspaceSize=192m`, `-Dmax.bg.threads=3`,
+- `mc_launch.cpp`: JVM opts include `-Dos.name=FreeBSD`, `-Xmx768M`,
+  `CompressedClassSpaceSize=64m`, `ReservedCodeCacheSize=128m`,
+  `MetaspaceSize=192m`, `-Dmax.bg.threads=3`,
   classpath (non-native jars + client.jar), native/tmp paths, `StackShadowPages=32`,
   `--enable-native-access=ALL-UNNAMED`,
   `--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED`, GC log, brand/version

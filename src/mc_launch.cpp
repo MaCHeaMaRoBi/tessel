@@ -306,10 +306,17 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
     std::vector<std::string> &o = out->jvm_opts;
     o.push_back("-Dos.name=FreeBSD");
     // The Orbis direct-memory pool (~4.6 GiB) backs the Java heap, compressed
-    // class space, thread stacks and native allocations alike. Keep JVM
-    // reservations modest so integrated-server thread stacks fit.
-    o.push_back("-Xmx1536M");
-    o.push_back("-XX:CompressedClassSpaceSize=256m");
+    // class space, thread stacks, native allocations and Mesa's GPU arena and
+    // GARLIC buffers alike. The Orbis JDK's heap and class-space reservations
+    // fall back to full physical direct-memory mappings when plain PROT_NONE
+    // reservations are refused, so keep them modest: 768M heap + 64m class
+    // space plus the default ~240 MiB code cache is too tight once the game
+    // creates native threads and JIT metadata during play (metaspace growth
+    // and thread stacks failed with EAGAIN). 128m code cache leaves flexible
+    // budget for metaspace and ~1 GiB direct headroom for the game.
+    o.push_back("-Xmx768M");
+    o.push_back("-XX:CompressedClassSpaceSize=64m");
+    o.push_back("-XX:ReservedCodeCacheSize=128m");
     // Raise the metadata threshold above the steady-state live metaspace
     // (~150 MiB) so loading doesn't trigger repeated 100-400 ms full GCs.
     o.push_back("-XX:MetaspaceSize=192m");
@@ -359,6 +366,11 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
 // required: with graphicsPreset set to "fancy", Options.load re-applies the
 // preset and overwrites renderDistance/simulationDistance back to 16/12.
 static const char *const PERF_OPTIONS[][2] = {
+    // Prefer Vulkan directly: trying OpenGL first (or the game's crash
+    // fallback to "opengl") makes libSDL3 initialize its own embedded RADV
+    // copy, which allocates a second 1024 MiB direct-memory arena that stays
+    // mapped after the OpenGL backend fails and is rejected.
+    {"preferredGraphicsBackend", "\"vulkan\""},
     {"graphicsPreset", "\"custom\""},
     {"renderDistance", "6"},
     {"simulationDistance", "5"},
