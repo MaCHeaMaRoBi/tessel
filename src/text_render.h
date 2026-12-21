@@ -1,8 +1,73 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 
+#ifndef LAUNCHER_HOST_PREVIEW
 #include "graphics.h"
+#endif
+
+// Decodes one codepoint from s[pos] (pos < len), advancing pos by 1..4 bytes.
+// Invalid/truncated UTF-8 consumes one byte and yields U+FFFD; never reads
+// past len. ASCII bytes decode to themselves.
+inline uint32_t tessel_utf8_next(const char *s, size_t len, size_t &pos) {
+    const unsigned char c0 = (unsigned char)s[pos];
+    if (c0 < 0x80u) {
+        pos += 1;
+        return (uint32_t)c0;
+    }
+    const size_t avail = len - pos;
+    if (c0 >= 0xC2u && c0 <= 0xDFu) {
+        if (avail >= 2) {
+            const unsigned char c1 = (unsigned char)s[pos + 1];
+            if ((c1 & 0xC0u) == 0x80u) {
+                pos += 2;
+                return ((uint32_t)(c0 & 0x1Fu) << 6) | (uint32_t)(c1 & 0x3Fu);
+            }
+        }
+        pos += 1;
+        return 0xFFFDu;
+    }
+    if (c0 >= 0xE0u && c0 <= 0xEFu) {
+        if (avail >= 3) {
+            const unsigned char c1 = (unsigned char)s[pos + 1];
+            const unsigned char c2 = (unsigned char)s[pos + 2];
+            if ((c1 & 0xC0u) == 0x80u && (c2 & 0xC0u) == 0x80u) {
+                const uint32_t cp = ((uint32_t)(c0 & 0x0Fu) << 12) |
+                                    ((uint32_t)(c1 & 0x3Fu) << 6) |
+                                    (uint32_t)(c2 & 0x3Fu);
+                if (cp >= 0x800u && !(cp >= 0xD800u && cp <= 0xDFFFu)) {
+                    pos += 3;
+                    return cp;
+                }
+            }
+        }
+        pos += 1;
+        return 0xFFFDu;
+    }
+    if (c0 >= 0xF0u && c0 <= 0xF4u) {
+        if (avail >= 4) {
+            const unsigned char c1 = (unsigned char)s[pos + 1];
+            const unsigned char c2 = (unsigned char)s[pos + 2];
+            const unsigned char c3 = (unsigned char)s[pos + 3];
+            if ((c1 & 0xC0u) == 0x80u && (c2 & 0xC0u) == 0x80u &&
+                (c3 & 0xC0u) == 0x80u) {
+                const uint32_t cp = ((uint32_t)(c0 & 0x07u) << 18) |
+                                    ((uint32_t)(c1 & 0x3Fu) << 12) |
+                                    ((uint32_t)(c2 & 0x3Fu) << 6) |
+                                    (uint32_t)(c3 & 0x3Fu);
+                if (cp >= 0x10000u && cp <= 0x10FFFFu) {
+                    pos += 4;
+                    return cp;
+                }
+            }
+        }
+        pos += 1;
+        return 0xFFFDu;
+    }
+    pos += 1;
+    return 0xFFFDu;
+}
 
 // Renders UTF-8/ASCII text with FreeType into the active Scene2D frame buffer,
 // alpha-blending each glyph coverage value over the existing pixel. The stock

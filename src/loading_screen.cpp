@@ -79,6 +79,14 @@ bool LoadingScreen::present() {
     rc = sceVideoOutSubmitFlip(video_, 0, ORBIS_VIDEO_OUT_FLIP_VSYNC, 1);
     if (rc != 0) {
         logf("loading: sceVideoOutSubmitFlip failed 0x%08x", (unsigned)rc);
+        if (registered_) {
+            sceVideoOutUnregisterBuffers(video_, 0);
+            registered_ = false;
+        }
+        if (video_ >= 0) {
+            sceVideoOutClose(video_);
+            video_ = -1;
+        }
         return false;
     }
     return true;

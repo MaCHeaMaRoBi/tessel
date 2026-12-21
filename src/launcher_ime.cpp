@@ -79,7 +79,10 @@ bool LauncherIme::ensure_ready(int user_id) {
     int32_t cd = sceCommonDialogInitialize();
     logf("launcher ime: init libime=0x%08x imeDialog=0x%08x commonDialog=0x%08x user=%d",
          (unsigned)m1, (unsigned)m2, (unsigned)cd, user_id_);
-    ready_ = (m2 == 0);
+    ready_ = (m2 == 0 && cd == 0);
+    if (!ready_)
+        logf("launcher ime: init failed (imeDialog=0x%08x commonDialog=0x%08x)",
+             (unsigned)m2, (unsigned)cd);
     return ready_;
 }
 
@@ -166,13 +169,20 @@ bool LauncherIme::tick() {
     }
     if (st != ORBIS_DIALOG_STATUS_STOPPED) {
         if (++none_runs_ < 180) return false;
-        logf("launcher ime: status %d for %d polls; closing", (int)st, none_runs_);
-        sceImeDialogTerm();
-        running_ = false;
-        accepted_ = false;
-        result_[0] = 0;
+        logf("launcher ime: status %d for %d polls; forcing close", (int)st, none_runs_);
+        sceImeDialogForceClose();
+        int32_t term = sceImeDialogTerm();
+        logf("launcher ime: timeout ForceClose+Term -> 0x%08x", (unsigned)term);
         none_runs_ = 0;
-        return true;
+        if (term == 0) {
+            running_ = false;
+            accepted_ = false;
+            result_[0] = 0;
+            return true;
+        }
+        // Keep the modal state: the system dialog may still be intercepting
+        // pad input, so do not report closed until Term succeeds.
+        return false;
     }
     none_runs_ = 0;
     OrbisDialogResult res;

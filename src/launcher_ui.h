@@ -12,9 +12,8 @@
 
 #ifdef LAUNCHER_HOST_PREVIEW
 #include "preview_scene2d.h"
-#else
-#include "text_render.h"
 #endif
+#include "text_render.h"
 
 #include "mc_version.h"
 #include "auth.h"
@@ -106,7 +105,7 @@ struct UiModel {
 
 class LauncherUI {
 public:
-    LauncherUI(Scene2D *scene, FT_Face f) : s(scene), face(f), cur_px(44) {}
+    LauncherUI(Scene2D *scene, FT_Face f) : s(scene), face(f), cur_px(-1) {}
 
     // Full frame (backdrop + UI); used by the host preview renderer.
     void draw(const UiModel &m);
@@ -348,50 +347,69 @@ private:
         bool cap_have[MAX_PX + 1];
     };
 
+    static int clamp_px(int px) {
+        if (px < 1) return 1;
+        if (px > MAX_PX) return MAX_PX;
+        return px;
+    }
+
     TextCache &cache() {
         static TextCache tc;
-        static bool zeroed = false;
-        if (!zeroed) { memset(&tc, 0, sizeof(tc)); zeroed = true; }
+        static FT_Face cache_face = NULL;
+        if (cache_face != face) {
+            memset(&tc, 0, sizeof(tc));
+            cache_face = face;
+        }
         return tc;
     }
 
     void ensure_px(int px) {
-        if (px < 1) px = 1;
-        if (px > MAX_PX) px = MAX_PX;
+        px = clamp_px(px);
+        if (!face) return;
         if (cur_px == px) return;
-        FT_Set_Pixel_Sizes(face, 0, (FT_UInt)px);
-        cur_px = px;
+        if (FT_Set_Pixel_Sizes(face, 0, (FT_UInt)px) == 0)
+            cur_px = px;
+        else
+            cur_px = -1;
     }
 
-    int glyph_adv(unsigned char ch, int px) {
-        if (px > MAX_PX) px = MAX_PX;
+    int glyph_adv(uint32_t cp, int px) {
+        px = clamp_px(px);
+        if (!face) return 0;
         TextCache &tc = cache();
-        if (tc.have[px][ch]) return tc.adv[px][ch];
+        if (cp < 128u && tc.have[px][cp]) return tc.adv[px][cp];
         ensure_px(px);
-        FT_UInt gi = FT_Get_Char_Index(face, ch);
+        FT_UInt gi = FT_Get_Char_Index(face, cp);
         int a = 0;
         if (gi != 0 && FT_Load_Glyph(face, gi, FT_LOAD_DEFAULT) == 0) {
             a = (int)(face->glyph->advance.x >> 6);
         }
-        tc.adv[px][ch] = a;
-        tc.have[px][ch] = true;
+        if (cp < 128u) {
+            tc.adv[px][cp] = a;
+            tc.have[px][cp] = true;
+        }
         return a;
     }
 
-    int text_w_n(const char *str, int len, int px) {
+    int text_w_n(const char *str, size_t len, int px) {
+        if (!str) return 0;
         int w = 0;
-        for (int i = 0; i < len && str[i]; i++)
-            w += glyph_adv((unsigned char)str[i], px);
+        size_t pos = 0;
+        while (pos < len && str[pos]) {
+            uint32_t cp = tessel_utf8_next(str, len, pos);
+            w += glyph_adv(cp, px);
+        }
         return w;
     }
 
     int text_w(const char *str, int px) {
         if (!str) return 0;
-        return text_w_n(str, (int)strlen(str), px);
+        return text_w_n(str, strlen(str), px);
     }
 
     int cap_h(int px) {
-        if (px > MAX_PX) px = MAX_PX;
+        px = clamp_px(px);
+        if (!face) return (int)(px * 72 / 100);
         TextCache &tc = cache();
         if (tc.cap_have[px]) return tc.cap[px];
         ensure_px(px);
@@ -407,7 +425,7 @@ private:
     }
 
     void text(const char *str, int x, int baseline, int px, Color col) {
-        if (!str || !str[0]) return;
+        if (!str || !str[0] || !face) return;
         ensure_px(px);
 #ifdef LAUNCHER_HOST_PREVIEW
         char buf[512];
@@ -432,24 +450,57 @@ private:
         text(str, x, baseline_vc(cy, px), px, col);
     }
 
+    static size_t utf8_prefix_within(const char *src, size_t len, size_t cap) {
+        size_t pos = 0;
+        size_t last = 0;
+        while (pos < len && src[pos]) {
+            size_t next = pos;
+            (void)tessel_utf8_next(src, len, next);
+            if (next > cap) break;
+            pos = next;
+            last = pos;
+        }
+        return last;
+    }
+
     void fit_text(const char *src, int px, int maxw, char *out, int outsz) {
-        if (outsz <= 0) return;
+        if (!out || outsz <= 0) return;
         if (!src) src = "";
-        int len = (int)strlen(src);
+        const size_t len = strlen(src);
         if (text_w_n(src, len, px) <= maxw) {
-            int n = len < outsz - 1 ? len : outsz - 1;
-            memcpy(out, src, (size_t)n);
-            out[n] = '\0';
+            const size_t last =
+                utf8_prefix_within(src, len, (size_t)(outsz - 1));
+            memcpy(out, src, last);
+            out[last] = '\0';
             return;
         }
-        int keep = len;
-        if (keep > outsz - 4) keep = outsz - 4;
-        while (keep > 0) {
-            int w = text_w_n(src, keep, px) + text_w("...", px);
-            if (w <= maxw) break;
-            keep--;
+        if (outsz < 4) {
+            const size_t last =
+                utf8_prefix_within(src, len, (size_t)(outsz - 1));
+            memcpy(out, src, last);
+            out[last] = '\0';
+            return;
         }
-        memcpy(out, src, (size_t)keep);
+        const int ell_w = text_w("...", px);
+        if (ell_w > maxw) {
+            out[0] = '\0';
+            return;
+        }
+        const size_t budget = (size_t)(outsz - 4);
+        size_t pos = 0;
+        size_t keep = 0;
+        int w = 0;
+        while (pos < len && src[pos]) {
+            const size_t start = pos;
+            const uint32_t cp = tessel_utf8_next(src, len, pos);
+            const size_t seq = pos - start;
+            if (keep + seq > budget) break;
+            const int adv = glyph_adv(cp, px);
+            if (w + adv + ell_w > maxw) break;
+            w += adv;
+            keep = pos;
+        }
+        memcpy(out, src, keep);
         out[keep] = '.';
         out[keep + 1] = '.';
         out[keep + 2] = '.';
@@ -475,27 +526,40 @@ private:
     }
 
     int tracked_w(const char *str, int px, int tracking) {
-        int n = (int)strlen(str);
-        if (n <= 0) return 0;
+        if (!str) return 0;
+        const size_t len = strlen(str);
+        size_t pos = 0;
         int w = 0;
-        for (int i = 0; i < n; i++) {
-            w += glyph_adv((unsigned char)str[i], px);
-            if (i + 1 < n) w += tracking;
+        bool first = true;
+        while (pos < len && str[pos]) {
+            const uint32_t cp = tessel_utf8_next(str, len, pos);
+            if (!first) w += tracking;
+            w += glyph_adv(cp, px);
+            first = false;
         }
         return w;
     }
 
     void text_tracked(const char *str, int x, int baseline, int px, Color col, int tracking) {
+        if (!str || !str[0] || !face) return;
         ensure_px(px);
+        const size_t len = strlen(str);
+        size_t pos = 0;
         int cx = x;
-        for (int i = 0; str[i]; i++) {
-            char ch[2] = {str[i], 0};
+        while (pos < len && str[pos]) {
+            const size_t start = pos;
+            const uint32_t cp = tessel_utf8_next(str, len, pos);
+            size_t seq = pos - start;
+            if (seq > 4) seq = 4;
+            char ch[5];
+            memcpy(ch, str + start, seq);
+            ch[seq] = '\0';
 #ifdef LAUNCHER_HOST_PREVIEW
             s->DrawText(ch, face, cx, baseline, col, col);
 #else
             tessel_draw_text_blended(s, ch, face, cx, baseline, col);
 #endif
-            cx += glyph_adv((unsigned char)str[i], px) + tracking;
+            cx += glyph_adv(cp, px) + tracking;
         }
     }
 
@@ -734,6 +798,7 @@ private:
     }
 
     void badge(const char *raw, int x, int y, bool on_blue = false, bool align_right = false) {
+        if (!raw) raw = "";
         char up[24];
         int n = 0;
         for (; raw && raw[n] && n < 23; n++)
@@ -758,7 +823,8 @@ private:
     int visible_version_rows() const { return 7; }
 
     void draw_version_list(const UiModel &m) {
-        int count = (m.version_count > 0 ? m.version_count : 0) + 1;
+        int vc = (m.version_count > 0 && m.versions) ? m.version_count : 0;
+        int count = vc + 1;
         int visible = visible_version_rows();
         int first = 0;
         if (count > visible) {
@@ -773,7 +839,7 @@ private:
             bool selected = (i == m.sel);
             row_surface(LEFT_X, y, LIST_W, rh, selected);
             int cy = y + rh / 2;
-            if (i < m.version_count) {
+            if (i < vc) {
                 const McVersion &v = m.versions[i];
                 text_fit_vc(v.id, LEFT_X + 26, cy, 24,
                             selected ? text() : text_soft(), LIST_W - 26 - 150);
@@ -797,12 +863,12 @@ private:
             round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
         }
         char info[96];
-        if (m.version_count > 0) {
+        if (vc > 0) {
             int last = first + visible;
-            if (last > m.version_count) last = m.version_count;
+            if (last > vc) last = vc;
             int shown_first = first + 1;
             snprintf(info, sizeof(info), "%d-%d of %d versions", shown_first, last,
-                     m.version_count);
+                     vc);
         } else {
             snprintf(info, sizeof(info), "No versions loaded");
         }
@@ -811,6 +877,8 @@ private:
 
     void draw_profile_list(const UiModel &m) {
         int pc = m.profiles ? m.profiles->count : 0;
+        if (pc < 0) pc = 0;
+        if (pc > MAX_LAUNCH_PROFILES) pc = MAX_LAUNCH_PROFILES;
         int active = m.profiles ? m.profiles->active : -1;
         if (active < 0 || active >= pc) active = 0;
         int count = pc + 1;
@@ -896,6 +964,7 @@ private:
 
         int count = PAGE_NITEMS[m.page];
         int y0 = 292, rh = 88, gap = 12;
+        if (count > 6) { rh = 76; gap = 10; }
         for (int i = 0; i < count; i++) {
             const Item &it = PAGE_ITEMS[m.page][i];
             char dyn[160];
@@ -1220,7 +1289,7 @@ private:
     void draw_versions(const UiModel &m) {
         int ix = RIGHT_X + 56;
         const InstallStatus *is = m.install;
-        bool sel_is_version = (m.sel < m.version_count && m.versions != NULL);
+        bool sel_is_version = (m.sel >= 0 && m.sel < m.version_count && m.versions != NULL);
 
         if (sel_is_version) {
             const McVersion &v = m.versions[m.sel];
@@ -1418,6 +1487,8 @@ private:
         int ix = RIGHT_X + 56;
         const ProfileStore *ps = m.profiles;
         int pc = ps ? ps->count : 0;
+        if (pc < 0) pc = 0;
+        if (pc > MAX_LAUNCH_PROFILES) pc = MAX_LAUNCH_PROFILES;
         int active = ps ? ps->active : -1;
         if (active < 0 || active >= pc) active = 0;
 
@@ -1592,7 +1663,7 @@ private:
 inline void LauncherUI::draw_dynamic(const UiModel &m) {
     // The left column sits directly on the backdrop and changes per page, so
     // repaint its backdrop slice; the header pill and panels are opaque.
-    draw_backdrop_region(LEFT_X - 16, 160, LEFT_W + 48, 762);
+    draw_backdrop_region(LEFT_X - 16, 160, LEFT_W + 48, FOOTER_Y - 160);
     draw_header(m);
     draw_left_column(m);
     draw_right_panel(m);
