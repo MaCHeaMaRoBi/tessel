@@ -1107,6 +1107,7 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
     } else {
         logf("play: loading screen buffer allocation failed");
     }
+    tessel_text_cache_reset();
     FT_Done_Face(*face);
     delete *scene_ptr;
     *scene_ptr = NULL;

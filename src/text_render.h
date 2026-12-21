@@ -76,6 +76,11 @@ inline uint32_t tessel_utf8_next(const char *s, size_t len, size_t &pos) {
 void tessel_draw_text_blended(Scene2D *scene, const char *text, FT_Face face,
                              int x, int baselineY, Color fg);
 
+// Drop all cached glyph bitmaps and the cached FT_Face. Call before destroying
+// the face or starting a fresh launcher UI after a game relaunch so stale
+// bitmaps from a prior face/process are never reused.
+void tessel_text_cache_reset(void);
+
 // Blits an RGBA image (4 bytes/pixel) scaled with nearest-neighbor into the
 // active Scene2D frame buffer at dst_x/dst_y/dst_w/dst_h, clipped to the
 // screen. Alpha-less screenshots are opaque; any alpha < 255 is blended over

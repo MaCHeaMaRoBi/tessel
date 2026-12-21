@@ -172,6 +172,22 @@ inline unsigned div255_u16(unsigned v) {
 
 } // namespace
 
+void tessel_text_cache_reset(void) {
+    for (unsigned i = 0; i < GLYPH_CACHE_SLOTS; i++) {
+        if (g_glyph_cache[i].bits) {
+            free(g_glyph_cache[i].bits);
+            g_glyph_cache[i].bits = NULL;
+        }
+        g_glyph_cache[i].bytes = 0;
+        g_glyph_cache[i].rows = g_glyph_cache[i].cols = g_glyph_cache[i].pitch = 0;
+        g_glyph_cache[i].left = g_glyph_cache[i].top = g_glyph_cache[i].advance = 0;
+        g_glyph_cache[i].glyph = g_glyph_cache[i].ppem = 0;
+        g_glyph_cache[i].valid = false;
+    }
+    g_glyph_cache_bytes = 0;
+    g_glyph_cache_face = NULL;
+}
+
 void tessel_draw_text_blended(Scene2D *scene, const char *text, FT_Face face,
                              int x, int baselineY, Color fg) {
     if (!scene || !text || !text[0] || !face) return;
