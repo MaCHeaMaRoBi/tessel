@@ -12,7 +12,9 @@ Package builds from 1.05 onward expect the deployed PRXs to be staged under
 launcher's `natives_sync_bundle` copies them to `/data/tessel/natives/` on first
 launch when the version stamp differs. New directories under `assets/` are not
 auto-created by the OpenOrbis `create-gp4` CLI, so keep the staged PRX files flat
-in `assets/`.
+in `assets/`. For 1.08 the affected PRXs were rebuilt from the fixed native
+sources and restaged here (SDL3, Vulkan, LWJGL modern + legacy set, GL, OpenAL,
+and JNA).
 
 ## Source files
 
@@ -117,10 +119,10 @@ headers) as `libglfw322.so`. `glfw_shim.c` resolves SDL3 symbols at runtime from
 (`assets/liblwjgl322.so`, `liblwjgl_opengl322.so`, `liblwjgl_stb322.so`, `liblwjgl_tinyfd322.so`,
 `libglfw322.so`) into that directory, alongside copies of `libGL.so.1`
 (with `glXGetProcAddress` aliases), `libopenal.so`, and `libjnidispatch.so`.
-The legacy set is merged into `main` for package/launcher version 1.07; 1.16.5
-menu/world were tested on console via direct native uploads, while the bundled
-1.07 package has not yet been rebuilt/installed and other LWJGL versions are not
-yet covered.
+The legacy set is included in package/launcher 1.07+ and rebuilt for 1.08; 1.16.5
+menu/world were tested on console via direct native uploads, the native fixes and
+bundled legacy set are hardware-confirmed for 1.08, and other LWJGL versions are
+not yet covered.
 
 ## PS4 keyboard (IME) notes
 

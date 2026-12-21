@@ -8,7 +8,7 @@ Mojang official servers.
 `main` is the active branch (the old `native-vulkan` branch was removed).
 Local `fabric-support` holds the unreleased Fabric work. The `version-compat`
 work has been merged into `main`; the current launcher/package version is
-**1.07**.
+**1.08**.
 
 ## Tessel repository / deployment status
 
@@ -19,16 +19,14 @@ Repository, package metadata, UI text, logs and runtime paths now use **Tessel**
 `https://github.com/MaCHeaMaRoBi/tessel` with fresh single-commit history; the
 old ps4mc repo remains private as remote `legacy`.
 
-Console deployment is complete for package **1.06** and rebuilt native PRXs:
-`/data/tessel` was migrated from the old data root, all path/symbol-renamed
-native PRXs were uploaded and readback-verified, `/data/tessel/jvm_extra.txt`
-points `--patch-module` at `/data/tessel/jdkpatch`, and
-`IV0000-TESS00001_00-TESSEL0000000000.pkg` is in `/data/pkg/`. A partial fresh
-26.4.1 install created during the transition was preserved at
-`/data/tessel_new_backup` (its 26.4.1 client jar was moved into
-`/data/tessel/versions/26.4.1`). The old `/data/ps4mc` path no longer exists.
-The worktree is now version **1.07**; the 1.07 package has not yet been
-rebuilt/installed (the deployed package on console remains 1.06).
+The `/data/tessel` migration and package **1.06** deployment details remain as
+previously recorded: the old `/data/ps4mc` path no longer exists, `/data/tessel/jvm_extra.txt`
+points `--patch-module` at `/data/tessel/jdkpatch`, and a partial fresh 26.4.1
+install created during the transition was preserved at `/data/tessel_new_backup`
+(its 26.4.1 client jar was moved into `/data/tessel/versions/26.4.1`). Packages
+1.06 and 1.07 were built/published; the current worktree and release version is
+**1.08**, with the rebuilt native PRXs staged locally under `assets/` for the
+package.
 
 Version-compat (merged into `main`, package/launcher version 1.07): the launcher
 reads the version JSON's `org.lwjgl:lwjgl` version and, for LWJGL 3.2.2 clients
@@ -38,11 +36,32 @@ modern native set. `natives_sync` installs the bundled legacy PRXs there
 `libglfw322.so` staged from the legacy LWJGL 3.2.2 build and the owned
 `native/src/glfw_shim.c` GLFW-over-SDL3 shim). `libGL.so.1` also exports
 `glXGetProcAddress`/`glXGetProcAddressARB` for LWJGL 3.2.x GL loading. 1.16.5
-menu/world have been tested on console with direct native uploads; hardware
-testing of the bundled 1.07 package/legacy set is pending, and other LWJGL
-versions and LWJGL 2-era versions are not yet covered.
+menu/world have been tested on console with direct native uploads; the rebuilt
+legacy PRXs are bundled in 1.08 and the native legacy set is hardware-confirmed,
+while other LWJGL versions and LWJGL 2-era versions are not yet covered.
 
-New in 1.07 (worktree; not yet rebuilt/installed as a package): loading screen
+New in 1.08: rebuilt and re-bundled native PRXs from the audited `native/src`
+fixes; hardware-confirmed:
+
+- SDL3 `libSDL3.so`: diagnostic logging gating, IME/input/Vulkan bridge
+  hardening, stub cleanup.
+- GL `libGL.so.1`: proc-address shim plus verbose GL tracing gated off by
+  default.
+- OpenAL `libopenal.so`: parameter validation, resampling and queue/locking/close
+  safety.
+- LWJGL `liblwjgl.so` and legacy `liblwjgl322.so` (plus relinked legacy set):
+  Orbis dlopen/path/dlclose registry hardening, executable libffi closure
+  allocator/free-list reuse, and `ffi_stub` version fix.
+- Vulkan `libvulkan.so.1`: loader shim and diagnostic gating.
+- JNA `libjnidispatch.so`: `errno`-backed last-error handling and ABI assertions.
+
+Shared `orbis_contract.c` atomic initializer/thread-lock state and `orbis_tls.c`
+zeroed TLS blocks were rebuilt into the affected PRXs (including the legacy
+GLFW/OpenGL/STB/TinyFD relinks). The affected PRXs are staged in `assets/`
+(gitignored) and the 1.08 version stamp makes `natives_sync` copy them into
+`/data/tessel/natives/` and `/data/tessel/natives-lwjgl/3.2.2/`.
+
+New in 1.07 (released as v1.07): loading screen
 during JVM/Minecraft startup (`src/loading_screen.{cpp,h}`,
 `tessel_copy_active_framebuffer` in `src/text_render.cpp`, shown after pressing
 Play / Play Offline; hardware confirmation pending), the merged version-compat
@@ -98,8 +117,8 @@ Profiles are auto-added for installed versions under `/data/tessel/versions/`;
 non-default profiles use separate `/data/tessel/games/<name>` folders. Launching
 older versions such as 1.16.5 still depends on Orbis JDK 25 and the PS4 native PRX
 stack being compatible with that client (the first legacy 3.2.2 native set is
-merged on `main`; 1.16.5 menu/world tested via direct native uploads, bundled
-1.07 package verification pending).
+merged on `main`; 1.16.5 menu/world tested via direct native uploads, native
+fixes and bundled 1.08 legacy set hardware-confirmed).
 
 ## Working state (confirmed on hardware)
 
@@ -115,6 +134,9 @@ merged on `main`; 1.16.5 menu/world tested via direct native uploads, bundled
   JDK's `jdk.net.ExtendedSocketOptions` checks for `"Orbis"`, so multiplayer/LAN
   discovery requires a minimal `jdk.net.BsdSocketOptions` patch class loaded via
   `--patch-module=jdk.net=/data/tessel/jdkpatch` in `/data/tessel/jvm_extra.txt`.
+- Rebuilt 1.08 native PRX fixes are hardware-confirmed: SDL3, GL, OpenAL, LWJGL
+  (modern + legacy 3.2.2), Vulkan, and JNA. The v1.08 package bundles these
+  rebuilt binaries in `assets/` and syncs them on first launch/version change.
 - Native RenderPearl Vulkan is working via RADV/Orbis (`libvulkan.so.1` PRX), VMA
   PRX and Mesa `wsi_orbis` zero-copy scan-out. In-world runs at the 60 FPS cap with
   Fancy visual toggles preserved; CPU load is roughly 1–1.5 cores in world vs 4–5
@@ -189,17 +211,22 @@ merged on `main`; 1.16.5 menu/world tested via direct native uploads, bundled
 - Logs via FTP: `/data/tessel/launcher.log`, `sdl.log`, `mesa.log`, `java.log`,
   `vk_shim.log`, `dlopen.log`, `jvm-native.log`, `gc.log`,
   `game/logs/latest.log`.
-- Current remote native files (verified by FTP readback):
-  - `/data/tessel/natives/libSDL3.so` = `02bfdb7be6e27fc5340618cf7f01874249878ed2b00d69e25a4461e149bb49c6`
-  - `/data/tessel/natives/libvulkan.so.1` = `7545dfae56d43eda7d5523895c9f1103d5d870e0d8e7442bde10d4746d8093c1`
-  - `/data/tessel/natives/liblwjgl.so` = `6ed9119c5fa21434953f53c0fb377f1a3b3b91a66066b56a6c2ded8ea779d249`
-  - `/data/tessel/natives/libopenal.so` = `d1af7f4bcbd3d72e99418e9d019fefba40814e14f9bd0e7af847a8c2670e0444`
-  - `/data/tessel/natives/libGL.so.1` = `951cb3fc7d94003330329b1fb103a9cf25f8903f7fcb6d7350327b2592f96d8a`
-  - `/data/tessel/natives/libjnidispatch.so` = `1affbc2cbf3c99900db399f30cf6ea7e8ea194121507b23fcaec5676a837c82c`
+- Bundled `assets/` native PRXs for 1.08 (staged locally, gitignored; the package
+  syncs them to `/data/tessel/natives/` and the legacy directory on first launch
+  or version change):
+  - `assets/libSDL3.so` = `35d4891eaf1652a6bd7fbb8701d1887a586b13572c72304f7325a3a568de6491`
+  - `assets/libvulkan.so.1` = `a81cd2129f9aa725f56b225c2ce7f13ad63b8ee6e6bab71d6fc1d861cf35173d`
+  - `assets/liblwjgl.so` = `df2b78f826b3930da26e7319d487e479ad528193e881cd9820aab44c22721788`
+  - `assets/libopenal.so` = `1ae5625e572e4d9110e7ec1706eea6fd2f7c478ac54c4821a9a0f6ef98020e41`
+  - `assets/libGL.so.1` = `07447cabaa4ab7f5a9b87ea0bb45ea0df44b63f699df1f1f15fd3e8fa64f37bc`
+  - `assets/libjnidispatch.so` = `38a5de51b716b81b4ac92a0b88e8f1343b92619582bb32b291f951e8ace95f24`
+  - legacy: `liblwjgl322.so` = `f97acfc4cd962a50cbfee09a22ecab1960e22dbcef1dae950570188b4c12c60b`,
+    `libglfw322.so` = `2eb2ddb37e523abf6be965203574b48a094cfe9c9964bfde9565795c9703ee60`,
+    `liblwjgl_opengl322.so` = `aaab2a1f725df16ae83cf8e5af09062cf234bcc370ed5e57020841e44052eda3`,
+    `liblwjgl_stb322.so` = `826173606092e1260b1365f91b5d53a33000694432f4727a00b5544530043bb1`,
+    `liblwjgl_tinyfd322.so` = `f9338aa0ebee22315fcc4e6bda1c14b9fa15acc18cd102ac172eb630a172d988`
   - `/data/tessel/jdkpatch/jdk/net/BsdSocketOptions.class` = `583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`
   - `/data/tessel/jvm_extra.txt` contains `--patch-module=jdk.net=/data/tessel/jdkpatch`
-  - release v1.06 package `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 = `97b40d9aab7cb641c11ab133e29df287e3b1d72fb768d96b63c069477267e5ff`
-    (including UI redesign, alpha-blended text renderer, red Home startup-time warning, clean exit, controls settings, profiles, offline rename, system-IME launcher entry, stick scroll fix, Settings -> Diagnostic logging and existing-field IME prefill; native cursor/chat/diagnostic/close fix changes are in the updated libSDL3/libvulkan PRXs above)
 
 ## Key technical facts
 
@@ -272,7 +299,7 @@ merged on `main`; 1.16.5 menu/world tested via direct native uploads, bundled
   classpath (non-native jars + client.jar), native/tmp paths, `StackShadowPages=32`,
   `--enable-native-access=ALL-UNNAMED`,
   `--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED`, GC log, brand/version
-  (`-Dminecraft.launcher.version=1.07`).
+  (`-Dminecraft.launcher.version=1.08`).
   Game args include offline/full profile fields, `--offlineDeveloperMode` in
   offline mode, `--width 1920 --height 1080`. Optional extra JVM options are read
   from `/data/tessel/jvm_extra.txt` (currently carries the `--patch-module`).
@@ -320,9 +347,9 @@ merged on `main`; 1.16.5 menu/world tested via direct native uploads, bundled
 
 ## Next steps
 
-1. Rebuild/install the 1.07 package and verify the loading screen and the bundled
-   legacy LWJGL 3.2.2 native set on hardware (1.16.5 menu/world already tested via
-   direct native uploads).
+1. Install the published v1.08 package and verify the loading screen and
+   redesigned launcher UI on hardware; the native PRX fixes and bundled legacy
+   LWJGL 3.2.2 set are hardware-confirmed.
 2. Verify redesigned launcher UI on hardware; fix any layout/readability issues.
 3. Fix main-menu Exit shutdown path if user prioritizes it (avoid post-main
    watchdog crash report and decide between clean return to launcher or graceful

@@ -25,6 +25,12 @@ Confirmed on hardware:
 - Native **RenderPearl Vulkan** rendering through Mesa RADV/Orbis WSI (`wsi_orbis`)
   with the zero-copy scan-out path; game runs at the 60 FPS cap with Fancy visual
   toggles preserved.
+- Rebuilt native PRX fixes shipped in **1.08** are hardware-confirmed: SDL3
+  (`libSDL3.so`), GL (`libGL.so.1`), OpenAL (`libopenal.so`), LWJGL
+  (`liblwjgl.so` and the legacy `liblwjgl322.so`/3.2.2 set), Vulkan
+  (`libvulkan.so.1`), and JNA (`libjnidispatch.so`). The affected 1.08 PRXs are
+  rebuilt from current sources and staged in `assets/` so package installs sync
+  the fixed versions.
 - Default **PS4 on-screen keyboard (system IME dialog)** for Minecraft text fields.
   The package `param.sfo` sets `ATTRIBUTE = 2` (Enter Button for the Common Dialog
   is Cross), so **Cross = Enter/select, Circle = Back/cancel, R2 = confirm**.
@@ -40,11 +46,12 @@ Known limitations:
   and otherwise keeps the process alive.
 - Online Play requires a Mojang-approved Entra client ID (see sign-in setup below).
 - Legacy versions: `version-compat` is merged into `main` (package/launcher
-  **1.07**). LWJGL 3.2.2 clients (1.16.5-era) use the separate
+  **1.08**). LWJGL 3.2.2 clients (1.16.5-era) use the separate
   `/data/tessel/natives-lwjgl/3.2.2/` native set (GLFW-over-SDL3 shim). 1.16.5
-  menu/world were tested on console with direct native uploads; hardware
-  verification of the bundled 1.07 legacy set remains pending, and other LWJGL
-  versions and LWJGL 2-era versions are not covered.
+  menu/world were tested on console with direct native uploads; the 1.08 package
+  bundles the rebuilt, hardware-confirmed legacy native set (LWJGL 3.2.2 plus
+  the SDL3/GL/OpenAL/JNA fixes above), and other LWJGL versions and LWJGL 2-era
+  versions are not covered.
 - Redesigned launcher UI (`src/launcher_ui.h`) with alpha-blended FreeType text
   (`src/text_render.cpp`) and the loading screen (`src/loading_screen.{cpp,h}`)
   are implemented and covered by host self-checks; hardware confirmation of the
@@ -183,8 +190,11 @@ a version stamp. Packages from 1.06 onward also bundle the Orbis OpenJDK 25
 runtime and the `jdk.net.BsdSocketOptions` patch (`assets/jre-runtime.bundle`),
 which the launcher extracts to `/data/tessel/jre/25` and `/data/tessel/jdkpatch`
 on first launch (and creates `/data/tessel/jvm_extra.txt` if missing). Launcher
-1.07 also bundles the legacy LWJGL 3.2.2 native set, synced to
-`/data/tessel/natives-lwjgl/3.2.2/`. Minecraft
+1.07+ (including 1.08) also bundles the legacy LWJGL 3.2.2 native set, synced to
+`/data/tessel/natives-lwjgl/3.2.2/`. The 1.08 package bundles the rebuilt native
+PRXs in `assets/` (SDL3, Vulkan, LWJGL and legacy set, GL, OpenAL, JNA); the
+version bump makes the launcher sync them into `/data/tessel/natives/` and the
+legacy directory. Minecraft
 game files are never bundled: they are downloaded from Mojang's official servers,
 either from **Versions** or automatically when pressing **Play**/ **Play Offline**
 for a version that is not installed yet. During development, native PRXs can
@@ -329,5 +339,5 @@ and `THIRD_PARTY_NOTICES.md`.
 ## Branches
 
 `main` is the active branch. It contains the native RenderPearl Vulkan stack,
-the merged `version-compat` legacy LWJGL 3.2.2 support, and the loading screen
-work for launcher/package version **1.07**.
+the merged `version-compat` legacy LWJGL 3.2.2 support, the loading screen
+work, and the rebuilt native PRX fixes for launcher/package version **1.08**.
