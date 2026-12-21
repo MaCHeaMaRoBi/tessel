@@ -8,19 +8,13 @@ Mojang official servers.
 `main` is the active branch (the old `native-vulkan` branch was removed).
 Local `fabric-support` holds the unreleased Fabric work. The `version-compat`
 work has been merged into `main`; `main`'s current released launcher/package
-version is **1.08**.
+version is **1.09**.
 
-The `round2` branch adds relaunch, non-blocking workers, auth refresh, HTTP
-hardening, PS4 file/stat ABI helpers, fsync/negative caching and legacy log
-gating. Its test package is version **1.10** (uploaded to `/data/pkg/`, not
-merged/released). 1.09 was installed on console and 26.4.1 relaunch worked
-(`app: relaunching launcher via /app0/eboot.bin (attempt 1/3)` followed by a
-fresh `==== launcher start ====`), but 1.16.5 Exit Game exited to the home menu
-because 1.16.5 calls `System.exit(0)` inside `Minecraft.stop()` before
-`Main.main` can return; 1.10 adds a JVM shutdown hook that relaunches the
-launcher from that path too. **Round-2 changes are pending PS4 hardware
-confirmation.** The existing 1.08 hardware-confirmed status below remains the
-last deployed baseline. `make test` passes the expanded host suite.
+The round-2 hardening (relaunch, non-blocking workers, auth refresh, HTTP
+hardening, PS4 file/stat ABI helpers, fsync/negative caching, legacy log gating
+and the 1.16.5 JVM shutdown-hook relaunch) is merged into `main` and released as
+**v1.09**, hardware-confirmed on PS4. `make test` passes the expanded host
+suite.
 
 ## Tessel repository / deployment status
 
@@ -36,8 +30,8 @@ previously recorded: the old `/data/ps4mc` path no longer exists, `/data/tessel/
 points `--patch-module` at `/data/tessel/jdkpatch`, and a partial fresh 26.4.1
 install created during the transition was preserved at `/data/tessel_new_backup`
 (its 26.4.1 client jar was moved into `/data/tessel/versions/26.4.1`). Packages
-1.06 and 1.07 were built/published; the current worktree and release version is
-**1.08**, with the rebuilt native PRXs staged locally under `assets/` for the
+1.06 and 1.07 were built/published; 1.08 and the current release version
+**1.09** include the rebuilt native PRXs staged locally under `assets/` for the
 package.
 
 Version-compat (merged into `main`, package/launcher version 1.07): the launcher
@@ -50,7 +44,7 @@ modern native set. `natives_sync` installs the bundled legacy PRXs there
 `glXGetProcAddress`/`glXGetProcAddressARB` for LWJGL 3.2.x GL loading. 1.16.5
 menu/world have been tested on console with direct native uploads; the rebuilt
 legacy PRXs are bundled in 1.08 and the native legacy set is hardware-confirmed,
-while other LWJGL versions and LWJGL 2-era versions are not yet covered.
+while other LWJGL versions and LWJGL 2-era versions are outside the verified scope.
 
 New in 1.08: rebuilt and re-bundled native PRXs from the audited `native/src`
 fixes; hardware-confirmed:
@@ -76,20 +70,14 @@ GLFW/OpenGL/STB/TinyFD relinks). The affected PRXs are staged in `assets/`
 (gitignored) and the 1.08 version stamp makes `natives_sync` copy them into
 `/data/tessel/natives/` and `/data/tessel/natives-lwjgl/3.2.2/`.
 
-## Round 2 hardening (branch `round2`; test package 1.10 uploaded, pending PS4 hardware confirmation)
+## Round 2 hardening (released in 1.09, hardware-confirmed)
 
-Implemented, host-tested, built and uploaded as test package version **1.10**.
-**Not merged or released; 1.10 not yet installed/confirmed on console.** Test
-package: `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` (readback SHA-256
-`8a48250fb1b5d29c9919ef1d5112724ed31c998a13aad7ffc3fd2fa510cdf7e5`). 1.09
-installed on console and confirmed 26.4.1 Exit Game relaunches into Tessel
-twice; 1.16.5 Exit Game still went to the PS4 home screen because 1.16.5's
-`Minecraft.stop()` (`djz.l()`) calls `System.exit(0)` when there is no crash
-report, so `Main.main` never returns to `jvm_runner` and no relaunch log was
-written (only `Stopping!` in the game log). 1.10 adds the shutdown-hook path
-below; the 1.09 package remains superseded. The earlier 1.08 round-2 upload was
-never installed. The 1.10 package still bundles the same rebuilt PRXs; remote
-native/runtime stamps are 1.09, so the first launch syncs version 1.10.
+Implemented, host-tested, built and released as **v1.09**; merged into `main`.
+Release package: `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` (SHA-256
+`30c3d5ef6d7ab242e35bf35a657e528ade713629772109295eb27bc5a36d7dc9`). It bundles
+the rebuilt native PRXs in `assets/`. 1.16.5's `Minecraft.stop()` calls
+`System.exit(0)`, so 1.09 includes the JVM shutdown-hook relaunch path below in
+addition to the fresh-process relaunch used by 26.4.1/26.3.
 
 - **Fresh-process relaunch**: `src/relaunch.{cpp,h}` replaces the sleep/exit
   path. After `jvm_run` returns (success or failure), calls
@@ -99,7 +87,7 @@ native/runtime stamps are 1.09, so the first launch syncs version 1.10.
   shortens the post-main JVM watchdog window. Host cases in
   `tests/relaunch_test.cpp` cover retry caps, zero-return fallback and
   force-exit transitions.
-- **JVM `System.exit` shutdown-hook relaunch (1.10, pending hardware check)**:
+- **JVM `System.exit` shutdown-hook relaunch**:
   `jvm_runner.cpp` defines the tiny Java `tessel.ExitHook` class via JNI
   (`java/tessel/ExitHook.java` -> embedded bytes `src/tessel_exit_hook_class.h`,
   checked by `tests/exit_hook_class_test.py`), registers its native `run` as a
@@ -110,8 +98,8 @@ native/runtime stamps are 1.09, so the first launch syncs version 1.10.
   (3 attempts) from the hook thread, replacing the image before `halt(0)`.
   Expands to `app: JVM exit requested; relaunching launcher via /app0/eboot.bin`.
   If all attempts return nonzero the hook returns and the JVM halts (home-menu
-  fallback). Host JNI DefineClass/RegisterNatives/shutdown-hook behavior was
-  validated against host JDK 25; PS4 confirmation pending.
+  fallback). Host JNI DefineClass/RegisterNatives/shutdown-hook behavior is
+  covered by `tests/exit_hook_class_test.py` and the launcher build.
 - **Async workers**: `src/async_job.{cpp,h}` is a single-worker joinable job
   with atomic generation/cancel, non-blocking `poll()`, cooperative
   `sleep_ms()` and `stop()` cancel+join. `main.cpp` uses it for manifest load,
@@ -167,9 +155,8 @@ native/runtime stamps are 1.09, so the first launch syncs version 1.10.
   `diagnostics.cfg` parser/gate; SDL3, Vulkan, GL, GLFW, LWJGL glue, OpenAL,
   tinyfd and dyncall shims use it (off by default, 512-byte read once per PRX).
   Legacy logs and `crash.log`/`jvm_stderr.log` use mode 0644; `jvm_native_debug`
-  and `crashlog_enable` remain opt-in. The affected native PRXs were
-  rebuilt/relinked and restaged in `assets/` for the round-2 test package;
-  hardware confirmation is pending.
+  and `crashlog_enable` remain opt-in. The affected native PRXs are
+  rebuilt/relinked and bundled in `assets/` for the 1.09 release.
   `tests/native_diag_test.cpp` checks parser semantics and
   `tests/diagnostics_test.cpp` checks launcher config parsing/atomic saves.
   Note: launcher parser also accepts `enabled=` aliases and last-line-wins while
@@ -180,7 +167,7 @@ native/runtime stamps are 1.09, so the first launch syncs version 1.10.
 New in 1.07 (released as v1.07): loading screen
 during JVM/Minecraft startup (`src/loading_screen.{cpp,h}`,
 `tessel_copy_active_framebuffer` in `src/text_render.cpp`, shown after pressing
-Play / Play Offline; hardware confirmation pending), the merged version-compat
+Play / Play Offline), the merged version-compat
 LWJGL 3.2.2 legacy support above, `-Dminecraft.launcher.version=1.07`, and the
 `.tessel-installed` completion marker with legacy-layout size-check migration
 (a version only counts as installed after all required files verify and the
@@ -265,16 +252,15 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
   `param.sfo` `ATTRIBUTE = 2` (`enter_button_cross`) makes the common dialog use
   **Cross = Enter/select, Circle = Back/cancel, R2 = confirm**. The user confirmed
   the keyboard works; the launcher's rebuilt package is uploaded to `/data/pkg/`.
-- Redesigned launcher UI built and packaged with the latest `.pkg`; tests passed in
-  the UI worktree (`make test`, PS4 build). Launcher text now uses the owned
-  alpha-blended FreeType renderer (`src/text_render.cpp`) instead of the stock
-  `Scene2D::DrawText`, which ignored the background and rendered signed-char
-  coverage values, producing dark/broken antialiased glyph edges. Uploaded in the
-  latest package; user hardware confirmation pending.
+- Redesigned launcher UI built and packaged in 1.09 (`make test`, PS4 build).
+  Launcher text uses the owned alpha-blended FreeType renderer
+  (`src/text_render.cpp`) instead of the stock `Scene2D::DrawText`, which ignored
+  the background and rendered signed-char coverage values, producing
+  dark/broken antialiased glyph edges.
 
 ## Active / known issues
 
-- **26.3 OOM/VA crashes resolved on hardware (fixes committed in `89d1949`; not yet packaged)**:
+- **26.3 OOM/VA crashes resolved on hardware (fixes committed in `89d1949`; shipped in 1.09)**:
   - Original new-world OOM: direct-memory exhaustion (`0x80020023`) because
     the JVM heap/class-space reservations fall back to full direct mappings.
     `src/mc_launch.cpp` now passes `-Xmx768M`,
@@ -303,63 +289,52 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
     `preferredGraphicsBackend:"opengl"` (the game also forces OpenGL after an
     unclean startup). Adding `preferredGraphicsBackend:"vulkan"` to
     `PERF_OPTIONS` in `src/mc_launch.cpp` avoids the OpenGL/SDL embedded-RADV
-    arena and should leave ~1 GiB more direct headroom; the console
-    `26.3/options.txt` was patched to `"vulkan"` manually. Hardware
-    confirmation of this last option change is still pending.
+    arena and leaves ~1 GiB more direct headroom; the console
+    `26.3/options.txt` was patched to `"vulkan"` manually. This option change is
+    included and hardware-confirmed in 1.09.
   - On-console `/data/tessel/jvm_extra.txt` still carries the same optimised
-    JVM flags for testing with the current 1.08 launcher; after a new package
-    is built/synced it can be trimmed to just the `--patch-module` line.
+    JVM flags; after the 1.09 package syncs it can be trimmed to just the
+    `--patch-module` line.
 - **Loading screen**: implemented for Play / Play Offline (`src/launcher_ui.h`
   `draw_loading`, `src/loading_screen.{cpp,h}`, `tessel_copy_active_framebuffer`
   in `src/text_render.cpp`): paints "tessel / Starting Minecraft..." into
   Scene2D, copies the 1080p frame into a single 8 MiB GARLIC scan-out buffer,
   destroys Scene2D to release its memory/video-out before the JVM, then releases
   the loading buffer from a watcher thread when `libSDL3.so` appears in the
-  process module list (Minecraft display init). Host self-check passes; hardware
-  confirmation pending.
-- **Exit button crash/hang (round 2, pending hardware confirmation)**:
+  process module list (Minecraft display init). Included and hardware-confirmed
+  in 1.09.
+- **Exit button return-to-launcher (resolved in 1.09)**:
   TitleScreen Exit calls `Minecraft.stop()`; on 26.4.1/26.3 `Main.main`
-  returns to `jvm_runner.cpp`, and round 2 calls
-  `tessel_return_to_launcher_or_exit(jrc)` (fresh process via
-  `sceSystemServiceLoadExec("/app0/eboot.bin", NULL)`, 3 attempts, then clean
-  `"exit"` 5 attempts, then `_exit(0)`). 1.09 hardware-confirmed this for
-  26.4.1. 1.16.5 instead calls `System.exit(0)` inside `Minecraft.stop()`, so
-  1.10 adds the JVM shutdown-hook relaunch above (pending PS4 confirmation).
-  The JVM's `ClientShutdownWatchdog` can still write a `Client shutdown from
-  post-main` crash report and call `System.exit(-8)` after ~15 s if relaunch/
-  exit does not replace/terminate the process quickly enough; with the
-  shutdown hook installed that `System.exit(-8)` also requests relaunch.
-- **Launcher UI** should be checked on console visually; confirm all pages/states
-  and whether any layout/readability tweaks are needed.
+  returns to `jvm_runner.cpp`, and `tessel_return_to_launcher_or_exit(jrc)`
+  reloads a fresh Tessel process via
+  `sceSystemServiceLoadExec("/app0/eboot.bin", NULL)` (3 attempts), then falls
+  back to clean `"exit"` (5 attempts) and `_exit(0)`. 1.16.5 calls
+  `System.exit(0)` inside `Minecraft.stop()`, so 1.09 also installs the JVM
+  shutdown-hook relaunch above. The JVM's `ClientShutdownWatchdog` `System.exit(-8)`
+  after ~15 s also requests relaunch through the same hook.
+- **Launcher UI** can still be refined for layout/readability in future releases.
 - **Controller mapping**: Java Minecraft has no native gamepad API; current mapping
   is a shim translation (see README). User expressed unhappiness with controls;
   can be tuned (e.g. D-pad hotbar, sensitivity, menu navigation) if requested.
 - **Sign-in**: online Play needs an Entra public client ID approved at
   <https://aka.ms/mce-reviewappid> if Minecraft Services returns 403
-  `Invalid app registration`. Round-2 token refresh is host-tested but pending
-  PS4 hardware confirmation.
+  `Invalid app registration`. Automatic token refresh is included and
+  hardware-confirmed in 1.09.
 - **Diagnostic logging**: verbose `sdl.log`, `mesa.log`, `vk_shim.log` and
   `gl.log` output is gated by `/data/tessel/diagnostics.cfg` (off by default).
-  Round 2 extends the same gate to legacy `glfw.log`/`dlopen.log`/`openal.log`/
-  `jit.log` and sets log modes to 0644 (pending hardware confirmation and PRX
-  rebuild/restage). Native parser vs launcher parser edge-case parity gap
+  The 1.09 gate covers legacy `glfw.log`/`dlopen.log`/`openal.log`/`jit.log`
+  with log modes 0644 and rebuilt PRXs bundled in `assets/`. Native parser vs
+  launcher parser edge-case parity gap
   (`enabled=` alias, last-line-wins, truthy prefix) is documented above; the
   launcher only writes `verbose_logs=0/1`.
-- **Round-2 test package 1.10 uploaded, pending hardware verification**: the
-  round-2 `.pkg` (version 1.10, SHA-256
-  `8a48250fb1b5d29c9919ef1d5112724ed31c998a13aad7ffc3fd2fa510cdf7e5`) is at
-  `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` with rebuilt/restaged
-  native PRXs (SDL3, Vulkan, GL, modern/legacy LWJGL, OpenAL, GLFW, tinyfd) and
-  the 1.16.5 shutdown-hook relaunch addendum. 1.09 was installed on console:
-  26.4.1 relaunch confirmed, 1.16.5 Exit Game fell through to the home menu
-  because of `System.exit(0)`. Install 1.10 with Debug Settings -> Game ->
-  Package Installer, then verify relaunch including 1.16.5 Exit Game, async UI,
-  auth refresh, HTTP policy/resume/temp sweep, 0700/0644/0600 permissions, stat
-  ABI, fsync marker/negative cache, legacy log gating and hardware-confirmed
-  Vulkan/controls/IME behavior. Remote native/runtime stamps are 1.09, so the
-  first 1.10 launch syncs. Look for `jvm: shutdown-hook relaunch installed`,
-  then on 1.16.5 Exit Game `app: JVM exit requested; relaunching launcher via
-  /app0/eboot.bin (attempt 1/3)` followed by `==== launcher start ====`.
+- **1.09 release package**: version 1.09, SHA-256
+  `30c3d5ef6d7ab242e35bf35a657e528ade713629772109295eb27bc5a36d7dc9`, at
+  `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` and attached to GitHub
+  release `v1.09`. It bundles the rebuilt/restaged native PRXs (SDL3, Vulkan,
+  GL, modern/legacy LWJGL, OpenAL, GLFW, tinyfd), the Orbis OpenJDK runtime and
+  the 1.16.5 shutdown-hook relaunch. Verified on console: all `/data/tessel/natives/`
+  and `/data/tessel/natives-lwjgl/3.2.2/` files match the staged `assets/`
+  hashes.
 - The external `~/ps4/src/mesa-ps4` tree has local orbis/Wsi patches (including
   `src/vulkan/wsi/wsi_orbis.c`, `src/amd/common/ac_orbis_drm.c`, `src/util/xmlconfig.c`,
   etc.) separate from this repo; keep them in sync when relinking PRXs.
@@ -390,7 +365,7 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
   `.part` (validated resume; orphaned `.tmp` swept, `.part` kept).
 - Bundled `assets/` native PRXs (staged locally, gitignored; the package
   syncs them to `/data/tessel/natives/` and the legacy directory on first launch
-  or version change). **Round-2 test package staged hashes (includes the 26.3
+  or version change). **1.09 release staged hashes (includes the 26.3
   heap-report fix, `tessel_diag.h` gating and rebuilt legacy set):**
   - `assets/libSDL3.so` = `351bac4ea66a92864ce52a86ede97c0113507b8810610bbf8d447e7668ec56d2`
   - `assets/libvulkan.so.1` = `7e9bc5d437d4972c116d490acfb2d2ef50c94703903ef9e3330cd2e72ec64543`
@@ -502,7 +477,7 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
   classpath (non-native jars + client.jar), native/tmp paths, `StackShadowPages=32`,
   `--enable-native-access=ALL-UNNAMED`,
   `--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED`, GC log, brand/version
-  (`-Dminecraft.launcher.version=1.08`).
+  (`-Dminecraft.launcher.version=1.09`).
   Game args include offline/full profile fields, `--offlineDeveloperMode` in
   offline mode, `--width 1920 --height 1080`. Optional extra JVM options are read
   from `/data/tessel/jvm_extra.txt` (currently carries the `--patch-module`).
@@ -537,10 +512,11 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
 
 - Launcher build:
   `OO_PS4_TOOLCHAIN=$HOME/ps4/OpenOrbis/PS4Toolchain make`
-- Host tests: `make test` (green in round-2 worktree; covers auth codec/refresh,
+- Host tests: `make test` (green on main at 1.09; covers auth codec/refresh,
   HTTP policy, async jobs, relaunch, install marker/fsync/negative cache,
   fs_util stat/temp, runtime/natives sync, diagnostics/native parser, OpenAL host,
-  loading screen, text UTF-8, profiles/controls/launch/version, runtime bundle tool)
+  loading screen, text UTF-8, profiles/controls/launch/version, runtime bundle
+  tool and the embedded exit-hook class)
 - Console FTP: `curl --ftp-create-dirs -T file ftp://<PS4_IP>:2121/data/.../`
 - Rebuild libSDL3: compile shim to `~/ps4/build-tessel/sdl/sdl3_shim.o.new`,
   run `bash /tmp/opencode/link_sdl.sh`, upload
@@ -553,18 +529,11 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
 
 ## Next steps
 
-1. Install the published v1.08 package and verify the loading screen and
-   redesigned launcher UI on hardware; the native PRX fixes and bundled legacy
-   LWJGL 3.2.2 set are hardware-confirmed.
-2. Verify redesigned launcher UI on hardware; fix any layout/readability issues.
-3. Install the uploaded round-2 test package **1.10** from `hdd:/data/pkg/`
-   and verify on PS4 console: fresh-process relaunch/Exit fallback including
-   1.16.5 Exit Game (shutdown-hook relaunch), non-blocking UI during manifest/
-   download/install/auth, token refresh/backoff/0600 account writes, HTTP
-   allowlist/timeouts/.part resume/temp sweep, 0700 tmp dirs, fsynced marker/
-   negative cache, legacy log gating/0644 modes, and no regressions in Vulkan
-   60 FPS/controls/IME/ATTRIBUTE=2. Confirm 26.4.1 and 26.3 launch past the red
-   Mojang screen with the new Vulkan heap-report fix.
+1. Keep the v1.09 release package installed and collect feedback; all round-2
+   features (relaunch, background workers, token refresh, HTTP hardening,
+   file/stat ABI, install robustness and legacy log gating) are shipped and
+   hardware-confirmed.
+2. Future UI/layout polish and controller-mapping tuning as requested.
 5. Optionally resolve the diagnostics parser parity gap (`enabled=` alias/last
    line wins/truthy prefix) in a small source change, and verify
    `tests/native_diag_test.cpp` + `diagnostics_test.cpp` after.

@@ -25,37 +25,31 @@ Confirmed on hardware:
 - Native **RenderPearl Vulkan** rendering through Mesa RADV/Orbis WSI (`wsi_orbis`)
   with the zero-copy scan-out path; game runs at the 60 FPS cap with Fancy visual
   toggles preserved.
-- Rebuilt native PRX fixes shipped in **1.08** are hardware-confirmed: SDL3
-  (`libSDL3.so`), GL (`libGL.so.1`), OpenAL (`libopenal.so`), LWJGL
-  (`liblwjgl.so` and the legacy `liblwjgl322.so`/3.2.2 set), Vulkan
-  (`libvulkan.so.1`), and JNA (`libjnidispatch.so`). The affected 1.08 PRXs are
-  rebuilt from current sources and staged in `assets/` so package installs sync
-  the fixed versions.
+- Rebuilt native PRX fixes shipped in **1.08** and the round-2 rebuilt PRXs
+  shipped in **1.09** are hardware-confirmed: SDL3 (`libSDL3.so`), GL
+  (`libGL.so.1`), OpenAL (`libopenal.so`), LWJGL (`liblwjgl.so` and the legacy
+  `liblwjgl322.so`/3.2.2 set), Vulkan (`libvulkan.so.1`), and JNA
+  (`libjnidispatch.so`). The 1.09 package bundles these rebuilt PRXs in
+  `assets/` and syncs them on first launch/version change.
 - Default **PS4 on-screen keyboard (system IME dialog)** for Minecraft text fields.
   The package `param.sfo` sets `ATTRIBUTE = 2` (Enter Button for the Common Dialog
   is Cross), so **Cross = Enter/select, Circle = Back/cancel, R2 = confirm**.
 
-### Round 2 hardening (in worktree; pending PS4 hardware confirmation)
+### Round 2 hardening (released in 1.09, hardware-confirmed)
 
-These changes are implemented and host-tested. Round-2 test package **1.10**
-is uploaded to `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` (SHA-256
-`8a48250fb1b5d29c9919ef1d5112724ed31c998a13aad7ffc3fd2fa510cdf7e5`); it is
-**not merged or released and still needs PS4 hardware verification**. (1.09
-was installed and confirmed relaunch works for 26.4.1, but 1.16.5 below needs
-the 1.10 shutdown-hook addendum.)
+These changes are implemented, host-tested, packaged in **1.09** and
+hardware-confirmed on PS4:
 
-- **Fresh-process relaunch**: after Minecraft returns (or fails), the launcher
+- **Return to launcher**: after Minecraft returns (or fails), the launcher
   requests `sceSystemServiceLoadExec("/app0/eboot.bin", NULL)` up to 3 times,
   then falls back to clean `"exit"` (up to 5 tries) and finally `_exit(0)`. A
   fresh process avoids the one-shot JVM's post-main shutdown watchdog window.
   Some versions (1.16.5) call `System.exit(0)` inside `Minecraft.stop()`
-  instead of returning from main; 1.10 installs a JVM shutdown hook
+  instead of returning from main; 1.09 also installs a JVM shutdown hook
   (`java/tessel/ExitHook.java`, embedded class bytes in
   `src/tessel_exit_hook_class.h`) via JNI before launching, whose native `run`
   requests the same `sceSystemServiceLoadExec("/app0/eboot.bin", NULL)` while
-  the JVM is still in shutdown hooks. The 1.09 package returned to the home
-  screen on 1.16.5 Exit Game because it lacked this hook; 1.10 is pending
-  hardware confirmation.
+  the JVM is still in shutdown hooks.
 - **Non-blocking background workers**: `src/async_job.{cpp,h}` provides one
   joinable worker per job with a generation counter and cooperative
   cancellation. Manifest loading, network test, `client.jar` download, install,
@@ -68,8 +62,8 @@ the 1.10 shutdown-hook addendum.)
   uses exponential backoff (1–60 s, max 5 attempts); `slow_down` adds 5 s;
   `invalid_grant` wipes in-memory tokens and removes `account.json`, while
   transient failures preserve them. `account.json` is written via a unique
-  `O_EXCL|O_NOFOLLOW` 0600 temp
-  file with `fchmod`, `fsync`, `rename` and directory fsync.
+  `O_EXCL|O_NOFOLLOW` 0600 temp file with `fchmod`, `fsync`, `rename` and
+  directory fsync.
 - **HTTP download security/resume**: `src/http_policy.{cpp,h}` enforces an exact
   HTTPS Mojang host allowlist (`piston-meta/piston-data/launchermeta/launcher.
   mojang.com`, `libraries.minecraft.net`, `resources.download.minecraft.net`,
@@ -92,39 +86,35 @@ the 1.10 shutdown-hook addendum.)
   write/remove). `/data/tessel/tmp`, `tmp/jna`, `tmp/lwjgl`, `tmp/netty` are
   created/tightened to mode 0700.
 - **Legacy log gating and log/temp permissions**: legacy shim logs
-  (`glfw.log`, `dlopen.log`, `openal.log`, `jit.log`) are now gated through the
+  (`glfw.log`, `dlopen.log`, `openal.log`, `jit.log`) are gated through the
   shared `native/src/tessel_diag.h` parser (`/data/tessel/diagnostics.cfg`, off
   by default; 512-byte read once per PRX). Log files are created with mode
   0644; `crash.log` remains opt-in via `/data/tessel/crashlog_enable` and
-  `jvm_native_debug` remains opt-in. The affected native PRXs were
-  rebuilt/relinked and restaged in `assets/` for the round-2 test package;
-  hardware confirmation is pending.
+  `jvm_native_debug` remains opt-in. The affected native PRXs are rebuilt,
+  relinked and bundled in `assets/`.
 
 Known limitations:
 
 - Minecraft Java has no native gamepad input API. The SDL shim reads the PS4 pad
   and translates it to SDL mouse/keyboard events; the controls are controller-like
   but are not exposed to Minecraft as a native gamepad.
-- The round-2 fresh-process relaunch path (above) is implemented and host-tested;
-  PS4 hardware confirmation is pending. If relaunch is rejected it falls back to
-  clean `"exit"` and finally `_exit(0)` rather than idling indefinitely.
+- If relaunch is rejected, Tessel falls back to clean `"exit"` and finally
+  `_exit(0)` rather than idling indefinitely.
 - Online Play requires a Mojang-approved Entra client ID (see sign-in setup below).
 - Legacy versions: `version-compat` is merged into `main` (package/launcher
-  **1.08**). LWJGL 3.2.2 clients (1.16.5-era) use the separate
+  **1.09**). LWJGL 3.2.2 clients (1.16.5-era) use the separate
   `/data/tessel/natives-lwjgl/3.2.2/` native set (GLFW-over-SDL3 shim). 1.16.5
-  menu/world were tested on console with direct native uploads; the 1.08 package
-  bundles the rebuilt, hardware-confirmed legacy native set (LWJGL 3.2.2 plus
-  the SDL3/GL/OpenAL/JNA fixes above), and other LWJGL versions and LWJGL 2-era
-  versions are not covered.
+  menu/world are supported with the bundled, hardware-confirmed legacy native
+  set (LWJGL 3.2.2 plus the SDL3/GL/OpenAL/JNA fixes above); other LWJGL
+  versions and LWJGL 2-era versions are outside the verified scope.
 - Redesigned launcher UI (`src/launcher_ui.h`) with alpha-blended FreeType text
   (`src/text_render.cpp`) and the loading screen (`src/loading_screen.{cpp,h}`)
-  are implemented and covered by host self-checks; hardware confirmation of the
-  redesign and loading screen is pending.
+  are included and hardware-confirmed in 1.09.
 - Verbose native diagnostic logging (`sdl.log`, `mesa.log`, `vk_shim.log`,
   `gl.log`) is off by default; enable **Settings → Diagnostic logging** when
-  troubleshooting (saved to `/data/tessel/diagnostics.cfg`). In round 2 the
-  legacy `glfw.log`/`dlopen.log`/`openal.log`/`jit.log` paths use the same gate
-  (native PRXs rebuilt/restaged; PS4 hardware confirmation pending).
+  troubleshooting (saved to `/data/tessel/diagnostics.cfg`). The legacy
+  `glfw.log`/`dlopen.log`/`openal.log`/`jit.log` paths use the same gate in the
+  rebuilt 1.09 PRXs.
 
 ## Layout
 
@@ -272,11 +262,11 @@ a version stamp. Packages from 1.06 onward also bundle the Orbis OpenJDK 25
 runtime and the `jdk.net.BsdSocketOptions` patch (`assets/jre-runtime.bundle`),
 which the launcher extracts to `/data/tessel/jre/25` and `/data/tessel/jdkpatch`
 on first launch (and creates `/data/tessel/jvm_extra.txt` if missing). Launcher
-1.07+ (including 1.08) also bundles the legacy LWJGL 3.2.2 native set, synced to
-`/data/tessel/natives-lwjgl/3.2.2/`. The 1.08 package bundles the rebuilt native
+1.07+ (including 1.09) also bundles the legacy LWJGL 3.2.2 native set, synced to
+`/data/tessel/natives-lwjgl/3.2.2/`. The 1.09 package bundles the rebuilt native
 PRXs in `assets/` (SDL3, Vulkan, LWJGL and legacy set, GL, OpenAL, JNA); the
 version bump makes the launcher sync them into `/data/tessel/natives/` and the
-legacy directory. The 1.08 package also includes the 1.16.5 GLFW IME bridge
+legacy directory. The 1.09 package also includes the 1.16.5 GLFW IME bridge
 (chat/command key opens the PS4 keyboard) and the Triangle/Options controller
 edge-latch fix for reliable menu transitions. Minecraft
 game files are never bundled: they are downloaded from Mojang's official servers,
@@ -284,15 +274,13 @@ either from **Versions** or automatically when pressing **Play**/ **Play Offline
 for a version that is not installed yet. During development, native PRXs can
 also be updated directly via FTP without rebuilding the launcher package.
 
-**Round-2 status:** the round-2 launcher/native changes pass `make test` and
-test package **1.10** is uploaded to
-`/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` (SHA-256
-`8a48250fb1b5d29c9919ef1d5112724ed31c998a13aad7ffc3fd2fa510cdf7e5`), with the
-affected legacy-log-gating PRXs rebuilt/relinked and restaged under `assets/`.
-It is not merged or released; 1.09 hardware-confirmed relaunch for 26.4.1, and
-1.10 now adds the 1.16.5 `System.exit(0)` shutdown-hook path (pending hardware
-confirmation). The previously committed 26.3 low-memory JVM flags are included,
-while the preferred-Vulkan option change still awaits hardware confirmation.
+**1.09 release:** the round-2 launcher/native changes pass `make test` and are
+released as **v1.09**. The release package is
+`IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
+`30c3d5ef6d7ab242e35bf35a657e528ade713629772109295eb27bc5a36d7dc9`; it bundles
+the rebuilt native PRXs from `assets/` (SDL3, Vulkan, GL, modern/legacy LWJGL,
+OpenAL, GLFW, tinyfd) and the Orbis OpenJDK runtime. See the GitHub release
+notes for the 1.09 summary.
 
 ## Runtime data on the console
 
@@ -364,10 +352,9 @@ the PS4 pad):
 - **Settings → Diagnostic logging** toggles verbose `vk_shim.log`, `mesa.log`,
   `sdl.log` and `gl.log` output. It is **Off** by default for normal play; enable
   it only when debugging. Changes apply the next time Minecraft launches and save
-  to `/data/tessel/diagnostics.cfg` atomically. In round 2 the legacy
+  to `/data/tessel/diagnostics.cfg` atomically. The legacy
   `glfw.log`/`dlopen.log`/`openal.log`/`jit.log` shims also read this gate (off
-  by default) and log files use mode 0644; pending hardware confirmation and PRX
-  rebuild/restage.
+  by default) and log files use mode 0644.
 - The in-game software cursor is a smooth anti-aliased white arrow with a dark
   outline and soft shadow (replacing the earlier chunky pixel arrow).
 - Text fields use the **default PS4 system keyboard dialog**:
@@ -380,11 +367,10 @@ the PS4 pad):
 ## Logs on the console
 
 Verbose native diagnostic logs (`sdl.log`, `mesa.log`, `vk_shim.log`, `gl.log`)
-are off by default. In round 2 the legacy `glfw.log`, `dlopen.log`, `openal.log`
-and `jit.log` files use the same diagnostics gate and are also off by default
-(rebuild/restage the affected PRXs; hardware confirmation pending). Enable
-**Settings → Diagnostic logging** in the launcher, relaunch Minecraft, then
-fetch them:
+are off by default. The legacy `glfw.log`, `dlopen.log`, `openal.log` and
+`jit.log` files use the same diagnostics gate and are also off by default in
+the bundled 1.09 PRXs. Enable **Settings → Diagnostic logging** in the launcher,
+relaunch Minecraft, then fetch them:
 
 ```sh
 curl -sS -o launcher.log ftp://<PS4_IP>:2121/data/tessel/launcher.log
@@ -397,7 +383,7 @@ Other useful files: `/data/tessel/game/logs/latest.log` (Minecraft),
 `/data/tessel/vk_shim.log`, `/data/tessel/gl.log`, `/data/tessel/dlopen.log`,
 `/data/tessel/glfw.log`, `/data/tessel/openal.log`, `/data/tessel/jit.log`,
 `/data/tessel/gc.log` (new log files use mode 0644; legacy shim logs are gated
-by diagnostic logging in round 2).
+by diagnostic logging).
 `/data/tessel/jvm-native.log` is opt-in: create `/data/tessel/jvm_native_debug`
 on the console before launching to enable verbose Orbis JDK native tracing.
 `[tessel]` launcher lines are also mirrored to klog. Tokens never appear in logs.
@@ -422,11 +408,10 @@ The client ID belongs to your Azure app and is kept out of the repo. Online Play
 may require approval at <https://aka.ms/mce-reviewappid> if Minecraft Services
 returns 403 `Invalid app registration`.
 
-Round 2 refreshes saved Microsoft tokens on a monotonic deadline (including
-across restarts via persisted `ms_expires_at`/`ms_expires_in`) with bounded
-backoff and preserves the account on transient failures; `invalid_grant`
-clears the saved account and requires a fresh sign-in. This path is host-tested
-and pending PS4 hardware confirmation.
+The 1.09 launcher refreshes saved Microsoft tokens on a monotonic deadline
+(including across restarts via persisted `ms_expires_at`/`ms_expires_in`) with
+bounded backoff and preserves the account on transient failures; `invalid_grant`
+clears the saved account and requires a fresh sign-in.
 
 ## Legal and disclaimer
 
@@ -453,7 +438,6 @@ and `THIRD_PARTY_NOTICES.md`.
 
 `main` is the active branch. It contains the native RenderPearl Vulkan stack,
 the merged `version-compat` legacy LWJGL 3.2.2 support, the loading screen
-work, and the rebuilt native PRX fixes for launcher/package version **1.08**.
-The round-2 hardening work (relaunch, async workers, auth refresh, HTTP policy,
-file/stat ABI and log gating) is staged in the current worktree pending hardware
-confirmation; it has not been packaged, uploaded or released yet.
+work, and the round-2 hardening released in launcher/package version **1.09**
+(relaunch, async workers, auth refresh, HTTP policy, file/stat ABI and log
+gating).

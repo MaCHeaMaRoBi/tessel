@@ -12,7 +12,7 @@ Package builds from 1.05 onward expect the deployed PRXs to be staged under
 launcher's `natives_sync_bundle` copies them to `/data/tessel/natives/` on first
 launch when the version stamp differs. New directories under `assets/` are not
 auto-created by the OpenOrbis `create-gp4` CLI, so keep the staged PRX files flat
-in `assets/`. For 1.08 the affected PRXs were rebuilt from the fixed native
+in `assets/`. For 1.09 the affected PRXs were rebuilt from the fixed native
 sources and restaged here (SDL3, Vulkan, LWJGL modern + legacy set, GL, OpenAL,
 and JNA).
 
@@ -120,10 +120,10 @@ headers) as `libglfw322.so`. `glfw_shim.c` resolves SDL3 symbols at runtime from
 (`assets/liblwjgl322.so`, `liblwjgl_opengl322.so`, `liblwjgl_stb322.so`, `liblwjgl_tinyfd322.so`,
 `libglfw322.so`) into that directory, alongside copies of `libGL.so.1`
 (with `glXGetProcAddress` aliases), `libopenal.so`, and `libjnidispatch.so`.
-The legacy set is included in package/launcher 1.07+ and rebuilt for 1.08; 1.16.5
-menu/world were tested on console via direct native uploads, the native fixes and
-bundled legacy set are hardware-confirmed for 1.08, and other LWJGL versions are
-not yet covered.
+The legacy set is included in package/launcher 1.07+ and rebuilt for 1.09;
+1.16.5 menu/world are supported with the native fixes and bundled legacy set
+(hardware-confirmed in 1.09); other LWJGL versions are outside the verified
+scope.
 
 ## PS4 keyboard (IME) notes
 
@@ -168,9 +168,8 @@ changes.
   `yes`, first 512 bytes read once per PRX; changes apply on next launch).
   Legacy log files, `crash.log` and `jvm_stderr.log` use mode 0644; `crash.log`
   remains opt-in via `/data/tessel/crashlog_enable`, and `jvm-native.log`
-  remains opt-in via `/data/tessel/jvm_native_debug`. **Pending PS4 hardware
-  confirmation**: the affected PRXs were rebuilt/relinked and restaged under
-  `assets/` for the round-2 test package; PS4 hardware testing is still pending.
+  remains opt-in via `/data/tessel/jvm_native_debug`. The affected PRXs were
+  rebuilt/relinked and are bundled in `assets/` for the 1.09 release.
 - `wsi_orbis_scanout_present` calls `sceGnmSubmitDone()` once per frame by
   default (after the GPU-idle wait) because Sony's driver expects it from a
   GPU-using app; without it, closing from the PS menu can end in CE-34878-0.
