@@ -2,6 +2,8 @@
 #include "log.h"
 #include "mc_install.h"
 #include "mc_version.h"
+#include "profiles.h"
+#include "sha1.h"
 
 #include <cassert>
 #include <cstdio>
@@ -10,21 +12,50 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-// mc_install.cpp is linked for marker/layout helpers; network paths are not
-// exercised here.
+// mc_install.cpp is linked for marker/layout verification helpers; HTTP is
+// stubbed for the corrupt-partial retry test.
+static int g_http_mode = 0;  // 0 fail, 1 good, 2 corrupt once then good, 3 always corrupt
+static int g_http_calls = 0;
+static const char *g_http_good = "verified-payload";
+static size_t g_http_good_len = 16;
+static void write_raw(const char *path, const char *data, size_t len);
+
 int http_get(const char *url, const char *out_path, int *status, size_t *bytes, int *err) {
-    (void)url; (void)out_path; (void)status; (void)bytes; (void)err;
-    return -1;
+    (void)url;
+    g_http_calls++;
+    if (g_http_mode == 0) return -1;
+    bool good = (g_http_mode == 1) ||
+                (g_http_mode == 2 && g_http_calls > 1);
+    char buf[64];
+    assert(g_http_good_len <= sizeof(buf));
+    memcpy(buf, g_http_good, g_http_good_len);
+    if (!good) buf[0] = (buf[0] == 'X') ? 'Y' : 'X';
+    write_raw(out_path, buf, g_http_good_len);
+    if (status) *status = 200;
+    if (bytes) *bytes = g_http_good_len;
+    if (err) *err = 0;
+    return 0;
 }
 void logf(const char *fmt, ...) { (void)fmt; }
 
 static const char *ROOT = "/tmp/tessel_install_marker_test";
-static const char *HEX1 = "a9993e364706816aba3e25717850c26c9cd0d89d";
-static const char *HEX2 = "b9993e364706816aba3e25717850c26c9cd0d89d";
+static char HEX1[41];
+static char HEX2[41];
+static char CLIENT_SHA[41];
+static char LIB_SHA[41];
+static char LOG_SHA[41];
+static size_t g_lib_len = 3;
+static char g_lib_fill = 'L';
 
 static void clean_root(void) {
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf %s", ROOT);
+    assert(system(cmd) == 0);
+}
+
+static void clean_path(const char *path) {
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "rm -rf %s", path);
     assert(system(cmd) == 0);
 }
 
@@ -42,7 +73,7 @@ static void mkdir_p(const char *path) {
     mkdir(buf, 0755);
 }
 
-static void write_bytes(const char *path, const char *data, size_t len) {
+static void write_raw(const char *path, const char *data, size_t len) {
     char dir[512];
     int n = snprintf(dir, sizeof(dir), "%s", path);
     assert(n > 0 && (size_t)n < sizeof(dir));
@@ -56,11 +87,36 @@ static void write_bytes(const char *path, const char *data, size_t len) {
     assert(fclose(f) == 0);
 }
 
+static void write_bytes(const char *path, const char *data, size_t len) {
+    write_raw(path, data, len);
+}
+
 static void write_sized(const char *path, size_t len, char fill) {
     char buf[128];
     assert(len <= sizeof(buf));
     memset(buf, fill, len);
     write_bytes(path, buf, len);
+}
+
+static void write_repeated(const char *path, size_t len, char fill) {
+    char dir[512];
+    int n = snprintf(dir, sizeof(dir), "%s", path);
+    assert(n > 0 && (size_t)n < sizeof(dir));
+    char *slash = strrchr(dir, '/');
+    assert(slash != NULL);
+    *slash = '\0';
+    mkdir_p(dir);
+    FILE *f = fopen(path, "wb");
+    assert(f != NULL);
+    char buf[4096];
+    memset(buf, fill, sizeof(buf));
+    size_t left = len;
+    while (left > 0) {
+        size_t chunk = left < sizeof(buf) ? left : sizeof(buf);
+        assert(fwrite(buf, 1, chunk, f) == chunk);
+        left -= chunk;
+    }
+    assert(fclose(f) == 0);
 }
 
 static void write_str(const char *path, const char *s) {
@@ -70,6 +126,54 @@ static void write_str(const char *path, const char *s) {
 static void path_for(char *out, size_t sz, const char *suffix) {
     int n = snprintf(out, sz, "%s/%s", ROOT, suffix);
     assert(n > 0 && (size_t)n < sz);
+}
+
+static void digest_hex(const uint8_t d[20], char out[41]) {
+    static const char hex[] = "0123456789abcdef";
+    for (int i = 0; i < 20; i++) {
+        out[i * 2] = hex[d[i] >> 4];
+        out[i * 2 + 1] = hex[d[i] & 15];
+    }
+    out[40] = '\0';
+}
+
+static void sha1_hex_bytes(const void *data, size_t len, char out[41]) {
+    Sha1 c;
+    sha1_init(&c);
+    sha1_update(&c, data, len);
+    uint8_t d[20];
+    sha1_final(&c, d);
+    digest_hex(d, out);
+}
+
+static void sha1_hex_repeated(size_t len, char fill, char out[41]) {
+    Sha1 c;
+    sha1_init(&c);
+    char buf[4096];
+    memset(buf, fill, sizeof(buf));
+    size_t left = len;
+    while (left > 0) {
+        size_t chunk = left < sizeof(buf) ? left : sizeof(buf);
+        sha1_update(&c, buf, chunk);
+        left -= chunk;
+    }
+    uint8_t d[20];
+    sha1_final(&c, d);
+    digest_hex(d, out);
+}
+
+static void set_lib_fixture(size_t len, char fill) {
+    g_lib_len = len;
+    g_lib_fill = fill;
+    sha1_hex_repeated(len, fill, LIB_SHA);
+}
+
+static void init_fixture_hashes(void) {
+    sha1_hex_bytes("AAAA", 4, HEX1);
+    sha1_hex_bytes("BBBBBBB", 7, HEX2);
+    sha1_hex_repeated(5, 'J', CLIENT_SHA);
+    set_lib_fixture(3, 'L');
+    sha1_hex_repeated(6, 'C', LOG_SHA);
 }
 
 static size_t asset_index_json(char *out, size_t sz) {
@@ -82,7 +186,8 @@ static size_t asset_index_json(char *out, size_t sz) {
     return (size_t)n;
 }
 
-static size_t version_json(const char *id, char *out, size_t sz, size_t ai_size) {
+static size_t version_json(const char *id, char *out, size_t sz, size_t ai_size,
+                           const char *ai_sha) {
     int n = snprintf(out, sz,
         "{\"id\":\"%s\","
         "\"downloads\":{\"client\":{\"url\":\"https://example.invalid/client.jar\","
@@ -91,41 +196,44 @@ static size_t version_json(const char *id, char *out, size_t sz, size_t ai_size)
         "\"sha1\":\"%s\",\"size\":%llu},"
         "\"libraries\":[{\"name\":\"example:lib:1\",\"downloads\":{\"artifact\":{"
         "\"path\":\"com/example/lib.jar\",\"url\":\"https://example.invalid/lib.jar\","
-        "\"sha1\":\"%s\",\"size\":3}}}],"
+        "\"sha1\":\"%s\",\"size\":%llu}}}],"
         "\"logging\":{\"client\":{\"file\":{\"id\":\"client-test.xml\","
         "\"url\":\"https://example.invalid/client-test.xml\",\"sha1\":\"%s\",\"size\":6}}}}",
-        id, HEX1, HEX2, (unsigned long long)ai_size, HEX1, HEX2);
+        id, CLIENT_SHA, ai_sha, (unsigned long long)ai_size, LIB_SHA,
+        (unsigned long long)g_lib_len, LOG_SHA);
     assert(n > 0 && (size_t)n < sz);
     return (size_t)n;
 }
 
 // Creates the full required-file layout with no completion marker.
 static void create_full_layout(const char *id) {
-    char idx[1024], vjson[2048], p[512], rel[256];
+    char idx[1024], vjson[2048], p[512], rel[256], idx_sha[41];
     size_t idx_len = asset_index_json(idx, sizeof(idx));
-    size_t vj_len = version_json(id, vjson, sizeof(vjson), idx_len);
+    sha1_hex_bytes(idx, idx_len, idx_sha);
+    size_t vj_len = version_json(id, vjson, sizeof(vjson), idx_len, idx_sha);
     assert(vj_len > 0);
 
     snprintf(rel, sizeof(rel), "versions/%s/%s.json", id, id); path_for(p, sizeof(p), rel); write_str(p, vjson);
-    snprintf(rel, sizeof(rel), "versions/%s/client.jar", id); path_for(p, sizeof(p), rel); write_sized(p, 5, 'J');
-    path_for(p, sizeof(p), "libraries/com/example/lib.jar"); write_sized(p, 3, 'L');
+    snprintf(rel, sizeof(rel), "versions/%s/client.jar", id); path_for(p, sizeof(p), rel); write_repeated(p, 5, 'J');
+    path_for(p, sizeof(p), "libraries/com/example/lib.jar"); write_repeated(p, g_lib_len, g_lib_fill);
     path_for(p, sizeof(p), "assets/indexes/test-index.json"); write_str(p, idx);
     snprintf(rel, sizeof(rel), "assets/objects/%.2s/%s", HEX1, HEX1);
-    path_for(p, sizeof(p), rel); write_sized(p, 4, 'A');
+    path_for(p, sizeof(p), rel); write_repeated(p, 4, 'A');
     snprintf(rel, sizeof(rel), "assets/objects/%.2s/%s", HEX2, HEX2);
-    path_for(p, sizeof(p), rel); write_sized(p, 7, 'B');
-    path_for(p, sizeof(p), "assets/log_configs/client-test.xml"); write_sized(p, 6, 'C');
+    path_for(p, sizeof(p), rel); write_repeated(p, 7, 'B');
+    path_for(p, sizeof(p), "assets/log_configs/client-test.xml"); write_repeated(p, 6, 'C');
 }
 
 // Creates only the version JSON + client.jar (as client_download leaves after
 // an interrupted install before libraries/assets are complete).
 static void create_interrupted_layout(const char *id) {
-    char idx[1024], vjson[2048], p[512], rel[256];
+    char idx[1024], vjson[2048], p[512], rel[256], idx_sha[41];
     size_t idx_len = asset_index_json(idx, sizeof(idx));
-    size_t vj_len = version_json(id, vjson, sizeof(vjson), idx_len);
+    sha1_hex_bytes(idx, idx_len, idx_sha);
+    size_t vj_len = version_json(id, vjson, sizeof(vjson), idx_len, idx_sha);
     assert(vj_len > 0);
     snprintf(rel, sizeof(rel), "versions/%s/%s.json", id, id); path_for(p, sizeof(p), rel); write_str(p, vjson);
-    snprintf(rel, sizeof(rel), "versions/%s/client.jar", id); path_for(p, sizeof(p), rel); write_sized(p, 5, 'J');
+    snprintf(rel, sizeof(rel), "versions/%s/client.jar", id); path_for(p, sizeof(p), rel); write_repeated(p, 5, 'J');
 }
 
 static void marker_path_for(const char *id, char *out, size_t sz) {
@@ -139,7 +247,70 @@ static bool file_exists(const char *path) {
     return stat(path, &st) == 0;
 }
 
+static void corrupt_file_same_size(const char *path) {
+    FILE *f = fopen(path, "r+b");
+    assert(f != NULL);
+    int c = fgetc(f);
+    assert(c != EOF);
+    assert(fseek(f, 0, SEEK_SET) == 0);
+    assert(fputc(c == 'X' ? 'Y' : 'X', f) != EOF);
+    assert(fclose(f) == 0);
+}
+
+static void wait_verify_done(void) {
+    for (int i = 0; i < 200000; i++) {
+        int rc = mc_install_verify_tick();
+        if (rc == 2) return;
+        assert(rc == 1);
+        usleep(1000);
+    }
+    assert(!"verify did not finish");
+}
+
+static void test_http_retry(void) {
+    char p[512];
+    path_for(p, sizeof(p), "retry/file.bin");
+    char sha[41];
+    sha1_hex_bytes(g_http_good, g_http_good_len, sha);
+    const char *url = "https://libraries.minecraft.net/test-retry.bin";
+
+    // Existing same-size corrupt destination is replaced.
+    write_bytes(p, "corrupt-payload!", g_http_good_len);
+    g_http_mode = 1;
+    g_http_calls = 0;
+    assert(mc_install_ensure_file(p, url, sha, (long long)g_http_good_len));
+    assert(g_http_calls == 1);
+    char got[64] = {0};
+    FILE *f = fopen(p, "rb");
+    assert(f != NULL && fread(got, 1, g_http_good_len, f) == g_http_good_len);
+    fclose(f);
+    assert(memcmp(got, g_http_good, g_http_good_len) == 0);
+
+    // Corrupt .part on the first attempt triggers one fresh retry.
+    path_for(p, sizeof(p), "retry/file2.bin");
+    g_http_mode = 2;
+    g_http_calls = 0;
+    assert(mc_install_ensure_file(p, url, sha, (long long)g_http_good_len));
+    assert(g_http_calls == 2);
+    assert(file_exists(p));
+    char part[560];
+    assert(snprintf(part, sizeof(part), "%s.part", p) > 0);
+    assert(!file_exists(part));
+
+    // Persistent SHA mismatch fails after one retry and leaves no output.
+    path_for(p, sizeof(p), "retry/file3.bin");
+    g_http_mode = 3;
+    g_http_calls = 0;
+    assert(!mc_install_ensure_file(p, url, sha, (long long)g_http_good_len));
+    assert(g_http_calls == 2);
+    assert(!file_exists(p));
+    assert(snprintf(part, sizeof(part), "%s.part", p) > 0);
+    assert(!file_exists(part));
+    g_http_mode = 0;
+}
+
 int main(void) {
+    init_fixture_hashes();
     clean_root();
     mkdir_p(ROOT);
     char p[512];
@@ -159,7 +330,7 @@ int main(void) {
     const char *partial = "26.4.1";
     create_full_layout(partial);
     char rel[256];
-    snprintf(rel, sizeof(rel), "assets/objects/b9/%s", HEX2);
+    snprintf(rel, sizeof(rel), "assets/objects/%.2s/%s", HEX2, HEX2);
     path_for(p, sizeof(p), rel);
     unlink(p);
     assert(!mc_install_version_installed(ROOT, partial));
@@ -176,8 +347,39 @@ int main(void) {
     marker_path_for(mismatch, p, sizeof(p));
     assert(!file_exists(p));
 
+    // Same-size wrong SHA-1 must fail for each managed file kind, and no
+    // marker may be written.
+    struct {
+        const char *id;
+        const char *path;
+    } corrupt_cases[] = {
+        { "sha-lib", "libraries/com/example/lib.jar" },
+        { "sha-asset", "asset2" },
+        { "sha-client", "versions/sha-client/client.jar" },
+        { "sha-index", "assets/indexes/test-index.json" },
+        { "sha-log", "assets/log_configs/client-test.xml" },
+    };
+    for (size_t i = 0; i < sizeof(corrupt_cases) / sizeof(corrupt_cases[0]); i++) {
+        const char *id = corrupt_cases[i].id;
+        create_full_layout(id);
+        char bp[512];
+        char relp[256];
+        if (strcmp(id, "sha-asset") == 0)
+            snprintf(relp, sizeof(relp), "assets/objects/%.2s/%s", HEX2, HEX2);
+        else if (strcmp(id, "sha-client") == 0)
+            snprintf(relp, sizeof(relp), "versions/%s/client.jar", id);
+        else
+            snprintf(relp, sizeof(relp), "%s", corrupt_cases[i].path);
+        path_for(bp, sizeof(bp), relp);
+        corrupt_file_same_size(bp);
+        assert(!mc_install_required_files_ok(ROOT, id));
+        assert(!mc_install_version_installed(ROOT, id));
+        marker_path_for(id, p, sizeof(p));
+        assert(!file_exists(p));
+    }
+
     // 2. Legacy-layout migration: complete pre-marker install gets verified by
-    // size checks and atomically marked rather than re-downloading.
+    // SHA-1 + size and atomically marked rather than re-downloading.
     const char *legacy = "legacy-1.16";
     create_full_layout(legacy);
     assert(mc_install_required_files_ok(ROOT, legacy));
@@ -233,7 +435,7 @@ int main(void) {
     // scan in the same root, while the same id in another root still migrates.
     const char *cached = "cache-partial";
     create_full_layout(cached);
-    snprintf(rel, sizeof(rel), "assets/objects/b9/%s", HEX2);
+    snprintf(rel, sizeof(rel), "assets/objects/%.2s/%s", HEX2, HEX2);
     path_for(p, sizeof(p), rel);
     unlink(p);
     assert(!mc_install_version_installed(ROOT, cached));
@@ -244,15 +446,13 @@ int main(void) {
 
     const char *main_root = ROOT;
     const char *other_root = "/tmp/tessel_install_marker_test_other";
-    char other_cmd[128];
-    snprintf(other_cmd, sizeof(other_cmd), "rm -rf %s", other_root);
-    assert(system(other_cmd) == 0);
+    clean_path(other_root);
     ROOT = other_root;
     mkdir_p(ROOT);
     create_full_layout(cached);
     assert(mc_install_version_installed(ROOT, cached));
     assert(mc_install_marker_check(ROOT, cached) == MC_INSTALL_MARKER_VALID);
-    assert(system(other_cmd) == 0);
+    clean_path(other_root);
     ROOT = main_root;
 
     // Explicit removal clears the cached failure so a later migration can run.
@@ -293,6 +493,170 @@ int main(void) {
         struct stat st;
         assert(stat(p, &st) == 0 && (st.st_mode & 0777) == 0644);
     }
+
+    // 6. Final verify-before-marker helper: corrupt SHA-1 blocks marker write;
+    // fixing the file allows it.
+    {
+        const char *final_id = "final-verify";
+        create_full_layout(final_id);
+        char lp[512];
+        path_for(lp, sizeof(lp), "libraries/com/example/lib.jar");
+        corrupt_file_same_size(lp);
+        assert(!mc_install_verify_and_mark(ROOT, final_id));
+        marker_path_for(final_id, p, sizeof(p));
+        assert(!file_exists(p));
+        write_repeated(lp, g_lib_len, g_lib_fill);
+        assert(mc_install_verify_and_mark(ROOT, final_id));
+        assert(mc_install_marker_check(ROOT, final_id) == MC_INSTALL_MARKER_VALID);
+    }
+
+    // 7. Background verification fast path + invalidation on corruption.
+    {
+        const char *bg_ok = "bg-pass";
+        create_full_layout(bg_ok);
+        assert(mc_install_version_installed(ROOT, bg_ok));
+        assert(mc_install_verify_start(ROOT, bg_ok) == 0);
+        wait_verify_done();
+        InstallVerifyStatus vs;
+        mc_install_verify_snapshot(&vs);
+        assert(vs.phase == INSTALL_VERIFY_PASSED);
+        assert(mc_install_marker_check(ROOT, bg_ok) == MC_INSTALL_MARKER_VALID);
+
+        const char *bg_bad = "bg-corrupt";
+        create_full_layout(bg_bad);
+        assert(mc_install_version_installed(ROOT, bg_bad));
+        char lp[512];
+        path_for(lp, sizeof(lp), "libraries/com/example/lib.jar");
+        corrupt_file_same_size(lp);
+        assert(mc_install_verify_start(ROOT, bg_bad) == 0);
+        wait_verify_done();
+        mc_install_verify_snapshot(&vs);
+        assert(vs.phase == INSTALL_VERIFY_FAILED);
+        assert(strstr(vs.message, "sha1 mismatch") != NULL);
+        assert(strstr(vs.message, "com/example/lib.jar") != NULL);
+        assert(mc_install_marker_check(ROOT, bg_bad) == MC_INSTALL_MARKER_MISSING);
+        marker_path_for(bg_bad, p, sizeof(p));
+        assert(!file_exists(p));
+        // Next Play check fails verification and caches the failed migration;
+        // explicit repair/marker removal clears the cache and re-verifies.
+        assert(!mc_install_version_installed(ROOT, bg_bad));
+        write_repeated(lp, g_lib_len, g_lib_fill);
+        mc_install_marker_remove(ROOT, bg_bad);
+        assert(mc_install_version_installed(ROOT, bg_bad));
+        assert(mc_install_marker_check(ROOT, bg_bad) == MC_INSTALL_MARKER_VALID);
+    }
+
+    // 8. Background legacy migration (missing marker): SHA-1 pass writes the
+    // marker only after the full pass; a corrupt file never gets a marker.
+    {
+        const char *bg_legacy_ok = "bg-legacy-pass";
+        create_full_layout(bg_legacy_ok);
+        assert(mc_install_verify_start(ROOT, bg_legacy_ok) == 0);
+        wait_verify_done();
+        InstallVerifyStatus vs;
+        mc_install_verify_snapshot(&vs);
+        assert(vs.phase == INSTALL_VERIFY_PASSED);
+        assert(mc_install_marker_check(ROOT, bg_legacy_ok) == MC_INSTALL_MARKER_VALID);
+
+        const char *bg_legacy_bad = "bg-legacy-bad";
+        create_full_layout(bg_legacy_bad);
+        char ap[512];
+        snprintf(rel, sizeof(rel), "assets/objects/%.2s/%s", HEX2, HEX2);
+        path_for(ap, sizeof(ap), rel);
+        corrupt_file_same_size(ap);
+        assert(mc_install_verify_start(ROOT, bg_legacy_bad) == 0);
+        wait_verify_done();
+        mc_install_verify_snapshot(&vs);
+        assert(vs.phase == INSTALL_VERIFY_FAILED);
+        assert(mc_install_marker_check(ROOT, bg_legacy_bad) == MC_INSTALL_MARKER_MISSING);
+        marker_path_for(bg_legacy_bad, p, sizeof(p));
+        assert(!file_exists(p));
+    }
+
+    // 9. Cancellation and marker-epoch safety with a large library file.
+    {
+        set_lib_fixture(32u * 1024u * 1024u, 0);
+        const char *cancel_id = "bg-cancel";
+        create_full_layout(cancel_id);
+        assert(mc_install_marker_write(ROOT, cancel_id));
+        assert(mc_install_verify_start(ROOT, cancel_id) == 0);
+        assert(mc_install_verify_start(ROOT, cancel_id) == -1); // already active
+        InstallVerifyStatus vs;
+        for (int i = 0; i < 100000; i++) {
+            int rc = mc_install_verify_tick();
+            if (rc == 2) break;
+            mc_install_verify_snapshot(&vs);
+            if (vs.done >= 3) break;
+            usleep(100);
+        }
+        mc_install_verify_cancel();
+        wait_verify_done();
+        mc_install_verify_snapshot(&vs);
+        assert(vs.phase == INSTALL_VERIFY_CANCELLED);
+        assert(mc_install_marker_check(ROOT, cancel_id) == MC_INSTALL_MARKER_VALID);
+
+        // Epoch safety: corrupt a later asset, let verification progress into
+        // the big library, then rewrite the marker (epoch bump). The stale
+        // failure must not remove the new marker.
+        const char *epoch_id = "bg-epoch";
+        create_full_layout(epoch_id);
+        char ap[512];
+        snprintf(rel, sizeof(rel), "assets/objects/%.2s/%s", HEX2, HEX2);
+        path_for(ap, sizeof(ap), rel);
+        corrupt_file_same_size(ap);
+        assert(mc_install_marker_write(ROOT, epoch_id));
+        assert(mc_install_verify_start(ROOT, epoch_id) == 0);
+        for (int i = 0; i < 100000; i++) {
+            int rc = mc_install_verify_tick();
+            if (rc == 2) break;
+            mc_install_verify_snapshot(&vs);
+            if (vs.done >= 3) break;
+            usleep(100);
+        }
+        assert(mc_install_marker_write(ROOT, epoch_id)); // supersedes verifier
+        wait_verify_done();
+        mc_install_verify_snapshot(&vs);
+        assert(vs.phase == INSTALL_VERIFY_CANCELLED);
+        assert(mc_install_marker_check(ROOT, epoch_id) == MC_INSTALL_MARKER_VALID);
+
+        // stop() also cancels/joins a running worker cleanly.
+        assert(mc_install_verify_start(ROOT, cancel_id) == 0);
+        mc_install_verify_stop();
+        mc_install_verify_snapshot(&vs);
+        assert(vs.phase == INSTALL_VERIFY_CANCELLED);
+        assert(mc_install_marker_check(ROOT, cancel_id) == MC_INSTALL_MARKER_VALID);
+        // Clear any pending final event from stop().
+        while (mc_install_verify_tick() == 1) {}
+        (void)mc_install_verify_tick();
+        set_lib_fixture(3, 'L');
+    }
+
+    // 10. profiles_sync_installed fast path: marker-valid only on UI path; a
+    // complete unmarked legacy layout is migrated only by the worker/Play check.
+    {
+        const char *save_root = ROOT;
+        const char *proot = "/tmp/tessel_install_marker_profiles";
+        clean_path(proot);
+        ROOT = proot;
+        mkdir_p(ROOT);
+        const char *sync_id = "legacy-sync";
+        create_full_layout(sync_id);
+        char versions_dir[320];
+        snprintf(versions_dir, sizeof(versions_dir), "%s/versions", proot);
+        ProfileStore s;
+        profiles_defaults(&s);
+        assert(!profiles_sync_installed(&s, versions_dir));
+        assert(profiles_find_version(&s, sync_id) < 0);
+        assert(mc_install_marker_check(proot, sync_id) == MC_INSTALL_MARKER_MISSING);
+        assert(mc_install_version_installed(proot, sync_id));
+        assert(profiles_sync_installed(&s, versions_dir));
+        assert(profiles_find_version(&s, sync_id) >= 0);
+        clean_path(proot);
+        ROOT = save_root;
+    }
+
+    // 11. Corrupt partial / download SHA-1 retry path.
+    test_http_retry();
 
     clean_root();
     printf("install_marker_test OK\n");

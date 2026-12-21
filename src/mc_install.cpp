@@ -6,6 +6,7 @@
 #include "log.h"
 #include "sha1.h"
 
+#include <atomic>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -46,6 +47,17 @@ static bool g_index_parsed = false;
 static bool g_index_done = false;
 static bool g_log_done = false;
 
+// Background full-verification job state (single worker, UI snapshots).
+static AsyncJob g_verify_job;
+static InstallVerifyStatus g_pub_vst;
+static std::mutex g_vst_mu;
+static bool g_verify_event_pending = false;
+static char g_vroot[512];
+static char g_vid[64];
+// Bumped on every marker write/remove so a stale background verifier cannot
+// remove a marker written or replaced after it began.
+static std::atomic<uint64_t> g_marker_epoch{0};
+
 // Negative legacy-migration results cached per session. Keyed by data root and
 // version id so a failed check in one root cannot poison another (the launcher
 // is single-threaded and uses a fixed BSS table).
@@ -56,8 +68,9 @@ struct NegMigrationEntry {
 };
 static NegMigrationEntry g_neg_cache[MC_NEG_CACHE_MAX];
 static int g_neg_cache_count = 0;
+static std::mutex g_cache_mu;
 
-static int neg_cache_find(const char *data_root, const char *version_id) {
+static int neg_cache_find_locked(const char *data_root, const char *version_id) {
     for (int i = 0; i < g_neg_cache_count; i++) {
         if (strcmp(g_neg_cache[i].root, data_root) == 0 &&
             strcmp(g_neg_cache[i].id, version_id) == 0)
@@ -66,8 +79,16 @@ static int neg_cache_find(const char *data_root, const char *version_id) {
     return -1;
 }
 
+static int neg_cache_find(const char *data_root, const char *version_id) {
+    if (!data_root || !version_id) return -1;
+    std::lock_guard<std::mutex> lk(g_cache_mu);
+    return neg_cache_find_locked(data_root, version_id);
+}
+
 static void neg_cache_clear(const char *data_root, const char *version_id) {
-    int i = neg_cache_find(data_root, version_id);
+    if (!data_root || !version_id) return;
+    std::lock_guard<std::mutex> lk(g_cache_mu);
+    int i = neg_cache_find_locked(data_root, version_id);
     if (i < 0) return;
     g_neg_cache[i] = g_neg_cache[g_neg_cache_count - 1];
     g_neg_cache_count--;
@@ -78,7 +99,8 @@ static void neg_cache_add(const char *data_root, const char *version_id) {
         strlen(data_root) >= sizeof(g_neg_cache[0].root) ||
         strlen(version_id) >= sizeof(g_neg_cache[0].id))
         return;
-    if (neg_cache_find(data_root, version_id) >= 0) return;
+    std::lock_guard<std::mutex> lk(g_cache_mu);
+    if (neg_cache_find_locked(data_root, version_id) >= 0) return;
     if (g_neg_cache_count >= MC_NEG_CACHE_MAX) {
         // Drop the oldest entry (table is tiny and linear).
         memmove(&g_neg_cache[0], &g_neg_cache[1],
@@ -91,8 +113,9 @@ static void neg_cache_add(const char *data_root, const char *version_id) {
 }
 
 static bool read_text_file(const char *path, char **out);
-static int install_step(void);
+static int install_step(AsyncJob &job, uint64_t gen);
 static void install_worker(AsyncJob &job, uint64_t gen);
+static void verify_worker(AsyncJob &job, uint64_t gen);
 
 // Do not use struct stat's st_size here: the OpenOrbis headers' struct stat
 // layout does not match the PS4 libc stat ABI (st_size reads st_blocks), so
@@ -158,7 +181,8 @@ McInstallMarkerState mc_install_marker_check(const char *data_root, const char *
         return MC_INSTALL_MARKER_CORRUPT;
     struct stat st;
     if (stat(path, &st) != 0) return MC_INSTALL_MARKER_MISSING;
-    if (!S_ISREG(st.st_mode)) return MC_INSTALL_MARKER_CORRUPT;
+    unsigned short mode = tessel_stat_mode_bits(&st);
+    if (!S_ISREG((mode_t)mode)) return MC_INSTALL_MARKER_CORRUPT;
     int elen = install_marker_expected(version_id, expected, sizeof(expected));
     long long actual = 0;
     if (elen < 0 || !file_size_bytes(path, &actual) || actual != elen)
@@ -194,7 +218,6 @@ static void fsync_parent_dir(const char *path) {
 }
 
 bool mc_install_marker_write(const char *data_root, const char *version_id) {
-    std::lock_guard<std::recursive_mutex> verify_lock(g_verify_mu);
     char path[640], tmp[704], expected[256];
     if (!install_marker_path(data_root, version_id, path, sizeof(path))) return false;
     int elen = install_marker_expected(version_id, expected, sizeof(expected));
@@ -215,88 +238,152 @@ bool mc_install_marker_write(const char *data_root, const char *version_id) {
         unlink(tmp);
         return false;
     }
+    g_marker_epoch.fetch_add(1, std::memory_order_acq_rel);
     fsync_parent_dir(path);
     neg_cache_clear(data_root, version_id);
     return true;
 }
 
 void mc_install_marker_remove(const char *data_root, const char *version_id) {
-    std::lock_guard<std::recursive_mutex> verify_lock(g_verify_mu);
     char path[640], tmp[648];
     if (install_marker_path(data_root, version_id, path, sizeof(path))) {
         unlink(path);
         int tn = snprintf(tmp, sizeof(tmp), "%s.tmp", path);
         if (tn > 0 && (size_t)tn < sizeof(tmp)) unlink(tmp);
+        g_marker_epoch.fetch_add(1, std::memory_order_acq_rel);
         neg_cache_clear(data_root, version_id);
     }
 }
 
-static bool verify_regular_file(const char *version_id, const char *what,
-                                const char *path, long long expected) {
-    struct stat st;
-    errno = 0;
-    if (stat(path, &st) != 0) {
-        logf("verify %s: %s stat failed error=%d (%s): %s", version_id, what,
-             errno, strerror(errno), path);
+struct VerifyHook {
+    bool (*cancelled)(void *ctx);
+    void (*progress)(void *ctx, int done, int total, const char *what);
+    void *ctx;
+};
+
+static bool verify_hook_cancelled(const VerifyHook *hook) {
+    return hook && hook->cancelled && hook->cancelled(hook->ctx);
+}
+
+static void verify_hook_progress(const VerifyHook *hook, int done, int total,
+                                 const char *what) {
+    if (hook && hook->progress) hook->progress(hook->ctx, done, total, what);
+}
+
+static void verify_set_err(char *err, size_t err_sz, const char *what,
+                           const char *reason) {
+    if (!err || err_sz == 0) return;
+    if (what && what[0]) snprintf(err, err_sz, "%s: %s", what, reason);
+    else snprintf(err, err_sz, "%s", reason);
+}
+
+static bool verify_file_sha1_size(const char *version_id, const char *what,
+                                  const char *path, const char *expected_sha1,
+                                  long long expected_size, const VerifyHook *hook,
+                                  char *err, size_t err_sz, bool *cancelled) {
+    const char *vid = (version_id && version_id[0]) ? version_id : "?";
+    if (cancelled) *cancelled = false;
+    if (verify_hook_cancelled(hook)) {
+        if (cancelled) *cancelled = true;
         return false;
     }
-    if (!S_ISREG(st.st_mode)) {
-        logf("verify %s: %s is not a regular file: %s", version_id, what, path);
+    if (!tessel_is_regular(path)) {
+        logf("verify %s: %s missing or not a regular file: %s", vid, what, path);
+        verify_set_err(err, err_sz, what, "missing or not a regular file");
         return false;
     }
     errno = 0;
     FILE *f = fopen(path, "rb");
     if (!f) {
-        logf("verify %s: %s open failed error=%d (%s): %s", version_id, what,
-             errno, strerror(errno), path);
+        char reason[128];
+        snprintf(reason, sizeof(reason), "open failed error=%d (%s)", errno,
+                 strerror(errno));
+        logf("verify %s: %s %s: %s", vid, what, reason, path);
+        verify_set_err(err, err_sz, what, reason);
         return false;
     }
-    errno = 0;
-    bool seek_ok = fseek(f, 0, SEEK_END) == 0;
-    long size = seek_ok ? ftell(f) : -1;
-    int saved_errno = errno;
+    Sha1 ctx;
+    sha1_init(&ctx);
+    unsigned char buf[16 * 1024];
+    long long total = 0;
+    bool read_err = false;
+    bool was_cancelled = false;
+    for (;;) {
+        if (verify_hook_cancelled(hook)) {
+            was_cancelled = true;
+            break;
+        }
+        size_t n = fread(buf, 1, sizeof(buf), f);
+        if (n == 0) {
+            if (ferror(f)) read_err = true;
+            break;
+        }
+        sha1_update(&ctx, buf, n);
+        total += (long long)n;
+    }
     fclose(f);
-    if (!seek_ok || size < 0) {
-        logf("verify %s: %s size query failed error=%d (%s): %s", version_id, what,
-             saved_errno, strerror(saved_errno), path);
+    if (was_cancelled) {
+        logf("verify %s: cancelled while checking %s: %s", vid, what, path);
+        if (cancelled) *cancelled = true;
         return false;
     }
-    if ((long long)size != expected) {
-        logf("verify %s: %s size mismatch got=%lld expected=%lld: %s",
-             version_id, what, (long long)size, expected, path);
+    if (read_err) {
+        logf("verify %s: %s read error: %s", vid, what, path);
+        verify_set_err(err, err_sz, what, "read error");
+        return false;
+    }
+    if (total != expected_size) {
+        char reason[128];
+        snprintf(reason, sizeof(reason), "size mismatch got=%lld expected=%lld",
+                 total, expected_size);
+        logf("verify %s: %s %s: %s", vid, what, reason, path);
+        verify_set_err(err, err_sz, what, reason);
+        return false;
+    }
+    uint8_t digest[20];
+    sha1_final(&ctx, digest);
+    if (!sha1_hex_equal(expected_sha1, digest)) {
+        logf("verify %s: %s sha1 mismatch: %s", vid, what, path);
+        verify_set_err(err, err_sz, what, "sha1 mismatch");
         return false;
     }
     return true;
 }
 
-bool mc_install_required_files_ok(const char *data_root, const char *version_id) {
-    std::lock_guard<std::recursive_mutex> verify_lock(g_verify_mu);
+// Caller must hold g_verify_mu (uses the shared BSS verification workspace).
+static bool verify_required_files_locked(const char *data_root, const char *version_id,
+                                         const VerifyHook *hook, char *err,
+                                         size_t err_sz, bool *cancelled) {
+    const char *vid = (version_id && version_id[0]) ? version_id : "?";
+    if (err && err_sz) err[0] = '\0';
+    if (cancelled) *cancelled = false;
+    if (verify_hook_cancelled(hook)) {
+        if (cancelled) *cancelled = true;
+        return false;
+    }
     char dir[512], json_path[640], jar_path[640];
     if (!version_dir_path(data_root, version_id, dir, sizeof(dir))) {
-        logf("verify %s: invalid data root or version id", version_id ? version_id : "(null)");
+        logf("verify %s: invalid data root or version id", vid);
+        verify_set_err(err, err_sz, "version", "invalid data root or version id");
         return false;
     }
     int jn = snprintf(json_path, sizeof(json_path), "%s/%s.json", dir, version_id);
     int kn = snprintf(jar_path, sizeof(jar_path), "%s/client.jar", dir);
     if (jn <= 0 || (size_t)jn >= sizeof(json_path) ||
         kn <= 0 || (size_t)kn >= sizeof(jar_path)) {
-        logf("verify %s: version path too long: %s", version_id, dir);
+        logf("verify %s: version path too long: %s", vid, dir);
+        verify_set_err(err, err_sz, "version", "path too long");
         return false;
     }
-    struct stat st;
-    errno = 0;
-    if (stat(json_path, &st) != 0) {
-        logf("verify %s: version JSON stat failed error=%d (%s): %s",
-             version_id, errno, strerror(errno), json_path);
-        return false;
-    }
-    if (!S_ISREG(st.st_mode)) {
-        logf("verify %s: version JSON is not a regular file: %s", version_id, json_path);
+    if (!tessel_is_regular(json_path)) {
+        logf("verify %s: version JSON missing or not regular: %s", vid, json_path);
+        verify_set_err(err, err_sz, "version JSON", "missing or not a regular file");
         return false;
     }
     char *json = NULL;
     if (!read_text_file(json_path, &json)) {
-        logf("verify %s: version JSON read failed: %s", version_id, json_path);
+        logf("verify %s: version JSON read failed: %s", vid, json_path);
+        verify_set_err(err, err_sz, "version JSON", "read failed");
         return false;
     }
     McClientFile client;
@@ -309,59 +396,59 @@ bool mc_install_required_files_ok(const char *data_root, const char *version_id)
                                       &ai, &log, &has_log);
     free(json);
     if (!client_ok) {
-        logf("verify %s: version JSON client parse failed", version_id);
+        logf("verify %s: version JSON client parse failed: %s", vid, json_path);
+        verify_set_err(err, err_sz, "version JSON client", "parse failed");
         return false;
     }
     if (!plan_ok) {
-        logf("verify %s: version JSON plan parse failed", version_id);
+        logf("verify %s: version JSON plan parse failed: %s", vid, json_path);
+        verify_set_err(err, err_sz, "version JSON plan", "parse failed");
         return false;
-    }
-    if (!verify_regular_file(version_id, "client.jar", jar_path, client.size))
-        return false;
-
-    for (int i = 0; i < nlibs; i++) {
-        char path[640];
-        int n = snprintf(path, sizeof(path), "%s/libraries/%s",
-                         data_root, g_verify_libs[i].path);
-        if (n <= 0 || (size_t)n >= sizeof(path)) {
-            logf("verify %s: library %d path too long", version_id, i);
-            return false;
-        }
-        if (!verify_regular_file(version_id, "library", path, g_verify_libs[i].size))
-            return false;
     }
 
     char ai_path[640];
     int an = snprintf(ai_path, sizeof(ai_path), "%s/assets/indexes/%s.json",
                       data_root, ai.id);
     if (an <= 0 || (size_t)an >= sizeof(ai_path)) {
-        logf("verify %s: asset index path too long", version_id);
+        logf("verify %s: asset index path too long", vid);
+        verify_set_err(err, err_sz, "asset index", "path too long");
         return false;
     }
-    if (!verify_regular_file(version_id, "asset index", ai_path, ai.size))
+    char what[320];
+    snprintf(what, sizeof(what), "asset index %s.json", ai.id);
+    if (!verify_file_sha1_size(version_id, what, ai_path, ai.sha1, ai.size, hook,
+                               err, err_sz, cancelled))
         return false;
     char *idx = NULL;
     if (!read_text_file(ai_path, &idx)) {
-        logf("verify %s: asset index read failed: %s", version_id, ai_path);
+        logf("verify %s: asset index read failed: %s", vid, ai_path);
+        verify_set_err(err, err_sz, what, "asset index read failed");
         return false;
     }
     int nassets = 0;
     bool idx_ok = asset_index_parse(idx, g_verify_assets, MAX_ASSETS, &nassets);
     free(idx);
     if (!idx_ok) {
-        logf("verify %s: asset index parse failed: %s", version_id, ai_path);
+        logf("verify %s: asset index parse failed: %s", vid, ai_path);
+        verify_set_err(err, err_sz, what, "asset index parse failed");
         return false;
     }
-    for (int i = 0; i < nassets; i++) {
-        char path[640];
-        int n = snprintf(path, sizeof(path), "%s/assets/objects/%.2s/%s",
-                         data_root, g_verify_assets[i].hash, g_verify_assets[i].hash);
-        if (n <= 0 || (size_t)n >= sizeof(path)) {
-            logf("verify %s: asset %d path too long", version_id, i);
-            return false;
-        }
-        if (!verify_regular_file(version_id, "asset", path, g_verify_assets[i].size))
-            return false;
+
+    int total = 1 + 1 + (has_log ? 1 : 0) + nlibs + nassets;
+    int done = 1;
+    verify_hook_progress(hook, done, total, "asset index");
+    if (verify_hook_cancelled(hook)) {
+        if (cancelled) *cancelled = true;
+        return false;
+    }
+    if (!verify_file_sha1_size(version_id, "client.jar", jar_path, client.sha1,
+                               client.size, hook, err, err_sz, cancelled))
+        return false;
+    done++;
+    verify_hook_progress(hook, done, total, "client.jar");
+    if (verify_hook_cancelled(hook)) {
+        if (cancelled) *cancelled = true;
+        return false;
     }
 
     if (has_log) {
@@ -369,32 +456,358 @@ bool mc_install_required_files_ok(const char *data_root, const char *version_id)
         int n = snprintf(path, sizeof(path), "%s/assets/log_configs/%s",
                          data_root, log.id);
         if (n <= 0 || (size_t)n >= sizeof(path)) {
-            logf("verify %s: log config path too long", version_id);
+            logf("verify %s: log config path too long", vid);
+            verify_set_err(err, err_sz, "log config", "path too long");
             return false;
         }
-        if (!verify_regular_file(version_id, "log config", path, log.size))
+        snprintf(what, sizeof(what), "log config %s", log.id);
+        if (!verify_file_sha1_size(version_id, what, path, log.sha1, log.size, hook,
+                                   err, err_sz, cancelled))
             return false;
+        done++;
+        verify_hook_progress(hook, done, total, what);
+        if (verify_hook_cancelled(hook)) {
+            if (cancelled) *cancelled = true;
+            return false;
+        }
+    }
+
+    for (int i = 0; i < nlibs; i++) {
+        char path[640];
+        int n = snprintf(path, sizeof(path), "%s/libraries/%s",
+                         data_root, g_verify_libs[i].path);
+        if (n <= 0 || (size_t)n >= sizeof(path)) {
+            logf("verify %s: library %d path too long", vid, i);
+            verify_set_err(err, err_sz, "library", "path too long");
+            return false;
+        }
+        snprintf(what, sizeof(what), "library %s", g_verify_libs[i].path);
+        if (!verify_file_sha1_size(version_id, what, path, g_verify_libs[i].sha1,
+                                   g_verify_libs[i].size, hook, err, err_sz, cancelled))
+            return false;
+        done++;
+        verify_hook_progress(hook, done, total, what);
+        if (verify_hook_cancelled(hook)) {
+            if (cancelled) *cancelled = true;
+            return false;
+        }
+    }
+
+    for (int i = 0; i < nassets; i++) {
+        char path[640];
+        int n = snprintf(path, sizeof(path), "%s/assets/objects/%.2s/%s",
+                         data_root, g_verify_assets[i].hash, g_verify_assets[i].hash);
+        if (n <= 0 || (size_t)n >= sizeof(path)) {
+            logf("verify %s: asset %d path too long", vid, i);
+            verify_set_err(err, err_sz, "asset", "path too long");
+            return false;
+        }
+        snprintf(what, sizeof(what), "asset %s", g_verify_assets[i].hash);
+        if (!verify_file_sha1_size(version_id, what, path, g_verify_assets[i].hash,
+                                   g_verify_assets[i].size, hook, err, err_sz, cancelled))
+            return false;
+        done++;
+        verify_hook_progress(hook, done, total, what);
+        if (verify_hook_cancelled(hook)) {
+            if (cancelled) *cancelled = true;
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool verify_required_files_hooked(const char *data_root, const char *version_id,
+                                         const VerifyHook *hook, char *err,
+                                         size_t err_sz, bool *cancelled) {
+    if (verify_hook_cancelled(hook)) {
+        if (cancelled) *cancelled = true;
+        return false;
+    }
+    std::lock_guard<std::recursive_mutex> verify_lock(g_verify_mu);
+    return verify_required_files_locked(data_root, version_id, hook, err, err_sz,
+                                        cancelled);
+}
+
+bool mc_install_required_files_ok(const char *data_root, const char *version_id) {
+    char err[256] = "";
+    bool cancelled = false;
+    return verify_required_files_hooked(data_root, version_id, NULL, err,
+                                        sizeof(err), &cancelled);
+}
+
+bool mc_install_verify_and_mark(const char *data_root, const char *version_id) {
+    char err[256] = "";
+    bool cancelled = false;
+    if (!verify_required_files_hooked(data_root, version_id, NULL, err,
+                                      sizeof(err), &cancelled))
+        return false;
+    if (!mc_install_marker_write(data_root, version_id)) {
+        logf("install: could not write install marker for %s",
+             version_id ? version_id : "?");
+        return false;
     }
     return true;
 }
 
 bool mc_install_version_installed(const char *data_root, const char *version_id) {
-    std::lock_guard<std::recursive_mutex> verify_lock(g_verify_mu);
     if (!data_root || !data_root[0] || !version_id || !mc_id_valid(version_id, 64))
         return false;
+    // Marker-valid fast path: return immediately without hashing or taking the
+    // verification workspace lock (background verification is scheduled by the
+    // caller/worker).
     McInstallMarkerState state = mc_install_marker_check(data_root, version_id);
     if (state == MC_INSTALL_MARKER_VALID) return true;
     if (state == MC_INSTALL_MARKER_CORRUPT) return false;
+
+    // Missing marker: serialized legacy-layout migration (expected on a worker).
+    std::lock_guard<std::recursive_mutex> verify_lock(g_verify_mu);
+    state = mc_install_marker_check(data_root, version_id);
+    if (state == MC_INSTALL_MARKER_VALID) return true;
+    if (state == MC_INSTALL_MARKER_CORRUPT) return false;
     if (neg_cache_find(data_root, version_id) >= 0) return false;
-    if (!mc_install_required_files_ok(data_root, version_id)) {
+    char err[256] = "";
+    bool cancelled = false;
+    if (!verify_required_files_hooked(data_root, version_id, NULL, err,
+                                      sizeof(err), &cancelled)) {
         neg_cache_add(data_root, version_id);
-        logf("install: legacy migration verification failed for %s (cached for session)",
-             version_id);
+        logf("install: legacy migration verification failed for %s: %s (cached for session)",
+             version_id, err[0] ? err : "verification failed");
         return false;
     }
     if (!mc_install_marker_write(data_root, version_id)) return false;
     logf("install: migrated legacy install marker for %s", version_id);
     return true;
+}
+
+static void publish_verify_status(const InstallVerifyStatus *st) {
+    std::lock_guard<std::mutex> lk(g_vst_mu);
+    g_pub_vst = *st;
+}
+
+static void publish_verify_final(const InstallVerifyStatus *st) {
+    std::lock_guard<std::mutex> lk(g_vst_mu);
+    g_pub_vst = *st;
+    g_verify_event_pending = true;
+}
+
+struct BgVerifyCtx {
+    AsyncJob *job;
+    uint64_t gen;
+    InstallVerifyStatus *st;
+};
+
+static bool bg_verify_cancelled(void *p) {
+    BgVerifyCtx *c = static_cast<BgVerifyCtx *>(p);
+    return c->job->cancelled() || !c->job->current(c->gen);
+}
+
+static void bg_verify_progress(void *p, int done, int total, const char *what) {
+    BgVerifyCtx *c = static_cast<BgVerifyCtx *>(p);
+    c->st->done = done;
+    c->st->total = total;
+    if (what && what[0])
+        snprintf(c->st->message, sizeof(c->st->message),
+                 "Verifying %s: %d/%d (%s)", c->st->version_id, done, total, what);
+    else
+        snprintf(c->st->message, sizeof(c->st->message),
+                 "Verifying %s: %d/%d", c->st->version_id, done, total);
+    publish_verify_status(c->st);
+}
+
+// Worker: full SHA-1 verification. A VALID marker is re-verified in the
+// background and invalidated only on failure when still current; a MISSING
+// marker is legacy-migrated (marker written only after a full pass).
+static void verify_worker(AsyncJob &job, uint64_t gen) {
+    char root[512], id[64];
+    snprintf(root, sizeof(root), "%s", g_vroot);
+    snprintf(id, sizeof(id), "%s", g_vid);
+    uint64_t start_epoch = g_marker_epoch.load(std::memory_order_acquire);
+    McInstallMarkerState mstate = mc_install_marker_check(root, id);
+
+    InstallVerifyStatus st;
+    memset(&st, 0, sizeof(st));
+    st.phase = INSTALL_VERIFY_RUNNING;
+    snprintf(st.version_id, sizeof(st.version_id), "%s", id);
+    snprintf(st.message, sizeof(st.message), "Verifying installed files...");
+    publish_verify_status(&st);
+
+    if (mstate == MC_INSTALL_MARKER_CORRUPT) {
+        logf("verify %s: marker is corrupt; refusing background verification", id);
+        st.phase = INSTALL_VERIFY_FAILED;
+        snprintf(st.message, sizeof(st.message), "Install marker is corrupt.");
+        publish_verify_final(&st);
+        return;
+    }
+    if (mstate == MC_INSTALL_MARKER_MISSING && neg_cache_find(root, id) >= 0) {
+        st.phase = INSTALL_VERIFY_FAILED;
+        snprintf(st.message, sizeof(st.message),
+                 "Legacy verification previously failed (cached).");
+        publish_verify_final(&st);
+        return;
+    }
+
+    BgVerifyCtx ctx;
+    ctx.job = &job;
+    ctx.gen = gen;
+    ctx.st = &st;
+    VerifyHook hook;
+    hook.cancelled = bg_verify_cancelled;
+    hook.progress = bg_verify_progress;
+    hook.ctx = &ctx;
+
+    char err[256] = "";
+    bool cancelled = false;
+    bool ok = verify_required_files_hooked(root, id, &hook, err, sizeof(err),
+                                           &cancelled);
+    bool current = !cancelled && job.current(gen) && !job.cancelled();
+    if (!current || cancelled) {
+        st.phase = INSTALL_VERIFY_CANCELLED;
+        snprintf(st.message, sizeof(st.message), "Verification cancelled.");
+        publish_verify_final(&st);
+        return;
+    }
+    bool install_active = install_busy() || g_install_job.running();
+    bool epoch_same = g_marker_epoch.load(std::memory_order_acquire) == start_epoch;
+
+    if (!ok) {
+        if (!epoch_same || install_active) {
+            logf("verify %s: stale failure ignored (marker epoch changed or install active): %s",
+                 id, err[0] ? err : "verification failed");
+            st.phase = INSTALL_VERIFY_CANCELLED;
+            snprintf(st.message, sizeof(st.message), "Verification superseded.");
+            publish_verify_final(&st);
+            return;
+        }
+        if (mstate == MC_INSTALL_MARKER_VALID) {
+            if (mc_install_marker_check(root, id) == MC_INSTALL_MARKER_VALID) {
+                mc_install_marker_remove(root, id);
+                logf("verify %s: background verification failed; marker removed: %s",
+                     id, err[0] ? err : "verification failed");
+            } else {
+                logf("verify %s: marker changed during verification; leaving it unchanged",
+                     id);
+            }
+        } else if (mstate == MC_INSTALL_MARKER_MISSING) {
+            neg_cache_add(root, id);
+            logf("verify %s: legacy migration verification failed: %s (cached for session)",
+                 id, err[0] ? err : "verification failed");
+        }
+        st.phase = INSTALL_VERIFY_FAILED;
+        snprintf(st.message, sizeof(st.message), "Verification failed: %.200s",
+                 err[0] ? err : "required file check failed");
+        publish_verify_final(&st);
+        return;
+    }
+
+    if (!epoch_same) {
+        logf("verify %s: verification result superseded; leaving marker state unchanged",
+             id);
+        st.phase = INSTALL_VERIFY_CANCELLED;
+        snprintf(st.message, sizeof(st.message), "Verification superseded.");
+        publish_verify_final(&st);
+        return;
+    }
+    if (mstate == MC_INSTALL_MARKER_MISSING) {
+        if (install_busy() || g_install_job.running()) {
+            logf("verify %s: legacy migration superseded by install", id);
+            st.phase = INSTALL_VERIFY_CANCELLED;
+            snprintf(st.message, sizeof(st.message), "Verification superseded.");
+            publish_verify_final(&st);
+            return;
+        }
+        if (mc_install_marker_check(root, id) != MC_INSTALL_MARKER_MISSING) {
+            logf("verify %s: marker appeared during legacy verification; leaving it unchanged",
+                 id);
+            st.phase = INSTALL_VERIFY_CANCELLED;
+            snprintf(st.message, sizeof(st.message), "Verification superseded.");
+            publish_verify_final(&st);
+            return;
+        }
+        if (!mc_install_marker_write(root, id)) {
+            logf("verify %s: could not write migrated install marker", id);
+            st.phase = INSTALL_VERIFY_FAILED;
+            snprintf(st.message, sizeof(st.message),
+                     "Could not write install marker.");
+            publish_verify_final(&st);
+            return;
+        }
+        logf("verify %s: legacy migration verified by SHA-1; marker written", id);
+    } else {
+        logf("verify %s: background SHA-1 verification passed (%d files)", id,
+             st.done);
+    }
+    st.phase = INSTALL_VERIFY_PASSED;
+    if (st.total > 0) st.done = st.total;
+    snprintf(st.message, sizeof(st.message), "Verification passed.");
+    publish_verify_final(&st);
+}
+
+int mc_install_verify_start(const char *data_root, const char *version_id) {
+    if (!data_root || !data_root[0] || !version_id || !mc_id_valid(version_id, 64))
+        return -1;
+    g_verify_job.poll();
+    if (g_verify_job.active() || g_verify_job.running()) return -1;
+    if (install_busy() || g_install_job.running() || g_install_job.active())
+        return -1;
+    int rn = snprintf(g_vroot, sizeof(g_vroot), "%s", data_root);
+    if (rn <= 0 || (size_t)rn >= sizeof(g_vroot)) return -1;
+    snprintf(g_vid, sizeof(g_vid), "%s", version_id);
+
+    InstallVerifyStatus st;
+    memset(&st, 0, sizeof(st));
+    st.phase = INSTALL_VERIFY_RUNNING;
+    snprintf(st.version_id, sizeof(st.version_id), "%s", version_id);
+    snprintf(st.message, sizeof(st.message), "Verifying installed files...");
+    {
+        std::lock_guard<std::mutex> lk(g_vst_mu);
+        g_pub_vst = st;
+        g_verify_event_pending = false;
+    }
+    if (!g_verify_job.start([](AsyncJob &job, uint64_t gen) {
+            verify_worker(job, gen);
+        })) {
+        st.phase = INSTALL_VERIFY_FAILED;
+        snprintf(st.message, sizeof(st.message), "Could not start verify worker.");
+        publish_verify_final(&st);
+        logf("verify %s: could not start background worker", version_id);
+        return -1;
+    }
+    return 0;
+}
+
+int mc_install_verify_tick(void) {
+    g_verify_job.poll();
+    bool running = g_verify_job.running();
+    bool active = g_verify_job.active();
+    bool final_event = false;
+    {
+        std::lock_guard<std::mutex> lk(g_vst_mu);
+        if (!running && g_verify_event_pending) {
+            g_verify_event_pending = false;
+            final_event = true;
+        }
+    }
+    if (final_event) return 2;
+    if (running || active) return 1;
+    return 0;
+}
+
+void mc_install_verify_snapshot(InstallVerifyStatus *out) {
+    if (!out) return;
+    std::lock_guard<std::mutex> lk(g_vst_mu);
+    *out = g_pub_vst;
+}
+
+void mc_install_verify_cancel(void) {
+    g_verify_job.cancel();
+}
+
+void mc_install_verify_stop(void) {
+    g_verify_job.stop();
+}
+
+bool mc_install_verify_running(void) {
+    return g_verify_job.running() || g_verify_job.active();
 }
 
 static bool file_sha1_ok(const char *path, const char *hex, long long size) {
@@ -462,8 +875,12 @@ static void sweep_install_temps(void) {
 }
 
 // Ensures path exists with the expected size and SHA-1, downloading from url
-// into path.part first when needed. Returns false and logs on failure.
-static bool ensure_file(const char *path, const char *url, const char *sha1, long long size) {
+// into path.part first when needed. A SHA-1 mismatch on the completed download
+// (including a stale/corrupt resumed partial) is discarded and retried once
+// from scratch. Returns false and logs on failure.
+bool mc_install_ensure_file(const char *path, const char *url, const char *sha1,
+                            long long size) {
+    if (!path || !path[0] || !url || !sha1) return false;
     if (file_sha1_ok(path, sha1, size)) return true;
 
     char tmp[560];
@@ -484,32 +901,39 @@ static bool ensure_file(const char *path, const char *url, const char *sha1, lon
     }
     mkdir_parents(tmp);
 
-    int st = 0, err = 0;
-    size_t bytes = 0;
-    int rc = http_get(url, tmp, &st, &bytes, &err);
-    if (rc != 0) {
-        logf("download failed http=%d err=0x%08x", st, (unsigned)err);
-        if (!http_failure_keeps_part(st, err)) unlink(tmp);
-        return false;
+    for (int attempt = 0; attempt < 2; attempt++) {
+        int st = 0, err = 0;
+        size_t bytes = 0;
+        int rc = http_get(url, tmp, &st, &bytes, &err);
+        if (rc != 0) {
+            logf("download failed http=%d err=0x%08x", st, (unsigned)err);
+            if (!http_failure_keeps_part(st, err)) unlink(tmp);
+            return false;
+        }
+        if (!http_download_complete_size_ok((unsigned long long)bytes,
+                                            (unsigned long long)size,
+                                            TESSEL_HTTP_MAX_DOWNLOAD_BYTES)) {
+            logf("size mismatch: got %u expected %lld", (unsigned)bytes, size);
+            unlink(tmp);
+            return false;
+        }
+        if (!file_sha1_ok(tmp, sha1, size)) {
+            logf("sha1 mismatch: %s (attempt %d)", path, attempt + 1);
+            unlink(tmp);
+            if (attempt == 0) {
+                logf("retrying fresh download: %s", path);
+                continue;
+            }
+            return false;
+        }
+        if (rename(tmp, path) != 0) {
+            unlink(tmp);
+            logf("rename failed");
+            return false;
+        }
+        return true;
     }
-    if (!http_download_complete_size_ok((unsigned long long)bytes,
-                                        (unsigned long long)size,
-                                        TESSEL_HTTP_MAX_DOWNLOAD_BYTES)) {
-        logf("size mismatch: got %u expected %lld", (unsigned)bytes, size);
-        unlink(tmp);
-        return false;
-    }
-    if (!file_sha1_ok(tmp, sha1, size)) {
-        logf("sha1 mismatch");
-        unlink(tmp);
-        return false;
-    }
-    if (rename(tmp, path) != 0) {
-        unlink(tmp);
-        logf("rename failed");
-        return false;
-    }
-    return true;
+    return false;
 }
 
 static bool read_text_file(const char *path, char **out) {
@@ -549,10 +973,39 @@ static void update_progress(void) {
         case INST_LOG_CONFIG: phase = "log config"; break;
         case INST_LIBRARIES: phase = "libraries"; break;
         case INST_ASSETS: phase = "assets"; break;
+        case INST_VERIFY: phase = "verification"; break;
         default: return;
     }
-    snprintf(g_st.message, sizeof(g_st.message), "Installing %s: %d/%d (%s)",
-             g_st.version_id, g_st.done, g_st.total, phase);
+    if (g_st.phase == INST_VERIFY)
+        snprintf(g_st.message, sizeof(g_st.message), "Verifying %s: %d/%d (%s)",
+                 g_st.version_id, g_st.done, g_st.total, phase);
+    else
+        snprintf(g_st.message, sizeof(g_st.message), "Installing %s: %d/%d (%s)",
+                 g_st.version_id, g_st.done, g_st.total, phase);
+}
+
+struct InstallVerifyHookCtx {
+    AsyncJob *job;
+    uint64_t gen;
+};
+
+static bool install_verify_cancelled_cb(void *p) {
+    InstallVerifyHookCtx *c = static_cast<InstallVerifyHookCtx *>(p);
+    return c->job->cancelled() || !c->job->current(c->gen);
+}
+
+static void install_verify_progress_cb(void *p, int done, int total,
+                                       const char *what) {
+    (void)p;
+    g_st.done = done;
+    g_st.total = total;
+    if (what && what[0])
+        snprintf(g_st.message, sizeof(g_st.message), "Verifying %s: %d/%d (%s)",
+                 g_st.version_id, done, total, what);
+    else
+        snprintf(g_st.message, sizeof(g_st.message), "Verifying %s: %d/%d",
+                 g_st.version_id, done, total);
+    publish_status();
 }
 
 int install_begin(const McVersion *v) {
@@ -561,6 +1014,9 @@ int install_begin(const McVersion *v) {
         logf("install_begin refused: install already in progress");
         return -1;
     }
+    // A background re-verification must not race marker writes or the final
+    // install verification workspace.
+    mc_install_verify_stop();
     memset(&g_st, 0, sizeof(g_st));
     {
         std::lock_guard<std::mutex> lk(g_st_mu);
@@ -626,7 +1082,7 @@ int install_begin(const McVersion *v) {
     return 0;
 }
 
-static int install_step(void) {
+static int install_step(AsyncJob &job, uint64_t gen) {
     if (g_st.phase == INST_INDEX) {
         char dir[384], path[512];
         int dn = snprintf(dir, sizeof(dir), MC_ROOT "/assets/indexes");
@@ -637,7 +1093,7 @@ static int install_step(void) {
             return 2;
         }
         mkdir(dir, 0755);
-        if (!ensure_file(path, g_ai.url, g_ai.sha1, g_ai.size)) {
+        if (!mc_install_ensure_file(path, g_ai.url, g_ai.sha1, g_ai.size)) {
             fail("Asset index download failed.");
             return 2;
         }
@@ -668,7 +1124,7 @@ static int install_step(void) {
             fail("Log config path too long.");
             return 2;
         }
-        if (!ensure_file(path, g_log.url, g_log.sha1, g_log.size)) {
+        if (!mc_install_ensure_file(path, g_log.url, g_log.sha1, g_log.size)) {
             fail("Log config download failed.");
             return 2;
         }
@@ -694,7 +1150,7 @@ static int install_step(void) {
             fail("Library path too long.");
             return 2;
         }
-        if (!ensure_file(path, lib->url, lib->sha1, lib->size)) {
+        if (!mc_install_ensure_file(path, lib->url, lib->sha1, lib->size)) {
             char msg[200];
             snprintf(msg, sizeof(msg), "Library download failed: %.140s", lib->path);
             fail(msg);
@@ -712,20 +1168,11 @@ static int install_step(void) {
 
     if (g_st.phase == INST_ASSETS) {
         if (g_cur >= g_nassets) {
-            if (!mc_install_required_files_ok(MC_ROOT, g_st.version_id)) {
-                fail("Required files are missing or invalid after install.");
-                return 2;
-            }
-            if (!mc_install_marker_write(MC_ROOT, g_st.version_id)) {
-                fail("Could not write install marker.");
-                return 2;
-            }
-            g_st.phase = INST_DONE;
-            snprintf(g_st.message, sizeof(g_st.message),
-                     "Installed %s (%d libraries, %d assets).",
-                     g_st.version_id, g_nlibs, g_nassets);
-            logf("install done %s: libs=%d assets=%d", g_st.version_id, g_nlibs, g_nassets);
-            return 2;
+            g_st.phase = INST_VERIFY;
+            g_st.done = 0;
+            g_st.total = 1 + 1 + (g_has_log ? 1 : 0) + g_nlibs + g_nassets;
+            update_progress();
+            return 1;
         }
         const McAssetObject *a = &g_assets[g_cur];
         char path[512];
@@ -740,7 +1187,7 @@ static int install_step(void) {
             fail("Asset path too long.");
             return 2;
         }
-        if (!ensure_file(path, url, a->hash, a->size)) {
+        if (!mc_install_ensure_file(path, url, a->hash, a->size)) {
             char msg[200];
             snprintf(msg, sizeof(msg), "Asset download failed: %.40s", a->hash);
             fail(msg);
@@ -750,6 +1197,39 @@ static int install_step(void) {
         g_st.done++;
         update_progress();
         return 1;
+    }
+
+    if (g_st.phase == INST_VERIFY) {
+        InstallVerifyHookCtx ctx;
+        ctx.job = &job;
+        ctx.gen = gen;
+        VerifyHook hook;
+        hook.cancelled = install_verify_cancelled_cb;
+        hook.progress = install_verify_progress_cb;
+        hook.ctx = &ctx;
+        char err[256] = "";
+        bool cancelled = false;
+        bool ok = verify_required_files_hooked(MC_ROOT, g_st.version_id, &hook, err,
+                                               sizeof(err), &cancelled);
+        if (cancelled || job.cancelled() || !job.current(gen)) return 1;
+        if (!ok) {
+            char msg[224];
+            snprintf(msg, sizeof(msg), "Verification failed: %.180s",
+                     err[0] ? err : "required file check failed");
+            fail(msg);
+            return 2;
+        }
+        if (!mc_install_marker_write(MC_ROOT, g_st.version_id)) {
+            fail("Could not write install marker.");
+            return 2;
+        }
+        g_st.phase = INST_DONE;
+        if (g_st.total > 0) g_st.done = g_st.total;
+        snprintf(g_st.message, sizeof(g_st.message),
+                 "Installed %s (%d libraries, %d assets).",
+                 g_st.version_id, g_nlibs, g_nassets);
+        logf("install done %s: libs=%d assets=%d", g_st.version_id, g_nlibs, g_nassets);
+        return 2;
     }
 
     return 0;
@@ -770,7 +1250,7 @@ static void install_worker(AsyncJob &job, uint64_t gen) {
             logf("install cancelled %s", g_st.version_id);
             return;
         }
-        int rc = install_step();
+        int rc = install_step(job, gen);
         bool cancelled = job.cancelled() || !job.current(gen);
         if (cancelled) {
             g_st.phase = INST_IDLE;
@@ -815,12 +1295,14 @@ void install_cancel(void) {
 
 void install_stop(void) {
     g_install_job.stop();
+    mc_install_verify_stop();
 }
 
 bool install_busy(void) {
     std::lock_guard<std::mutex> lk(g_st_mu);
     return g_pub_st.phase == INST_INDEX || g_pub_st.phase == INST_LOG_CONFIG ||
-           g_pub_st.phase == INST_LIBRARIES || g_pub_st.phase == INST_ASSETS;
+           g_pub_st.phase == INST_LIBRARIES || g_pub_st.phase == INST_ASSETS ||
+           g_pub_st.phase == INST_VERIFY;
 }
 
 void install_snapshot(InstallStatus *out) {

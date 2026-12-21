@@ -30,9 +30,9 @@ bool profiles_set_active_name(ProfileStore *s, const char *name);
 const LaunchProfile *profiles_active(const ProfileStore *s);
 
 // Adds a profile (named after the version) for every version directory with a
-// valid install completion marker (or a complete legacy layout migrated by
-// required-file size checks). versions_dir is <data_root>/versions. Returns
-// true if the store changed.
+// valid install completion marker (checked on the fast path; full SHA-1
+// verification and legacy migration run on a worker). versions_dir is
+// <data_root>/versions. Returns true if the store changed.
 bool profiles_sync_installed(ProfileStore *s, const char *versions_dir);
 
 // Game directory for a profile. The legacy default 26.4.1 profile keeps

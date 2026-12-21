@@ -229,9 +229,11 @@ bool profiles_sync_installed(ProfileStore *s, const char *versions_dir) {
     bool changed = false;
     for (size_t i = 0; i < ids.size(); i++) {
         const char *id = ids[i].c_str();
-        // Complete marker check; missing marker on a legacy install triggers a
-        // one-time required-file size verification and marker migration.
-        if (!mc_install_version_installed(data_root, id)) continue;
+        // Marker-valid fast path only: never run full SHA-1 verification or
+        // legacy migration on the UI thread. Missing-marker legacy installs are
+        // verified/migrated on a worker (Play check or background verify).
+        if (mc_install_marker_check(data_root, id) != MC_INSTALL_MARKER_VALID)
+            continue;
         if (profiles_find_version(s, id) >= 0) continue;
         if (!profiles_add(s, id, id)) continue;
         changed = true;

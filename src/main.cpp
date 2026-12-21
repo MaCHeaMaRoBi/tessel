@@ -531,6 +531,7 @@ static void stop_all_background_jobs(void) {
     g_net_active = false;
     g_pending_manifest_play = false;
     install_stop();
+    mc_install_verify_stop();
     auth_shutdown();
 }
 
@@ -831,6 +832,14 @@ int main(void) {
         const LaunchProfile *ap = profiles_active(&g_profiles);
         logf("profiles: count=%d active=%s version=%s", g_profiles.count,
              ap ? ap->name : "-", ap ? ap->version : "-");
+        // Marker-valid fast path: schedule a full SHA-1 re-verification on a
+        // background worker while the launcher UI is idle. Launch/teardown
+        // cancels and joins it via stop_all_background_jobs().
+        if (ap && mc_install_marker_check("/data/tessel", ap->version) ==
+                      MC_INSTALL_MARKER_VALID) {
+            if (mc_install_verify_start("/data/tessel", ap->version) == 0)
+                logf("verify: background SHA-1 check started for %s", ap->version);
+        }
     }
 
     Scene2D *scene = new Scene2D(W, H, 4);
@@ -916,6 +925,21 @@ int main(void) {
                 }
             } else if (install_view.phase == INST_ERROR) {
                 auto_launch_pending = false;
+            }
+        }
+        {
+            int vtick = mc_install_verify_tick();
+            if (vtick == 2) {
+                InstallVerifyStatus vst;
+                mc_install_verify_snapshot(&vst);
+                if (vst.phase == INSTALL_VERIFY_FAILED) {
+                    snprintf(status, sizeof(status), "Verification failed: %s",
+                             vst.message);
+                    logf("verify: background check failed for %s: %s",
+                         vst.version_id, vst.message);
+                } else if (vst.phase == INSTALL_VERIFY_PASSED) {
+                    logf("verify: background check passed for %s", vst.version_id);
+                }
             }
         }
         poll_installed_check(&in, &face, &scene, &ui, status, sizeof(status));

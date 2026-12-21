@@ -216,37 +216,47 @@ int client_download(const McVersion *v, char *err, size_t err_sz) {
     }
 
     logf("downloading %s client.jar (%lld bytes)", v->id, client.size);
-    size_t bytes = 0;
-    rc = http_get(client.url, jar_tmp, &st, &bytes, &neterr);
-    if (rc != 0) {
-        logf("client.jar download failed http=%d err=0x%08x", st, (unsigned)neterr);
-        if (!http_failure_keeps_part(st, neterr)) unlink(jar_tmp);
-        set_err(err, err_sz, st ? "client.jar HTTP error" : "Network error");
-        return -1;
-    }
-    if (!http_download_complete_size_ok((unsigned long long)bytes,
-                                        (unsigned long long)client.size,
-                                        TESSEL_HTTP_MAX_DOWNLOAD_BYTES)) {
-        logf("client.jar size mismatch: got %u expected %lld", (unsigned)bytes, client.size);
-        unlink(jar_tmp);
-        set_err(err, err_sz, "client.jar size mismatch");
-        return -1;
-    }
-
-    uint8_t digest[20];
     long long fsize = 0;
-    if (!file_sha1(jar_tmp, digest, &fsize) || fsize != client.size ||
-        !sha1_hex_equal(client.sha1, digest)) {
-        logf("client.jar sha1 mismatch for %s", v->id);
-        unlink(jar_tmp);
-        set_err(err, err_sz, "client.jar SHA-1 mismatch");
-        return -1;
+    for (int attempt = 0; attempt < 2; attempt++) {
+        size_t bytes = 0;
+        rc = http_get(client.url, jar_tmp, &st, &bytes, &neterr);
+        if (rc != 0) {
+            logf("client.jar download failed http=%d err=0x%08x", st, (unsigned)neterr);
+            if (!http_failure_keeps_part(st, neterr)) unlink(jar_tmp);
+            set_err(err, err_sz, st ? "client.jar HTTP error" : "Network error");
+            return -1;
+        }
+        if (!http_download_complete_size_ok((unsigned long long)bytes,
+                                            (unsigned long long)client.size,
+                                            TESSEL_HTTP_MAX_DOWNLOAD_BYTES)) {
+            logf("client.jar size mismatch: got %u expected %lld",
+                 (unsigned)bytes, client.size);
+            unlink(jar_tmp);
+            set_err(err, err_sz, "client.jar size mismatch");
+            return -1;
+        }
+
+        uint8_t digest[20];
+        fsize = 0;
+        if (!file_sha1(jar_tmp, digest, &fsize) || fsize != client.size ||
+            !sha1_hex_equal(client.sha1, digest)) {
+            logf("client.jar sha1 mismatch for %s (attempt %d)", v->id, attempt + 1);
+            unlink(jar_tmp);
+            if (attempt == 0) {
+                logf("retrying fresh client.jar download for %s", v->id);
+                continue;
+            }
+            set_err(err, err_sz, "client.jar SHA-1 mismatch");
+            return -1;
+        }
+        if (rename(jar_tmp, jar_path) != 0) {
+            unlink(jar_tmp);
+            set_err(err, err_sz, "Could not finalize client.jar");
+            return -1;
+        }
+        logf("client.jar verified for %s (%lld bytes)", v->id, fsize);
+        return 0;
     }
-    if (rename(jar_tmp, jar_path) != 0) {
-        unlink(jar_tmp);
-        set_err(err, err_sz, "Could not finalize client.jar");
-        return -1;
-    }
-    logf("client.jar verified for %s (%lld bytes)", v->id, fsize);
-    return 0;
+    set_err(err, err_sz, "client.jar SHA-1 mismatch");
+    return -1;
 }

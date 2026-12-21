@@ -161,7 +161,7 @@ test:
 	./$(INTDIR)/test_profiles
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_install_marker \
 		tests/install_marker_test.cpp src/mc_install.cpp src/async_job.cpp src/mc_version.cpp \
-		src/http_policy.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
+		src/http_policy.cpp src/sha1.cpp src/profiles.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_install_marker
 	clang++ -std=c++17 -Wall -Wextra -Isrc -pthread -o $(INTDIR)/test_async_job \
 		tests/async_job_test.cpp src/async_job.cpp
