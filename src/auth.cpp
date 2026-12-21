@@ -45,19 +45,49 @@ static char g_form[8192];
 
 static void auth_offline_init_state(void);
 
+static void wipe_mem(void *ptr, size_t n) {
+    if (!ptr) return;
+    volatile unsigned char *p = (volatile unsigned char *)ptr;
+    while (n--) *p++ = 0;
+}
+
+static void free_secret(char *p) {
+    if (!p) return;
+    wipe_mem(p, strlen(p));
+    free(p);
+}
+
+// Clear string values in a cJSON tree before deleting it so token copies do
+// not remain in freed heap memory.
+static void wipe_json_strings(cJSON *item) {
+    for (; item; item = item->next) {
+        if (item->valuestring) wipe_mem(item->valuestring, strlen(item->valuestring) + 1);
+        if (item->child) wipe_json_strings(item->child);
+    }
+}
+
+static void clear_code_display(void) {
+    wipe_mem(g_st.user_code, sizeof(g_st.user_code));
+    wipe_mem(g_st.verify_uri, sizeof(g_st.verify_uri));
+}
+
 static void zero_secrets(void) {
-    memset(g_ms_access, 0, sizeof(g_ms_access));
-    memset(g_ms_refresh, 0, sizeof(g_ms_refresh));
-    memset(g_xbl_token, 0, sizeof(g_xbl_token));
-    memset(g_xsts_token, 0, sizeof(g_xsts_token));
-    memset(g_uhs, 0, sizeof(g_uhs));
-    memset(g_mc_access, 0, sizeof(g_mc_access));
+    wipe_mem(g_ms_access, sizeof(g_ms_access));
+    wipe_mem(g_ms_refresh, sizeof(g_ms_refresh));
+    wipe_mem(g_xbl_token, sizeof(g_xbl_token));
+    wipe_mem(g_xsts_token, sizeof(g_xsts_token));
+    wipe_mem(g_uhs, sizeof(g_uhs));
+    wipe_mem(g_mc_access, sizeof(g_mc_access));
+    wipe_mem(&g_dc, sizeof(g_dc));
+    wipe_mem(g_form, sizeof(g_form));
 }
 
 static void set_error(const char *msg) {
     g_st.state = AUTH_ERROR;
     snprintf(g_st.message, sizeof(g_st.message), "%s", msg);
     logf("auth error: %s", msg);
+    clear_code_display();
+    zero_secrets();
 }
 
 static void load_settings(void) {
@@ -75,10 +105,23 @@ static void load_settings(void) {
     } else {
         logf("settings: no valid client_id entry");
     }
-    memset(buf, 0, sizeof(buf));
+    wipe_mem(buf, sizeof(buf));
+}
+
+static void ensure_account_mode(void) {
+    struct stat st;
+    if (lstat(ACCOUNT_PATH, &st) != 0 || !S_ISREG(st.st_mode)) return;
+    if ((st.st_mode & 07777) != 0600 && chmod(ACCOUNT_PATH, 0600) == 0)
+        logf("saved account permissions tightened to 0600");
 }
 
 static void load_account(void) {
+    struct stat st;
+    if (lstat(ACCOUNT_PATH, &st) == 0 && !S_ISREG(st.st_mode)) {
+        logf("saved account unreadable (not regular)");
+        return;
+    }
+    ensure_account_mode();
     FILE *f = fopen(ACCOUNT_PATH, "rb");
     if (!f) {
         logf("no saved account");
@@ -106,7 +149,7 @@ static void load_account(void) {
     } else {
         logf("saved account unreadable (parse)");
     }
-    memset(buf, 0, (size_t)sz + 1);
+    wipe_mem(buf, (size_t)sz + 1);
     free(buf);
 }
 
@@ -118,16 +161,25 @@ static bool save_account(const char *mc_access, const char *refresh) {
     cJSON_AddStringToObject(root, "mc_access_token", mc_access);
     cJSON_AddStringToObject(root, "refresh_token", refresh);
     char *s = cJSON_PrintUnformatted(root);
+    wipe_json_strings(root);
     cJSON_Delete(root);
     if (!s) return false;
 
-    int fd = open(ACCOUNT_TMP_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    int flags = O_WRONLY | O_CREAT | O_TRUNC;
+#ifdef O_NOFOLLOW
+    flags |= O_NOFOLLOW;
+#endif
+    int fd = open(ACCOUNT_TMP_PATH, flags, 0600);
     if (fd < 0) {
-        memset(s, 0, strlen(s));
-        free(s);
+        free_secret(s);
         return false;
     }
-    fchmod(fd, 0600);
+    if (fchmod(fd, 0600) != 0) {
+        close(fd);
+        unlink(ACCOUNT_TMP_PATH);
+        free_secret(s);
+        return false;
+    }
     size_t len = strlen(s), off = 0;
     bool ok = true;
     while (off < len) {
@@ -135,8 +187,8 @@ static bool save_account(const char *mc_access, const char *refresh) {
         if (w <= 0) { ok = false; break; }
         off += (size_t)w;
     }
-    close(fd);
-    memset(s, 0, len);
+    if (close(fd) != 0) ok = false;
+    wipe_mem(s, len);
     free(s);
     if (!ok) {
         unlink(ACCOUNT_TMP_PATH);
@@ -159,15 +211,34 @@ static int call_api(bool post, const char *url, const char *body,
     const char *hdrs[2];
     int nh = 0;
     if (content_type) {
-        snprintf(hdr0, sizeof(hdr0), "Content-Type: %s", content_type);
+        int n = snprintf(hdr0, sizeof(hdr0), "Content-Type: %s", content_type);
+        if (n < 0 || (size_t)n >= sizeof(hdr0)) {
+            if (status) *status = 0;
+            if (err) *err = -1;
+            return -1;
+        }
         hdrs[nh++] = hdr0;
     }
     if (bearer) {
-        snprintf(hdr1, sizeof(hdr1), "Authorization: Bearer %s", bearer);
+        for (const unsigned char *p = (const unsigned char *)bearer; *p; p++) {
+            if (*p < 0x20 || *p == 0x7f) {
+                wipe_mem(hdr1, sizeof(hdr1));
+                if (status) *status = 0;
+                if (err) *err = -1;
+                return -1;
+            }
+        }
+        int n = snprintf(hdr1, sizeof(hdr1), "Authorization: Bearer %s", bearer);
+        if (n < 0 || (size_t)n >= sizeof(hdr1)) {
+            wipe_mem(hdr1, sizeof(hdr1));
+            if (status) *status = 0;
+            if (err) *err = -1;
+            return -1;
+        }
         hdrs[nh++] = hdr1;
     }
     int rc = http_request(post, url, body, hdrs, nh, resp, NULL, status, err);
-    if (bearer) memset(hdr1, 0, sizeof(hdr1));
+    if (bearer) wipe_mem(hdr1, sizeof(hdr1));
     return rc;
 }
 
@@ -183,16 +254,16 @@ static void finish_signin(void) {
     req = xbl_request_body(g_ms_access);
     if (!req) { set_error("Out of memory."); return; }
     rc = call_api(true, URL_XBL, req, "application/json", NULL, &resp, &st, &err);
-    free(req);
+    free_secret(req);
     if (rc != 0) {
         logf("xbl auth failed http=%d err=0x%08x", st, (unsigned)err);
-        free(resp);
+        free_secret(resp);
         set_error("Xbox Live sign-in failed (network).");
         return;
     }
     ok = jwt_response_parse(resp, g_xbl_token, sizeof(g_xbl_token),
                             g_uhs, sizeof(g_uhs), &xerr);
-    free(resp);
+    free_secret(resp);
     resp = NULL;
     if (!ok) { set_error("Xbox Live returned an unexpected response."); return; }
     logf("xbl auth ok");
@@ -201,12 +272,12 @@ static void finish_signin(void) {
     req = xsts_request_body(g_xbl_token);
     if (!req) { set_error("Out of memory."); return; }
     rc = call_api(true, URL_XSTS, req, "application/json", NULL, &resp, &st, &err);
-    free(req);
+    free_secret(req);
     if (rc != 0) {
         long long xe = 0;
         if (resp) jwt_response_parse(resp, NULL, 0, NULL, 0, &xe);
         logf("xsts failed http=%d xerr=%lld", st, xe);
-        free(resp);
+        free_secret(resp);
         if (xe == 2148916233LL) set_error("No Xbox profile. Create one at xbox.com, then retry.");
         else if (xe == 2148916235LL) set_error("Xbox Live is not available in this region.");
         else if (xe == 2148916238LL) set_error("Child account: an adult must add it to a family.");
@@ -215,7 +286,7 @@ static void finish_signin(void) {
     }
     ok = jwt_response_parse(resp, g_xsts_token, sizeof(g_xsts_token),
                             g_uhs, sizeof(g_uhs), &xerr);
-    free(resp);
+    free_secret(resp);
     resp = NULL;
     if (!ok) { set_error("XSTS returned an unexpected response."); return; }
     logf("xsts ok");
@@ -224,16 +295,15 @@ static void finish_signin(void) {
     req = mc_login_body(g_uhs, g_xsts_token);
     if (!req) { set_error("Out of memory."); return; }
     rc = call_api(true, URL_MC_LOGIN, req, "application/json", NULL, &resp, &st, &err);
-    free(req);
+    free_secret(req);
     if (rc != 0) {
-        logf("mc login failed http=%d err=0x%08x body=%.300s",
-             st, (unsigned)err, resp ? resp : "");
-        free(resp);
+        logf("mc login failed http=%d err=0x%08x", st, (unsigned)err);
+        free_secret(resp);
         set_error("Minecraft login failed.");
         return;
     }
     ok = mc_token_parse(resp, g_mc_access, sizeof(g_mc_access));
-    free(resp);
+    free_secret(resp);
     resp = NULL;
     if (!ok) { set_error("Minecraft login returned an unexpected response."); return; }
     logf("mc login ok");
@@ -242,13 +312,13 @@ static void finish_signin(void) {
     rc = call_api(false, URL_MC_ENTITLEMENTS, NULL, NULL, g_mc_access, &resp, &st, &err);
     if (rc != 0) {
         logf("mc entitlements failed http=%d err=0x%08x", st, (unsigned)err);
-        free(resp);
+        free_secret(resp);
         set_error(st == 401 ? "Minecraft rejected the login token."
                             : "Could not check Minecraft ownership.");
         return;
     }
     ok = mc_owns_game(resp);
-    free(resp);
+    free_secret(resp);
     resp = NULL;
     if (!ok) {
         set_error("This Microsoft account does not own Minecraft: Java Edition.");
@@ -260,14 +330,14 @@ static void finish_signin(void) {
     rc = call_api(false, URL_MC_PROFILE, NULL, NULL, g_mc_access, &resp, &st, &err);
     if (rc != 0) {
         logf("mc profile failed http=%d err=0x%08x", st, (unsigned)err);
-        free(resp);
+        free_secret(resp);
         set_error(st == 404 ? "No Minecraft Java profile. Pick a username at minecraft.net."
                             : "Could not read the Minecraft profile.");
         return;
     }
     ok = mc_profile_parse(resp, g_st.profile_name, sizeof(g_st.profile_name),
                           g_st.profile_id, sizeof(g_st.profile_id));
-    free(resp);
+    free_secret(resp);
     resp = NULL;
     if (!ok) { set_error("Minecraft profile response was unexpected."); return; }
 
@@ -278,10 +348,9 @@ static void finish_signin(void) {
     }
     logf("account saved for %s", g_st.profile_name);
     zero_secrets();
+    clear_code_display();
 
     g_st.state = AUTH_DONE;
-    g_st.user_code[0] = '\0';
-    g_st.verify_uri[0] = '\0';
     g_st.message[0] = '\0';
     logf("signed in as %s", g_st.profile_name);
 }
@@ -304,15 +373,15 @@ bool auth_has_client_id(void) {
 void auth_begin(void) {
     logf("auth_begin state=%d", (int)g_st.state);
     if (g_st.state == AUTH_WAITING) return;
-    g_st.user_code[0] = '\0';
-    g_st.verify_uri[0] = '\0';
+    clear_code_display();
     g_st.message[0] = '\0';
+    zero_secrets();
     if (!g_client_id[0]) {
         set_error("Missing client_id in /data/tessel/settings.cfg");
         return;
     }
 
-    g_form[0] = '\0';
+    wipe_mem(g_form, sizeof(g_form));
     form_add(g_form, sizeof(g_form), "client_id", g_client_id);
     form_add(g_form, sizeof(g_form), "scope", "XboxLive.signin offline_access");
 
@@ -321,14 +390,15 @@ void auth_begin(void) {
     logf("requesting device code");
     int rc = call_api(true, URL_DEVICECODE, g_form, "application/x-www-form-urlencoded",
                       NULL, &resp, &st, &err);
+    wipe_mem(g_form, sizeof(g_form));
     if (rc != 0) {
         logf("devicecode failed http=%d err=0x%08x", st, (unsigned)err);
-        free(resp);
+        free_secret(resp);
         set_error("Could not reach Microsoft sign-in.");
         return;
     }
     bool ok = dc_parse(resp, &g_dc);
-    free(resp);
+    free_secret(resp);
     if (!ok) {
         set_error("Microsoft returned an unexpected device-code response.");
         return;
@@ -348,9 +418,9 @@ void auth_begin(void) {
 void auth_cancel(void) {
     if (g_st.state != AUTH_WAITING) return;
     g_st.state = AUTH_IDLE;
-    g_st.user_code[0] = '\0';
-    g_st.verify_uri[0] = '\0';
+    clear_code_display();
     snprintf(g_st.message, sizeof(g_st.message), "Sign-in cancelled.");
+    zero_secrets();
     logf("sign-in cancelled");
 }
 
@@ -360,14 +430,12 @@ void auth_tick(void) {
     g_frame++;
     if (g_frame < g_poll_at) return;
     if (g_frame > g_expire_at) {
-        g_st.user_code[0] = '\0';
-        g_st.verify_uri[0] = '\0';
         set_error("Sign-in code expired. Start again.");
         return;
     }
 
     logf("token poll");
-    g_form[0] = '\0';
+    wipe_mem(g_form, sizeof(g_form));
     form_add(g_form, sizeof(g_form), "grant_type", "urn:ietf:params:oauth:grant-type:device_code");
     form_add(g_form, sizeof(g_form), "client_id", g_client_id);
     form_add(g_form, sizeof(g_form), "device_code", g_dc.device_code);
@@ -376,16 +444,14 @@ void auth_tick(void) {
     int st = 0, err = 0;
     int rc = call_api(true, URL_TOKEN, g_form, "application/x-www-form-urlencoded",
                       NULL, &resp, &st, &err);
-    g_form[0] = '\0';
+    wipe_mem(g_form, sizeof(g_form));
 
     if (rc == 0) {
         int expires = 0;
         bool ok = oauth_token_parse(resp, g_ms_access, sizeof(g_ms_access),
                                     g_ms_refresh, sizeof(g_ms_refresh), &expires);
-        free(resp);
+        free_secret(resp);
         if (!ok) {
-            g_st.user_code[0] = '\0';
-            g_st.verify_uri[0] = '\0';
             set_error("Microsoft returned an unexpected token response.");
             return;
         }
@@ -397,47 +463,37 @@ void auth_tick(void) {
     if (st == 400) {
         char ecode[64];
         oauth_error_parse(resp, ecode, sizeof(ecode));
-        free(resp);
+        free_secret(resp);
         if (strcmp(ecode, "authorization_pending") == 0) {
             logf("sign-in pending");
         } else if (strcmp(ecode, "slow_down") == 0) {
             g_dc.interval += 5;
             logf("sign-in slow_down, interval=%ds", g_dc.interval);
         } else if (strcmp(ecode, "expired_token") == 0) {
-            g_st.user_code[0] = '\0';
-            g_st.verify_uri[0] = '\0';
             set_error("Sign-in code expired. Start again.");
             return;
         } else if (strcmp(ecode, "authorization_declined") == 0 ||
                    strcmp(ecode, "access_denied") == 0) {
-            g_st.user_code[0] = '\0';
-            g_st.verify_uri[0] = '\0';
             set_error("Sign-in was declined on the web page.");
             return;
         } else {
             char msg[160];
             snprintf(msg, sizeof(msg), "Microsoft sign-in error: %s", ecode[0] ? ecode : "unknown");
-            g_st.user_code[0] = '\0';
-            g_st.verify_uri[0] = '\0';
             set_error(msg);
             return;
         }
     } else if (st == 0) {
-        free(resp);
+        free_secret(resp);
         g_net_failures++;
         logf("sign-in poll network error 0x%08x (%d)", (unsigned)err, g_net_failures);
         if (g_net_failures >= 5) {
-            g_st.user_code[0] = '\0';
-            g_st.verify_uri[0] = '\0';
             set_error("Network error while waiting for sign-in.");
             return;
         }
     } else {
-        free(resp);
+        free_secret(resp);
         char msg[96];
         snprintf(msg, sizeof(msg), "Microsoft sign-in failed (HTTP %d).", st);
-        g_st.user_code[0] = '\0';
-        g_st.verify_uri[0] = '\0';
         set_error(msg);
         return;
     }

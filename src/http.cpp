@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <unistd.h>
 #include <orbis/Http.h>
 #include <orbis/Ssl.h>
 #include <orbis/Net.h>
@@ -24,6 +25,7 @@ static const size_t MAX_RESPONSE = 4 * 1024 * 1024;
 static int g_net_mem = -1;
 static int g_ssl_ctx = -1;
 static int g_http_ctx = -1;
+static bool g_net_inited = false;
 static bool g_ready = false;
 // Keep-alive cache for sequential file downloads from the same host.
 static int g_ka_tpl = -1, g_ka_conn = -1;
@@ -36,6 +38,15 @@ static void ka_drop(void) {
     g_ka_host[0] = '\0';
 }
 
+static void http_cleanup(void) {
+    ka_drop();
+    if (g_http_ctx >= 0) { sceHttpTerm(g_http_ctx); g_http_ctx = -1; }
+    if (g_ssl_ctx >= 0) { sceSslTerm(); g_ssl_ctx = -1; }
+    if (g_net_mem >= 0) { sceNetPoolDestroy(g_net_mem); g_net_mem = -1; }
+    if (g_net_inited) { sceNetTerm(); g_net_inited = false; }
+    g_ready = false;
+}
+
 static bool url_host(const char *url, char *out, size_t sz) {
     const char *p = strstr(url, "://");
     if (!p) return false;
@@ -46,6 +57,33 @@ static bool url_host(const char *url, char *out, size_t sz) {
     return n > 0;
 }
 
+static bool is_tchar(unsigned char c) {
+    if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))
+        return true;
+    switch (c) {
+        case '!': case '#': case '$': case '%': case '&': case '\'': case '*':
+        case '+': case '-': case '.': case '^': case '_': case '`': case '|': case '~':
+            return true;
+        default:
+            return false;
+    }
+}
+
+static bool header_name_valid(const char *s, size_t n) {
+    if (!s || n == 0 || n >= 64) return false;
+    for (size_t i = 0; i < n; i++)
+        if (!is_tchar((unsigned char)s[i])) return false;
+    return true;
+}
+
+static bool header_value_valid(const char *s) {
+    if (!s) return false;
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        if (*p < 0x20 || *p == 0x7f) return false;
+    }
+    return true;
+}
+
 int http_init(void) {
     if (g_ready) return 0;
     int rc;
@@ -54,11 +92,12 @@ int http_init(void) {
     if ((rc = sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_HTTP)) < 0) return rc;
     if ((rc = sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SSL)) < 0) return rc;
     if ((rc = sceNetInit()) < 0) return rc;
-    if ((rc = sceNetPoolCreate("tessel", NET_POOLSIZE, 0)) < 0) return rc;
+    g_net_inited = true;
+    if ((rc = sceNetPoolCreate("tessel", NET_POOLSIZE, 0)) < 0) { http_cleanup(); return rc; }
     g_net_mem = rc;
-    if ((rc = sceSslInit(TESSEL_SSL_POOLSIZE)) < 0) return rc;
+    if ((rc = sceSslInit(TESSEL_SSL_POOLSIZE)) < 0) { http_cleanup(); return rc; }
     g_ssl_ctx = rc;
-    if ((rc = sceHttpInit(g_net_mem, g_ssl_ctx, TESSEL_HTTP_POOLSIZE)) < 0) return rc;
+    if ((rc = sceHttpInit(g_net_mem, g_ssl_ctx, TESSEL_HTTP_POOLSIZE)) < 0) { http_cleanup(); return rc; }
     g_http_ctx = rc;
 
     g_ready = true;
@@ -66,12 +105,7 @@ int http_init(void) {
 }
 
 void http_shutdown(void) {
-    ka_drop();
-    if (g_http_ctx >= 0) sceHttpTerm(g_http_ctx);
-    if (g_ssl_ctx >= 0) sceSslTerm();
-    if (g_net_mem >= 0) sceNetPoolDestroy(g_net_mem);
-    g_http_ctx = g_ssl_ctx = g_net_mem = -1;
-    g_ready = false;
+    http_cleanup();
 }
 
 int http_get(const char *url, const char *out_path, int *status, size_t *bytes, int *err) {
@@ -89,6 +123,7 @@ int http_get(const char *url, const char *out_path, int *status, size_t *bytes, 
     int32_t code = 0;
     size_t total = 0;
     FILE *out = NULL;
+    bool out_created = false;
     static uint8_t buf[64 * 1024];
 
     char host[128];
@@ -126,6 +161,7 @@ int http_get(const char *url, const char *out_path, int *status, size_t *bytes, 
     if (out_path) {
         out = fopen(out_path, "wb");
         if (!out) { *err = -1; goto done; }
+        out_created = true;
     }
 
     for (;;) {
@@ -135,12 +171,15 @@ int http_get(const char *url, const char *out_path, int *status, size_t *bytes, 
         if (out && fwrite(buf, 1, (size_t)n, out) != (size_t)n) { *err = -2; break; }
         total += (size_t)n;
     }
-    *bytes = total;
-
-    if (*err == 0 && code >= 200 && code < 300) result = 0;
 
 done:
-    if (out) fclose(out);
+    if (out) {
+        if (fclose(out) != 0 && *err == 0) *err = -2;
+        out = NULL;
+    }
+    *bytes = total;
+    if (*err == 0 && code >= 200 && code < 300) result = 0;
+    if (out_created && result != 0 && out_path) unlink(out_path);
     if (req >= 0) sceHttpDeleteRequest(req);
     if (using_ka) {
         // A failed request may have left the socket dirty; reconnect next time.
@@ -184,15 +223,19 @@ int http_request(bool post, const char *url, const char *body,
     if (req < 0) { logf("http request failed 0x%08x", (unsigned)req); local_err = req; goto done; }
 
     for (int i = 0; i < nheaders; i++) {
+        if (!headers || !headers[i]) { local_err = -1; goto done; }
+        if (!header_value_valid(headers[i])) { local_err = -1; goto done; }
         const char *colon = strchr(headers[i], ':');
         if (!colon) continue;
         size_t nlen = (size_t)(colon - headers[i]);
         if (nlen == 0 || nlen >= 64) continue;
+        if (!header_name_valid(headers[i], nlen)) { local_err = -1; goto done; }
         char name[64];
         memcpy(name, headers[i], nlen);
         name[nlen] = '\0';
         const char *val = colon + 1;
         while (*val == ' ') val++;
+        if (!header_value_valid(val)) { local_err = -1; goto done; }
         rc = sceHttpAddRequestHeader(req, name, val, HTTP_HEADER_OVERWRITE);
         if (rc < 0) { local_err = rc; goto done; }
     }
@@ -207,10 +250,11 @@ int http_request(bool post, const char *url, const char *body,
         int n = sceHttpReadData(req, rbuf, sizeof(rbuf));
         if (n < 0) { local_err = n; break; }
         if (n == 0) break;
-        if (len + (size_t)n + 1 > MAX_RESPONSE) { local_err = -3; break; }
-        if (len + (size_t)n + 1 > cap) {
+        if ((size_t)n > MAX_RESPONSE - len) { local_err = -3; break; }
+        size_t need = len + (size_t)n + 1;
+        if (need > cap) {
             size_t ncap = cap ? cap * 2 : 4096;
-            while (ncap < len + (size_t)n + 1) ncap *= 2;
+            while (ncap < need) ncap *= 2;
             if (ncap > MAX_RESPONSE + 1) ncap = MAX_RESPONSE + 1;
             char *nacc = (char *)realloc(acc, ncap);
             if (!nacc) { local_err = -2; break; }
