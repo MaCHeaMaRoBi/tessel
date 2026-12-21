@@ -6,19 +6,19 @@ code/binaries, no DRM or ownership bypasses, no kernel work; game files only fro
 Mojang official servers.
 
 `main` is the active branch (the old `native-vulkan` branch was removed). The
-`version-compat` work and released round-2 hardening are on `main`. The current launcher/package version is **1.10** (round-3 test package on branch
-`round3`: uploaded to `/data/pkg/`, host-tested, PS4 hardware confirmation
-pending; not merged/pushed/released). The last released and hardware-confirmed
-package is **v1.09**.
+`version-compat` work and released round-2 hardening are on `main`. The current launcher/package version is **1.10**, released as **v1.10** and
+hardware-confirmed on PS4; the `round3` branch was fast-forward merged into
+`main` and deleted. The previous release was **v1.09**.
 
 Round 2 (relaunch, non-blocking workers, auth refresh, HTTP hardening, PS4
 file/stat ABI helpers, fsync/negative caching, legacy log gating and the 1.16.5
 JVM shutdown-hook relaunch) is merged into `main` and released as **v1.09**,
 hardware-confirmed on PS4. Round 3 (Fabric profiles, per-profile RAM/JVM/
 rename/delete + screenshot viewer, background SHA-1 install integrity, native
-TLS/contract/diagnostics parity, OpenAL 3D/API fixes, CI/version tooling) is on
-branch `round3` at **1.10** and host-tested; `make test` (including
-`tools/check_version.py` for 1.10) passes.
+TLS/contract/diagnostics parity, OpenAL 3D/API/HRTF and audio fixes, CI/version
+tooling) is merged into `main` at **1.10**, hardware-confirmed on PS4 and
+released as **v1.10**; `make test` (including `tools/check_version.py` for
+1.10) passes.
 
 ## Tessel repository / deployment status
 
@@ -227,15 +227,17 @@ stack being compatible with that client (the first legacy 3.2.2 native set is
 merged on `main`; 1.16.5 menu/world tested via direct native uploads, native
 fixes and bundled 1.08 legacy set hardware-confirmed).
 
-## Round 3 (1.10 test package, host-tested; PS4 hardware confirmation pending)
+## Round 3 (released in 1.10, hardware-confirmed)
 
-Implemented on branch `round3` at launcher/package version **1.10**. The 1.10
-test package is uploaded to `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg`
-with SHA-256 `9cf82da0279ce74fe6152aa3ee7cbf5dd97f2f5254df56741db3e25ee5f65a13`
-and bundles the rebuilt round-3 native PRXs from `assets/`. It has **not** been
-hardware-confirmed on PS4 and is not merged/pushed/released. All round-3 source
-logic is frozen from the feature commits; do not treat any item below as
-hardware-confirmed until the user verifies it on the console.
+Implemented on branch `round3`, fast-forward merged into `main`, and released as
+**v1.10** at launcher/package version **1.10**. The release package is
+`IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
+`1c7a013dab73ffc0dd580fcf0d63df5cb748091c4329966a82feaa84e37877b6` (also at
+`/data/pkg/`) and bundles the rebuilt round-3 native PRXs from `assets/`. It is
+hardware-confirmed on PS4, including the audio/launcher fixes found during
+testing. The package hash can differ between rebuilds of the same source
+because of PKG container metadata; the released file is the hardware-tested
+build.
 
 - **Fabric profile install**: `src/fabric_codec.{cpp,h}` (host-testable) parses
   Fabric Meta `/v2/versions/loader/<mc>` (stable loader preference), loader
@@ -302,7 +304,7 @@ hardware-confirmed until the user verifies it on the console.
   `1/on/true/yes`, last recognized line wins, 255-byte `fgets` chunking.
   `tests/native_diag_test.cpp` + `tests/diagnostics_test.cpp` cover parity and
   launcher-saved files. Rebuilt PRXs are staged in `assets/` and bundled in the
-  1.10 test package; hardware confirmation pending.
+  1.10 release; hardware-confirmed on PS4.
 - **OpenAL 3D/API fixes**: `native/src/openal_fake.c` adds stereo panning for
   mono spatialized sources (center unity; `AL_NONE`/relative/stereo unchanged),
   cone attenuation (`AL_DIRECTION`, `AL_CONE_INNER_ANGLE`, `AL_CONE_OUTER_ANGLE`,
@@ -313,8 +315,13 @@ hardware-confirmed until the user verifies it on the console.
   `alSpeedOfSound`, and stricter validation/error codes; `alGetListener*`
   round-trips. OpenAL host self-check (`-DOPENAL_HOST_TEST`) covers resampling,
   queue/processed/unqueue, deferred delete, linear/inverse attenuation, panning,
-  listener rotation/relative sources, stereo bypass, cone, API getters and
-  error sticky-first. PS4 audio hardware confirmation pending.
+  listener rotation/relative sources, stereo bypass, cone, HRTF, API getters and
+  error sticky-first. The 1.10 mixer also fixes `sceAudioOutOutput` success-return
+  pacing (removing periodic 256-frame silent gaps/music clicks), initializes
+  fresh sources as `AL_INITIAL` so the first block/disk sound is not dropped,
+  and adds `ALC_SOFT_HRTF` binaural rendering (ITD, head-shadow ILD/low-pass,
+  front/back/elevation cue) for Minecraft's **Directional Audio** option. PS4
+  audio hardware-confirmed.
 - **CI/version tooling**: `.github/workflows/host-tests.yml` runs on push, pull
   request and manual dispatch with read-only `contents` permission, concurrency
   cancel, `ubuntu-latest`, 15-minute timeout, ensures clang/clang++ then runs
@@ -328,8 +335,8 @@ hardware-confirmed until the user verifies it on the console.
 
 ## Working state (confirmed on hardware)
 
-- v1.09 remains the last released/hardware-confirmed package. Round-3 1.10 work
-  is host-tested only (see Round 3 above); hardware checklist is in Next steps.
+- v1.10 is the current released/hardware-confirmed package (round-3 work merged
+  into `main`; see Round 3 above). v1.09 remains available for rollback.
 - Launcher UI (OpenOrbis Scene2D + FreeType, `src/launcher_ui.h` with
   `src/main.cpp` integration), controller navigation, logging, network test,
   version list, SHA-1/size-verified download/install of Minecraft 26.4 (67
@@ -430,18 +437,20 @@ hardware-confirmed until the user verifies it on the console.
   The 1.09 gate covers legacy `glfw.log`/`dlopen.log`/`openal.log`/`jit.log`
   with log modes 0644 and rebuilt PRXs bundled in `assets/`. The round-3
   parser parity gap (`enabled=` alias, last-line-wins, truthy prefix) is fixed
-  in source and covered by `tests/native_diag_test.cpp`; rebuilt 1.10 PRXs still
-  need staging and PS4 confirmation.
-- **1.10 test package (uploaded, hardware confirmation pending)**: version 1.10
-  in Makefile/tests/docs; uploaded to `/data/pkg/` with SHA-256
-  `9cf82da0279ce74fe6152aa3ee7cbf5dd97f2f5254df56741db3e25ee5f65a13`; bundles
-  the rebuilt round-3 PRXs (TLS/contract/diagnostics + OpenAL 3D/API and the
-  rest of the rebuild set) in `assets/`; host-tested, not merged/pushed/
-  released/hardware-confirmed. Hardware checks pending: Fabric install/launch
-  with user mods, per-profile RAM/JVM options, rename/delete/tombstone/game-
-  folder moves, screenshot list/preview/fullscreen, background SHA-1 pass/
-  tamper repair/legacy migration, diagnostics parity, OpenAL 3D panning/cone/
-  API behavior.
+  in source and covered by `tests/native_diag_test.cpp`; rebuilt 1.10 PRXs are
+  staged/bundled and hardware-confirmed on PS4.
+- **1.10 release (hardware-confirmed)**: version 1.10 in Makefile/tests/docs;
+  released as **v1.10** with package SHA-256
+  `1c7a013dab73ffc0dd580fcf0d63df5cb748091c4329966a82feaa84e37877b6` (also at
+  `/data/pkg/`); bundles the rebuilt round-3 PRXs (TLS/contract/diagnostics +
+  OpenAL 3D/HRTF/audio fixes and the rest of the rebuild set) in `assets/`.
+  Hardware-confirmed on PS4: Fabric install/launch, per-profile RAM/JVM options,
+  rename/delete/tombstone/game-folder moves, screenshot list/preview/fullscreen,
+  background SHA-1 pass/tamper repair/legacy migration, diagnostics parity,
+  OpenAL panning/cone/3D/HRTF, and the hardware-testing audio/launcher fixes
+  (output pacing, first-source state, Fabric install-check stack use). Package
+  hashes can differ between rebuilds of the same source because of PKG container
+  metadata; the released file is the hardware-tested build.
 - **1.09 release package (historical)**: version 1.09, SHA-256
   `abd3bf2916b6a82387f9bae8dccda4f2a9f515c7302d100255c065d9a4a034ba`, at
   `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` and attached to GitHub
@@ -480,21 +489,20 @@ hardware-confirmed until the user verifies it on the console.
   `.part` (validated resume; orphaned `.tmp` swept, `.part` kept).
 - Bundled `assets/` native PRXs (staged locally, gitignored; the package
   syncs them to `/data/tessel/natives/` and the legacy directory on first launch
-  or version change). **1.09 release staged hashes (historical; includes the
-  26.3 heap-report fix, `tessel_diag.h` gating and rebuilt legacy set). The 1.10
-  test package requires round-3 rebuilt PRXs staged locally (not modified in
-  this worktree):**
-  - `assets/libSDL3.so` = `351bac4ea66a92864ce52a86ede97c0113507b8810610bbf8d447e7668ec56d2`
-  - `assets/libvulkan.so.1` = `7e9bc5d437d4972c116d490acfb2d2ef50c94703903ef9e3330cd2e72ec64543`
-  - `assets/liblwjgl.so` = `a4c47d83026b871b46880f9f80a53a0cce66dc5429b2efea1968059d22ac4ca2`
-  - `assets/libopenal.so` = `476b49a02068755a8b258b411f832c3552fa7453f6e20ad791be7c02e58a6878`
-  - `assets/libGL.so.1` = `ac2794a117b621e6802a8f812d83400663d80ecb3b8c966f3f2468cbcd52b1b9`
-  - `assets/libjnidispatch.so` = `38a5de51b716b81b4ac92a0b88e8f1343b92619582bb32b291f951e8ace95f24`
-  - legacy: `liblwjgl322.so` = `4312b74b221c98323de25359ddb6a28930b7596c4dbc8c85ebbc4a439e4c8bd6`,
-    `libglfw322.so` = `31aabdf2a493f8b93ff5f1f4688cd6940cb083b62d7d199084e77a924fef4393`,
+  or version change). **1.10 release staged hashes (hardware-confirmed; these
+  are the PRXs deployed on the console and bundled in the 1.10 package):**
+  - `assets/libSDL3.so` = `bec8ff9c06c288a8a610c90c45d2872f0b217ee991aae785cb66edfe9702323a`
+  - `assets/libvulkan.so.1` = `3400c9445d874dcf4102c9e55b23c8fb5d9f98e8fa10d9e6819b78f977626682`
+  - `assets/liblwjgl.so` = `ebbf8e247b71ed0d7dbcd9bcc54d776c2fd3549ad682ff0593b5e5cebc7f1900`
+  - `assets/libopenal.so` = `e81a622e05c433991b721df270dc67107790d2ccc4ccafb05dda1d78ab1cd0cf`
+  - `assets/libGL.so.1` = `d5f4e59dc37f35ebd395a4842d6d87abbbf2f403cd899c5ddff471b69e53a00b`
+  - `assets/libjnidispatch.so` = `27fd67ebdf31a3592d92736d30974578adc0e1bd79b78d40181994b97e65ce14`
+  - `assets/libshaderc.so` = `1a3c40584e0c2012ade989d5ade85145574aeea36a854bdc05ab6d63d9ec3b9e`
+  - legacy: `liblwjgl322.so` = `925bba84b2f43a8c54bcf60b38000293705f2907448e244289e680681425fe1f`,
+    `libglfw322.so` = `cabcafa100c0f3f51a11ee98fbc1a046c5bb875029f11d9a9480d2da75eef008`,
     `liblwjgl_opengl322.so` = `aaab2a1f725df16ae83cf8e5af09062cf234bcc370ed5e57020841e44052eda3`,
     `liblwjgl_stb322.so` = `826173606092e1260b1365f91b5d53a33000694432f4727a00b5544530043bb1`,
-    `liblwjgl_tinyfd322.so` = `369375afc444f3582d1d080e5cfba79e6f57eb72030b76cc87166318dba42961`
+    `liblwjgl_tinyfd322.so` = `47c9a9a0a5ef0a4cd6d35c90828db9987ba57f0b039ec96fa6fde44c3a9fb1bb`
   - `/data/tessel/jdkpatch/jdk/net/BsdSocketOptions.class` = `583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`
   - `/data/tessel/jvm_extra.txt` contains `--patch-module=jdk.net=/data/tessel/jdkpatch`
 
@@ -681,18 +689,10 @@ hardware-confirmed until the user verifies it on the console.
 
 ## Next steps
 
-1. Install/hardware-confirm the uploaded 1.10 test package on PS4 (SHA-256
-   `9cf82da0279ce74fe6152aa3ee7cbf5dd97f2f5254df56741db3e25ee5f65a13`), then
-   merge `round3` and release; the 1.09 release remains the last
-   hardware-confirmed package.
-2. Verify the 1.10 test package on PS4 before marking round 3 released: Fabric install from official servers + launch with a user mod in
-   the profile `mods/` folder; per-profile RAM cycle/extra JVM options/rename
-   game-folder move/delete tombstone/last-profile guard; screenshot list/
-   preview/fullscreen switching; background SHA-1 pass, tamper detection/next-
-   Play repair and legacy unmarked migration; diagnostics parity; OpenAL 3D
-   panning/cone/API behavior.
-3. Keep the v1.09 release package installed for rollback and collect feedback;
-   future UI/layout polish and controller-mapping tuning as requested.
-4. Optionally fold `--patch-module=jdk.net=/data/tessel/jdkpatch` into
+1. v1.10 is merged into `main`, released and hardware-confirmed on PS4 (release
+   package SHA-256
+   `1c7a013dab73ffc0dd580fcf0d63df5cb748091c4329966a82feaa84e37877b6`). Keep
+   v1.09 available for rollback and collect user feedback.
+2. Optionally fold `--patch-module=jdk.net=/data/tessel/jdkpatch` into
    `mc_launch.cpp`/package while clearing remote `jvm_extra.txt` to avoid
    duplicate options.

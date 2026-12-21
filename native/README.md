@@ -15,9 +15,9 @@ auto-created by the OpenOrbis `create-gp4` CLI, so keep the staged PRX files fla
 in `assets/`. For 1.09 (historical) the affected PRXs were rebuilt from the
 fixed native sources and restaged here (SDL3, Vulkan, LWJGL modern + legacy set,
 GL, OpenAL, and JNA). The round-3 native changes below require rebuilt/relinked
-PRXs staged in `assets/` for package version **1.10** (test package; PS4
-hardware confirmation pending) and bundled in the test package; no PRX
-binaries/assets are tracked in git.
+PRXs staged in `assets/` for package version **1.10** (released; PS4
+hardware-confirmed) and bundled in the release package; no PRX binaries/assets
+are tracked in git.
 
 ## Source files
 
@@ -31,7 +31,7 @@ binaries/assets are tracked in git.
 | `src/tinyfd_shim.c` | Minimal TinyFileDialogs JNI stub for legacy LWJGL 3.2.2 clients |
 | `src/dyncall_wx_orbis.c` | Orbis executable-memory allocator for legacy dyncall callbacks |
 | `src/orbis_crashlog.c` | Opt-in diagnostic crash logger for the legacy native set (`/data/tessel/crashlog_enable`) |
-| `src/openal_fake.c` | OpenAL 1.1 software mixer over 48 kHz stereo S16 `sceAudioOut`; round 3 adds mono spatial panning, cone attenuation, per-source/global distance models (`AL_EXT_source_distance_model`/`AL_EXT_LINEAR_DISTANCE`), scalar/vector getters and validated API error handling |
+| `src/openal_fake.c` | OpenAL 1.1 software mixer over 48 kHz stereo S16 `sceAudioOut`; round 3 adds mono spatial panning, cone attenuation, per-source/global distance models (`AL_EXT_source_distance_model`/`AL_EXT_LINEAR_DISTANCE`), scalar/vector getters, validated API error handling, audio-output pacing/fresh-source fixes and `ALC_SOFT_HRTF` binaural rendering |
 | `src/jnidispatch.c` | Minimal JNA `jnidispatch` JNI entry points (JNA 7.0.4 ABI) |
 | `src/ffi_orbis.c`, `src/ffi_stub.c` | libffi executable closure arena + link-time stubs |
 | `src/gl_shim.c` | Minimal `libGL.so.1` proc-address shim forwarding to `SDL_GL_GetProcAddress`; exports `glXGetProcAddress`/`glXGetProcAddressARB` aliases for LWJGL 3.2.x |
@@ -210,7 +210,7 @@ changes.
   `VK.getInstanceProcAddr` and SDL's Vulkan bridge share the already-loaded
   module.
 
-## Round 3 native changes (1.10 test package; PS4 confirmation pending)
+## Round 3 native changes (released in 1.10; hardware-confirmed on PS4)
 
 - **TLS slot recycling**: `src/orbis_tls.c` looks up slots by Orbis kernel
   thread id, creates an Orbis pthread key whose destructor releases the slot,
@@ -243,16 +243,20 @@ changes.
   sticky-first `alGetError` handling. The host build
   (`clang -DOPENAL_HOST_TEST native/src/openal_fake.c -lm`) self-checks
   resampling, queue/processed/unqueue, deferred delete, attenuation, panning,
-  listener rotation, stereo bypass, cone, API getters and error state.
+  listener rotation, stereo bypass, cone, HRTF, API getters and error state. The
+  1.10 mixer also fixes `sceAudioOutOutput` success-return pacing (no periodic
+  silent gaps/clicks), initializes fresh sources as `AL_INITIAL` so the first
+  sound is not dropped, and implements `ALC_SOFT_HRTF` binaural rendering
+  (ITD/ILD/head shadow/front-back cue) for Minecraft's Directional Audio option.
 - **Rebuild requirement**: the round-3 rebuilt PRXs linked from `orbis_tls.c`,
   `orbis_contract.c`, `tessel_diag.h` and `openal_fake.c` (SDL3, Vulkan, GL,
   GLFW, modern/legacy LWJGL core, OpenAL, tinyfd, freetype, shaderc,
   spirv-cross, JNA, opengl/stb modern shims) are staged in `assets/` and
-  bundled in the 1.10 test package. `liblwjgl_vma.so` and the legacy
+  bundled in the 1.10 release. `liblwjgl_vma.so` and the legacy
   opengl/stb shims were left at their prior binaries (no changed source is
   compiled into them); 26.4.1/1.16.5 play paths use the rebuilt core PRXs.
-  Hardware confirmation on PS4 is pending (diagnostics parity, thread-heavy
-  crashes/recycling, audio panning/cone).
+  Hardware-confirmed on PS4 (diagnostics parity, thread-heavy
+  crashes/recycling, audio panning/cone/3D/HRTF).
 
 ## File/stat ABI, temp and logging notes
 

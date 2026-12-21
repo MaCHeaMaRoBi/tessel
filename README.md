@@ -93,13 +93,15 @@ hardware-confirmed on PS4:
   `jvm_native_debug` remains opt-in. The affected native PRXs are rebuilt,
   relinked and bundled in `assets/`.
 
-### Round 3 (1.10 test package, host-tested; PS4 hardware confirmation pending)
+### Round 3 (released in 1.10, hardware-confirmed)
 
-These changes are implemented and covered by `make test`. The **1.10** test
-package is uploaded to `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg`
-(SHA-256 `9cf82da0279ce74fe6152aa3ee7cbf5dd97f2f5254df56741db3e25ee5f65a13`) and
-has not yet been hardware-confirmed on PS4. Confirm it on the console before
-treating it as released.
+These changes are implemented, covered by `make test`, packaged in **1.10**
+and hardware-confirmed on PS4. The release package is
+`IV0000-TESS00001_00-TESSEL0000000000.pkg` (SHA-256
+`1c7a013dab73ffc0dd580fcf0d63df5cb748091c4329966a82feaa84e37877b6`) and is
+also uploaded to `/data/pkg/`. The package hash can differ between rebuilds of
+the same source because of PKG container metadata; the released file is the
+hardware-tested build.
 
 - **Fabric profile install**: **Settings → Install Fabric** downloads the Fabric
   Loader list and profile JSON for the active Minecraft version from official
@@ -149,15 +151,20 @@ treating it as released.
   parser (`verbose_logs`/`enabled` aliases, trimmed keys/values, exact
   case-insensitive `1/on/true/yes`, last line wins, 255-byte `fgets` chunking
   within the 511-byte read window). The rebuilt PRXs are staged in `assets/`
-  and bundled in the 1.10 test package; PS4 confirmation is pending.
+  and bundled in the 1.10 release; hardware-confirmed on PS4.
 - **OpenAL 3D and API fixes**: `native/src/openal_fake.c` adds stereo panning for
   mono spatialized sources (center unity; unpositioned/`AL_NONE`/stereo buffers
   unchanged), cone attenuation (`AL_DIRECTION`, `AL_CONE_INNER/OUTER_ANGLE`,
   `AL_CONE_OUTER_GAIN`), per-source/global distance models including
   `AL_EXT_source_distance_model`/`AL_EXT_LINEAR_DISTANCE`, scalar/vector
   `alSourcefv`/`alGetSource3i`/listener accessors, `alSpeedOfSound`, and stricter
-  error/enum validation. Host self-checks cover these; audio hardware
-  confirmation is pending.
+  error/enum validation. The 1.10 mixer also fixes `sceAudioOutOutput`
+  success-return pacing (eliminating periodic 256-frame silent gaps/clicks),
+  initializes fresh sources as `AL_INITIAL` so the first block/disk sound is
+  not dropped, and adds `ALC_SOFT_HRTF` binaural rendering (ITD, head-shadow
+  ILD/low-pass, front/back/elevation cue) used by Minecraft's **Directional
+  Audio** option. Host self-checks cover these; audio hardware-confirmed on
+  PS4.
 - **CI and version tooling**: `.github/workflows/host-tests.yml` runs `make test`
   and `python3 tools/check_version.py` on push, pull request and manual
   dispatch (Ubuntu, read-only token, concurrency cancel, clang installed if
@@ -169,9 +176,9 @@ treating it as released.
 Known limitations:
 
 - Round-3 features above (Fabric install/launch, per-profile settings/screenshots,
-  background SHA-1 verification, rebuilt TLS/contract/diagnostics PRXs and
-  OpenAL 3D) are host-tested only; PS4 hardware confirmation for the 1.10 test
-  package is pending.
+  background SHA-1 verification, rebuilt TLS/contract/diagnostics PRXs, OpenAL
+  3D/HRTF and the hardware-testing audio/launcher fixes) are covered by
+  `make test` and hardware-confirmed on PS4 for 1.10.
 - Minecraft Java has no native gamepad input API. The SDL shim reads the PS4 pad
   and translates it to SDL mouse/keyboard events; the controls are controller-like
   but are not exposed to Minecraft as a native gamepad.
@@ -191,7 +198,7 @@ Known limitations:
   `gl.log`) is off by default; enable **Settings → Diagnostic logging** when
   troubleshooting (saved to `/data/tessel/diagnostics.cfg`). The legacy
   `glfw.log`/`dlopen.log`/`openal.log`/`jit.log` paths use the same gate in the
-  rebuilt 1.10 PRXs bundled in the test package (see Round 3).
+  rebuilt 1.10 PRXs bundled in the release package (see Round 3).
 
 ## Layout
 
@@ -278,7 +285,8 @@ Known limitations:
 - `native/src/lwjgl_glue.c` — POSIX dlopen/dlsym/dlclose over Orbis modules, LWJGL
   library-path override, Orbis JDK PRX contract hooks
 - `native/src/openal_fake.c` — OpenAL 1.1 software mixer over `sceAudioOut`
-  with 3D panning, distance models, cone attenuation and validated API getters
+  with 3D panning, distance models, cone attenuation, `ALC_SOFT_HRTF` binaural
+  rendering and validated API getters
 - `native/src/jnidispatch.c` — JNA native entry points
 - `native/src/ffi_orbis.c`, `ffi_stub.c` — libffi platform/link glue
 - `native/src/gl_shim.c` — minimal `libGL.so.1` proc-address bridge, including
@@ -310,7 +318,7 @@ Known limitations:
   `native_diag_test.cpp`, `loading_screen_test.cpp`, `relaunch_test.cpp`,
   `text_render_utf8_test.cpp`, `runtime_bundle_tool_test.py`,
   `exit_hook_class_test.py`, `musl_libc_abi.py`, `version_check_test.py`, plus
-  `openal_fake.c` with `OPENAL_HOST_TEST` (including 3D panning/cone/API checks)
+  `openal_fake.c` with `OPENAL_HOST_TEST` (including 3D panning/cone/HRTF/API checks)
 - `tools/check_version.py` + `make check-version` — release-version consistency
   check; `.github/workflows/host-tests.yml` runs host tests and version check in
   GitHub Actions
@@ -389,14 +397,16 @@ verified library allowlist; mods are user-supplied in the profile `mods/`
 folder. During development, native PRXs can also be updated directly via FTP
 without rebuilding the launcher package.
 
-**1.10 test package:** the round-3 launcher changes pass the host suite and
-`make check-version`; the package is uploaded to
-`/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
-`9cf82da0279ce74fe6152aa3ee7cbf5dd97f2f5254df56741db3e25ee5f65a13` and bundles
-the rebuilt native PRXs from `assets/` (TLS/contract/diagnostics, OpenAL 3D,
-and the rest of the round-3 rebuild set). It is **not yet hardware-confirmed on
-PS4** and is not merged/released; it carries the Fabric/profile/screenshot/
-background-SHA-1 features listed under Round 3.
+**1.10 release:** the round-3 launcher/native changes pass the host suite and
+`make check-version`, are hardware-confirmed on PS4, and are released as
+**v1.10**. The release package is
+`IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
+`1c7a013dab73ffc0dd580fcf0d63df5cb748091c4329966a82feaa84e37877b6` (also
+uploaded to `/data/pkg/`); it bundles the rebuilt native PRXs from `assets/`
+(TLS/contract/diagnostics, OpenAL 3D/HRTF/audio fixes, Fabric/profile/
+screenshot/background-SHA-1 features). The package hash can differ between
+rebuilds of the same source because of PKG container metadata; the released
+file is the hardware-tested build.
 
 **1.09 release (historical):** the round-2 launcher/native changes pass `make test` and are
 released as **v1.09**. The release package is
@@ -575,13 +585,12 @@ and `THIRD_PARTY_NOTICES.md`.
 
 ## Branches
 
-`main` is the active branch. It contains the native RenderPearl Vulkan stack,
-the merged `version-compat` legacy LWJGL 3.2.2 support, the loading screen
-work, the round-2 hardening released as v1.09 (relaunch, async workers, auth
-refresh, HTTP policy, file/stat ABI and log gating), and the round-3 work on
-branch `round3` in launcher/package version **1.10** (uploaded test package;
-PS4 hardware confirmation pending): Fabric profiles, per-profile RAM/JVM/
-rename/delete and screenshot viewer, background SHA-1 integrity, native
-TLS/contract/diagnostics and OpenAL 3D fixes, plus CI/version tooling. `main`
-remains at **1.09** until the 1.10 test package is hardware-confirmed, merged
-and released.
+`main` is the active branch and carries launcher/package version **1.10**.
+It contains the native RenderPearl Vulkan stack, the merged `version-compat`
+legacy LWJGL 3.2.2 support, the loading screen work, the round-2 hardening
+released as v1.09 (relaunch, async workers, auth refresh, HTTP policy, file/stat
+ABI and log gating), and the round-3 work released as **v1.10**: Fabric
+profiles, per-profile RAM/JVM/rename/delete and screenshot viewer, background
+SHA-1 integrity, native TLS/contract/diagnostics parity, OpenAL 3D/HRTF/audio
+fixes, plus CI/version tooling. The `round3` integration branch was deleted
+after the fast-forward merge.
