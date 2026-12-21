@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <fcntl.h>
 #include <string>
 #include <vector>
 
@@ -39,7 +40,8 @@ int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
     /* Capture native stderr (JVM fatal error reports, LWJGL native
      * diagnostics) at the fd level; it is not part of Java System.err. */
     {
-        int efd = open("/data/tessel/jvm_stderr.log", 0x1 | 0x8 | 0x200, 0666);
+        int efd = open("/data/tessel/jvm_stderr.log",
+                       O_WRONLY | O_CREAT | O_APPEND, 0666);
         if (efd >= 0) {
             dup2(efd, 2);
             if (efd != 2) close(efd);
@@ -120,28 +122,66 @@ int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
     // The game's stdout/stderr are otherwise lost on the console.
     {
         jclass fos = env->FindClass("java/io/FileOutputStream");
+        if (env->ExceptionCheck()) { env->ExceptionClear(); fos = NULL; }
         jclass ps = env->FindClass("java/io/PrintStream");
+        if (env->ExceptionCheck()) { env->ExceptionClear(); ps = NULL; }
         jclass sys = env->FindClass("java/lang/System");
+        if (env->ExceptionCheck()) { env->ExceptionClear(); sys = NULL; }
         jclass str = env->FindClass("java/lang/String");
+        if (env->ExceptionCheck()) { env->ExceptionClear(); str = NULL; }
+
+        jmethodID fos_ctor = NULL;
+        jmethodID ps_ctor = NULL;
+        jmethodID set_out = NULL;
+        jmethodID set_err = NULL;
+        jstring jpath = NULL;
+        jobject stream = NULL;
+        jobject out = NULL;
+
         if (fos && ps && sys && str) {
-            jmethodID fos_ctor = env->GetMethodID(fos, "<init>", "(Ljava/lang/String;Z)V");
-            jmethodID ps_ctor = env->GetMethodID(ps, "<init>", "(Ljava/io/OutputStream;Z)V");
-            jmethodID set_out = env->GetStaticMethodID(sys, "setOut", "(Ljava/io/PrintStream;)V");
-            jmethodID set_err = env->GetStaticMethodID(sys, "setErr", "(Ljava/io/PrintStream;)V");
-            jstring jpath = env->NewStringUTF("/data/tessel/java.log");
-            jobject stream = (fos_ctor && jpath)
-                ? env->NewObject(fos, fos_ctor, jpath, JNI_TRUE) : NULL;
-            jobject out = (stream && ps_ctor)
-                ? env->NewObject(ps, ps_ctor, stream, JNI_TRUE) : NULL;
+            fos_ctor = env->GetMethodID(fos, "<init>", "(Ljava/lang/String;Z)V");
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            ps_ctor = env->GetMethodID(ps, "<init>", "(Ljava/io/OutputStream;Z)V");
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            set_out = env->GetStaticMethodID(sys, "setOut", "(Ljava/io/PrintStream;)V");
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            set_err = env->GetStaticMethodID(sys, "setErr", "(Ljava/io/PrintStream;)V");
+            if (env->ExceptionCheck()) env->ExceptionClear();
+
+            jpath = env->NewStringUTF("/data/tessel/java.log");
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            if (fos_ctor && jpath) {
+                stream = env->NewObject(fos, fos_ctor, jpath, JNI_TRUE);
+                if (env->ExceptionCheck()) { env->ExceptionClear(); stream = NULL; }
+            }
+            if (stream && ps_ctor) {
+                out = env->NewObject(ps, ps_ctor, stream, JNI_TRUE);
+                if (env->ExceptionCheck()) { env->ExceptionClear(); out = NULL; }
+            }
             if (out && set_out && set_err) {
                 env->CallStaticVoidMethod(sys, set_out, out);
+                if (env->ExceptionCheck()) env->ExceptionClear();
                 env->CallStaticVoidMethod(sys, set_err, out);
+                if (env->ExceptionCheck()) env->ExceptionClear();
             }
         }
+
+        if (out) env->DeleteLocalRef(out);
+        if (stream) env->DeleteLocalRef(stream);
+        if (jpath) env->DeleteLocalRef(jpath);
+        if (fos) env->DeleteLocalRef(fos);
+        if (ps) env->DeleteLocalRef(ps);
+        if (sys) env->DeleteLocalRef(sys);
+        if (str) env->DeleteLocalRef(str);
         if (env->ExceptionCheck()) env->ExceptionClear();
     }
 
     // FindClass wants the internal "a/b/C" form; main_class is dotted.
+    if (!main_class) {
+        snprintf(err, err_sz, "invalid main class name");
+        logf("jvm: %s", err);
+        return -1;
+    }
     char cls_name[256];
     size_t cn = strlen(main_class);
     if (cn == 0 || cn >= sizeof(cls_name)) {
@@ -151,37 +191,99 @@ int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
     }
     for (size_t i = 0; i <= cn; i++) cls_name[i] = main_class[i] == '.' ? '/' : main_class[i];
     jclass cls = env->FindClass(cls_name);
-    if (!cls) {
+    if (env->ExceptionCheck()) {
         env->ExceptionDescribe();
         env->ExceptionClear();
+        if (cls) env->DeleteLocalRef(cls);
+        cls = NULL;
+    }
+    if (!cls) {
         snprintf(err, err_sz, "class not found: %s", main_class);
         logf("jvm: %s", err);
         return -1;
     }
     jmethodID mid = env->GetStaticMethodID(cls, "main", "([Ljava/lang/String;)V");
-    if (!mid) {
+    if (env->ExceptionCheck()) {
         env->ExceptionDescribe();
         env->ExceptionClear();
+        mid = NULL;
+    }
+    if (!mid) {
+        env->DeleteLocalRef(cls);
         snprintf(err, err_sz, "main(String[]) not found");
         logf("jvm: %s", err);
         return -1;
     }
     jclass strcls = env->FindClass("java/lang/String");
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+        if (strcls) env->DeleteLocalRef(strcls);
+        strcls = NULL;
+    }
+    if (!strcls) {
+        env->DeleteLocalRef(cls);
+        snprintf(err, err_sz, "String class not found");
+        logf("jvm: %s", err);
+        return -1;
+    }
+    if (argc < 0) argc = 0;
     jobjectArray jargv = env->NewObjectArray(argc, strcls, NULL);
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+        if (jargv) env->DeleteLocalRef(jargv);
+        jargv = NULL;
+    }
+    if (!jargv) {
+        env->DeleteLocalRef(strcls);
+        env->DeleteLocalRef(cls);
+        snprintf(err, err_sz, "could not allocate java main arguments");
+        logf("jvm: %s", err);
+        return -1;
+    }
     for (int i = 0; i < argc; i++) {
-        jstring s = env->NewStringUTF(argv[i]);
+        const char *arg = (argv && argv[i]) ? argv[i] : "";
+        jstring s = env->NewStringUTF(arg);
+        if (env->ExceptionCheck() || !s) {
+            if (env->ExceptionCheck()) {
+                env->ExceptionDescribe();
+                env->ExceptionClear();
+            }
+            if (s) env->DeleteLocalRef(s);
+            env->DeleteLocalRef(jargv);
+            env->DeleteLocalRef(strcls);
+            env->DeleteLocalRef(cls);
+            snprintf(err, err_sz, "could not create java argument %d", i);
+            logf("jvm: %s", err);
+            return -1;
+        }
         env->SetObjectArrayElement(jargv, i, s);
         env->DeleteLocalRef(s);
+        if (env->ExceptionCheck()) {
+            env->ExceptionDescribe();
+            env->ExceptionClear();
+            env->DeleteLocalRef(jargv);
+            env->DeleteLocalRef(strcls);
+            env->DeleteLocalRef(cls);
+            snprintf(err, err_sz, "could not store java argument %d", i);
+            logf("jvm: %s", err);
+            return -1;
+        }
     }
     logf("jvm: invoking %s.main (t=%.0fms)", main_class, mono_ms() - t0);
     env->CallStaticVoidMethod(cls, mid, jargv);
-    if (env->ExceptionCheck()) {
+    bool threw = env->ExceptionCheck() != 0;
+    if (threw) {
         env->ExceptionDescribe();
         env->ExceptionClear();
         snprintf(err, err_sz, "java main threw");
         logf("jvm: %s (t=%.0fms)", err, mono_ms() - t0);
-        return -1;
     }
+    env->DeleteLocalRef(jargv);
+    env->DeleteLocalRef(strcls);
+    env->DeleteLocalRef(cls);
+    if (threw) return -1;
     logf("jvm: main returned (t=%.0fms)", mono_ms() - t0);
     return 0;
 }

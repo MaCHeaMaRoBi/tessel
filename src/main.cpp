@@ -73,34 +73,45 @@ static bool mkdir_ok(const char *path) {
 }
 
 static const int MAX_LOADED_VERSIONS = 1200;
-static McVersion g_versions[MAX_LOADED_VERSIONS];
+static McVersion g_versions[MAX_LOADED_VERSIONS];          // UI view (snapshots optionally hidden)
+static McVersion g_manifest_versions[MAX_LOADED_VERSIONS]; // full manifest for profile lookups
 static int g_version_count = 0;
+static int g_manifest_version_count = 0;
 static bool g_versions_loaded = false;
 static bool g_versions_filtered = false;
+
+static int load_manifest_versions(char *err, size_t err_sz) {
+    int n = 0;
+    if (versions_load(g_manifest_versions, MAX_LOADED_VERSIONS, &n, err, err_sz) != 0)
+        return -1;
+    if (n < 0) n = 0;
+    if (n > MAX_LOADED_VERSIONS) n = MAX_LOADED_VERSIONS;
+    g_manifest_version_count = n;
+    for (int i = 0; i < n; i++) g_versions[i] = g_manifest_versions[i];
+    g_version_count = n;
+    g_versions_loaded = true;
+    g_versions_filtered = false;
+    return 0;
+}
 
 static void filter_versions_for_ui(void) {
     if (g_versions_filtered) return;
     int kept = 0;
-    for (int i = 0; i < g_version_count; i++) {
-        if (strcmp(g_versions[i].type, "snapshot") != 0)
-            g_versions[kept++] = g_versions[i];
+    for (int i = 0; i < g_manifest_version_count && kept < MAX_LOADED_VERSIONS; i++) {
+        if (strcmp(g_manifest_versions[i].type, "snapshot") != 0)
+            g_versions[kept++] = g_manifest_versions[i];
     }
     g_version_count = kept;
     g_versions_filtered = true;
 }
 
 static int find_manifest_version(const char *id, McVersion *out, char *err, size_t err_sz) {
-    if (g_versions_loaded) {
-        for (int i = 0; i < g_version_count; i++) {
-            if (strcmp(g_versions[i].id, id) == 0) { *out = g_versions[i]; return 1; }
-        }
+    if (!g_versions_loaded) {
+        if (load_manifest_versions(err, err_sz) != 0)
+            return -1;
     }
-    if (versions_load(g_versions, MAX_LOADED_VERSIONS, &g_version_count, err, err_sz) != 0)
-        return -1;
-    g_versions_loaded = true;
-    g_versions_filtered = false;
-    for (int i = 0; i < g_version_count; i++) {
-        if (strcmp(g_versions[i].id, id) == 0) { *out = g_versions[i]; return 1; }
+    for (int i = 0; i < g_manifest_version_count; i++) {
+        if (strcmp(g_manifest_versions[i].id, id) == 0) { *out = g_manifest_versions[i]; return 1; }
     }
     return 0;
 }
@@ -193,10 +204,16 @@ struct Input {
         raw_cross = raw_circle = false;
         if (fd < 0) {
             stick_y.store(128);
+            prev = 0;
+            dpadDir = 0;
+            dpadNextMs = 0;
             return;
         }
         if (scePadReadState(fd, &d) < 0) {
             stick_y.store(128);
+            prev = 0;
+            dpadDir = 0;
+            dpadNextMs = 0;
             return;
         }
         stick_y.store((int)d.leftStick.y);
@@ -530,13 +547,18 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
     loading.stop();
     mc_account_clear(&acct);
     logf("app: requesting clean system exit");
-    for (int attempt = 0; attempt < 5; attempt++) {
-        int32_t erc = sceSystemServiceLoadExec("exit", NULL);
-        logf("app: SceSystemServiceLoadExec rc=%d", (int)erc);
-        if (erc == 0) break;
-        sceKernelSleep(60);
+    int32_t erc = sceSystemServiceLoadExec("exit", NULL);
+    logf("app: SceSystemServiceLoadExec rc=%d", (int)erc);
+    for (int attempt = 1; erc != 0 && attempt < 5; attempt++) {
+        sceKernelUsleep(60000);
+        erc = sceSystemServiceLoadExec("exit", NULL);
+        logf("app: SceSystemServiceLoadExec retry %d rc=%d", attempt, (int)erc);
     }
-    for (;;) sceKernelSleep(300);
+    if (erc != 0) {
+        logf("app: SceSystemServiceLoadExec still failed; terminating via _exit(0)");
+        _exit(0);
+    }
+    for (;;) sceKernelUsleep(100000);
 }
 
 int main(void) {
@@ -629,7 +651,15 @@ int main(void) {
         if (itick != 0) {
             snprintf(status, sizeof(status), "%s", install_status()->message);
             if (install_status()->phase == INST_DONE) {
+                int old_profile_count = g_profiles.count;
                 bool added = profiles_sync_and_save();
+                if (page == P_PROFILES) {
+                    // Keep the Back sentinel selected if installed profiles shifted its index.
+                    if (sel == old_profile_count && g_profiles.count != old_profile_count)
+                        sel = g_profiles.count;
+                    if (sel > g_profiles.count) sel = g_profiles.count;
+                    if (sel < 0) sel = 0;
+                }
                 const InstallStatus *isd = install_status();
                 int pi = profiles_find_version(&g_profiles, isd->version_id);
                 if (pi >= 0) {
@@ -705,8 +735,7 @@ int main(void) {
                 sel = 0;
                 logf("back to home");
             }
-        }
-        if (in.cross) {
+        } else if (in.cross) {
             if (install_busy()) {
                 snprintf(status, sizeof(status), "Install in progress, please wait...");
                 goto drawn;
@@ -820,11 +849,7 @@ int main(void) {
                     if (!g_versions_loaded) {
                         char verr[160];
                         snprintf(status, sizeof(status), "Loading version list...");
-                        if (versions_load(g_versions, MAX_LOADED_VERSIONS, &g_version_count,
-                                          verr, sizeof(verr)) == 0) {
-                            g_versions_loaded = true;
-                            g_versions_filtered = false;
-                        } else {
+                        if (load_manifest_versions(verr, sizeof(verr)) != 0) {
                             snprintf(status, sizeof(status), "Versions: %s", verr);
                         }
                     }
