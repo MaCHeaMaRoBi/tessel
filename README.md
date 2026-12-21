@@ -37,8 +37,10 @@ Confirmed on hardware:
 
 ### Round 2 hardening (in worktree; pending PS4 hardware confirmation)
 
-These changes are implemented and host-tested but are **not yet packaged,
-uploaded or hardware-verified**:
+These changes are implemented and host-tested. A round-2 test package was built
+and uploaded to `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg`
+(SHA-256 `a0587f08fe2a201e95b9af46aec1f833e8c0b946fd4ade33e913e46b7d1a79b8`);
+it is **not merged or released and still needs PS4 hardware verification**:
 
 - **Fresh-process relaunch**: after Minecraft returns (or fails), the launcher
   requests `sceSystemServiceLoadExec("/app0/eboot.bin", NULL)` up to 3 times,
@@ -65,9 +67,10 @@ uploaded or hardware-verified**:
   libSceHttp timeouts (resolve 5 s, connect 10 s, send 15 s, receive 30 s),
   a 256 MiB single-file cap (4 MiB JSON cap) and serialized requests.
   Downloads use `.part` files with `Content-Range` validation, append resume,
-  416 restart and keep only resumable partials. Stale `.part`/legacy `.tmp`/
-  unique `.tmp.<pid>.<seq>` files older than 24 h are swept from
-  versions/assets/libraries on download/install start.
+  416 restart and keep only resumable partials. Orphaned legacy `.tmp` and
+  unique `.tmp.<pid>.<seq>` atomic temp files are swept from
+  versions/assets/libraries on download/install start; `.part` files are kept
+  for resume and the sweep never relies on PS4 `st_mtime`.
 - **PS4 file/stat ABI and atomic writes**: `src/fs_util.h` measures sizes by
   seek/tell (never `st_size`), masks the low 16 bits of `st_mode` (the OpenOrbis
   `struct stat` layout shifts fields on console) and creates unique atomic temp
@@ -83,8 +86,9 @@ uploaded or hardware-verified**:
   shared `native/src/tessel_diag.h` parser (`/data/tessel/diagnostics.cfg`, off
   by default; 512-byte read once per PRX). Log files are created with mode
   0644; `crash.log` remains opt-in via `/data/tessel/crashlog_enable` and
-  `jvm_native_debug` remains opt-in. Rebuilding/relinking the affected native
-  PRXs is required before packaging this change.
+  `jvm_native_debug` remains opt-in. The affected native PRXs were
+  rebuilt/relinked and restaged in `assets/` for the round-2 test package;
+  hardware confirmation is pending.
 
 Known limitations:
 
@@ -110,7 +114,7 @@ Known limitations:
   `gl.log`) is off by default; enable **Settings → Diagnostic logging** when
   troubleshooting (saved to `/data/tessel/diagnostics.cfg`). In round 2 the
   legacy `glfw.log`/`dlopen.log`/`openal.log`/`jit.log` paths use the same gate
-  (pending PS4 hardware confirmation and native PRX rebuild/restage).
+  (native PRXs rebuilt/restaged; PS4 hardware confirmation pending).
 
 ## Layout
 
@@ -270,12 +274,14 @@ either from **Versions** or automatically when pressing **Play**/ **Play Offline
 for a version that is not installed yet. During development, native PRXs can
 also be updated directly via FTP without rebuilding the launcher package.
 
-**Round-2 status:** the round-2 launcher/native changes are in the worktree and
-pass `make test`, but no new package has been built, uploaded or released yet.
-The affected legacy-log-gating PRXs must be rebuilt/relinked and restaged under
-`assets/` before packaging; hardware confirmation is pending. The previously
-committed 26.3 low-memory JVM flags are also included in this worktree and await
-packaging/hardware confirmation for the preferred-Vulkan option change.
+**Round-2 status:** the round-2 launcher/native changes pass `make test` and a
+test package was built and uploaded to
+`/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` (SHA-256
+`a0587f08fe2a201e95b9af46aec1f833e8c0b946fd4ade33e913e46b7d1a79b8`), with the
+affected legacy-log-gating PRXs rebuilt/relinked and restaged under `assets/`.
+It is not merged or released; PS4 hardware confirmation is pending. The
+previously committed 26.3 low-memory JVM flags are included, while the
+preferred-Vulkan option change still awaits hardware confirmation.
 
 ## Runtime data on the console
 
@@ -297,7 +303,8 @@ packaging/hardware confirmation for the preferred-Vulkan option change.
 - `/data/tessel/libraries/`, `/data/tessel/assets/`, `/data/tessel/game/`,
   `/data/tessel/tmp/` — `tmp/`, `tmp/jna/`, `tmp/lwjgl/`, `tmp/netty/` are
   created/tightened to mode 0700; download temp files use `.part` and unique
-  `.tmp.<pid>.<seq>` names (stale ones older than 24 h are swept)
+  `.tmp.<pid>.<seq>` names (orphaned `.tmp`/`.tmp.*` files are swept; `.part`
+  resumes are kept)
 - `/data/tessel/controls.cfg`, `/data/tessel/diagnostics.cfg`,
   `/data/tessel/launch_profiles.cfg` — launcher settings and profiles, written
   atomically via unique 0644 temp files

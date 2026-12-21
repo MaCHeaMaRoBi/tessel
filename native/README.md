@@ -169,9 +169,8 @@ changes.
   Legacy log files, `crash.log` and `jvm_stderr.log` use mode 0644; `crash.log`
   remains opt-in via `/data/tessel/crashlog_enable`, and `jvm-native.log`
   remains opt-in via `/data/tessel/jvm_native_debug`. **Pending PS4 hardware
-  confirmation**: the affected PRXs must be rebuilt/relinked and restaged under
-  `assets/` before packaging; the currently staged 1.08 assets predate this
-  gating change.
+  confirmation**: the affected PRXs were rebuilt/relinked and restaged under
+  `assets/` for the round-2 test package; PS4 hardware testing is still pending.
 - `wsi_orbis_scanout_present` calls `sceGnmSubmitDone()` once per frame by
   default (after the GPU-idle wait) because Sony's driver expects it from a
   GPU-using app; without it, closing from the PS menu can end in CE-34878-0.
@@ -220,9 +219,10 @@ changes.
   `<final>.tmp.<pid>.<seq>` names, `O_CREAT|O_EXCL|O_NOFOLLOW`, pre-write
   `fchmod`, then caller `fsync`/`rename`/cleanup. Never reuse a fixed `.tmp`.
 - Download partials use `.part` files with validated `Content-Range` resume;
-  stale `.part`/`.tmp` files older than 24 h are swept from
-  versions/assets/libraries. `/data/tessel/tmp`, `tmp/jna`, `tmp/lwjgl` and
-  `tmp/netty` are created/tightened to mode 0700.
+  orphaned legacy `.tmp` and unique `.tmp.<pid>.<seq>` atomic temp files are
+  swept from versions/assets/libraries on download/install start (`.part` files
+  are kept; the sweep never reads PS4 `st_mtime`). `/data/tessel/tmp`,
+  `tmp/jna`, `tmp/lwjgl` and `tmp/netty` are created/tightened to mode 0700.
 - Legacy shim logging is off unless `/data/tessel/diagnostics.cfg` enables
   `verbose_logs=1` via `src/tessel_diag.h`; launcher log writer uses
   `O_NOFOLLOW`+`fchmod` 0644. `jvm_native_debug`/`crashlog_enable` remain

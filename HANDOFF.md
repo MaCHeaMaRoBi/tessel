@@ -73,10 +73,15 @@ GLFW/OpenGL/STB/TinyFD relinks). The affected PRXs are staged in `assets/`
 (gitignored) and the 1.08 version stamp makes `natives_sync` copy them into
 `/data/tessel/natives/` and `/data/tessel/natives-lwjgl/3.2.2/`.
 
-## Round 2 hardening (in worktree; pending PS4 hardware confirmation)
+## Round 2 hardening (branch `round2`; test package uploaded, pending PS4 hardware confirmation)
 
-Implemented and host-tested; **not packaged, uploaded, released or confirmed on
-console**:
+Implemented, host-tested, built and uploaded as a test package. **Not merged or
+released; not yet installed/confirmed on console.** Test package:
+`/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` (readback SHA-256
+`a0587f08fe2a201e95b9af46aec1f833e8c0b946fd4ade33e913e46b7d1a79b8`; package
+version still 1.08, bump before release). The remote
+`/data/tessel/natives/.tessel_natives_version` stamp was removed so the first
+launch after installing syncs the rebuilt round-2 PRXs from the package.
 
 - **Fresh-process relaunch**: `src/relaunch.{cpp,h}` replaces the sleep/exit
   path. After `jvm_run` returns (success or failure), calls
@@ -115,9 +120,10 @@ console**:
   receive 30 s), 256 MiB download / 4 MiB JSON caps and a recursive mutex around
   non-reentrant libSceHttp state. `http.cpp` streams downloads to `.part`,
   validates 206 `Content-Range`/length/total, appends resume, restarts on 416,
-  and keeps partials only for resumable failures. Stale `.part`/`.tmp`/
-  `.tmp.<pid>.<seq>` files older than 24 h are swept from versions/assets/
-  libraries on download/install start. `tests/http_policy_test.cpp` covers URL
+  and keeps partials only for resumable failures. Orphaned legacy `.tmp` and
+  unique `.tmp.<pid>.<seq>` atomic temp files are swept from versions/assets/
+  libraries on download/install start; `.part` files are kept for resume and
+  the sweep never reads PS4 `st_mtime` (ABI-unsafe). `tests/http_policy_test.cpp` covers URL
   allowlist edge cases, ranges, resume decisions, limits, partial retention and
   temp policy.
 - **PS4 stat ABI / atomic temp / fsync / cache**: `src/fs_util.h` provides
@@ -140,8 +146,9 @@ console**:
   `diagnostics.cfg` parser/gate; SDL3, Vulkan, GL, GLFW, LWJGL glue, OpenAL,
   tinyfd and dyncall shims use it (off by default, 512-byte read once per PRX).
   Legacy logs and `crash.log`/`jvm_stderr.log` use mode 0644; `jvm_native_debug`
-  and `crashlog_enable` remain opt-in. **PRXs must be rebuilt/relinked and
-  restaged in `assets/` before packaging; hardware confirmation pending.**
+  and `crashlog_enable` remain opt-in. The affected native PRXs were
+  rebuilt/relinked and restaged in `assets/` for the round-2 test package;
+  hardware confirmation is pending.
   `tests/native_diag_test.cpp` checks parser semantics and
   `tests/diagnostics_test.cpp` checks launcher config parsing/atomic saves.
   Note: launcher parser also accepts `enabled=` aliases and last-line-wins while
@@ -314,13 +321,17 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
   rebuild/restage). Native parser vs launcher parser edge-case parity gap
   (`enabled=` alias, last-line-wins, truthy prefix) is documented above; the
   launcher only writes `verbose_logs=0/1`.
-- **Round-2 packaging pending**: no round-2 `.pkg` has been built or uploaded.
-  Every native PRX that includes `native/src/tessel_diag.h` (SDL3, Vulkan,
-  GL/legacy GLFW/tinyfd/dyncall/LWJGL glue/OpenAL as applicable) must be
-  rebuilt/relinked and restaged in `assets/` before packaging; otherwise the
-  staged 1.08 binaries still write legacy logs. Round-2 launcher features
-  (relaunch, async UI, auth refresh, HTTP policy/resume, stat/temp helpers) also
-  need hardware verification.
+- **Round-2 test package uploaded, pending hardware verification**: the
+  round-2 `.pkg` (SHA-256
+  `a0587f08fe2a201e95b9af46aec1f833e8c0b946fd4ade33e913e46b7d1a79b8`) is at
+  `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` with rebuilt/restaged
+  native PRXs (SDL3, Vulkan, GL, modern/legacy LWJGL, OpenAL, GLFW, tinyfd).
+  Install with Debug Settings -> Game -> Package Installer (same 1.08 version
+  test build; not released), then verify relaunch, async UI, auth refresh, HTTP
+  policy/resume/temp sweep, 0700/0644/0600 permissions, stat ABI, fsync marker/
+  negative cache, legacy log gating and hardware-confirmed Vulkan/controls/IME
+  behavior. The remote natives stamp was deleted so the first launch syncs the
+  rebuilt PRXs.
 - The external `~/ps4/src/mesa-ps4` tree has local orbis/Wsi patches (including
   `src/vulkan/wsi/wsi_orbis.c`, `src/amd/common/ac_orbis_drm.c`, `src/util/xmlconfig.c`,
   etc.) separate from this repo; keep them in sync when relinking PRXs.
@@ -348,24 +359,22 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
   `game/logs/latest.log`. Modern and (after PRX rebuild) legacy native logs are
   gated off by default via `diagnostics.cfg`; log files use mode 0644. Runtime
   temp dirs under `/data/tessel/tmp*` are mode 0700; download partials use
-  `.part` (validated resume; stale >24 h swept).
-- Bundled `assets/` native PRXs for 1.08 (staged locally, gitignored; the package
+  `.part` (validated resume; orphaned `.tmp` swept, `.part` kept).
+- Bundled `assets/` native PRXs (staged locally, gitignored; the package
   syncs them to `/data/tessel/natives/` and the legacy directory on first launch
-  or version change). **These staged hashes are the 1.08 binaries and do not yet
-  include the round-2 `tessel_diag.h` legacy-log gating rebuild:**
-  - `assets/libSDL3.so` = `07c541df598f987277ebf6ab9a84338c6b770f585f547371f84f404e58d487f8`
-  - `assets/libvulkan.so.1` = `be64a98e4076a31b09f554d7def7bbcf8c1d6025df6329ebde3ba007905e3d40`
-    (26.3 heap-report fix staged after 1.08; the 1.08 package used
-    `a81cd2129f9aa725f56b225c2ce7f13ad63b8ee6e6bab71d6fc1d861cf35173d`)
-  - `assets/liblwjgl.so` = `df2b78f826b3930da26e7319d487e479ad528193e881cd9820aab44c22721788`
-  - `assets/libopenal.so` = `1ae5625e572e4d9110e7ec1706eea6fd2f7c478ac54c4821a9a0f6ef98020e41`
-  - `assets/libGL.so.1` = `07447cabaa4ab7f5a9b87ea0bb45ea0df44b63f699df1f1f15fd3e8fa64f37bc`
+  or version change). **Round-2 test package staged hashes (includes the 26.3
+  heap-report fix, `tessel_diag.h` gating and rebuilt legacy set):**
+  - `assets/libSDL3.so` = `351bac4ea66a92864ce52a86ede97c0113507b8810610bbf8d447e7668ec56d2`
+  - `assets/libvulkan.so.1` = `7e9bc5d437d4972c116d490acfb2d2ef50c94703903ef9e3330cd2e72ec64543`
+  - `assets/liblwjgl.so` = `a4c47d83026b871b46880f9f80a53a0cce66dc5429b2efea1968059d22ac4ca2`
+  - `assets/libopenal.so` = `476b49a02068755a8b258b411f832c3552fa7453f6e20ad791be7c02e58a6878`
+  - `assets/libGL.so.1` = `ac2794a117b621e6802a8f812d83400663d80ecb3b8c966f3f2468cbcd52b1b9`
   - `assets/libjnidispatch.so` = `38a5de51b716b81b4ac92a0b88e8f1343b92619582bb32b291f951e8ace95f24`
-  - legacy: `liblwjgl322.so` = `f97acfc4cd962a50cbfee09a22ecab1960e22dbcef1dae950570188b4c12c60b`,
-    `libglfw322.so` = `aa4c8a1a479b856c2ee4e310d4439c69795a5333595a20e191cb63260e858c2a`,
+  - legacy: `liblwjgl322.so` = `4312b74b221c98323de25359ddb6a28930b7596c4dbc8c85ebbc4a439e4c8bd6`,
+    `libglfw322.so` = `31aabdf2a493f8b93ff5f1f4688cd6940cb083b62d7d199084e77a924fef4393`,
     `liblwjgl_opengl322.so` = `aaab2a1f725df16ae83cf8e5af09062cf234bcc370ed5e57020841e44052eda3`,
     `liblwjgl_stb322.so` = `826173606092e1260b1365f91b5d53a33000694432f4727a00b5544530043bb1`,
-    `liblwjgl_tinyfd322.so` = `f9338aa0ebee22315fcc4e6bda1c14b9fa15acc18cd102ac172eb630a172d988`
+    `liblwjgl_tinyfd322.so` = `369375afc444f3582d1d080e5cfba79e6f57eb72030b76cc87166318dba42961`
   - `/data/tessel/jdkpatch/jdk/net/BsdSocketOptions.class` = `583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`
   - `/data/tessel/jvm_extra.txt` contains `--patch-module=jdk.net=/data/tessel/jdkpatch`
 
@@ -453,8 +462,9 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
   verification stays on system default, timeouts via typed libSceHttp calls
   (OpenOrbis headers declare recv/redirect as void stubs), requests serialized
   by a recursive mutex; `.part` resume validates 206 range/total/length and
-  restarts on 416; incomplete resumable files are retained, stale temps >24 h
-  swept. Auth uses the same worker/HTTP serialization and 0600 atomic account
+  restarts on 416; incomplete resumable `.part` files are retained and
+  orphaned `.tmp`/`.tmp.<pid>.<seq>` files are swept (`.part` is never swept,
+  no `st_mtime` reliance). Auth uses the same worker/HTTP serialization and 0600 atomic account
   writes; `invalid_grant` unlinks `account.json`, transient failures preserve
   it. Log files use mode 0644; `diagnostics.cfg` off by default gates both
   modern and legacy native logs (legacy needs rebuilt PRXs).
@@ -519,14 +529,12 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
    redesigned launcher UI on hardware; the native PRX fixes and bundled legacy
    LWJGL 3.2.2 set are hardware-confirmed.
 2. Verify redesigned launcher UI on hardware; fix any layout/readability issues.
-3. Rebuild/relink and restage in `assets/` all PRXs affected by
-   `native/src/tessel_diag.h` (SDL3, Vulkan, GL, legacy GLFW/tinyfd/dyncall,
-   LWJGL glue, OpenAL) before building a round-2 package; bump/stamp as needed
-   and upload the package only after hardware verification plan is agreed.
-4. Verify round-2 behavior on PS4 console: fresh-process relaunch/Exit fallback,
-   non-blocking UI during manifest/download/install/auth, token refresh/backoff/
-   0600 account writes, HTTP allowlist/timeouts/.part resume/temp sweep, 0700
-   tmp dirs, fsynced marker/negative cache, and legacy log gating/0644 modes.
+3. Install the uploaded round-2 test package from `hdd:/data/pkg/` and verify
+   on PS4 console: fresh-process relaunch/Exit fallback, non-blocking UI during
+   manifest/download/install/auth, token refresh/backoff/0600 account writes,
+   HTTP allowlist/timeouts/.part resume/temp sweep, 0700 tmp dirs, fsynced
+   marker/negative cache, legacy log gating/0644 modes, and no regressions in
+   Vulkan 60 FPS/controls/IME/ATTRIBUTE=2. Bump version before release.
 5. Optionally resolve the diagnostics parser parity gap (`enabled=` alias/last
    line wins/truthy prefix) in a small source change, and verify
    `tests/native_diag_test.cpp` + `diagnostics_test.cpp` after.
