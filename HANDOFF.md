@@ -5,16 +5,20 @@ PS4 Slim FW 9.00, GoldHEN 2.4b18.14. Own C/C++/C shim code only; no unlicensed
 code/binaries, no DRM or ownership bypasses, no kernel work; game files only from
 Mojang official servers.
 
-`main` is the active branch (the old `native-vulkan` branch was removed).
-Local `fabric-support` holds the unreleased Fabric work. The `version-compat`
-work has been merged into `main`; `main`'s current released launcher/package
-version is **1.09**.
+`main` is the active branch (the old `native-vulkan` branch was removed). The
+`version-compat` and round-3 Fabric work are integrated into `main`; `main`'s
+current launcher/package version is **1.10** (round-3 test package: host-tested,
+PS4 hardware confirmation pending, not yet uploaded/released). The last released
+and hardware-confirmed package is **v1.09**.
 
 The round-2 hardening (relaunch, non-blocking workers, auth refresh, HTTP
 hardening, PS4 file/stat ABI helpers, fsync/negative caching, legacy log gating
 and the 1.16.5 JVM shutdown-hook relaunch) is merged into `main` and released as
-**v1.09**, hardware-confirmed on PS4. `make test` passes the expanded host
-suite.
+**v1.09**, hardware-confirmed on PS4. Round 3 (Fabric profiles, per-profile
+RAM/JVM/rename/delete + screenshot viewer, background SHA-1 install integrity,
+native TLS/contract/diagnostics parity, OpenAL 3D/API fixes, CI/version tooling)
+is merged into `main` at **1.10** and host-tested; `make test` (including
+`tools/check_version.py` for 1.10) passes.
 
 ## Tessel repository / deployment status
 
@@ -223,8 +227,108 @@ stack being compatible with that client (the first legacy 3.2.2 native set is
 merged on `main`; 1.16.5 menu/world tested via direct native uploads, native
 fixes and bundled 1.08 legacy set hardware-confirmed).
 
+## Round 3 (1.10 test package, host-tested; PS4 hardware confirmation pending)
+
+Implemented and merged into `main` at launcher/package version **1.10**. The
+1.10 test package is host-tested with `make test` only in this worktree; it has
+**not** been uploaded to the PS4 or hardware-confirmed, and the coordinator
+records the package SHA-256 after upload. All round-3 source logic is frozen
+from the feature commits; do not treat any item below as hardware-confirmed
+until the user verifies it on the console.
+
+- **Fabric profile install**: `src/fabric_codec.{cpp,h}` (host-testable) parses
+  Fabric Meta `/v2/versions/loader/<mc>` (stable loader preference), loader
+  profile JSON, Maven coordinate paths and `.sha1` sidecars, and validates every
+  library URL against the strict Fabric/Mojang HTTPS allowlist
+  (`meta.fabricmc.net`, `maven.fabricmc.net` + existing Mojang hosts, no
+  redirects/ports/userinfo). `src/fabric.{cpp,h}` runs the install on an
+  `AsyncJob` worker: fetches loader list + profile JSON, downloads libraries
+  with SHA-1/size verification (using the Maven `.sha1` sidecar when profile
+  JSON omits hash/size), stores metadata/libs under
+  `/data/tessel/fabric/<mc>/<loader>/`, creates `<profile_game_dir>/mods`, and
+  `main.cpp` upserts/selects the `Fabric <mc>` profile (loader=`fabric`,
+  `fabric_loader=<version>`). Auto-installs the vanilla base version first if
+  missing; Play on a Fabric profile auto-completes missing Fabric files; launch
+  uses Fabric profile `mainClass` + jvm args over the vanilla classpath. No
+  loader/mods are bundled and no mods are downloaded; mods are user-supplied in
+  the profile `mods/` folder. Host tests: `tests/fabric_codec_test.cpp`,
+  `tests/http_policy_test.cpp` (Fabric allowlist), `tests/profiles_test.cpp`,
+  `tests/mc_launch_test.cpp`.
+- **Per-profile settings, rename/delete, screenshot viewer**:
+  `src/profiles.{cpp,h}`/`src/profile_jvm.h` add per-profile `ram_mb` (512–1536,
+  default 768; UI cycles presets 512/768/1024/1280/1536) and validated extra
+  `jvm_args` (<=8 tokens, <=63 chars, reserved heap/classpath/library/OS/module
+  flags rejected), persisted as `ram=<name>|<mb>` / `jvm_args=<name>|<args>` in
+  `/data/tessel/launch_profiles.cfg` (old 2/4-field lines remain compatible).
+  `mc_launch_spec` substitutes `-Xmx<ram>M` and inserts extra options before
+  required options. Profiles UI detail page supports set-active, RAM, JVM args
+  via PS4 IME, rename (validated; safely moves the game folder, refuses to merge
+  into an existing folder), delete (confirm; removes config only, keeps
+  worlds/saves/mods/screenshots, cannot delete last profile, writes `noauto=`
+  tombstone so installed-version sync does not re-add until explicit upsert),
+  and Screenshots. `src/screenshots.{cpp,h}` lists up to 64 regular `*.png`
+  files under `<game_dir>/screenshots` (timestamp filenames descending, ignores
+  symlinks/non-files, never uses `st_mtime`), validates direct child names and
+  bounds (4096 px side, 3840x2160 pixels, 32 MiB), and aspect-fits preview;
+  `src/screenshot_image.{cpp,h}` decodes PNG on a worker for the list preview
+  and fullscreen Cross view (D-pad/stick switches). Host tests:
+  `tests/profiles_test.cpp`, `tests/mc_launch_test.cpp`,
+  `tests/screenshots_test.cpp`.
+- **Background SHA-1 install integrity**: `src/mc_install.{cpp,h}` streams every
+  managed file (libraries, asset index, assets, log config, client.jar) through
+  SHA-1 + exact size. Markers (`.tessel-installed`) are written only after a
+  full pass; `mc_install_verify_start` runs full re-verification of marker-valid
+  active profiles on an `AsyncJob` worker at launcher start (fail removes marker
+  only if no marker epoch/install superseded it, clears session migration cache
+  so next Play repairs), and verifies/marks missing-marker legacy layouts only
+  on pass; corrupt markers are reported, never trusted/repaired. UI fast path
+  `mc_install_version_installed` checks marker only; download retry replaces a
+  corrupt `.part`/destination once on SHA-1 mismatch. Host tests:
+  `tests/install_marker_test.cpp` covers marker format/corrupt/odd IDs, legacy
+  migration, SHA-1 tamper per file kind, background pass/tamper/cancel/epoch
+  safety/stop, profiles fast path and download retry.
+- **Native TLS/contract/diagnostics parity**: `native/src/orbis_tls.c` expands to
+  128 TLS slots (16 KiB blocks), observes thread exit via an Orbis pthread key
+  destructor with a generation token (late destructor cannot free a reused
+  slot), tolerates key-create/set failure (slot lasts thread lifetime), and
+  clamps offsets >= 16 KiB to 0. `native/src/orbis_contract.c` enables musl
+  thread locks from an init-array constructor using named constant
+  `TESSEL_MUSL_LIBC_THREADS_MINUS_1_OFFSET = 0x0c`; `tests/musl_libc_abi.py`
+  verifies OpenOrbis `libc.a` `__libc` size 0x70 and `__lock`'s PC32 relocation
+  target 0x0c (skips cleanly without toolchain/host binutils). `tessel_diag.h`
+  now matches launcher `diagnostics_load` within the 511-byte read window:
+  `verbose_logs`/`enabled` keys, trimmed key/value, exact case-insensitive
+  `1/on/true/yes`, last recognized line wins, 255-byte `fgets` chunking.
+  `tests/native_diag_test.cpp` + `tests/diagnostics_test.cpp` cover parity and
+  launcher-saved files. Rebuilt PRXs must be staged in `assets/` for 1.10 (not
+  modified in this worktree); hardware confirmation pending.
+- **OpenAL 3D/API fixes**: `native/src/openal_fake.c` adds stereo panning for
+  mono spatialized sources (center unity; `AL_NONE`/relative/stereo unchanged),
+  cone attenuation (`AL_DIRECTION`, `AL_CONE_INNER_ANGLE`, `AL_CONE_OUTER_ANGLE`,
+  `AL_CONE_OUTER_GAIN`), per-source/global distance models
+  (`AL_EXT_source_distance_model`, `AL_EXT_LINEAR_DISTANCE`,
+  `alDistanceModel`/`alSourcei(AL_DISTANCE_MODEL)`), scalar/vector setters and
+  getters (`alSourcefv`, `alGetSource3i`, listener position/3f),
+  `alSpeedOfSound`, and stricter validation/error codes; `alGetListener*`
+  round-trips. OpenAL host self-check (`-DOPENAL_HOST_TEST`) covers resampling,
+  queue/processed/unqueue, deferred delete, linear/inverse attenuation, panning,
+  listener rotation/relative sources, stereo bypass, cone, API getters and
+  error sticky-first. PS4 audio hardware confirmation pending.
+- **CI/version tooling**: `.github/workflows/host-tests.yml` runs on push, pull
+  request and manual dispatch with read-only `contents` permission, concurrency
+  cancel, `ubuntu-latest`, 15-minute timeout, ensures clang/clang++ then runs
+  `make test` and `python3 tools/check_version.py` (call `make check-version`
+  locally). `tools/check_version.py` checks Makefile `VERSION` against
+  `src/mc_launch.cpp`/`src/launcher_ui.h` fallbacks, `tests/mc_launch_test.cpp`
+  expectation, and explicit current-version markers in `README.md`,
+  `HANDOFF.md`, `native/README.md`; historical 1.08/1.09 notes are ignored.
+  `tests/version_check_test.py` covers valid tree, per-site mutation failures,
+  malformed/missing files and workflow text/schema sanity.
+
 ## Working state (confirmed on hardware)
 
+- v1.09 remains the last released/hardware-confirmed package. Round-3 1.10 work
+  is host-tested only (see Round 3 above); hardware checklist is in Next steps.
 - Launcher UI (OpenOrbis Scene2D + FreeType, `src/launcher_ui.h` with
   `src/main.cpp` integration), controller navigation, logging, network test,
   version list, SHA-1/size-verified download/install of Minecraft 26.4 (67
@@ -323,11 +427,19 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
 - **Diagnostic logging**: verbose `sdl.log`, `mesa.log`, `vk_shim.log` and
   `gl.log` output is gated by `/data/tessel/diagnostics.cfg` (off by default).
   The 1.09 gate covers legacy `glfw.log`/`dlopen.log`/`openal.log`/`jit.log`
-  with log modes 0644 and rebuilt PRXs bundled in `assets/`. Native parser vs
-  launcher parser edge-case parity gap
-  (`enabled=` alias, last-line-wins, truthy prefix) is documented above; the
-  launcher only writes `verbose_logs=0/1`.
-- **1.09 release package**: version 1.09, SHA-256
+  with log modes 0644 and rebuilt PRXs bundled in `assets/`. The round-3
+  parser parity gap (`enabled=` alias, last-line-wins, truthy prefix) is fixed
+  in source and covered by `tests/native_diag_test.cpp`; rebuilt 1.10 PRXs still
+  need staging and PS4 confirmation.
+- **1.10 test package (pending)**: version 1.10 in Makefile/tests/docs;
+  host-tested, not uploaded/released/hardware-confirmed. Needs the
+  rebuilt round-3 PRXs (TLS/contract/diagnostics + OpenAL 3D/API) staged in
+  `assets/` before packaging; package SHA-256 will be recorded after upload.
+  Hardware checks pending: Fabric install/launch with user mods, per-profile
+  RAM/JVM options, rename/delete/tombstone/game-folder moves, screenshot list/
+  preview/fullscreen, background SHA-1 pass/tamper repair/legacy migration,
+  diagnostics parity, OpenAL 3D panning/cone/API behavior.
+- **1.09 release package (historical)**: version 1.09, SHA-256
   `abd3bf2916b6a82387f9bae8dccda4f2a9f515c7302d100255c065d9a4a034ba`, at
   `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` and attached to GitHub
   release `v1.09`. It bundles the rebuilt/restaged native PRXs (SDL3, Vulkan,
@@ -365,8 +477,10 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
   `.part` (validated resume; orphaned `.tmp` swept, `.part` kept).
 - Bundled `assets/` native PRXs (staged locally, gitignored; the package
   syncs them to `/data/tessel/natives/` and the legacy directory on first launch
-  or version change). **1.09 release staged hashes (includes the 26.3
-  heap-report fix, `tessel_diag.h` gating and rebuilt legacy set):**
+  or version change). **1.09 release staged hashes (historical; includes the
+  26.3 heap-report fix, `tessel_diag.h` gating and rebuilt legacy set). The 1.10
+  test package requires round-3 rebuilt PRXs staged locally (not modified in
+  this worktree):**
   - `assets/libSDL3.so` = `351bac4ea66a92864ce52a86ede97c0113507b8810610bbf8d447e7668ec56d2`
   - `assets/libvulkan.so.1` = `7e9bc5d437d4972c116d490acfb2d2ef50c94703903ef9e3330cd2e72ec64543`
   - `assets/liblwjgl.so` = `a4c47d83026b871b46880f9f80a53a0cce66dc5429b2efea1968059d22ac4ca2`
@@ -389,8 +503,13 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
   rejects unsupported TLS relocations and rewrites atomically);
   `create-fself -in=x.elf -out=x.oelf --lib=x.prx` (remove stale outputs first;
   export `OO_PS4_TOOLCHAIN`).
-- `native/src/orbis_tls.c` gives each thread a 16 KiB zeroed block for PRX TLS;
-  increase `TLS_BLOCK_SIZE` if Mesa PT_TLS exceeds it.
+- `native/src/orbis_tls.c` gives each thread a 16 KiB zeroed block for PRX TLS,
+  128 recyclable slots keyed by Orbis thread id with pthread-key destructor +
+  generation token (late destructors cannot free reused slots; fallback if key
+  setup fails). Increase `TLS_BLOCK_SIZE` if Mesa PT_TLS exceeds it.
+- `native/src/orbis_contract.c` enables musl locking in an init-array
+  constructor by writing `__libc + 0x0c` (`threads_minus_1`); the named offset
+  is checked against OpenOrbis `libc.a` by `tests/musl_libc_abi.py`.
 - `libSDL3` build: compile `sdl3_shim.c` with
   `clang --target=x86_64-pc-freebsd12-elf --sysroot=$TC -fPIC -funwind-tables -O2`
   and include dirs `~/ps4/build-tessel/sdl/inc`, `~/ps4/src/mesa-ps4/include`,
@@ -447,6 +566,22 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
   `ENTER_BUTTON_ASSIGN=1`.** The system IME intercepts pad input (`0x80000000`
   Intercepted bit in `OrbisPadData.buttons`; normal button bits are masked while
   dialog is up).
+- Round-3 host-testable seams: `src/fabric_codec.{cpp,h}` (Fabric
+  profile/loader/Maven/sidecar parsing + official-host validation),
+  `src/profile_jvm.h` (per-profile RAM/JVM-arg validation),
+  `src/profiles.{cpp,h}` (Fabric fields, RAM/JVM persistence, rename/delete/
+  tombstones, game-dir moves), `src/screenshots.{cpp,h}` (list/path/dims/fit),
+  `src/mc_install.{cpp,h}` (full SHA-1 verification/background worker/marker
+  epoch), `native/src/tessel_diag.h` (launcher-parity parser),
+  `native/src/openal_fake.c` (`OPENAL_HOST_TEST` 3D/API self-check),
+  `tests/musl_libc_abi.py` (toolchain `__libc`/`__lock` ABI), and
+  `tools/check_version.py` (version consistency). `make test` compiles/runs
+  these plus `tests/fabric_codec_test.cpp`, `tests/screenshots_test.cpp`,
+  `tests/profiles_test.cpp`, `tests/install_marker_test.cpp`,
+  `tests/native_diag_test.cpp`, `tests/http_policy_test.cpp`,
+  `tests/mc_launch_test.cpp`, `tests/musl_libc_abi.py`,
+  `tests/version_check_test.py` and `tools/check_version.py`, plus the
+  existing suite.
 - Round-2 host-testable seams: `src/async_job.{cpp,h}` (single worker,
   generation/cancel, poll/join), `src/relaunch.{cpp,h}` (fresh-process decision
   table), `src/auth_refresh.{cpp,h}` (monotonic deadlines/backoff/classify/wipe),
@@ -461,7 +596,10 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
   bits can contain `st_nlink`). Use `fs_util.h`; sizes via seek/tell. Atomic
   writes use unique `.tmp.<pid>.<seq>` temp names with `O_EXCL|O_NOFOLLOW`,
   pre-write `fchmod`, fsync where persistence matters, then rename.
-- HTTP details: exact host allowlist above, automatic redirects disabled, TLS
+- HTTP details: exact host allowlist above plus official Fabric hosts
+  (`meta.fabricmc.net`, `maven.fabricmc.net`) for Fabric metadata/libraries via
+  `http_url_fabric_allowed`/`http_url_download_allowed`; automatic redirects
+  disabled, TLS
   verification stays on system default, timeouts via typed libSceHttp calls
   (OpenOrbis headers declare recv/redirect as void stubs), requests serialized
   by a recursive mutex; `.part` resume validates 206 range/total/length and
@@ -477,10 +615,13 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
   classpath (non-native jars + client.jar), native/tmp paths, `StackShadowPages=32`,
   `--enable-native-access=ALL-UNNAMED`,
   `--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED`, GC log, brand/version
-  (`-Dminecraft.launcher.version=1.09`).
-  Game args include offline/full profile fields, `--offlineDeveloperMode` in
-  offline mode, `--width 1920 --height 1080`. Optional extra JVM options are read
-  from `/data/tessel/jvm_extra.txt` (currently carries the `--patch-module`).
+  (`-Dminecraft.launcher.version=1.10`). Per-profile `ram_mb` (512–1536,
+  default 768) selects `-Xmx<ram>M`; validated per-profile `jvm_args` are
+  inserted before required options (Fabric appends its profile mainClass/JVM
+  args afterward). Game args include offline/full profile fields,
+  `--offlineDeveloperMode` in offline mode, `--width 1920 --height 1080`.
+  Optional extra JVM options are read from `/data/tessel/jvm_extra.txt`
+  (currently carries the `--patch-module`).
 - Startup timing: launcher logs show roughly 40 s from Play Offline to the game
   display on PS4 Slim (down from ~50 s after disabling verbose Orbis JDK native
   tracing): JVM create/lookup to `Main` ~6.5 s, `Main` to
@@ -512,11 +653,19 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
 
 - Launcher build:
   `OO_PS4_TOOLCHAIN=$HOME/ps4/OpenOrbis/PS4Toolchain make`
-- Host tests: `make test` (green on main at 1.09; covers auth codec/refresh,
-  HTTP policy, async jobs, relaunch, install marker/fsync/negative cache,
-  fs_util stat/temp, runtime/natives sync, diagnostics/native parser, OpenAL host,
-  loading screen, text UTF-8, profiles/controls/launch/version, runtime bundle
-  tool and the embedded exit-hook class)
+- Host tests: `make test` (green at 1.10 including `tools/check_version.py`;
+  covers auth codec/refresh, HTTP policy incl. Fabric allowlist, async jobs,
+  relaunch, install marker/fsync/negative cache/background SHA-1 verify/cancel/
+  epoch/legacy migration/download retry, fs_util stat/temp, runtime/natives
+  sync, diagnostics/native parser parity, OpenAL host 3D/API self-check,
+  loading screen, text UTF-8, Fabric codec, profiles/RAM/JVM/rename/delete/
+  tombstones, screenshots list/fit, controls/launch, version consistency + CI
+  workflow, musl `__libc`/`__lock` ABI (skips without toolchain), runtime
+  bundle tool and embedded exit-hook class)
+- Version check: `python3 tools/check_version.py` or `make check-version`
+- CI: `.github/workflows/host-tests.yml` runs `make test` + version check on
+  push/PR/manual dispatch (Ubuntu, clang installed if absent; musl ABI check
+  skips without the Orbis toolchain)
 - Console FTP: `curl --ftp-create-dirs -T file ftp://<PS4_IP>:2121/data/.../`
 - Rebuild libSDL3: compile shim to `~/ps4/build-tessel/sdl/sdl3_shim.o.new`,
   run `bash /tmp/opencode/link_sdl.sh`, upload
@@ -529,15 +678,20 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
 
 ## Next steps
 
-1. Keep the v1.09 release package installed and collect feedback; all round-2
-   features (relaunch, background workers, token refresh, HTTP hardening,
-   file/stat ABI, install robustness and legacy log gating) are shipped and
-   hardware-confirmed.
-2. Future UI/layout polish and controller-mapping tuning as requested.
-5. Optionally resolve the diagnostics parser parity gap (`enabled=` alias/last
-   line wins/truthy prefix) in a small source change, and verify
-   `tests/native_diag_test.cpp` + `diagnostics_test.cpp` after.
-6. Tune controller mapping/UX if requested (no native Java gamepad path exists).
-7. Optionally fold `--patch-module=jdk.net=/data/tessel/jdkpatch` into
-   `mc_launch.cpp`/package while clearing remote `jvm_extra.txt` to avoid duplicate
-   options.
+1. Stage rebuilt round-3 native PRXs in `assets/` (TLS slot recycling/
+   constructor, contract musl offset/no behavior change, diagnostics parity,
+   OpenAL 3D/API fixes), build the 1.10 test package, upload it to `/data/pkg/`
+   and record its SHA-256 (coordinator); the 1.09 release remains the last
+   hardware-confirmed package.
+2. Hardware-confirm the 1.10 test package on PS4 before marking round 3
+   released: Fabric install from official servers + launch with a user mod in
+   the profile `mods/` folder; per-profile RAM cycle/extra JVM options/rename
+   game-folder move/delete tombstone/last-profile guard; screenshot list/
+   preview/fullscreen switching; background SHA-1 pass, tamper detection/next-
+   Play repair and legacy unmarked migration; diagnostics parity; OpenAL 3D
+   panning/cone/API behavior.
+3. Keep the v1.09 release package installed for rollback and collect feedback;
+   future UI/layout polish and controller-mapping tuning as requested.
+4. Optionally fold `--patch-module=jdk.net=/data/tessel/jdkpatch` into
+   `mc_launch.cpp`/package while clearing remote `jvm_extra.txt` to avoid
+   duplicate options.

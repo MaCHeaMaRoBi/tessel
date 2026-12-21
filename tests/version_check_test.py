@@ -71,57 +71,57 @@ def test_site_mutations(tmp):
     mutate_and_expect_fail(
         root,
         "Makefile",
-        "VERSION    := 1.09",
         "VERSION    := 1.10",
+        "VERSION    := 1.11",
         "Makefile",
     )
     mutate_and_expect_fail(
         root,
         "src/mc_launch.cpp",
-        '#define TESSEL_VERSION "1.09"',
+        '#define TESSEL_VERSION "1.10"',
         '#define TESSEL_VERSION "1.08"',
         "src/mc_launch.cpp",
     )
     mutate_and_expect_fail(
         root,
         "src/launcher_ui.h",
-        '#define TESSEL_VERSION "1.09"',
+        '#define TESSEL_VERSION "1.10"',
         '#define TESSEL_VERSION "1.08"',
         "src/launcher_ui.h",
     )
     mutate_and_expect_fail(
         root,
         "tests/mc_launch_test.cpp",
-        "-Dminecraft.launcher.version=1.09",
+        "-Dminecraft.launcher.version=1.10",
         "-Dminecraft.launcher.version=1.08",
         "tests/mc_launch_test.cpp",
     )
     mutate_and_expect_fail(
         root,
         "README.md",
-        "**1.09 release:**",
-        "**1.08 release:**",
+        "**1.10 test package:**",
+        "**1.08 test package:**",
         "README.md",
     )
     mutate_and_expect_fail(
         root,
         "README.md",
-        "released in launcher/package version **1.09**",
-        "released in launcher/package version **1.08**",
-        "README current release marker",
+        "launcher/package version **1.10**",
+        "launcher/package version **1.08**",
+        "README current package marker",
     )
     mutate_and_expect_fail(
         root,
         "HANDOFF.md",
-        "version is **1.09**.",
-        "version is **1.08**.",
+        "launcher/package version is **1.10**",
+        "launcher/package version is **1.08**",
         "HANDOFF.md",
     )
     mutate_and_expect_fail(
         root,
         "native/README.md",
-        "for the 1.09 release",
-        "for the 1.08 release",
+        "for package version **1.10**",
+        "for package version **1.08**",
         "native/README.md",
     )
 
@@ -132,7 +132,7 @@ def test_malformed_and_missing(tmp):
     makefile = root / "Makefile"
     orig_make = makefile.read_text(encoding="utf-8")
     makefile.write_text(
-        orig_make.replace("VERSION    := 1.09", "VERSION    := 1.9", 1),
+        orig_make.replace("VERSION    := 1.10", "VERSION    := 1.9", 1),
         encoding="utf-8",
     )
     r = run_checker(root)
@@ -142,7 +142,7 @@ def test_malformed_and_missing(tmp):
 
     readme = root / "README.md"
     orig_readme = readme.read_text(encoding="utf-8")
-    readme.write_text(orig_readme.replace("**1.09 release:**", "**release:**", 1), encoding="utf-8")
+    readme.write_text(orig_readme.replace("**1.10 test package:**", "**release:**", 1), encoding="utf-8")
     r = run_checker(root)
     assert r.returncode != 0
     assert "missing marker" in (r.stdout + r.stderr), r.stdout + r.stderr

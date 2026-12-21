@@ -331,6 +331,17 @@ int main(void) {
         assert(!mc_launch_parse_jvm_args("--patch-module=x", &toks, perr, sizeof(perr)));
         assert(!mc_launch_parse_jvm_args("-Dfoo=bar|bad", &toks, perr, sizeof(perr)));
         assert(!mc_launch_parse_jvm_args("-Dfoo=bar\n-Xmx1M", &toks, perr, sizeof(perr)));
+        assert(!mc_launch_parse_jvm_args("-XX:MaxHeapSize=1g", &toks, perr, sizeof(perr)));
+        assert(!mc_launch_parse_jvm_args("-Djna.library.path=/x", &toks, perr, sizeof(perr)));
+        assert(!mc_launch_parse_jvm_args("-Dorg.lwjgl.librarypath=/x", &toks, perr, sizeof(perr)));
+        assert(!mc_launch_parse_jvm_args("--enable-native-access=ALL-UNNAMED", &toks, perr, sizeof(perr)));
+        // At most 8 extra JVM option tokens are accepted.
+        assert(!mc_launch_parse_jvm_args(
+            "-Da=1 -Db=2 -Dc=3 -Dd=4 -De=5 -Df=6 -Dg=7 -Dh=8 -Di=9",
+            &toks, perr, sizeof(perr)));
+        assert(mc_launch_parse_jvm_args(
+            "-Da=1 -Db=2 -Dc=3 -Dd=4 -De=5 -Df=6 -Dg=7 -Dh=8",
+            &toks, perr, sizeof(perr)) && toks.size() == 8);
 
         McLaunchSpec pspec;
         mc_launch_spec(&acct, "26.4", "36", "/cp", "/game", "/assets",

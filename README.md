@@ -93,8 +93,83 @@ hardware-confirmed on PS4:
   `jvm_native_debug` remains opt-in. The affected native PRXs are rebuilt,
   relinked and bundled in `assets/`.
 
+### Round 3 (1.10 test package, host-tested; PS4 hardware confirmation pending)
+
+These changes are implemented and covered by `make test`, but the **1.10** test
+package has not been uploaded or hardware-confirmed on PS4 yet. Confirm them on
+the console before treating them as released.
+
+- **Fabric profile install**: **Settings → Install Fabric** downloads the Fabric
+  Loader list and profile JSON for the active Minecraft version from official
+  Fabric servers (`meta.fabricmc.net`, `maven.fabricmc.net`) and verified
+  libraries from the official Fabric/Mojang HTTPS allowlist only. Fabric stores
+  its profile metadata and libraries under
+  `/data/tessel/fabric/<mc>/<loader>/` and creates/selects a `Fabric <mc>`
+  profile. If the vanilla base version is missing, the normal verified Minecraft
+  install runs first. No loader or mods are bundled, and no mods are downloaded;
+  a `mods/` folder is created in the profile game directory for user-supplied
+  `.jar` mods. Fabric profiles launch with the profile JSON's main class and JVM
+  arguments over the vanilla classpath.
+- **Per-profile settings, rename and delete**: each profile's detail page sets
+  **Memory (RAM)** (preset cycle 512–1536 MB, default 768 MB), edits validated
+  **Extra JVM options** through the PS4 keyboard (short whitespace-separated
+  token list; heap/classpath/library/OS/module-reserved flags rejected), shows
+  **Screenshots**, renames the profile, or deletes it with confirmation. Settings
+  persist in `/data/tessel/launch_profiles.cfg` (`ram=<name>|<mb>`,
+  `jvm_args=<name>|<args>`). Renaming moves the profile's game folder safely
+  (refuses to merge into an existing folder); deleting removes only the profile
+  config, keeps worlds/saves/mods/screenshots on disk, cannot remove the last
+  profile, and writes a `noauto=<version>` tombstone so auto-sync does not
+  re-add a deleted installed-version profile until it is explicitly re-added.
+- **Screenshot viewer**: the profile detail page opens a list of `*.png`
+  screenshots from `<game_dir>/screenshots` (timestamped names newest-first,
+  symlinks/non-files ignored, at most 64 entries) with an aspect-fit preview and
+  a fullscreen Cross view switchable with the D-pad/stick. PNG decoding runs on
+  a worker with dimension/file-size caps (max 4096 px side, 3840×2160 pixels,
+  32 MiB file).
+- **Background SHA-1 install integrity**: marker-valid installs are re-verified
+  in the background on a worker while the launcher is idle (all managed
+  libraries/assets/client/index/log config streamed through SHA-1 + exact size).
+  The `.tessel-installed` marker is written only after a full pass; a background
+  mismatch removes the marker unless an install/marker write superseded the
+  check, so the next Play repairs the install. Unmarked legacy layouts are
+  verified in the background and marked only on success; the UI fast path trusts
+  only a valid marker, and corrupt markers are reported, never trusted or
+  auto-repaired. Downloads retry once from scratch on a SHA-1 mismatch.
+- **Native TLS, contract and diagnostics parity**: `native/src/orbis_tls.c`
+  recycles per-thread TLS slots using an Orbis pthread key destructor and a
+  generation token (128 slots, 16 KiB blocks; late destructors cannot reclaim a
+  reused slot; falls back safely if the key cannot be created/set) and bounds
+  TLS offsets. `native/src/orbis_contract.c` enables musl thread locks from an
+  init-array constructor using the named `__libc` `threads_minus_1` offset
+  `0x0c`; `tests/musl_libc_abi.py` checks that layout against the OpenOrbis
+  `libc.a` when present. `native/src/tessel_diag.h` now matches the launcher
+  parser (`verbose_logs`/`enabled` aliases, trimmed keys/values, exact
+  case-insensitive `1/on/true/yes`, last line wins, 255-byte `fgets` chunking
+  within the 511-byte read window). The rebuilt PRXs must be staged for the 1.10
+  package; PS4 confirmation is pending.
+- **OpenAL 3D and API fixes**: `native/src/openal_fake.c` adds stereo panning for
+  mono spatialized sources (center unity; unpositioned/`AL_NONE`/stereo buffers
+  unchanged), cone attenuation (`AL_DIRECTION`, `AL_CONE_INNER/OUTER_ANGLE`,
+  `AL_CONE_OUTER_GAIN`), per-source/global distance models including
+  `AL_EXT_source_distance_model`/`AL_EXT_LINEAR_DISTANCE`, scalar/vector
+  `alSourcefv`/`alGetSource3i`/listener accessors, `alSpeedOfSound`, and stricter
+  error/enum validation. Host self-checks cover these; audio hardware
+  confirmation is pending.
+- **CI and version tooling**: `.github/workflows/host-tests.yml` runs `make test`
+  and `python3 tools/check_version.py` on push, pull request and manual
+  dispatch (Ubuntu, read-only token, concurrency cancel, clang installed if
+  missing). `tools/check_version.py` checks the Makefile `VERSION` against the
+  launcher fallbacks, host test expectation and current-version markers in
+  `README.md`, `HANDOFF.md` and `native/README.md`; `make check-version` runs it
+  locally.
+
 Known limitations:
 
+- Round-3 features above (Fabric install/launch, per-profile settings/screenshots,
+  background SHA-1 verification, rebuilt TLS/contract/diagnostics PRXs and
+  OpenAL 3D) are host-tested only; PS4 hardware confirmation for the 1.10 test
+  package is pending.
 - Minecraft Java has no native gamepad input API. The SDL shim reads the PS4 pad
   and translates it to SDL mouse/keyboard events; the controls are controller-like
   but are not exposed to Minecraft as a native gamepad.
@@ -102,7 +177,7 @@ Known limitations:
   `_exit(0)` rather than idling indefinitely.
 - Online Play requires a Mojang-approved Entra client ID (see sign-in setup below).
 - Legacy versions: `version-compat` is merged into `main` (package/launcher
-  **1.09**). LWJGL 3.2.2 clients (1.16.5-era) use the separate
+  **1.10**). LWJGL 3.2.2 clients (1.16.5-era) use the separate
   `/data/tessel/natives-lwjgl/3.2.2/` native set (GLFW-over-SDL3 shim). 1.16.5
   menu/world are supported with the bundled, hardware-confirmed legacy native
   set (LWJGL 3.2.2 plus the SDL3/GL/OpenAL/JNA fixes above); other LWJGL
@@ -114,7 +189,7 @@ Known limitations:
   `gl.log`) is off by default; enable **Settings → Diagnostic logging** when
   troubleshooting (saved to `/data/tessel/diagnostics.cfg`). The legacy
   `glfw.log`/`dlopen.log`/`openal.log`/`jit.log` paths use the same gate in the
-  rebuilt 1.09 PRXs.
+  rebuilt 1.10 PRXs (rebuild pending in this tree; see Round 3).
 
 ## Layout
 
@@ -135,28 +210,45 @@ Known limitations:
   failure classification and wipe policy (host-testable)
 - `src/http.cpp` — libSceHttp/SSL wrapper (GET + POST, TLS verification on,
   allowlist, timeouts, streamed size cap, `.part` resume)
-- `src/http_policy.{cpp,h}` — pure URL/host allowlist, header/range/resume/size
-  and temp-sweep policy helpers (host-testable)
+- `src/http_policy.{cpp,h}` — pure URL/host allowlist (Mojang + official
+  Fabric hosts), header/range/resume/size and temp-sweep policy helpers
+  (host-testable)
+- `src/fabric.{cpp,h}` — background Fabric Loader install worker (Fabric Meta
+  loader list/profile JSON, verified Fabric/Mojang libraries, creates/selects a
+  Fabric profile and user `mods/` folder)
+- `src/fabric_codec.{cpp,h}` — pure Fabric Maven/profile/loader-list/sidecar
+  parsers and validators (host-testable)
 - `src/fs_util.h` — PS4 stat ABI helpers (seek-based size, masked mode) and
   unique atomic temp-file creation
 - `src/mc_version.cpp` — pure version manifest / version JSON / asset index parsers
 - `src/mc_download.cpp` — version JSON + verified `client.jar` download with
   `.part` resume and stale-temp sweep
-- `src/mc_install.cpp` — worker-thread install job (libraries, asset index, log
-  config, assets), fsynced atomic `.tessel-installed` marker, session negative
-  migration cache and legacy-layout migration
+- `src/mc_install.cpp` — background install job (libraries, asset index, log
+  config, assets) and background full SHA-1 re-verification; fsynced atomic
+  `.tessel-installed` marker written only after verification; session negative
+  migration cache and legacy-layout SHA-1 migration; corrupt markers never
+  repaired
 - `src/mc_launch.cpp` — account parser, classpath builders (including version-aware
   library selection), JVM/game args, PS4 performance `options.txt` profile (Fancy
   visuals kept)
 - `src/jvm_runner.cpp` — loads the Orbis JDK `libjvm.prx` and invokes
   `net.minecraft.client.main.Main`
-- `src/profiles.cpp`, `src/profiles.h` — launch profiles (name + Minecraft version),
-  active-profile persistence (`/data/tessel/launch_profiles.cfg`), installed-version
-  sync and per-profile game folders
+- `src/profiles.cpp`, `src/profiles.h` — launch profiles (name, Minecraft
+  version, vanilla/Fabric loader fields, RAM and extra JVM args),
+  active-profile persistence (`/data/tessel/launch_profiles.cfg`),
+  installed-version sync, auto-sync tombstones, rename/delete metadata and
+  per-profile game folders
+- `src/profile_jvm.h` — shared per-profile RAM/JVM-argument validation and
+  reserved-flag rejection (host-testable)
+- `src/screenshots.{cpp,h}` — pure screenshot listing/path validation/dimension
+  caps/aspect-fit helpers (host-testable)
+- `src/screenshot_image.{cpp,h}` — worker-side PNG load/decode for the launcher
+  screenshot viewer
 - `src/controls.cpp`, `src/controls.h` — persisted controller mapping settings
   (`/data/tessel/controls.cfg`)
 - `src/launcher_ime.cpp`, `src/launcher_ime.h` — native launcher access to the
-  default PS4 system IME dialog (used for renaming the offline account)
+  default PS4 system IME dialog (offline-account rename, profile rename and
+  extra JVM options)
 - `src/diagnostics.cpp`, `src/diagnostics.h` — persisted verbose diagnostic logging
   toggle (`/data/tessel/diagnostics.cfg`), consumed by the native shims
 - `src/natives_sync.cpp`, `src/natives_sync.h` — copies bundled native PRXs from
@@ -166,6 +258,8 @@ Known limitations:
   version change
 - `tools/make_runtime_bundle.py` — host helper that builds `assets/jre-runtime.bundle`
   from a deployed Orbis OpenJDK 25 runtime and jdkpatch directory
+- `tools/check_version.py` — version consistency checker (`make check-version`)
+  anchored on the Makefile `VERSION`
 - `src/scene2d_dtor.cpp` — releases Scene2D video-out/direct memory before launch
 - `src/loading_screen.{cpp,h}` — persistent Tessel loading screen shown during JVM/Minecraft startup; releases its small scan-out buffer once Minecraft loads its display module
 - `src/sha1.cpp` — SHA-1
@@ -182,6 +276,7 @@ Known limitations:
 - `native/src/lwjgl_glue.c` — POSIX dlopen/dlsym/dlclose over Orbis modules, LWJGL
   library-path override, Orbis JDK PRX contract hooks
 - `native/src/openal_fake.c` — OpenAL 1.1 software mixer over `sceAudioOut`
+  with 3D panning, distance models, cone attenuation and validated API getters
 - `native/src/jnidispatch.c` — JNA native entry points
 - `native/src/ffi_orbis.c`, `ffi_stub.c` — libffi platform/link glue
 - `native/src/gl_shim.c` — minimal `libGL.so.1` proc-address bridge, including
@@ -190,10 +285,12 @@ Known limitations:
   LWJGL 3.2.2 clients
 - `native/src/tinyfd_shim.c`, `dyncall_wx_orbis.c`, `orbis_crashlog.c` — legacy
   LWJGL 3.2.2 tinyfd/dyncall support and opt-in crash logger
-- `native/src/orbis_contract.c`, `orbis_tls.c` — Orbis JDK PRX contract + external
-  TLS block allocator
-- `native/src/tessel_diag.h` — shared `diagnostics.cfg` parser/gate used by the
-  SDL3, Vulkan, GL, GLFW, LWJGL, OpenAL, tinyfd and dyncall shims
+- `native/src/orbis_contract.c`, `orbis_tls.c` — Orbis JDK PRX contract
+  (musl thread-lock enable + ABI offset check) and external 16 KiB per-thread
+  TLS allocator with 128 recyclable slots
+- `native/src/tessel_diag.h` — shared `diagnostics.cfg` parser/gate with
+  launcher-parity semantics used by the SDL3, Vulkan, GL, GLFW, LWJGL, OpenAL,
+  tinyfd and dyncall shims
 - `native/src/profiles/default_offline.json` — local offline profile defaults
 - `native/patch_tls_relocs.py` — patches PRX `R_X86_64_DTPMOD64` relocations to
   `NONE` and rejects unsupported TLS relocations before `create-fself`
@@ -207,9 +304,15 @@ Known limitations:
   `mc_launch_test.cpp`, `controls_test.cpp`, `profiles_test.cpp`,
   `install_marker_test.cpp`, `async_job_test.cpp`, `http_policy_test.cpp`,
   `diagnostics_test.cpp`, `natives_sync_test.cpp`, `runtime_sync_test.cpp`,
-  `fs_util_test.cpp`, `native_diag_test.cpp`, `loading_screen_test.cpp`,
-  `relaunch_test.cpp`, `text_render_utf8_test.cpp`, `runtime_bundle_tool_test.py`,
-  `exit_hook_class_test.py`, plus `openal_fake.c` with `OPENAL_HOST_TEST`
+  `fabric_codec_test.cpp`, `screenshots_test.cpp`, `fs_util_test.cpp`,
+  `native_diag_test.cpp`, `loading_screen_test.cpp`, `relaunch_test.cpp`,
+  `text_render_utf8_test.cpp`, `runtime_bundle_tool_test.py`,
+  `exit_hook_class_test.py`, `musl_libc_abi.py`, `version_check_test.py`, plus
+  `openal_fake.c` with `OPENAL_HOST_TEST` (including 3D panning/cone/API checks)
+- `tools/check_version.py` + `make check-version` — release-version consistency
+  check; `.github/workflows/host-tests.yml` runs host tests and version check in
+  GitHub Actions
+- `Makefile` targets: `make`, `make test`, `make check-version`, `make clean`
 - `assets/font.ttf` — Gontserrat Regular (SIL OFL, see `assets/OFL.txt`)
 - `third_party/cJSON.*` — cJSON (MIT, see `third_party/cJSON.LICENSE`)
 - `LICENSE` — GPL-3.0-only project license
@@ -232,8 +335,15 @@ The existing development environment has:
 
 ```sh
 OO_PS4_TOOLCHAIN=$HOME/ps4/OpenOrbis/PS4Toolchain make
-make test          # host-side launcher/helper self-checks (round 2 suite)
+make test          # host-side launcher/helper self-checks (round 3 suite)
+make check-version # verify VERSION consistency across Makefile/tests/docs
 ```
+
+`make test` compiles host C/C++ checks with `clang`/`clang++` and runs Python
+scripts (`python3`). `tests/musl_libc_abi.py` skips cleanly when the OpenOrbis
+toolchain `libc.a` is unavailable (e.g. on a CI runner without the toolchain).
+The GitHub Actions **Host tests** workflow runs `make test` and the version
+check on Ubuntu.
 
 Output package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` (bundles the staged native PRXs and runtime; size depends on the staged assets).
 
@@ -271,10 +381,19 @@ legacy directory. The 1.09 package also includes the 1.16.5 GLFW IME bridge
 edge-latch fix for reliable menu transitions. Minecraft
 game files are never bundled: they are downloaded from Mojang's official servers,
 either from **Versions** or automatically when pressing **Play**/ **Play Offline**
-for a version that is not installed yet. During development, native PRXs can
-also be updated directly via FTP without rebuilding the launcher package.
+for a version that is not installed yet. Fabric Loader files are downloaded only
+from official Fabric servers (`meta.fabricmc.net`/`maven.fabricmc.net`) and its
+verified library allowlist; mods are user-supplied in the profile `mods/`
+folder. During development, native PRXs can also be updated directly via FTP
+without rebuilding the launcher package.
 
-**1.09 release:** the round-2 launcher/native changes pass `make test` and are
+**1.10 test package:** the round-3 launcher changes pass the host suite and
+`make check-version`; this package is **not yet uploaded or hardware-confirmed
+on PS4** (package SHA-256 will be recorded by the coordinator after upload). It requires the round-3 rebuilt native PRXs to be staged in
+`assets/` (TLS/contract diagnostics, OpenAL 3D) and carries the Fabric/profile/
+screenshot/background-SHA-1 features listed under Round 3.
+
+**1.09 release (historical):** the round-2 launcher/native changes pass `make test` and are
 released as **v1.09**. The release package is
 `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
 `abd3bf2916b6a82387f9bae8dccda4f2a9f515c7302d100255c065d9a4a034ba`; it bundles
@@ -298,21 +417,31 @@ notes for the 1.09 summary.
   reports `-Dos.name=FreeBSD` for LWJGL while the Orbis JDK checks for `Orbis` in
   `ExtendedSocketOptions`
 - `/data/tessel/versions/26.4.1/` — `client.jar`, version JSON and `.tessel-installed`
-  completion marker (written after all required files verify; older installs migrate by size check)
+  completion marker (written only after all required files pass full SHA-1 +
+  exact-size verification; unmarked legacy layouts are verified and migrated in
+  the background)
 - `/data/tessel/libraries/`, `/data/tessel/assets/`, `/data/tessel/game/`,
   `/data/tessel/tmp/` — `tmp/`, `tmp/jna/`, `tmp/lwjgl/`, `tmp/netty/` are
   created/tightened to mode 0700; download temp files use `.part` and unique
   `.tmp.<pid>.<seq>` names (orphaned `.tmp`/`.tmp.*` files are swept; `.part`
   resumes are kept)
 - `/data/tessel/controls.cfg`, `/data/tessel/diagnostics.cfg`,
-  `/data/tessel/launch_profiles.cfg` — launcher settings and profiles, written
-  atomically via unique 0644 temp files
+  `/data/tessel/launch_profiles.cfg` — launcher settings and profiles (including
+  per-profile `ram=`/`jvm_args=`, Fabric loader fields and `noauto=` tombstones),
+  written atomically via unique 0644 temp files
+- `/data/tessel/fabric/<mc>/<loader>/` — Fabric profile metadata
+  (`profile.json`) and verified loader libraries (`libs/`); no mods are bundled
+  or downloaded
+- `/data/tessel/games/<profile>/mods/` and
+  `/data/tessel/games/<profile>/screenshots/` — user-supplied Fabric mods and
+  per-profile screenshots (default 26.4.1 uses `/data/tessel/game`)
 - `/data/tessel/profiles/default_offline.json` — local offline profile
 - `/data/tessel/settings.cfg` — user's Entra public client ID (never in repo)
 - `/data/tessel/account.json` — saved account + refresh token (mode 0600, atomic
   temp+fsync+rename, never logged)
 - `/data/tessel/versions/<id>/.tessel-installed` — fsynced atomic completion
-  marker; failed legacy-layout verification is cached per session
+  marker (only after a full SHA-1 pass); failed legacy-layout verification is
+  cached per session; background verification invalidates it on mismatch
 
 ## Using the launcher / controls
 
@@ -320,12 +449,17 @@ Launcher: **D-pad or left stick** moves; **Cross** selects; **Circle** goes back
 **Play** uses the saved account; **Play Offline** launches the local offline
 profile; **Accounts → Rename offline account** uses the PS4 system keyboard to
 change the local offline player name (1-16 letters, numbers or underscores);
-**Profiles** selects which version Play and Play Offline launch (a
+**Profiles** selects which version Play and Play Offline launch and opens a
+profile detail page with **Set active profile**, **Memory (RAM)** (512–1536 MB),
+**Extra JVM options**, **Rename profile**, **Delete profile** (keeps the game
+folder) and **Screenshots** (aspect-fit preview + fullscreen Cross view) (a
 profile is added automatically for every version installed from **Versions**;
 each profile keeps its own game folder under `/data/tessel/games/`, except the
 default 26.4.1 profile which keeps `/data/tessel/game`); **Accounts** runs
 Microsoft device-code sign-in; **Versions** downloads and installs verified game
-files; **Settings → Test network** performs an HTTPS GET to Mojang's version
+files; **Settings → Install Fabric** installs Fabric Loader for the active
+version and selects a `Fabric <version>` profile (user mods go in its `mods/`
+folder); **Settings → Test network** performs an HTTPS GET to Mojang's version
 manifest; **Settings → Report a bug** opens the GitHub new-issue page in the PS4
 web browser.
 
@@ -369,7 +503,7 @@ the PS4 pad):
 Verbose native diagnostic logs (`sdl.log`, `mesa.log`, `vk_shim.log`, `gl.log`)
 are off by default. The legacy `glfw.log`, `dlopen.log`, `openal.log` and
 `jit.log` files use the same diagnostics gate and are also off by default in
-the bundled 1.09 PRXs. Enable **Settings → Diagnostic logging** in the launcher,
+the bundled 1.09/1.10-gated PRXs. Enable **Settings → Diagnostic logging** in the launcher,
 relaunch Minecraft, then fetch them:
 
 ```sh
@@ -438,6 +572,10 @@ and `THIRD_PARTY_NOTICES.md`.
 
 `main` is the active branch. It contains the native RenderPearl Vulkan stack,
 the merged `version-compat` legacy LWJGL 3.2.2 support, the loading screen
-work, and the round-2 hardening released in launcher/package version **1.09**
-(relaunch, async workers, auth refresh, HTTP policy, file/stat ABI and log
-gating).
+work, the round-2 hardening released as v1.09 (relaunch, async workers, auth
+refresh, HTTP policy, file/stat ABI and log gating), and the round-3 work in
+launcher/package version **1.10** (test package; PS4 hardware confirmation
+pending): Fabric profiles, per-profile RAM/JVM/rename/delete and screenshot
+viewer, background SHA-1 integrity, native TLS/contract/diagnostics and OpenAL
+3D fixes, plus CI/version tooling. `main` remains at **1.10** until the test
+package is hardware-confirmed and released.

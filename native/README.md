@@ -12,9 +12,12 @@ Package builds from 1.05 onward expect the deployed PRXs to be staged under
 launcher's `natives_sync_bundle` copies them to `/data/tessel/natives/` on first
 launch when the version stamp differs. New directories under `assets/` are not
 auto-created by the OpenOrbis `create-gp4` CLI, so keep the staged PRX files flat
-in `assets/`. For 1.09 the affected PRXs were rebuilt from the fixed native
-sources and restaged here (SDL3, Vulkan, LWJGL modern + legacy set, GL, OpenAL,
-and JNA).
+in `assets/`. For 1.09 (historical) the affected PRXs were rebuilt from the
+fixed native sources and restaged here (SDL3, Vulkan, LWJGL modern + legacy set,
+GL, OpenAL, and JNA). The round-3 native changes below require rebuilt/relinked
+PRXs staged in `assets/` for package version **1.10** (test package; PS4
+hardware confirmation pending); no PRX binaries/assets were modified in this
+docs/tests change.
 
 ## Source files
 
@@ -28,13 +31,13 @@ and JNA).
 | `src/tinyfd_shim.c` | Minimal TinyFileDialogs JNI stub for legacy LWJGL 3.2.2 clients |
 | `src/dyncall_wx_orbis.c` | Orbis executable-memory allocator for legacy dyncall callbacks |
 | `src/orbis_crashlog.c` | Opt-in diagnostic crash logger for the legacy native set (`/data/tessel/crashlog_enable`) |
-| `src/openal_fake.c` | OpenAL 1.1 software mixer over 48 kHz stereo S16 `sceAudioOut` |
+| `src/openal_fake.c` | OpenAL 1.1 software mixer over 48 kHz stereo S16 `sceAudioOut`; round 3 adds mono spatial panning, cone attenuation, per-source/global distance models (`AL_EXT_source_distance_model`/`AL_EXT_LINEAR_DISTANCE`), scalar/vector getters and validated API error handling |
 | `src/jnidispatch.c` | Minimal JNA `jnidispatch` JNI entry points (JNA 7.0.4 ABI) |
 | `src/ffi_orbis.c`, `src/ffi_stub.c` | libffi executable closure arena + link-time stubs |
 | `src/gl_shim.c` | Minimal `libGL.so.1` proc-address shim forwarding to `SDL_GL_GetProcAddress`; exports `glXGetProcAddress`/`glXGetProcAddressARB` aliases for LWJGL 3.2.x |
-| `src/orbis_contract.c` | Orbis JDK loader contract exports (`orbis_set_debug_log`, `orbis_configure_runtime_v2`, `orbis_run_initializers`) |
-| `src/orbis_tls.c` | External 16 KiB per-thread TLS block for PRXs (loader supplies none) |
-| `src/tessel_diag.h` | Shared optional-log gate (`/data/tessel/diagnostics.cfg`, `verbose_logs=1`); included by the SDL3, Vulkan, GL, GLFW, LWJGL glue, OpenAL, tinyfd and dyncall shims |
+| `src/orbis_contract.c` | Orbis JDK loader contract exports (`orbis_set_debug_log`, `orbis_configure_runtime_v2`, `orbis_run_initializers`); init-array constructor enables musl thread locks via named `__libc` `threads_minus_1` offset `0x0c` |
+| `src/orbis_tls.c` | External 16 KiB per-thread TLS block for PRXs (loader supplies none); round 3 uses 128 slots recycled via an Orbis pthread key destructor + generation token, with offset bounds check |
+| `src/tessel_diag.h` | Shared optional-log gate (`/data/tessel/diagnostics.cfg`); round 3 matches launcher parser semantics (`verbose_logs`/`enabled`, trimmed exact case-insensitive `1/on/true/yes`, last line wins, 255-byte `fgets` chunking within 511-byte read window); included by the SDL3, Vulkan, GL, GLFW, LWJGL glue, OpenAL, tinyfd and dyncall shims |
 | `src/profiles/default_offline.json` | Local offline profile defaults |
 | `patch_tls_relocs.py` | Patches `R_X86_64_DTPMOD64` relocations to `NONE` and rejects unsupported TLS relocations before `create-fself` (atomic rewrite) |
 
@@ -163,13 +166,13 @@ changes.
   launcher Settings -> Diagnostic logging). Off by default; when off no new
   `sdl.log`, `mesa.log`, `vk_shim.log` or `gl.log` output is written.
 - Round 2 routes the legacy `glfw.log`, `dlopen.log`, `openal.log` and `jit.log`
-  writers through the same gate in `src/tessel_diag.h` (parser semantics match
-  the existing SDL/Vulkan/GL shims: `verbose_logs=` followed by `1`/`on`/`true`/
-  `yes`, first 512 bytes read once per PRX; changes apply on next launch).
-  Legacy log files, `crash.log` and `jvm_stderr.log` use mode 0644; `crash.log`
-  remains opt-in via `/data/tessel/crashlog_enable`, and `jvm-native.log`
-  remains opt-in via `/data/tessel/jvm_native_debug`. The affected PRXs were
-  rebuilt/relinked and are bundled in `assets/` for the 1.09 release.
+  writers through the same gate in `src/tessel_diag.h` (first 512 bytes read
+  once per PRX; changes apply on next launch). Legacy log files, `crash.log` and
+  `jvm_stderr.log` use mode 0644; `crash.log` remains opt-in via
+  `/data/tessel/crashlog_enable`, and `jvm-native.log` remains opt-in via
+  `/data/tessel/jvm_native_debug`. The affected PRXs were rebuilt/relinked and
+  are bundled in `assets/` for the 1.09 release (historical). Round 3 extends
+  the shared parser to full launcher parity (see above).
 - `wsi_orbis_scanout_present` calls `sceGnmSubmitDone()` once per frame by
   default (after the GPU-idle wait) because Sony's driver expects it from a
   GPU-using app; without it, closing from the PS menu can end in CE-34878-0.
@@ -207,6 +210,49 @@ changes.
   `VK.getInstanceProcAddr` and SDL's Vulkan bridge share the already-loaded
   module.
 
+## Round 3 native changes (1.10 test package; PS4 confirmation pending)
+
+- **TLS slot recycling**: `src/orbis_tls.c` looks up slots by Orbis kernel
+  thread id, creates an Orbis pthread key whose destructor releases the slot,
+  and stores a generation-tagged token (`(generation << 16) | (index + 1)`).
+  A destructor only frees a slot whose generation matches, so a late cleanup
+  from an exited thread cannot reclaim a slot reused by a newer thread. If the
+  key cannot be created/set the slot still works for that thread's lifetime
+  (just not recycled); if all 128 slots are busy it falls back to the shared
+  fallback block. TLS offsets >= `TLS_BLOCK_SIZE` (16 KiB) clamp to 0.
+- **musl `__libc` ABI check**: `src/orbis_contract.c` keeps
+  `TESSEL_MUSL_LIBC_THREADS_MINUS_1_OFFSET = 0x0c` and also enables thread locks
+  from an init-array constructor. `tests/musl_libc_abi.py` checks OpenOrbis
+  `libc.a` for `__libc` size `0x70` and that `__lock`'s PC32 relocation targets
+  `__libc + 0x0c` (it skips cleanly if the toolchain or `ar`/`nm`/`objdump` is
+  unavailable; CI runners without the toolchain skip it).
+- **Diagnostics parser parity**: `src/tessel_diag.h` now agrees with
+  `src/diagnostics.cpp` for files within the 511-byte read window: recognized
+  keys `verbose_logs` and `enabled` (case-sensitive), trimmed key/value, exact
+  case-insensitive `1/on/true/yes`, last recognized line wins, and emulation of
+  the launcher's `fgets(line, 256, f)` chunking for long lines. The launcher
+  only writes `verbose_logs=0/1`; parser behavior is covered by
+  `tests/native_diag_test.cpp` and `tests/diagnostics_test.cpp`.
+- **OpenAL 3D/API fixes**: `src/openal_fake.c` pans mono spatialized sources
+  left/right from listener-relative lateral position (center is unity;
+  unpositioned/`AL_NONE`/relative and stereo buffers stay unpanned), applies
+  cone attenuation from `AL_DIRECTION`/`AL_CONE_*`, supports per-source and
+  global distance models including `AL_EXT_source_distance_model` and
+  `AL_EXT_LINEAR_DISTANCE`, exposes listener/source scalar and 3-vector
+  getters/setters and `alSpeedOfSound`, and validates enums/values with
+  sticky-first `alGetError` handling. The host build
+  (`clang -DOPENAL_HOST_TEST native/src/openal_fake.c -lm`) self-checks
+  resampling, queue/processed/unqueue, deferred delete, attenuation, panning,
+  listener rotation, stereo bypass, cone, API getters and error state.
+- **Rebuild requirement**: all PRXs linked from `orbis_tls.c`,
+  `orbis_contract.c` or `tessel_diag.h` (SDL3, Vulkan, GL, GLFW, modern/legacy
+  LWJGL, OpenAL, tinyfd, dyncall and any PRX using the shared TLS/contract
+  objects) must be rebuilt with the round-3 sources and staged in `assets/`
+  before packaging 1.10; `libopenal.so` also needs rebuilding for 3D/API fixes.
+  Do not ship a 1.10 package with stale 1.09 PRXs. Hardware confirmation on
+  PS4 is pending (diagnostics parity, thread-heavy crashes/recycling, audio
+  panning/cone).
+
 ## File/stat ABI, temp and logging notes
 
 - Launcher-side `src/fs_util.h` encodes the PS4 `struct stat` ABI facts: never
@@ -226,8 +272,12 @@ changes.
   `verbose_logs=1` via `src/tessel_diag.h`; launcher log writer uses
   `O_NOFOLLOW`+`fchmod` 0644. `jvm_native_debug`/`crashlog_enable` remain
   explicit opt-in files.
-- Host tests (`make test`) cover the shared diagnostics parser
-  (`tests/native_diag_test.cpp`), OpenAL host build, installer fsync/marker/
-  negative-cache fixtures, HTTP policy, auth refresh/backoff, relaunch decision
-  table, async worker cancellation/generation, and `fs_util.h` atomic temp/stat
-  helpers.
+- Host tests (`make test`) cover the shared diagnostics parser parity
+  (`tests/native_diag_test.cpp`, `tests/diagnostics_test.cpp`), OpenAL host
+  build including 3D panning/cone/API checks, installer fsync/marker/
+  negative-cache/background SHA-1 verification fixtures, HTTP policy including
+  Fabric allowlist, Fabric codec/profile parsing, per-profile RAM/JVM/rename/
+  delete/tombstones, screenshots list/fit, auth refresh/backoff, relaunch
+  decision table, async worker cancellation/generation, `fs_util.h` atomic
+  temp/stat helpers, `tests/musl_libc_abi.py` (toolchain-gated) and
+  `tests/version_check_test.py` + `tools/check_version.py` (CI parity).

@@ -104,6 +104,32 @@ int main(void) {
     screenshot_fit(1, 1, 5, 6, 100, 100, &x, &y, &w, &h);
     assert(w == 100 && h == 100 && x == 5 && y == 6);
 
+    // Name validation rejects hidden/traversing/control names and accepts
+    // case-insensitive .png extensions.
+    assert(screenshots_valid_name("Screenshot.PNG"));
+    assert(!screenshots_valid_name(".png"));
+    assert(!screenshots_valid_name("a\\b.png"));
+    assert(!screenshots_valid_name("a\x7f.png"));
+    assert(!screenshots_valid_name("a\nb.png"));
+
+    // Listing is capped at MAX_SCREENSHOTS, keeping the newest timestamp names.
+    char capgame[600], capdir[660];
+    snprintf(capgame, sizeof(capgame), "%s/capgame", root);
+    snprintf(capdir, sizeof(capdir), "%s/screenshots", capgame);
+    mkdir_p(capdir);
+    for (int i = 0; i < MAX_SCREENSHOTS + 6; i++) {
+        char capfile[760];
+        snprintf(capfile, sizeof(capfile),
+                 "%s/2025-03-01_10.00.%02d.png", capdir, i);
+        write_file(capfile, "x");
+    }
+    ScreenshotList capped;
+    assert(screenshots_list(capgame, &capped) == MAX_SCREENSHOTS);
+    assert(capped.count == MAX_SCREENSHOTS);
+    assert(strcmp(capped.names[0], "2025-03-01_10.00.69.png") == 0);
+    assert(strcmp(capped.names[MAX_SCREENSHOTS - 1],
+                  "2025-03-01_10.00.06.png") == 0);
+
     char cmd[600];
     snprintf(cmd, sizeof(cmd), "rm -rf %s", root);
     assert(system(cmd) == 0);

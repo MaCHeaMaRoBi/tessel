@@ -34,9 +34,15 @@
 
   ```sh
   export OO_PS4_TOOLCHAIN=$HOME/ps4/OpenOrbis/PS4Toolchain
-  make            # builds eboot.bin + IV0000-TESS00001_00-TESSEL0000000000.pkg
-  make test       # host-side auth/version/launch helper self-checks
+  make               # builds eboot.bin + IV0000-TESS00001_00-TESSEL0000000000.pkg
+  make test          # host-side self-checks (includes check-version/CI)
+  make check-version # VERSION consistency across Makefile/docs/tests
   ```
+
+  The GitHub Actions **Host tests** workflow runs `make test` and
+  `python3 tools/check_version.py`; keep the explicit current-version markers
+  in `README.md`, `HANDOFF.md` and `native/README.md` in sync with the Makefile
+  `VERSION` (historical 1.08/1.09 notes are ignored).
 
   Do not use `make -j` for the PS4 package build; host tests are fine serially.
 
@@ -68,8 +74,12 @@
   shim reads the PS4 pad via `scePad` and emits SDL mouse/keyboard events. Do not
   claim a native controller path exists; improve the controller→Minecraft mapping
   only if asked.
-- Known open issues: main-menu Exit button shuts down Minecraft but the launcher
-  does not return to its UI (it attempts clean system exit / `_exit(0)` fallback)
-  and the shutdown watchdog can still produce a post-main crash report after
-  ~15 s; legacy shim logs (`glfw.log`/`dlopen.log`/`openal.log`/`jit.log`) remain
-  always-on; online sign-in may require Mojang app approval. See `HANDOFF.md`.
+- Known open issues: online sign-in may require Mojang app approval. Round-2
+  relaunch (v1.09) is hardware-confirmed. The 1.10 round-3 test package
+  (Fabric profiles, per-profile RAM/JVM/rename/delete, screenshot viewer,
+  background SHA-1 install integrity, native TLS/contract/diagnostics parity,
+  OpenAL 3D/API fixes) is host-tested only and pending PS4 hardware
+  confirmation; rebuilt PRXs must be staged in `assets/` before packaging and
+  hardware success is never claimed until the user confirms on PS4. Legacy shim
+  logs (`glfw.log`/`dlopen.log`/`openal.log`/`jit.log`) are gated off by default
+  via `diagnostics.cfg` in rebuilt PRXs. See `HANDOFF.md`.
