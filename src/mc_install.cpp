@@ -35,6 +35,21 @@ static bool g_log_done = false;
 
 static bool read_text_file(const char *path, char **out);
 
+// Do not use struct stat's st_size here: the OpenOrbis headers' struct stat
+// layout does not match the PS4 libc stat ABI (st_size reads st_blocks), so
+// sizes are measured by seeking the opened file instead.
+static bool file_size_bytes(const char *path, long long *out) {
+    if (!path || !out) return false;
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    bool ok = fseek(f, 0, SEEK_END) == 0;
+    long sz = ok ? ftell(f) : -1;
+    if (fclose(f) != 0) ok = false;
+    if (!ok || sz < 0) return false;
+    *out = (long long)sz;
+    return true;
+}
+
 static void set_msg(const char *msg) {
     snprintf(g_st.message, sizeof(g_st.message), "%s", msg);
 }
@@ -75,7 +90,9 @@ McInstallMarkerState mc_install_marker_check(const char *data_root, const char *
     if (stat(path, &st) != 0) return MC_INSTALL_MARKER_MISSING;
     if (!S_ISREG(st.st_mode)) return MC_INSTALL_MARKER_CORRUPT;
     int elen = install_marker_expected(version_id, expected, sizeof(expected));
-    if (elen < 0 || st.st_size != (off_t)elen) return MC_INSTALL_MARKER_CORRUPT;
+    long long actual = 0;
+    if (elen < 0 || !file_size_bytes(path, &actual) || actual != elen)
+        return MC_INSTALL_MARKER_CORRUPT;
     FILE *f = fopen(path, "rb");
     if (!f) return MC_INSTALL_MARKER_CORRUPT;
     char buf[256];
@@ -128,9 +145,26 @@ static bool verify_regular_file(const char *version_id, const char *what,
         logf("verify %s: %s is not a regular file: %s", version_id, what, path);
         return false;
     }
-    if ((long long)st.st_size != expected) {
+    errno = 0;
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        logf("verify %s: %s open failed error=%d (%s): %s", version_id, what,
+             errno, strerror(errno), path);
+        return false;
+    }
+    errno = 0;
+    bool seek_ok = fseek(f, 0, SEEK_END) == 0;
+    long size = seek_ok ? ftell(f) : -1;
+    int saved_errno = errno;
+    fclose(f);
+    if (!seek_ok || size < 0) {
+        logf("verify %s: %s size query failed error=%d (%s): %s", version_id, what,
+             saved_errno, strerror(saved_errno), path);
+        return false;
+    }
+    if ((long long)size != expected) {
         logf("verify %s: %s size mismatch got=%lld expected=%lld: %s",
-             version_id, what, (long long)st.st_size, expected, path);
+             version_id, what, (long long)size, expected, path);
         return false;
     }
     return true;
@@ -156,8 +190,8 @@ bool mc_install_required_files_ok(const char *data_root, const char *version_id)
              version_id, errno, strerror(errno), json_path);
         return false;
     }
-    if (!S_ISREG(st.st_mode) || st.st_size <= 0) {
-        logf("verify %s: version JSON missing or empty: %s", version_id, json_path);
+    if (!S_ISREG(st.st_mode)) {
+        logf("verify %s: version JSON is not a regular file: %s", version_id, json_path);
         return false;
     }
     char *json = NULL;
