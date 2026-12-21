@@ -42,7 +42,8 @@
   The GitHub Actions **Host tests** workflow runs `make test` and
   `python3 tools/check_version.py`; keep the explicit current-version markers
   in `README.md`, `HANDOFF.md` and `native/README.md` in sync with the Makefile
-  `VERSION` (historical 1.08/1.09 notes are ignored).
+  `VERSION` (historical release notes must stay in non-matching form, e.g.
+  `**1.10 release (historical):**`).
 
   Do not use `make -j` for the PS4 package build; host tests are fine serially.
 
@@ -75,11 +76,15 @@
   claim a native controller path exists; improve the controller→Minecraft mapping
   only if asked.
 - Known open issues: online sign-in may require Mojang app approval. Round-2
-  relaunch (v1.09) is hardware-confirmed. The 1.10 round-3 test package
-  (Fabric profiles, per-profile RAM/JVM/rename/delete, screenshot viewer,
-  background SHA-1 install integrity, native TLS/contract/diagnostics parity,
-  OpenAL 3D/API fixes) is host-tested only and pending PS4 hardware
-  confirmation; rebuilt PRXs must be staged in `assets/` before packaging and
+  relaunch (v1.09) and Round 3 (v1.10: Fabric profiles, per-profile RAM/JVM/
+  rename/delete, screenshot viewer, background SHA-1 install integrity, native
+  TLS/contract/diagnostics parity, OpenAL 3D/API/HRTF/audio fixes) are
+  hardware-confirmed on PS4. Round 4 (1.11 test package on `round4`: redacted
+  crash report viewer, background world manager/backups, resource pack
+  manager, profile play stats/settings backup, optional official Fabric API
+  installer, version compatibility sweep) is host-tested only and pending PS4
+  hardware confirmation; Round 4 has no native PRX changes (staged 1.10 PRXs
+  are reused), rebuilt PRXs must be staged in `assets/` before packaging, and
   hardware success is never claimed until the user confirms on PS4. Legacy shim
   logs (`glfw.log`/`dlopen.log`/`openal.log`/`jit.log`) are gated off by default
   via `diagnostics.cfg` in rebuilt PRXs. See `HANDOFF.md`.

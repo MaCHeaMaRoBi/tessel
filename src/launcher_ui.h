@@ -30,7 +30,7 @@
 #include "world_manager.h"
 
 #ifndef TESSEL_VERSION
-#define TESSEL_VERSION "1.10"
+#define TESSEL_VERSION "1.11"
 #endif
 
 // ---------------------------------------------------------------------------

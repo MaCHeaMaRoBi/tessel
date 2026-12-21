@@ -35,6 +35,13 @@ Confirmed on hardware:
   The package `param.sfo` sets `ATTRIBUTE = 2` (Enter Button for the Common Dialog
   is Cross), so **Cross = Enter/select, Circle = Back/cancel, R2 = confirm**.
 
+**1.10** remains the latest released, hardware-confirmed package. The Round 4
+**1.11 test package** (crash report viewer, world manager/backups, resource pack
+manager, profile play stats/settings backup, optional Fabric API installer and
+the version compatibility sweep) is host-tested with `make test` and
+`make check-version` only; PS4 hardware confirmation is pending (see Round 4
+below).
+
 ### Round 2 hardening (released in 1.09, hardware-confirmed)
 
 These changes are implemented, host-tested, packaged in **1.09** and
@@ -173,12 +180,127 @@ hardware-tested build.
   `README.md`, `HANDOFF.md` and `native/README.md`; `make check-version` runs it
   locally.
 
+### Round 4 (1.11 test package, host-tested; PS4 hardware confirmation pending)
+
+These changes are merged on the `round4` branch and covered by `make test` and
+`make check-version`, but are **not yet hardware-confirmed on PS4** and no
+release package hash is recorded yet. 1.10 remains the latest
+hardware-confirmed release. Round 4 makes no native PRX source changes, so no
+PRX rebuild/relink is required (the staged 1.10 native set is reused).
+
+- **Crash report viewer**: **Settings → Crash report** inspects a profile's
+  Minecraft `logs/latest.log` exception summary and newest
+  `crash-reports/*.txt` file. The viewer is bounded (256 KiB latest-log tail,
+  512 KiB crash report, 240 lines at 200 chars) and scrolls with the D-pad or
+  left stick; **Cross** opens the GitHub bug report page and **Circle** goes
+  back. Every displayed line is stripped of ANSI/control characters and
+  redacted (token/secret/account patterns plus the active profile name/ID);
+  the viewer never reads `account.json`, `settings.cfg`, `launcher.log` or
+  `java.log`. A small atomic launch outcome marker at
+  `/data/tessel/last_launch.cfg` (0644, profile/version/game dir/previous
+  crash filename/error only, no secrets) survives the fresh-process relaunch;
+  the report opens automatically after a launch failure or an unclean launch
+  with crash evidence. Source files are read only from `<game_dir>/logs` and
+  `<game_dir>/crash-reports` with symlink/name validation.
+- **Background world manager and backups**: **Profiles → profile → Worlds**
+  lists direct world folders under `<game_dir>/saves` (up to 64, newest first,
+  bounded gzip-NBT `level.dat` parsing of `LevelName`/`LastPlayed`, seek-based
+  directory sizes, symlink/non-directory entries skipped). Selecting a world
+  opens **Back up world**, **Restore from backup** and **Delete world**; restore
+  and delete require confirmation. Backups are full copies under
+  `/data/tessel/backups/<YYYYMMDD-HHMMSS>[-NN]/world/` with a `manifest.txt`
+  recording the world folder, profile, display name, timestamp and size.
+  Backups are created through a staging folder, check free space with a 64 MiB
+  reserve, and leave no partial backup/staging directory on failure or cancel.
+  Restore stages and swaps the world folder (refusing a missing/mismatched
+  manifest, symlink world path or insufficient space, and restoring the old
+  folder on failure); delete recursively removes only the selected world
+  without following symlinks and keeps all backups. Scans/copies/restores/
+  deletes run on one background worker with progress snapshots and cooperative
+  cancel, stopped before launch/teardown. On PS4 the free-space probe talks to
+  the kernel with the raw `fstatfs`/`getfsstat`/`statfs` syscall instructions
+  and parses the documented 472-byte FreeBSD-9 statfs layout because the
+  OpenOrbis libc statvfs/statfs wrappers and `syscall()` stub are unusable;
+  unknown space warns but still uses an ENOSPC-safe staged copy.
+- **Resource pack manager**: **Profiles → profile → Resource packs** lists local
+  direct children of `<game_dir>/resourcepacks` (up to 64 folders containing a
+  regular `pack.mcmeta` or regular lowercase `*.zip` files; symlinks,
+  non-regular entries, dot files and uppercase `.ZIP` are ignored). **Cross**
+  enables/disables the selected pack by editing that profile's `options.txt`:
+  enabling appends the canonical `file/<name>` id (creating `options.txt` with
+  a `["vanilla"]` baseline if missing), disabling removes `file/<name>` and its
+  legacy bare id without ever touching built-in ids such as `vanilla`. Unknown
+  and duplicate lines, CRLF/LF endings and final-newline state are preserved
+  byte-for-byte; only the **last** `resourcePacks:` line is read/replaced.
+  Malformed JSON, files over 4 MiB and symlinked `options.txt` are refused.
+  Before an actual change the existing file is copied atomically to
+  `options.txt.bak` (no-op toggles do not rewrite or rotate the backup) and
+  `options.txt` is written atomically. No packs are downloaded or bundled;
+  changes take effect on the next Minecraft launch.
+- **Profile play stats and settings backup**: profile detail now shows **Last
+  played** (UTC, or `Never`) and **Play count**. A launch is counted when
+  handing off to the JVM after all fallible profile/account/install checks,
+  with saturating limits (1,000,000,000 plays; year-9999 timestamp), persisted
+  in `/data/tessel/launch_profiles.cfg` as `play_count=<name>|<n>` and
+  `last_played=<name>|<unix-seconds>`. **Settings → Back up settings** provides
+  **Export settings** and **Import settings** (with an overwrite confirmation)
+  for a single allowlisted file `/data/tessel/settings_backup.cfg` (0644,
+  atomic write, 64 KiB text / 512-byte line limits). It contains only controls,
+  diagnostic logging and launch profiles (including RAM, extra JVM options,
+  Fabric loader fields, play stats and tombstones); it never contains account
+  data, tokens, `client_id`/`settings.cfg`, the offline profile or arbitrary
+  runtime files, and import never touches game folders, worlds, screenshots,
+  mods or account files. Imports are fully validated before writing and apply
+  the three config files atomically with rollback to previous contents if a
+  later save fails; unknown backup keys are ignored and not re-exported.
+- **Optional Fabric API installer**: **Profiles → Fabric profile → Install
+  Fabric API** asks for confirmation and runs on a worker. It requires a
+  Fabric profile, fetches official Maven metadata from
+  `https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml`,
+  selects the highest numeric Fabric API version with an exact `+<mc>` suffix
+  for the profile version, downloads the jar and its `.sha1` sidecar from
+  `maven.fabricmc.net` only (existing strict HTTPS/Fabric allowlist, no
+  redirects/ports/userinfo), verifies SHA-1 and the size cap, and atomically
+  moves the verified jar into `<profile_game_dir>/mods/fabric-api-<version>.jar`.
+  It refuses a conflicting other `fabric-api-*.jar`; an existing identical
+  target is accepted only when its SHA-1 matches and is otherwise reported
+  without overwriting/deleting it. No other mods are downloaded, mixed into or
+  deleted from `mods/`; installing Fabric Loader remains separate/optional.
+- **Version compatibility sweep**: `tests/version_sweep_test.cpp` runs against
+  real, unmodified Mojang metadata fixtures under
+  `tests/fixtures/version_sweep/` (one 57-entry manifest excerpt with 12 real
+  space-containing IDs plus 21 version JSONs from `rd-132211` to `26.4.1`,
+  each verified by raw-bytes SHA-1 against the manifest; metadata only, no game
+  jars, no network). It pins manifest/version/asset-index/log-config parsing,
+  duplicate base-library handling and Linux native-artifact counts across old
+  releases to the newest snapshots. `version_native_plan()` conservatively
+  classifies clients: `26.3`/`26.4` (LWJGL 3.4.x with `lwjgl-sdl`) use the
+  modern SDL3 native set; exact LWJGL `3.2.2` (`1.14.4`/`1.16.5` era) uses the
+  legacy `/data/tessel/natives-lwjgl/3.2.2/` set; GLFW-based LWJGL 3 families
+  (`1.13.2`/`1.14`/`1.14 Pre-Release 1`, `1.19.4`–`1.21.4`, `25w43a`,
+  `26.1`/`26.2`) and LWJGL 2 clients (`1.7.10`/`1.12.2` and older) are
+  explicitly reported unsupported (the historical main-native-set fallback is
+  kept and logged rather than silently mislabelled). The verified/supported
+  scope remains 26.x modern SDL3
+  (hardware-confirmed on 26.4.1/26.3) and the 1.16.5-era LWJGL 3.2.2 legacy set
+  (hardware-confirmed on 1.16.5); other versions are outside the verified
+  scope. Profile validation was also fixed to accept real manifest version IDs
+  containing spaces and `+` (for example `1.14 Pre-Release 1`,
+  `3D Shareware v1.34`) while rejecting leading/trailing spaces and `..`, and
+  Fabric loader versions now share the Fabric-value validator.
+
 Known limitations:
 
 - Round-3 features above (Fabric install/launch, per-profile settings/screenshots,
   background SHA-1 verification, rebuilt TLS/contract/diagnostics PRXs, OpenAL
   3D/HRTF and the hardware-testing audio/launcher fixes) are covered by
   `make test` and hardware-confirmed on PS4 for 1.10.
+- Round-4 features above (crash report viewer, world manager/backups, resource
+  pack manager, play stats/settings backup, optional Fabric API installer and
+  version compatibility sweep) are covered by `make test` and
+  `make check-version` on `round4`, but are **host-tested only and pending PS4
+  hardware confirmation** for 1.11. Do not claim hardware success until the
+  user confirms the test package on the console.
 - Minecraft Java has no native gamepad input API. The SDL shim reads the PS4 pad
   and translates it to SDL mouse/keyboard events; the controls are controller-like
   but are not exposed to Minecraft as a native gamepad.
@@ -186,11 +308,13 @@ Known limitations:
   `_exit(0)` rather than idling indefinitely.
 - Online Play requires a Mojang-approved Entra client ID (see sign-in setup below).
 - Legacy versions: `version-compat` is merged into `main` (package/launcher
-  **1.10**). LWJGL 3.2.2 clients (1.16.5-era) use the separate
+  **1.11** test package, host-tested only; 1.10 was hardware-confirmed). LWJGL
+  3.2.2 clients (1.14.4/1.16.5-era) use the separate
   `/data/tessel/natives-lwjgl/3.2.2/` native set (GLFW-over-SDL3 shim). 1.16.5
   menu/world are supported with the bundled, hardware-confirmed legacy native
-  set (LWJGL 3.2.2 plus the SDL3/GL/OpenAL/JNA fixes above); other LWJGL
-  versions and LWJGL 2-era versions are outside the verified scope.
+  set (LWJGL 3.2.2 plus the SDL3/GL/OpenAL/JNA fixes above). GLFW-based LWJGL 3
+  clients and LWJGL 2-era versions are explicitly classified unsupported and are
+  outside the verified scope (see the Round 4 version compatibility sweep).
 - Redesigned launcher UI (`src/launcher_ui.h`) with alpha-blended FreeType text
   (`src/text_render.cpp`) and the loading screen (`src/loading_screen.{cpp,h}`)
   are included and hardware-confirmed in 1.09.
@@ -198,7 +322,8 @@ Known limitations:
   `gl.log`) is off by default; enable **Settings → Diagnostic logging** when
   troubleshooting (saved to `/data/tessel/diagnostics.cfg`). The legacy
   `glfw.log`/`dlopen.log`/`openal.log`/`jit.log` paths use the same gate in the
-  rebuilt 1.10 PRXs bundled in the release package (see Round 3).
+  rebuilt 1.10 PRXs bundled in the release package (see Round 3); Round 4 has
+  no native PRX changes, so the 1.11 test package reuses that native set.
 
 ## Layout
 
@@ -226,10 +351,15 @@ Known limitations:
   loader list/profile JSON, verified Fabric/Mojang libraries, creates/selects a
   Fabric profile and user `mods/` folder)
 - `src/fabric_codec.{cpp,h}` — pure Fabric Maven/profile/loader-list/sidecar
-  parsers and validators (host-testable)
+  parsers, Fabric API version picking and validators (host-testable)
+- `src/fabric_api.{cpp,h}` — optional background Fabric API installer (official
+  `maven.fabricmc.net` metadata/jar/SHA-1 sidecar into the profile `mods/`
+  folder; never deletes or downloads other mods)
 - `src/fs_util.h` — PS4 stat ABI helpers (seek-based size, masked mode) and
   unique atomic temp-file creation
-- `src/mc_version.cpp` — pure version manifest / version JSON / asset index parsers
+- `src/mc_version.cpp` — pure version manifest / version JSON / asset index
+  parsers and conservative `version_native_plan()` LWJGL/native-set
+  classification (host-testable)
 - `src/mc_download.cpp` — version JSON + verified `client.jar` download with
   `.part` resume and stale-temp sweep
 - `src/mc_install.cpp` — background install job (libraries, asset index, log
@@ -243,12 +373,29 @@ Known limitations:
 - `src/jvm_runner.cpp` — loads the Orbis JDK `libjvm.prx` and invokes
   `net.minecraft.client.main.Main`
 - `src/profiles.cpp`, `src/profiles.h` — launch profiles (name, Minecraft
-  version, vanilla/Fabric loader fields, RAM and extra JVM args),
+  version, vanilla/Fabric loader fields, RAM, extra JVM args, `last_played`
+  and `play_count`),
   active-profile persistence (`/data/tessel/launch_profiles.cfg`),
   installed-version sync, auto-sync tombstones, rename/delete metadata and
   per-profile game folders
 - `src/profile_jvm.h` — shared per-profile RAM/JVM-argument validation and
   reserved-flag rejection (host-testable)
+- `src/settings_backup.{cpp,h}` — allowlisted controls/diagnostics/profiles
+  backup encode/decode, atomic `/data/tessel/settings_backup.cfg` read/write
+  and rollback-safe apply (host-testable)
+- `src/crash_report.{cpp,h}` — bounded crash-report/latest-log reader,
+  sanitizing/redaction helpers and `/data/tessel/last_launch.cfg` launch
+  outcome marker (host-testable)
+- `src/resource_packs.{cpp,h}` — local resource pack listing/path validation
+  and line-preserving `options.txt` toggle with `options.txt.bak` (host-testable)
+- `src/worlds.{cpp,h}`, `src/world_level.{cpp,h}` — world listing, gzip-NBT
+  `level.dat` metadata parser, timestamped backup manifest/create/restore/delete
+  helpers (host-testable)
+- `src/world_manager.{cpp,h}` — single background world worker with progress
+  snapshots, cancellation and UI-thread snapshots
+- `src/disk_space.{cpp,h}` — POSIX host free-space helper and raw PS4
+  `fstatfs`/`getfsstat`/`statfs` probe plus pure 472-byte FreeBSD-9 statfs
+  parser (host-testable)
 - `src/screenshots.{cpp,h}` — pure screenshot listing/path validation/dimension
   caps/aspect-fit helpers (host-testable)
 - `src/screenshot_image.{cpp,h}` — worker-side PNG load/decode for the launcher
@@ -311,10 +458,14 @@ Known limitations:
 - `Makefile` — OpenOrbis launcher/package build → `IV0000-TESS00001_00-TESSEL0000000000.pkg`
 - Host self-checks run by `make test` (pure helpers, isolated temp fixtures):
   `auth_codec_test.cpp`, `auth_refresh_test.cpp`, `mc_version_test.cpp`,
-  `mc_launch_test.cpp`, `controls_test.cpp`, `profiles_test.cpp`,
+  `version_sweep_test.cpp` (real Mojang metadata fixtures under
+  `tests/fixtures/version_sweep/`), `mc_launch_test.cpp`,
+  `controls_test.cpp`, `profiles_test.cpp`, `settings_backup_test.cpp`,
   `install_marker_test.cpp`, `async_job_test.cpp`, `http_policy_test.cpp`,
   `diagnostics_test.cpp`, `natives_sync_test.cpp`, `runtime_sync_test.cpp`,
-  `fabric_codec_test.cpp`, `screenshots_test.cpp`, `fs_util_test.cpp`,
+  `fabric_codec_test.cpp`, `fabric_api_test.cpp`, `screenshots_test.cpp`,
+  `resource_packs_test.cpp`, `crash_report_test.cpp`, `world_level_test.cpp`,
+  `worlds_test.cpp`, `world_manager_test.cpp`, `fs_util_test.cpp`,
   `native_diag_test.cpp`, `loading_screen_test.cpp`, `relaunch_test.cpp`,
   `text_render_utf8_test.cpp`, `runtime_bundle_tool_test.py`,
   `exit_hook_class_test.py`, `musl_libc_abi.py`, `version_check_test.py`, plus
@@ -345,7 +496,7 @@ The existing development environment has:
 
 ```sh
 OO_PS4_TOOLCHAIN=$HOME/ps4/OpenOrbis/PS4Toolchain make
-make test          # host-side launcher/helper self-checks (round 3 suite)
+make test          # host-side launcher/helper self-checks (round 4 suite)
 make check-version # verify VERSION consistency across Makefile/tests/docs
 ```
 
@@ -353,7 +504,8 @@ make check-version # verify VERSION consistency across Makefile/tests/docs
 scripts (`python3`). `tests/musl_libc_abi.py` skips cleanly when the OpenOrbis
 toolchain `libc.a` is unavailable (e.g. on a CI runner without the toolchain).
 The GitHub Actions **Host tests** workflow runs `make test` and the version
-check on Ubuntu.
+check on Ubuntu; no workflow changes were needed for Round 4 (all new tests are
+wired into the `Makefile` `test:` recipe and use only existing host tools).
 
 Output package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` (bundles the staged native PRXs and runtime; size depends on the staged assets).
 
@@ -397,7 +549,15 @@ verified library allowlist; mods are user-supplied in the profile `mods/`
 folder. During development, native PRXs can also be updated directly via FTP
 without rebuilding the launcher package.
 
-**1.10 release:** the round-3 launcher/native changes pass the host suite and
+**1.11 test package:** the round-4 launcher changes pass `make test` and
+`make check-version` and are **host-tested only**; PS4 hardware confirmation is
+pending and no release package hash is recorded yet. The test package adds the
+redacted crash report viewer, background world manager/backups, resource pack
+manager, profile play stats/settings backup, optional official Fabric API
+installer and the version compatibility sweep. Round 4 has no native PRX
+changes, so the staged 1.10 native set is reused unchanged.
+
+**1.10 release (historical):** the round-3 launcher/native changes pass the host suite and
 `make check-version`, are hardware-confirmed on PS4, and are released as
 **v1.10**. The release package is
 `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
@@ -442,14 +602,33 @@ notes for the 1.09 summary.
   resumes are kept)
 - `/data/tessel/controls.cfg`, `/data/tessel/diagnostics.cfg`,
   `/data/tessel/launch_profiles.cfg` — launcher settings and profiles (including
-  per-profile `ram=`/`jvm_args=`, Fabric loader fields and `noauto=` tombstones),
-  written atomically via unique 0644 temp files
+  per-profile `ram=`/`jvm_args=`, Fabric loader fields, `play_count=`,
+  `last_played=` and `noauto=` tombstones), written atomically via unique 0644
+  temp files
+- `/data/tessel/settings_backup.cfg` — allowlisted settings export/import file
+  (controls, diagnostic logging and launch profiles only; 0644 atomic write;
+  never contains account data, tokens, `client_id`, the offline profile or
+  arbitrary runtime files)
+- `/data/tessel/last_launch.cfg` — atomic 0644 launch outcome marker consumed by
+  the crash report viewer on the next launcher start (profile/version/game dir,
+  previous crash-report filename and redacted launch error only; cleared after a
+  clean Minecraft return; never stores tokens or account data)
+- `/data/tessel/backups/<YYYYMMDD-HHMMSS>[-NN]/` — world backups containing
+  `world/` (full copy of the world folder) and `manifest.txt` (world folder,
+  profile, display name, timestamp and size); kept until deleted manually
 - `/data/tessel/fabric/<mc>/<loader>/` — Fabric profile metadata
   (`profile.json`) and verified loader libraries (`libs/`); no mods are bundled
-  or downloaded
+  or downloaded automatically
 - `/data/tessel/games/<profile>/mods/` and
-  `/data/tessel/games/<profile>/screenshots/` — user-supplied Fabric mods and
+  `/data/tessel/games/<profile>/screenshots/` — user-supplied Fabric mods,
+  optional verified `fabric-api-<version>.jar` installed on request, and
   per-profile screenshots (default 26.4.1 uses `/data/tessel/game`)
+- `/data/tessel/games/<profile>/saves/`, `resourcepacks/`, `options.txt` and
+  `options.txt.bak` — per-profile worlds managed by the world manager,
+  user-supplied local resource packs, and the line-preserving options backup
+  made before resource-pack toggles; Minecraft also writes
+  `logs/latest.log` and `crash-reports/*.txt` in the profile game folder for the
+  crash report viewer (default profile uses `/data/tessel/game`)
 - `/data/tessel/profiles/default_offline.json` — local offline profile
 - `/data/tessel/settings.cfg` — user's Entra public client ID (never in repo)
 - `/data/tessel/account.json` — saved account + refresh token (mode 0600, atomic
@@ -465,18 +644,52 @@ Launcher: **D-pad or left stick** moves; **Cross** selects; **Circle** goes back
 profile; **Accounts → Rename offline account** uses the PS4 system keyboard to
 change the local offline player name (1-16 letters, numbers or underscores);
 **Profiles** selects which version Play and Play Offline launch and opens a
-profile detail page with **Set active profile**, **Memory (RAM)** (512–1536 MB),
-**Extra JVM options**, **Rename profile**, **Delete profile** (keeps the game
-folder) and **Screenshots** (aspect-fit preview + fullscreen Cross view) (a
-profile is added automatically for every version installed from **Versions**;
-each profile keeps its own game folder under `/data/tessel/games/`, except the
-default 26.4.1 profile which keeps `/data/tessel/game`); **Accounts** runs
-Microsoft device-code sign-in; **Versions** downloads and installs verified game
-files; **Settings → Install Fabric** installs Fabric Loader for the active
-version and selects a `Fabric <version>` profile (user mods go in its `mods/`
-folder); **Settings → Test network** performs an HTTPS GET to Mojang's version
-manifest; **Settings → Report a bug** opens the GitHub new-issue page in the PS4
-web browser.
+profile detail page showing **Last played** / **Play count** with **Set active
+profile**, **Memory (RAM)** (512–1536 MB), **Extra JVM options**, **Rename
+profile**, **Delete profile** (keeps the game folder), **Worlds**,
+**Screenshots** (aspect-fit preview + fullscreen Cross view), **Install Fabric
+API** and **Resource packs** (a profile is added automatically for every
+version installed from **Versions**; each profile keeps its own game folder
+under `/data/tessel/games/`, except the default 26.4.1 profile which keeps
+`/data/tessel/game`); **Accounts** runs Microsoft device-code sign-in;
+**Versions** downloads and installs verified game files; **Settings → Install
+Fabric** installs Fabric Loader for the active version and selects a
+`Fabric <version>` profile (user mods go in its `mods/` folder); **Settings →
+Test network** performs an HTTPS GET to Mojang's version manifest; **Settings →
+Report a bug** opens the GitHub new-issue page in the PS4 web browser.
+
+Round 4 launcher pages:
+
+- **Worlds** (profile detail): D-pad/stick picks a world (name, size, last
+  played); **Cross** opens **Back up world**, **Restore from backup** or
+  **Delete world**. Backups are stored under `/data/tessel/backups/` and use a
+  timestamped folder with `world/` + `manifest.txt`; restore and delete both
+  show a confirmation screen. Restore replaces the current world folder with
+  the selected backup (backups are kept); delete permanently removes the world
+  folder after confirmation and also keeps backups. Operations run in the
+  background with progress and can be cancelled before completion.
+- **Resource packs** (profile detail): lists local packs from the profile's
+  `resourcepacks/` folder; **Cross** enables/disables the selected pack in
+  `options.txt` (backing the previous file up as `options.txt.bak`; changes
+  apply next launch). Tessel never downloads or bundles resource packs.
+- **Install Fabric API** (Fabric profile detail): optional confirmation page
+  that downloads only the official Fabric API jar + `.sha1` sidecar from
+  `maven.fabricmc.net`, verifies SHA-1 and places it in the profile `mods/`
+  folder. It never deletes existing mods and downloads no other mods.
+- **Crash report** (Settings): scroll the redacted summary of the active
+  profile's `logs/latest.log` and newest `crash-reports/*.txt` with the
+  D-pad/stick; **Cross** opens the GitHub bug report page and **Circle** goes
+  back. The report also opens automatically after a failed launch or when the
+  previous launch marker shows crash evidence. Displayed log/crash paths can be
+  copied into a bug report; tokens/account secrets are redacted and account
+  files are never read.
+- **Back up settings** (Settings): **Export settings** writes
+  `/data/tessel/settings_backup.cfg` (controls, diagnostic logging and launch
+  profiles including play stats only); **Import settings** validates the file
+  and asks **Import and overwrite settings?** before replacing
+  `controls.cfg`, `diagnostics.cfg` and `launch_profiles.cfg`. Account data,
+  tokens, `client_id`, the offline profile, game folders, worlds, screenshots
+  and mods are excluded and never touched by import/export.
 
 Minecraft (since Java Edition has no native gamepad support, the SDL shim translates
 the PS4 pad):
@@ -518,7 +731,11 @@ the PS4 pad):
 Verbose native diagnostic logs (`sdl.log`, `mesa.log`, `vk_shim.log`, `gl.log`)
 are off by default. The legacy `glfw.log`, `dlopen.log`, `openal.log` and
 `jit.log` files use the same diagnostics gate and are also off by default in
-the bundled 1.09/1.10-gated PRXs. Enable **Settings → Diagnostic logging** in the launcher,
+the bundled 1.10-gated PRXs (unchanged in the Round 4 1.11 test package).
+**Settings → Crash report** shows a bounded, redacted summary of the active
+profile's `<game_dir>/logs/latest.log` and newest `crash-reports/*.txt` and
+provides the paths to paste into a bug report; it never reads `account.json`,
+`settings.cfg`, `launcher.log` or `java.log`. Enable **Settings → Diagnostic logging** in the launcher,
 relaunch Minecraft, then fetch them:
 
 ```sh
@@ -528,7 +745,9 @@ curl -sS -o mesa.log     ftp://<PS4_IP>:2121/data/tessel/mesa.log
 curl -sS -o java.log     ftp://<PS4_IP>:2121/data/tessel/java.log
 ```
 
-Other useful files: `/data/tessel/game/logs/latest.log` (Minecraft),
+Other useful files: `/data/tessel/game/logs/latest.log` and
+`/data/tessel/game/crash-reports/*.txt` (Minecraft logs/crash reports for the
+default profile; other profiles use their own game folder),
 `/data/tessel/vk_shim.log`, `/data/tessel/gl.log`, `/data/tessel/dlopen.log`,
 `/data/tessel/glfw.log`, `/data/tessel/openal.log`, `/data/tessel/jit.log`,
 `/data/tessel/gc.log` (new log files use mode 0644; legacy shim logs are gated
@@ -585,12 +804,16 @@ and `THIRD_PARTY_NOTICES.md`.
 
 ## Branches
 
-`main` is the active branch and carries launcher/package version **1.10**.
-It contains the native RenderPearl Vulkan stack, the merged `version-compat`
-legacy LWJGL 3.2.2 support, the loading screen work, the round-2 hardening
-released as v1.09 (relaunch, async workers, auth refresh, HTTP policy, file/stat
-ABI and log gating), and the round-3 work released as **v1.10**: Fabric
-profiles, per-profile RAM/JVM/rename/delete and screenshot viewer, background
-SHA-1 integrity, native TLS/contract/diagnostics parity, OpenAL 3D/HRTF/audio
-fixes, plus CI/version tooling. The `round3` integration branch was deleted
-after the fast-forward merge.
+`main` is the active branch; the current Round 4 work is on the `round4` branch
+as the 1.11 test package using launcher/package version **1.11** (host-tested
+only; PS4 hardware confirmation pending). It builds on the native RenderPearl
+Vulkan stack, the merged `version-compat` legacy LWJGL 3.2.2 support, the
+loading screen work, the round-2 hardening released as v1.09 (relaunch, async
+workers, auth refresh, HTTP policy, file/stat ABI and log gating), the round-3
+work released as **v1.10** (Fabric profiles, per-profile RAM/JVM/rename/delete
+and screenshot viewer, background SHA-1 integrity, native TLS/contract/
+diagnostics parity, OpenAL 3D/HRTF/audio fixes, plus CI/version tooling), and
+the Round 4 features documented above: redacted crash report viewer, background
+world manager/backups, resource pack manager, play stats/settings backup,
+optional Fabric API installer and version compatibility sweep. The `round3`
+integration branch was deleted after the fast-forward merge.

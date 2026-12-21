@@ -14,10 +14,12 @@ launch when the version stamp differs. New directories under `assets/` are not
 auto-created by the OpenOrbis `create-gp4` CLI, so keep the staged PRX files flat
 in `assets/`. For 1.09 (historical) the affected PRXs were rebuilt from the
 fixed native sources and restaged here (SDL3, Vulkan, LWJGL modern + legacy set,
-GL, OpenAL, and JNA). The round-3 native changes below require rebuilt/relinked
-PRXs staged in `assets/` for package version **1.10** (released; PS4
-hardware-confirmed) and bundled in the release package; no PRX binaries/assets
-are tracked in git.
+GL, OpenAL, and JNA). The round-3 native changes below required rebuilt/relinked
+PRXs staged in `assets/` for the 1.10 release (PS4 hardware-confirmed). Round 4
+makes no native PRX source changes; no PRX rebuild/relink or new asset hashes
+are required for package version **1.11** (the host-tested Round 4 test
+package; PS4 hardware confirmation pending), which reuses the staged 1.10
+native set. No PRX binaries/assets are tracked in git.
 
 ## Source files
 
@@ -258,6 +260,26 @@ changes.
   Hardware-confirmed on PS4 (diagnostics parity, thread-heavy
   crashes/recycling, audio panning/cone/3D/HRTF).
 
+## Round 4 (1.11 test package; host-tested, no native PRX changes)
+
+Round 4 adds no changes under `native/src` and requires no rebuilt or relinked
+PRXs. The existing 1.10 staged PRX set remains applicable for the 1.11 test
+package (launcher-side changes only: crash report viewer, world manager/
+backups, resource pack manager, profile play stats/settings backup, optional
+Fabric API installer and the version compatibility sweep). The 1.11 package is
+**host-tested only and pending PS4 hardware confirmation**; do not claim
+hardware success until the user confirms on console. There are no new native
+PRX hashes for Round 4.
+
+Launcher-side platform note from Round 4: the world manager's free-space probe
+lives in `src/disk_space.{cpp,h}` (not a native PRX). On PS4 it uses raw syscall
+instructions (`fstatfs` 397, `getfsstat` 395, `statfs` 396 fallbacks) and parses
+the documented 472-byte FreeBSD-9 statfs layout (`f_bsize` @16, `f_blocks` @32,
+`f_bavail` @48, all 64-bit little-endian) because the OpenOrbis libc
+statvfs/statfs wrappers do not translate the caller struct and `syscall()` is an
+ENOSYS stub. Host builds use POSIX `statvfs`, and the pure parser is covered by
+`tests/worlds_test.cpp`.
+
 ## File/stat ABI, temp and logging notes
 
 - Launcher-side `src/fs_util.h` encodes the PS4 `struct stat` ABI facts: never
@@ -281,8 +303,14 @@ changes.
   (`tests/native_diag_test.cpp`, `tests/diagnostics_test.cpp`), OpenAL host
   build including 3D panning/cone/API checks, installer fsync/marker/
   negative-cache/background SHA-1 verification fixtures, HTTP policy including
-  Fabric allowlist, Fabric codec/profile parsing, per-profile RAM/JVM/rename/
-  delete/tombstones, screenshots list/fit, auth refresh/backoff, relaunch
-  decision table, async worker cancellation/generation, `fs_util.h` atomic
-  temp/stat helpers, `tests/musl_libc_abi.py` (toolchain-gated) and
-  `tests/version_check_test.py` + `tools/check_version.py` (CI parity).
+  Fabric allowlist, Fabric codec/profile parsing, optional Fabric API
+  metadata/version/URL checks, per-profile RAM/JVM/rename/delete/tombstones and
+  play stats, settings backup allowlist/roundtrip/rollback, screenshots
+  list/fit, resource pack listing/options toggle/backup, crash report
+  redaction/load/marker, world `level.dat` parsing, world listing/backup/
+  restore/delete and PS4 statfs parser, background world manager progress/
+  cancel/stop, real-metadata version compatibility sweep, auth
+  refresh/backoff, relaunch decision table, async worker cancellation/
+  generation, `fs_util.h` atomic temp/stat helpers, `tests/musl_libc_abi.py`
+  (toolchain-gated) and `tests/version_check_test.py` +
+  `tools/check_version.py` (CI parity).
