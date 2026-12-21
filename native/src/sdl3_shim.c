@@ -1830,7 +1830,10 @@ bool SDL_SetWindowRelativeMouseMode(SDL_Window *window, bool enabled) {
         set_mouse_button(1, false);
         set_mouse_button(2, false);
         set_mouse_button(3, false);
-        reset_pad_edges();
+        /* Keep the pad edge trackers latched here.  Triangle/Options usually
+         * are still held when their screen transition changes mouse mode;
+         * clearing p_triangle/p_options would re-emit E/Escape every frame in
+         * the new screen and make the menu flicker open/closed until release. */
         g_relative_mouse = enabled;
         g_sprint_toggle_on = false;
         if (enabled) {
