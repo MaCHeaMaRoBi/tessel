@@ -46,6 +46,7 @@
 #include "screenshots.h"
 #include "screenshot_image.h"
 #include "resource_packs.h"
+#include "crash_report.h"
 #include "fs_util.h"
 
 extern "C" int32_t tessel_launch_web_browser(const char *uri, void *param)
@@ -154,6 +155,18 @@ static int find_manifest_version(const char *id, McVersion *out) {
 
 static const char PROFILE_CFG[] = "/data/tessel/launch_profiles.cfg";
 static ProfileStore g_profiles;
+
+// Crash/log viewer state. The launch outcome marker survives the fresh-process
+// relaunch after jvm_run(); it contains only profile/path/error metadata (never
+// tokens or account data). g_crash_view is owned by the UI thread.
+static const char CRASH_MARKER_PATH[] = "/data/tessel/last_launch.cfg";
+static CrashReportView g_crash_view;
+static bool g_crash_auto_open = false;
+static bool g_crash_open_requested = false;
+static char g_crash_pending_error[CRASH_ERROR_MAX] = "";
+static char g_crash_pending_game_dir[256] = "";
+static char g_crash_pending_profile[CRASH_PROFILE_MAX] = "";
+static char g_crash_pending_version[CRASH_VERSION_MAX] = "";
 
 // Screenshot viewer state: listing/display are UI-thread owned; the worker
 // decodes into g_shot_pending and the UI swaps it into g_shot_image after poll.
@@ -831,6 +844,36 @@ static void stop_all_background_jobs(void) {
     auth_shutdown();
 }
 
+static int crash_collect_literals(const AuthStatus *a, const char *out[4]) {
+    int n = 0;
+    if (!a || !out) return 0;
+    if (a->profile_id[0]) out[n++] = a->profile_id;
+    if (a->profile_name[0]) out[n++] = a->profile_name;
+    if (a->offline_name[0]) out[n++] = a->offline_name;
+    return n;
+}
+
+static bool crash_load_for_ui(const char *game_dir, const char *profile,
+                              const char *version, const char *error,
+                              const char *prev_crash, const AuthStatus *auth,
+                              CrashReportView *out) {
+    const char *lits[4];
+    int n = crash_collect_literals(auth, lits);
+    return crash_report_load(game_dir, profile, version, error, prev_crash,
+                             lits, n, out);
+}
+
+static void open_bug_report(char *status, size_t status_sz) {
+    logf("bug report: opening %s", BUG_REPORT_URL);
+    int32_t b_rc = tessel_launch_web_browser(BUG_REPORT_URL, NULL);
+    logf("bug report: LaunchWebBrowser rc=0x%08x", (unsigned)b_rc);
+    if (b_rc == 0)
+        snprintf(status, status_sz, "Opened GitHub bug report page");
+    else
+        snprintf(status, status_sz,
+                 "Could not open browser; visit github.com/MaCHeaMaRoBi/tessel/issues/new");
+}
+
 static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D **scene_ptr,
                                LauncherUI *ui, char *status, size_t status_sz) {
     McAccount acct;
@@ -838,6 +881,9 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
     char err[192] = "";
     const LaunchProfile *ap = profiles_active(&g_profiles);
     char launch_game_dir[256] = "/data/tessel/game";
+    char launch_profile_name[CRASH_PROFILE_MAX] = "";
+    char launch_profile_version[CRASH_VERSION_MAX] = "";
+    char prev_crash[CRASH_NAME_MAX] = "";
     bool ok = true;
     if (!ap) {
         ok = false;
@@ -861,10 +907,40 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
         if (ok) ok = prepare_launch(ap, &acct, true, &spec, err, sizeof(err));
     }
     if (!ok) {
+        if (!err[0]) snprintf(err, sizeof(err), "launch failed");
         logf("play: %s", err);
         snprintf(status, status_sz, "Play: %s", err);
+        g_crash_open_requested = true;
+        snprintf(g_crash_pending_error, sizeof(g_crash_pending_error), "%s", err);
+        snprintf(g_crash_pending_game_dir, sizeof(g_crash_pending_game_dir), "%s",
+                 launch_game_dir);
+        if (ap) {
+            snprintf(launch_profile_name, sizeof(launch_profile_name), "%s", ap->name);
+            snprintf(launch_profile_version, sizeof(launch_profile_version), "%s",
+                     ap->version);
+        }
+        snprintf(g_crash_pending_profile, sizeof(g_crash_pending_profile), "%s",
+                 launch_profile_name);
+        snprintf(g_crash_pending_version, sizeof(g_crash_pending_version), "%s",
+                 launch_profile_version);
         mc_account_clear(&acct);
         return;
+    }
+    snprintf(launch_profile_name, sizeof(launch_profile_name), "%s", ap->name);
+    snprintf(launch_profile_version, sizeof(launch_profile_version), "%s", ap->version);
+    int crash_count = 0;
+    (void)crash_newest_report(launch_game_dir, prev_crash, sizeof(prev_crash),
+                              &crash_count);
+    {
+        CrashLaunchMarker lm;
+        memset(&lm, 0, sizeof(lm));
+        lm.state = CRASH_LAUNCH_STARTED;
+        snprintf(lm.profile, sizeof(lm.profile), "%s", launch_profile_name);
+        snprintf(lm.version, sizeof(lm.version), "%s", launch_profile_version);
+        snprintf(lm.game_dir, sizeof(lm.game_dir), "%s", launch_game_dir);
+        snprintf(lm.prev_crash, sizeof(lm.prev_crash), "%s", prev_crash);
+        if (!crash_marker_write(CRASH_MARKER_PATH, &lm))
+            logf("crash: could not write launch marker");
     }
     logf("play: profile=%s version=%s gameDir=%s", ap->name, ap->version, launch_game_dir);
     in->stop();
@@ -928,9 +1004,25 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
     }
 
     int jrc = run_jvm(&spec, launch_game_dir, err, sizeof(err));
+    if (jrc != 0 && !err[0]) snprintf(err, sizeof(err), "Minecraft exited with an error");
     logf("play: %s", jrc == 0 ? "Minecraft returned" : err);
     loading.stop();
     mc_account_clear(&acct);
+    if (jrc == 0) {
+        if (!crash_marker_clear(CRASH_MARKER_PATH))
+            logf("crash: could not clear launch marker");
+    } else {
+        CrashLaunchMarker lm;
+        memset(&lm, 0, sizeof(lm));
+        lm.state = CRASH_LAUNCH_FAILED;
+        snprintf(lm.profile, sizeof(lm.profile), "%s", launch_profile_name);
+        snprintf(lm.version, sizeof(lm.version), "%s", launch_profile_version);
+        snprintf(lm.game_dir, sizeof(lm.game_dir), "%s", launch_game_dir);
+        snprintf(lm.prev_crash, sizeof(lm.prev_crash), "%s", prev_crash);
+        snprintf(lm.error, sizeof(lm.error), "%s", err);
+        if (!crash_marker_write(CRASH_MARKER_PATH, &lm))
+            logf("crash: could not write failed launch marker");
+    }
     // Fresh-process relaunch (the JVM is one-shot); clean "exit" and _exit(0)
     // remain as fallbacks inside the helper.
     tessel_return_to_launcher_or_exit(jrc);
@@ -1267,6 +1359,36 @@ int main(void) {
                 logf("verify: background SHA-1 check started for %s", ap->version);
         }
     }
+    {
+        CrashLaunchMarker cm;
+        if (crash_marker_consume(CRASH_MARKER_PATH, &cm)) {
+            AuthStatus ca;
+            auth_snapshot(&ca);
+            const LaunchProfile *ap = profiles_active(&g_profiles);
+            char gd[256] = "";
+            const char *prof = cm.profile;
+            const char *ver = cm.version;
+            if (crash_game_dir_valid(cm.game_dir)) {
+                snprintf(gd, sizeof(gd), "%s", cm.game_dir);
+            } else if (ap) {
+                (void)profiles_game_dir(ap, gd, sizeof(gd));
+            }
+            if (!gd[0]) snprintf(gd, sizeof(gd), "/data/tessel/game");
+            if (!prof[0] && ap) prof = ap->name;
+            if (!ver[0] && ap) ver = ap->version;
+            bool failed = cm.state == CRASH_LAUNCH_FAILED;
+            crash_load_for_ui(gd, prof, ver, failed ? cm.error : NULL,
+                              cm.prev_crash, &ca, &g_crash_view);
+            if (failed || g_crash_view.has_crash_evidence) {
+                g_crash_auto_open = true;
+                logf("crash: previous launch %s; report ready (%d lines)",
+                     failed ? "failed" : "left crash evidence",
+                     g_crash_view.line_count);
+            } else {
+                logf("crash: previous unclean launch marker had no crash evidence");
+            }
+        }
+    }
 
     Scene2D *scene = new Scene2D(W, H, 4);
     if (!scene->Init(0xC000000, 2)) die("Scene2D init failed");
@@ -1302,12 +1424,17 @@ int main(void) {
     LauncherIme ime;
     logf("entering loop");
 
-    Page page = P_HOME;
+    Page page = g_crash_auto_open ? P_CRASH_REPORT : P_HOME;
     int sel = 0;
     int detail_idx = -1;
     int shot_list_sel = 0;
+    int crash_scroll = 0;
+    Page crash_return_page = P_HOME;
+    int crash_return_sel = 0;
     ImePurpose ime_purpose = IME_NONE;
     char status[256] = "D-pad or left stick to move, Cross to select, Circle to go back.";
+    if (g_crash_auto_open)
+        snprintf(status, sizeof(status), "Previous launch problem - crash report opened.");
     bool auto_launch_pending = false;
     bool auto_launch_offline = false;
     AuthStatus auth_view;
@@ -1550,7 +1677,13 @@ int main(void) {
         else if (page == P_SCREENSHOT_VIEW)
             count = g_shots.count > 0 ? g_shots.count : 1;
         char label[128];
-        if (in.nav != 0) {
+        if (page == P_CRASH_REPORT) {
+            if (in.nav != 0) {
+                crash_scroll = crash_scroll_clamp(g_crash_view.line_count,
+                                                  CRASH_VISIBLE_LINES,
+                                                  crash_scroll + in.nav);
+            }
+        } else if (in.nav != 0) {
             int nv = in.nav % count;
             sel = (sel + nv + count) % count;
             logf("select %s", item_label(page, sel, label, sizeof(label)));
@@ -1566,8 +1699,15 @@ int main(void) {
             }
         }
         if (in.circle && page != P_HOME) {
-            if (page == P_ACCOUNTS) auth_cancel();
-            if (page == P_CONTROLS) {
+            if (page == P_CRASH_REPORT) {
+                page = crash_return_page == P_CRASH_REPORT ? P_HOME
+                                                           : crash_return_page;
+                sel = crash_return_sel;
+                crash_scroll = 0;
+                logf("back from crash report");
+            } else if (page == P_ACCOUNTS) {
+                auth_cancel();
+            } else if (page == P_CONTROLS) {
                 page = P_SETTINGS;
                 sel = 1;
                 logf("back to settings");
@@ -1605,6 +1745,10 @@ int main(void) {
                 logf("back to home");
             }
         } else if (in.cross) {
+            if (page == P_CRASH_REPORT) {
+                open_bug_report(status, sizeof(status));
+                goto drawn;
+            }
             if (install_busy() || g_download_active || g_check_active ||
                 fabric_busy() || fabric_api_busy()) {
                 snprintf(status, sizeof(status), "Install in progress, please wait...");
@@ -1978,15 +2122,31 @@ int main(void) {
                     }
                     break;
                 }
-                case A_REPORT_BUG: {
-                    logf("bug report: opening %s", BUG_REPORT_URL);
-                    int32_t b_rc = tessel_launch_web_browser(BUG_REPORT_URL, NULL);
-                    logf("bug report: LaunchWebBrowser rc=0x%08x", (unsigned)b_rc);
-                    if (b_rc == 0)
-                        snprintf(status, sizeof(status), "Opened GitHub bug report page");
-                    else
-                        snprintf(status, sizeof(status),
-                                 "Could not open browser; visit github.com/MaCHeaMaRoBi/tessel/issues/new");
+                case A_REPORT_BUG:
+                    open_bug_report(status, sizeof(status));
+                    break;
+                case A_OPEN_CRASH_REPORT: {
+                    const LaunchProfile *ap = profiles_active(&g_profiles);
+                    char gd[256] = "/data/tessel/game";
+                    char pname[CRASH_PROFILE_MAX] = "";
+                    char pver[CRASH_VERSION_MAX] = "";
+                    if (ap && profiles_game_dir(ap, gd, sizeof(gd))) {
+                        snprintf(pname, sizeof(pname), "%s", ap->name);
+                        snprintf(pver, sizeof(pver), "%s", ap->version);
+                    }
+                    AuthStatus ca;
+                    auth_snapshot(&ca);
+                    crash_load_for_ui(gd, pname, pver, NULL, NULL, &ca,
+                                      &g_crash_view);
+                    crash_return_page = P_SETTINGS;
+                    crash_return_sel = sel;
+                    crash_scroll = 0;
+                    page = P_CRASH_REPORT;
+                    sel = 0;
+                    snprintf(status, sizeof(status),
+                             "Crash report: %d line(s)", g_crash_view.line_count);
+                    logf("crash: opened report for profile=%s version=%s lines=%d",
+                         pname, pver, g_crash_view.line_count);
                     break;
                 }
                 case A_INSTALL_FABRIC: {
@@ -2036,7 +2196,7 @@ int main(void) {
                 case A_NETTEST: start_net_test(status, sizeof(status)); break;
                 case A_BACK:
                     if (page == P_CONTROLS) { page = P_SETTINGS; sel = 1; }
-                    else if (page == P_SETTINGS_BACKUP) { page = P_SETTINGS; sel = 5; }
+                    else if (page == P_SETTINGS_BACKUP) { page = P_SETTINGS; sel = 6; }
                     else if (page == P_SETTINGS_IMPORT_CONFIRM) { page = P_SETTINGS_BACKUP; sel = 1; }
                     else { page = P_HOME; sel = 0; }
                     break;
@@ -2046,6 +2206,31 @@ int main(void) {
         }
 
 drawn:
+        if (g_crash_open_requested) {
+            g_crash_open_requested = false;
+            AuthStatus ca;
+            auth_snapshot(&ca);
+            char gd[256];
+            snprintf(gd, sizeof(gd), "%s",
+                     crash_safe_game_dir(g_crash_pending_game_dir)
+                         ? g_crash_pending_game_dir : "/data/tessel/game");
+            crash_load_for_ui(gd, g_crash_pending_profile,
+                              g_crash_pending_version,
+                              g_crash_pending_error[0]
+                                  ? g_crash_pending_error : NULL,
+                              NULL, &ca, &g_crash_view);
+            if (page != P_CRASH_REPORT) {
+                crash_return_page = page;
+                crash_return_sel = sel;
+            }
+            page = P_CRASH_REPORT;
+            sel = 0;
+            crash_scroll = 0;
+            snprintf(status, sizeof(status),
+                     "Play failed - crash report opened.");
+            logf("crash: launch failure page opened (%d lines)",
+                 g_crash_view.line_count);
+        }
         auth_snapshot(&auth_view);
         install_snapshot(&install_view);
         fabric_snapshot(&fabric_view);
@@ -2079,6 +2264,8 @@ drawn:
         model.screenshot_h = g_shot_image.height;
         model.screenshot_loading = g_shot_loading;
         model.screenshot_msg = g_shot_msg;
+        model.crash = &g_crash_view;
+        model.crash_scroll = crash_scroll;
         ui.draw_dynamic(model);
 
         scene->SubmitFlip(frameID);

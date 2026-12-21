@@ -25,6 +25,7 @@
 #include "fabric_api.h"
 #include "screenshots.h"
 #include "resource_packs.h"
+#include "crash_report.h"
 
 #ifndef TESSEL_VERSION
 #define TESSEL_VERSION "1.10"
@@ -38,7 +39,7 @@ enum Page {
     P_HOME, P_ACCOUNTS, P_VERSIONS, P_PROFILES, P_PROFILE_DETAIL,
     P_PROFILE_DELETE, P_PROFILE_FABRIC_API, P_SCREENSHOTS, P_SCREENSHOT_VIEW,
     P_SETTINGS, P_CONTROLS, P_SETTINGS_BACKUP, P_SETTINGS_IMPORT_CONFIRM,
-    P_RESOURCE_PACKS, P_COUNT
+    P_RESOURCE_PACKS, P_CRASH_REPORT, P_COUNT
 };
 
 enum Action {
@@ -49,7 +50,8 @@ enum Action {
     A_PROFILE_RENAME, A_PROFILE_DELETE, A_PROFILE_SCREENSHOTS,
     A_PROFILE_INSTALL_FABRIC_API, A_DELETE_CONFIRM, A_FABRIC_API_CONFIRM,
     A_SCREENSHOT_VIEW, A_OPEN_SETTINGS_BACKUP, A_EXPORT_SETTINGS,
-    A_IMPORT_SETTINGS, A_IMPORT_CONFIRM, A_PROFILE_RESOURCE_PACKS
+    A_IMPORT_SETTINGS, A_IMPORT_CONFIRM, A_PROFILE_RESOURCE_PACKS,
+    A_OPEN_CRASH_REPORT
 };
 
 static const char BUG_REPORT_URL[] =
@@ -101,12 +103,16 @@ static const Item SCREENSHOT_ITEMS[] = {
 static const Item RESOURCE_PACK_ITEMS[] = {
     {"Back", A_BACK},
 };
+static const Item CRASH_ITEMS[] = {
+    {"Back", A_BACK},
+};
 static const Item SETTING_ITEMS[] = {
     {"Test network (Mojang manifest)", A_NETTEST},
     {"Controls", A_OPEN_CONTROLS},
     {"Diagnostic logging", A_DIAG_CYCLE},
     {"Report a bug", A_REPORT_BUG},
     {"Install Fabric", A_INSTALL_FABRIC},
+    {"Crash report", A_OPEN_CRASH_REPORT},
     {"Back up settings", A_OPEN_SETTINGS_BACKUP},
     {"Back", A_BACK},
 };
@@ -133,13 +139,14 @@ static const Item *PAGE_ITEMS[P_COUNT] = {
     HOME_ITEMS, ACCOUNT_ITEMS, VERSION_ITEMS, PROFILE_ITEMS,
     PROFILE_DETAIL_ITEMS, PROFILE_DELETE_ITEMS, PROFILE_FABRIC_API_ITEMS,
     SCREENSHOT_ITEMS, SCREENSHOT_ITEMS, SETTING_ITEMS, CONTROL_ITEMS,
-    SETTINGS_BACKUP_ITEMS, SETTINGS_IMPORT_CONFIRM_ITEMS, RESOURCE_PACK_ITEMS
+    SETTINGS_BACKUP_ITEMS, SETTINGS_IMPORT_CONFIRM_ITEMS, RESOURCE_PACK_ITEMS,
+    CRASH_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 9, 2, 2, 1, 1, 7, 7, 3, 2, 1};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 9, 2, 2, 1, 1, 8, 7, 3, 2, 1, 1};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
     "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls",
-    "Back up settings", "Import settings", "Resource packs"
+    "Back up settings", "Import settings", "Resource packs", "Crash report"
 };
 
 struct UiModel {
@@ -170,6 +177,9 @@ struct UiModel {
     int screenshot_h;
     bool screenshot_loading;
     const char *screenshot_msg;
+    // Crash/log viewer state (owned by main.cpp).
+    const CrashReportView *crash;
+    int crash_scroll;
 };
 
 // ---------------------------------------------------------------------------
@@ -598,6 +608,50 @@ private:
         text_vc(buf, x, cy, px, col);
     }
 
+    // Wraps long paths/error text at the last '/' or space that fits within
+    // maxw; used for full log-path hints without ellipsis truncation.
+    int draw_wrapped_text(const char *src, int x, int y, int px, Color col,
+                          int maxw, int max_lines, int line_h) {
+        if (!src || !src[0] || max_lines <= 0) return y;
+        const size_t len = strlen(src);
+        size_t pos = 0;
+        int line = 0;
+        while (pos < len && src[pos] && line < max_lines) {
+            size_t start = pos;
+            size_t p = pos;
+            size_t fit = pos;
+            size_t break_at = 0;
+            int w = 0;
+            while (p < len && src[p]) {
+                size_t next = p;
+                uint32_t cp = tessel_utf8_next(src, len, next);
+                int adv = glyph_adv(cp, px);
+                if (w + adv > maxw && fit > start) break;
+                w += adv;
+                fit = next;
+                p = next;
+                if (src[p - 1] == '/' || src[p - 1] == ' ')
+                    break_at = p;
+            }
+            if (p < len && src[p] && break_at > start && break_at < fit)
+                fit = break_at;
+            if (fit <= start) break;
+            char buf[512];
+            size_t n = fit - start;
+            if (n >= sizeof(buf)) n = sizeof(buf) - 1;
+            memcpy(buf, src + start, n);
+            buf[n] = '\0';
+            while (n > 0 && (buf[n - 1] == ' ' || buf[n - 1] == '\t'))
+                buf[--n] = '\0';
+            if (buf[0]) text(buf, x, y, px, col);
+            y += line_h;
+            line++;
+            pos = fit;
+            while (pos < len && src[pos] == ' ') pos++;
+        }
+        return y;
+    }
+
     int tracked_w(const char *str, int px, int tracking) {
         if (!str) return 0;
         const size_t len = strlen(str);
@@ -773,6 +827,7 @@ private:
         case A_EXPORT_SETTINGS: return IC_LAYERS;
         case A_IMPORT_SETTINGS: return IC_LAYERS;
         case A_IMPORT_CONFIRM: return IC_LAYERS;
+        case A_OPEN_CRASH_REPORT: return IC_LAYERS;
         default: return IC_PLAY;
         }
     }
@@ -1212,6 +1267,11 @@ private:
             snprintf(sub, sizeof(sub), "Confirm settings import.");
         } else if (m.page == P_RESOURCE_PACKS) {
             snprintf(sub, sizeof(sub), "Enable or disable local resource packs.");
+        } else if (m.page == P_CRASH_REPORT) {
+            bool failed = m.crash && m.crash->launch_failed;
+            snprintf(sub, sizeof(sub), "%s",
+                     failed ? "Launch failure details and logs."
+                            : "Latest log and crash report summary.");
         } else snprintf(sub, sizeof(sub), "Network and launcher information.");
         text_fit(sub, LEFT_X, 252, 20, dim(), LEFT_W);
 
@@ -1236,10 +1296,15 @@ private:
             return;
         }
         if (m.page == P_SCREENSHOT_VIEW) return;
+        if (m.page == P_CRASH_REPORT) {
+            draw_crash_report_left(m);
+            return;
+        }
 
         int count = PAGE_NITEMS[m.page];
         int y0 = 292, rh = 88, gap = 12;
-        if (count > 6) { rh = 76; gap = 10; }
+        if (count > 7) { rh = 66; gap = 8; }
+        else if (count > 6) { rh = 76; gap = 10; }
         for (int i = 0; i < count; i++) {
             const Item &it = PAGE_ITEMS[m.page][i];
             char dyn[160];
@@ -1713,6 +1778,162 @@ private:
                 c(126, 188, 255));
     }
 
+    void draw_crash_settings(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        text("Crash report", ix, PANEL_Y + 96, 42, text());
+        text("Inspect Minecraft's latest log exception summary and newest", ix,
+             PANEL_Y + 156, 22, dim());
+        text("crash-reports/ file for the active profile.", ix,
+             PANEL_Y + 188, 22, dim());
+        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+
+        char gd[256] = "/data/tessel/game";
+        const LaunchProfile *ap = profiles_active(m.profiles);
+        if (ap) (void)profiles_game_dir(ap, gd, sizeof(gd));
+        char latest[CRASH_PATH_MAX] = "";
+        (void)crash_latest_log_path(gd, latest, sizeof(latest));
+        panel(ix, PANEL_Y + 264, 1000, 150, 18, c(12, 24, 44),
+              c(38, 62, 104), 1);
+        text("Latest log path (copy into a bug report)", ix + 28,
+             PANEL_Y + 304, 18, dim());
+        int py = draw_wrapped_text(latest[0] ? latest : "(no log path)",
+                                   ix + 28, PANEL_Y + 338, 19, text_soft(),
+                                   944, 2, 24);
+        text_fit(gd, ix + 28, py + 10, 18, dim(), 944);
+        text("The viewer redacts tokens and account details before showing",
+             ix, PANEL_Y + 468, 20, dim());
+        text("log lines, and never reads account.json or settings.cfg.",
+             ix, PANEL_Y + 500, 20, dim());
+        text("Use the scrollable page to read the full summary and copy the",
+             ix, PANEL_Y + 554, 20, dim());
+        text("displayed log paths into a GitHub issue.",
+             ix, PANEL_Y + 586, 20, dim());
+        glyph_cross(ix + 15, PANEL_Y + 664, 15, blue_hi());
+        text_vc("Cross  View crash report and logs", ix + 42,
+                PANEL_Y + 664, 21, c(126, 188, 255));
+    }
+
+    void draw_crash_report_left(const UiModel &m) {
+        const CrashReportView *cr = m.crash;
+        bool failed = cr && cr->launch_failed;
+        bool evidence = cr && cr->has_crash_evidence;
+        Color dot = failed ? red() : (evidence ? amber() : blue_hi());
+        Color fill = failed ? c(42, 22, 28) : c(12, 24, 44);
+        Color line = failed ? c(120, 52, 62) : c(38, 62, 104);
+        panel(LEFT_X, 292, LEFT_W, 154, 18, fill, line, 1);
+        fill_circle(LEFT_X + 30, 330, 6, dot);
+        const char *title = failed ? "Launch failed"
+                          : evidence ? "Crash evidence found"
+                                     : "Latest log and crash report";
+        text_fit(title, LEFT_X + 50, 340, 25,
+                 failed ? red() : (evidence ? amber() : text()), 480);
+        char prof[160];
+        if (cr && (cr->profile[0] || cr->version[0]))
+            snprintf(prof, sizeof(prof), "%s  -  Minecraft %s",
+                     cr->profile[0] ? cr->profile : "Profile",
+                     cr->version[0] ? cr->version : "unknown");
+        else
+            snprintf(prof, sizeof(prof), "No profile recorded");
+        text_fit(prof, LEFT_X + 30, 384, 19, dim(), 500);
+        const char *why = "";
+        if (cr) {
+            if (failed && cr->launch_error[0]) why = cr->launch_error;
+            else if (cr->crash_summary[0]) why = cr->crash_summary;
+            else if (cr->latest_summary[0]) why = cr->latest_summary;
+        }
+        text_fit(why[0] ? why : "No exception recorded.", LEFT_X + 30, 422,
+                 18, text_soft(), 500);
+
+        panel(LEFT_X, 468, LEFT_W, 190, 18, c(12, 24, 44), c(38, 62, 104),
+              1);
+        text("Log paths", LEFT_X + 30, 512, 22, text());
+        text("Full paths are shown on the right. Copy them", LEFT_X + 30,
+             548, 18, dim());
+        text("into your GitHub bug report.", LEFT_X + 30, 576, 18, dim());
+        glyph_cross(LEFT_X + 30, 622, 15, blue_hi());
+        text_vc("Cross  Report a bug on GitHub", LEFT_X + 56, 622, 20,
+                c(126, 188, 255));
+
+        panel(LEFT_X, 680, LEFT_W, 122, 18, c(12, 24, 44), c(38, 62, 104),
+              1);
+        text("Navigation", LEFT_X + 30, 720, 20, text());
+        text("Up/down or stick scrolls the report one line at a time.",
+             LEFT_X + 30, 752, 18, dim());
+        text("Circle returns to the previous page.", LEFT_X + 30, 780, 18,
+             dim());
+    }
+
+    void draw_crash_report(const UiModel &m) {
+        const CrashReportView *cr = m.crash;
+        int ix = RIGHT_X + 56;
+        int body_y = PANEL_Y + 204;
+        int body_lh = 25;
+        int card_y = PANEL_Y + 24;
+        int card_h = 164;
+        panel(ix, card_y, 1000, card_h, 18, c(12, 24, 44),
+              c(38, 62, 104), 1);
+        text("Copy log path into your bug report", ix + 26, card_y + 26, 17,
+             dim());
+        const char *latest =
+            (cr && cr->latest_log_path[0]) ? cr->latest_log_path : "(no latest.log path)";
+        draw_wrapped_text(latest, ix + 26, card_y + 48, 16, text_soft(),
+                          948, 2, 18);
+        text("Crash report path", ix + 26, card_y + 88, 17, dim());
+        const char *rep =
+            (cr && cr->crash_report_path[0]) ? cr->crash_report_path
+                                           : "(no crash report found)";
+        draw_wrapped_text(rep, ix + 26, card_y + 110, 16,
+                          (cr && cr->crash_report_path[0]) ? text_soft() : dim(),
+                          948, 3, 18);
+
+        int total = cr ? cr->line_count : 0;
+        if (total < 0) total = 0;
+        if (total > CRASH_MAX_LINES) total = CRASH_MAX_LINES;
+        int first = crash_scroll_clamp(total, CRASH_VISIBLE_LINES,
+                                       m.crash_scroll);
+        if (!cr || total == 0) {
+            text("No crash report data loaded.", ix, body_y + 40, 26, dim());
+        } else {
+            for (int r = 0; r < CRASH_VISIBLE_LINES; r++) {
+                int i = first + r;
+                if (i >= total) break;
+                const CrashLine &ln = cr->lines[i];
+                Color col = text_soft();
+                if (ln.kind == CRASH_LINE_HEADER) col = blue_hi();
+                else if (ln.kind == CRASH_LINE_ERROR) col = red();
+                else if (ln.kind == CRASH_LINE_DIM) col = dim();
+                else if (ln.kind == CRASH_LINE_TRUNCATED) col = amber();
+                text_fit(ln.text, ix, body_y + 18 + r * body_lh, 18, col, 950);
+            }
+        }
+        if (total > CRASH_VISIBLE_LINES) {
+            int track_x = ix + 982;
+            int track_y = body_y + 4;
+            int track_h = CRASH_VISIBLE_LINES * body_lh - 8;
+            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            int thumb_h = track_h * CRASH_VISIBLE_LINES / total;
+            if (thumb_h < 48) thumb_h = 48;
+            if (thumb_h > track_h) thumb_h = track_h;
+            int range = total - CRASH_VISIBLE_LINES;
+            int thumb_y = track_y +
+                          (range > 0 ? (track_h - thumb_h) * first / range : 0);
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+        }
+        char info[96];
+        if (total > 0) {
+            int last = first + CRASH_VISIBLE_LINES;
+            if (last > total) last = total;
+            snprintf(info, sizeof(info), "Lines %d-%d of %d", first + 1, last,
+                     total);
+        } else {
+            snprintf(info, sizeof(info), "No lines");
+        }
+        text(info, ix, PANEL_Y + PANEL_H - 22, 18, dim());
+        if (cr && cr->truncated)
+            text_right("Report truncated (see full log files)", ix + 1000,
+                       PANEL_Y + PANEL_H - 22, 18, amber());
+    }
+
     void draw_fabric_settings(const UiModel &m) {
         int ix = RIGHT_X + 56;
         const LaunchProfile *ap = profiles_active(m.profiles);
@@ -1858,7 +2079,14 @@ private:
             return;
         }
         if (m.sel == 5) {
+        if (m.sel == 5) {
+            draw_crash_settings(m);
+            return;
+        }
+        if (m.sel == 6) {
             draw_settings_backup_summary(m);
+            return;
+        }
             return;
         }
         int ix = RIGHT_X + 56;
@@ -2378,8 +2606,11 @@ private:
         struct Hint { const char *label; int kind; };
         Hint hints[3];
         int nh = 0;
-        hints[nh].label = "Navigate"; hints[nh].kind = 0; nh++;
-        hints[nh].label = (m.page == P_SCREENSHOT_VIEW) ? "List" : "Select";
+        bool crash_page = (m.page == P_CRASH_REPORT);
+        hints[nh].label = crash_page ? "Scroll" : "Navigate";
+        hints[nh].kind = 0; nh++;
+        hints[nh].label = crash_page ? "Report a bug"
+                        : (m.page == P_SCREENSHOT_VIEW) ? "List" : "Select";
         hints[nh].kind = 1; nh++;
         if (m.page != P_HOME) { hints[nh].label = "Back"; hints[nh].kind = 2; nh++; }
 
@@ -2434,6 +2665,7 @@ private:
         case P_PROFILE_FABRIC_API: draw_profile_fabric_api(m); break;
         case P_SCREENSHOTS: draw_screenshots(m); break;
         case P_RESOURCE_PACKS: draw_resource_packs(m); break;
+        case P_CRASH_REPORT: draw_crash_report(m); break;
         case P_SETTINGS: draw_settings(m); break;
         case P_CONTROLS: draw_controls(m); break;
         case P_SETTINGS_BACKUP: draw_settings_backup(m); break;

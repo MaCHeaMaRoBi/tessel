@@ -1,0 +1,479 @@
+#include "crash_report.h"
+
+#include <cassert>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static void mkdir_p(const char *p) {
+    char buf[512];
+    int n = snprintf(buf, sizeof(buf), "%s", p);
+    assert(n > 0 && (size_t)n < sizeof(buf));
+    for (char *q = buf + 1; *q; q++) {
+        if (*q == '/') {
+            *q = '\0';
+            mkdir(buf, 0755);
+            *q = '/';
+        }
+    }
+    mkdir(buf, 0755);
+}
+
+static void write_file(const char *path, const char *data) {
+    char dir[512];
+    int n = snprintf(dir, sizeof(dir), "%s", path);
+    assert(n > 0 && (size_t)n < sizeof(dir));
+    char *slash = strrchr(dir, '/');
+    assert(slash != NULL);
+    *slash = '\0';
+    mkdir_p(dir);
+    FILE *f = fopen(path, "wb");
+    assert(f != NULL);
+    size_t len = strlen(data);
+    if (len > 0) assert(fwrite(data, 1, len, f) == len);
+    assert(fclose(f) == 0);
+}
+
+static bool contains(const char *hay, const char *needle) {
+    return hay && needle && strstr(hay, needle) != NULL;
+}
+
+static bool view_contains(const CrashReportView &v, const char *needle) {
+    for (int i = 0; i < v.line_count; i++)
+        if (contains(v.lines[i].text, needle)) return true;
+    return false;
+}
+
+static void test_paths(void) {
+    assert(crash_game_dir_valid("/data/tessel/game"));
+    assert(crash_game_dir_valid("/data/tessel/games/My_Profile-2.0"));
+    assert(!crash_game_dir_valid(NULL));
+    assert(!crash_game_dir_valid(""));
+    assert(!crash_game_dir_valid("/data/tessel/game/"));
+    assert(!crash_game_dir_valid("/data/tessel/games/"));
+    assert(!crash_game_dir_valid("/data/tessel/games/../escape"));
+    assert(!crash_game_dir_valid("/data/tessel/games/a/b"));
+    assert(!crash_game_dir_valid("/data/tessel/games/.hidden"));
+    assert(!crash_game_dir_valid("/data/tessel/games/bad name"));
+    assert(!crash_game_dir_valid("/data/tessel/games/bad\nname"));
+    assert(!crash_game_dir_valid("/data/other/game"));
+
+    assert(crash_safe_game_dir("/tmp/tessel_crash_game"));
+    assert(crash_safe_game_dir("/data/tessel/game"));
+    assert(!crash_safe_game_dir(NULL));
+    assert(!crash_safe_game_dir(""));
+    assert(!crash_safe_game_dir("relative/game"));
+    assert(!crash_safe_game_dir("/tmp/../escape"));
+    assert(!crash_safe_game_dir("/tmp/./x"));
+    assert(!crash_safe_game_dir("/tmp//x"));
+    assert(!crash_safe_game_dir("/tmp/bad\nname"));
+
+    char p[CRASH_PATH_MAX];
+    assert(crash_latest_log_path("/data/tessel/game", p, sizeof(p)));
+    assert(strcmp(p, "/data/tessel/game/logs/latest.log") == 0);
+    assert(!crash_latest_log_path("/tmp/x", p, 8));
+    assert(!crash_latest_log_path("../x", p, sizeof(p)));
+
+    assert(crash_valid_report_name("crash-2025-02-03_11.22.33-client.txt"));
+    assert(crash_valid_report_name("Crash.TXT"));
+    assert(!crash_valid_report_name(NULL));
+    assert(!crash_valid_report_name(""));
+    assert(!crash_valid_report_name(".hidden.txt"));
+    assert(!crash_valid_report_name("notes.log"));
+    assert(!crash_valid_report_name("crash-2025.txt.bak"));
+    assert(!crash_valid_report_name("../crash.txt"));
+    assert(!crash_valid_report_name("sub/crash.txt"));
+    assert(!crash_valid_report_name("bad\\crash.txt"));
+    assert(!crash_valid_report_name("bad\ncrash.txt"));
+    char longname[CRASH_NAME_MAX + 8];
+    memset(longname, 'a', sizeof(longname));
+    memcpy(longname + sizeof(longname) - 5, ".txt", 5);
+    assert(!crash_valid_report_name(longname));
+}
+
+static void test_redaction(void) {
+    const char *literals[] = {"SecretPlayer", "0123456789abcdef0123456789abcdef",
+                              "profile-id-xyz"};
+    const char *lines[] = {
+        "[12:00:00] [Render thread/INFO]: Setting user: SecretPlayer",
+        "args: --accessToken eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.sig1234567890 "
+        "--username SecretPlayer --uuid 0123456789abcdef0123456789abcdef "
+        "--xuid 123456789 --clientId client-abc --email user@example.com",
+        "GET /x?access_token=abc123&refresh_token=def456&code=DEVICECODE HTTP/1.1",
+        "Authorization: Bearer supersecrettoken",
+        "\"refreshToken\":\"opaque_refresh_token_value\"",
+        "{\"client_secret\": \"clientsecret\"} profile_name=SecretPlayer profile-id-xyz",
+        "standalone eyJxd2VydHl1aW9wYXNkZmdoamts.eyJzdWIiOiIxMjM0In0.MTIzNDU2Nzg5MA here",
+        "   \x1b[31mjava.lang.NullPointerException: boom\x1b[0m\tframe",
+    };
+    char out[2048];
+    out[0] = '\0';
+    for (size_t li = 0; li < sizeof(lines) / sizeof(lines[0]); li++) {
+        char one[1024];
+        assert(crash_redact_line(lines[li], literals, 3, one, sizeof(one)));
+        assert(strchr(one, '\x1b') == NULL);
+        assert(strchr(one, '\t') == NULL);
+        assert(strchr(one, '\n') == NULL);
+        assert(strchr(one, '\r') == NULL);
+        if (out[0]) strncat(out, " | ", sizeof(out) - strlen(out) - 1);
+        strncat(out, one, sizeof(out) - strlen(out) - 1);
+    }
+    const char *bad[] = {
+        "SecretPlayer", "eyJhbGciOiJIUzI1NiJ9", "sig1234567890",
+        "0123456789abcdef0123456789abcdef", "123456789", "client-abc",
+        "user@example.com", "abc123", "def456", "DEVICECODE",
+        "supersecrettoken", "opaque_refresh_token_value", "clientsecret",
+        "profile-id-xyz", "eyJxd2VydHl1aW9wYXNkZmdoamts",
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        if (contains(out, bad[i])) {
+            std::fprintf(stderr, "leaked %s in:\n%s\n", bad[i], out);
+            assert(false);
+        }
+    }
+    assert(contains(out, "<redacted>"));
+    assert(contains(out, "java.lang.NullPointerException: boom"));
+    assert(contains(out, "Setting user: <redacted>"));
+
+    // Literal redaction must respect token boundaries and min length.
+    const char *lit2[] = {"ab", "Bob"};
+    char small[256];
+    assert(crash_redact_line("ab Bobobby Bob abc-Bob", lit2, 2, small,
+                             sizeof(small)));
+    assert(strcmp(small, "ab Bobobby <redacted> abc-<redacted>") == 0);
+
+    // Output cap is respected and never exposes a skipped token prefix.
+    char tiny[12];
+    assert(crash_redact_line("accessToken=supersecretvalue", NULL, 0, tiny,
+                             sizeof(tiny)));
+    assert(strlen(tiny) < sizeof(tiny));
+    assert(!contains(tiny, "supersecret"));
+    assert(crash_redact_line("plain text", NULL, 0, tiny, sizeof(tiny)));
+    assert(strcmp(tiny, "plain text") == 0);
+    assert(!crash_redact_line(NULL, NULL, 0, tiny, sizeof(tiny)));
+    assert(!crash_redact_line("x", NULL, 0, NULL, 0));
+}
+
+static void test_newest_report(const char *root) {
+    char game[512], dir[600], p[700];
+    snprintf(game, sizeof(game), "%s/newest_game", root);
+    snprintf(dir, sizeof(dir), "%s/crash-reports", game);
+    mkdir_p(dir);
+    snprintf(p, sizeof(p), "%s/crash-2024-01-01_10.00.00-client.txt", dir);
+    write_file(p, "old");
+    snprintf(p, sizeof(p), "%s/crash-2025-02-03_11.22.33-client.txt", dir);
+    write_file(p, "new");
+    snprintf(p, sizeof(p), "%s/notes.txt", dir);
+    write_file(p, "not a crash report? still safe .txt");
+    snprintf(p, sizeof(p), "%s/.hidden.txt", dir);
+    write_file(p, "hidden");
+    snprintf(p, sizeof(p), "%s/notes.log", dir);
+    write_file(p, "ignored");
+    snprintf(p, sizeof(p), "%s/dir.txt", dir);
+    mkdir_p(p);
+    snprintf(p, sizeof(p), "%s/link.txt", dir);
+    assert(symlink("crash-2025-02-03_11.22.33-client.txt", p) == 0);
+
+    char name[CRASH_NAME_MAX];
+    int count = -1;
+    assert(crash_newest_report(game, name, sizeof(name), &count));
+    assert(strcmp(name, "notes.txt") == 0);
+    assert(count == 3);
+    // Without the unrelated notes file, timestamped order picks newest.
+    char notes[700];
+    snprintf(notes, sizeof(notes), "%s/notes.txt", dir);
+    assert(remove(notes) == 0);
+    assert(crash_newest_report(game, name, sizeof(name), &count));
+    assert(strcmp(name, "crash-2025-02-03_11.22.33-client.txt") == 0);
+    assert(count == 2);
+    assert(crash_newest_report("/tmp/tessel_crash_no_such_dir", name,
+                               sizeof(name), &count) == false);
+    assert(count == 0);
+    assert(name[0] == '\0');
+}
+
+static void test_load_latest_and_crash(const char *root) {
+    char game[512], logdir[600], crdir[600], p[800];
+    snprintf(game, sizeof(game), "%s/game", root);
+    snprintf(logdir, sizeof(logdir), "%s/logs", game);
+    snprintf(crdir, sizeof(crdir), "%s/crash-reports", game);
+    mkdir_p(logdir);
+    mkdir_p(crdir);
+    snprintf(p, sizeof(p), "%s/latest.log", logdir);
+    write_file(p,
+        "[12:00:00] [Render thread/INFO]: Starting Minecraft\n"
+        "[12:00:01] [Render thread/ERROR]: Something failed\n"
+        "java.lang.IllegalStateException: boom at SecretPlayer\n"
+        "Caused by: java.io.IOException: disk full\n"
+        "    at net.minecraft.Foo.bar(Foo.java:10)\n"
+        "    at java.base/java.lang.Thread.run(Thread.java:1)\n"
+        "[12:00:02] [Render thread/INFO]: Stopping!\n");
+
+    const char *literals[] = {"SecretPlayer"};
+    CrashReportView v;
+    assert(crash_report_load(game, "Default", "26.4.1", NULL, NULL,
+                             literals, 1, &v));
+    assert(v.launch_failed == 0);
+    assert(v.has_crash_evidence == 1);
+    assert(strstr(v.latest_log_path, "/game/logs/latest.log") != NULL);
+    assert(v.line_count > 0);
+    assert(view_contains(v, "IllegalStateException: boom"));
+    assert(view_contains(v, "IOException: disk full"));
+    assert(view_contains(v, "net.minecraft.Foo.bar"));
+    assert(!view_contains(v, "SecretPlayer"));
+    assert(!view_contains(v, "Stopping!"));
+    assert(v.latest_summary[0] != '\0');
+
+    // Crash report is extracted and Description drives the summary.
+    snprintf(p, sizeof(p), "%s/crash-2025-02-03_11.22.33-client.txt", crdir);
+    write_file(p,
+        "---- Minecraft Crash Report ----\n"
+        "// Ooh. Shiny.\n"
+        "\n"
+        "Time: 2025-02-03 11:22:33\n"
+        "Description: Rendering overlay\n"
+        "\n"
+        "java.lang.NullPointerException: Cannot invoke \"String.length()\"\n"
+        "\targs: --accessToken super_secret_token --username SecretPlayer\n"
+        "\tat net.minecraft.client.gui.Gui.render(Gui.java:123)\n"
+        "Caused by: java.lang.IllegalArgumentException: bad\n"
+        "\tat net.minecraft.Foo.(Foo.java:1)\n");
+    assert(crash_report_load(game, "Default", "26.4.1", "JNI_CreateJavaVM failed 1",
+                             "crash-2025-02-03_11.22.33-client.txt", literals, 1,
+                             &v));
+    assert(v.launch_failed == 1);
+    assert(strcmp(v.launch_error, "JNI_CreateJavaVM failed 1") == 0);
+    // Same crash report as the pre-launch snapshot + latest log has evidence.
+    assert(v.has_crash_evidence == 1);
+    assert(strcmp(v.crash_report_name,
+                  "crash-2025-02-03_11.22.33-client.txt") == 0);
+    assert(strstr(v.crash_report_path, "/game/crash-reports/") != NULL);
+    assert(contains(v.crash_summary, "Description: Rendering overlay"));
+    assert(view_contains(v, "NullPointerException"));
+    assert(view_contains(v, "net.minecraft.client.gui.Gui.render"));
+    assert(view_contains(v, "JNI_CreateJavaVM failed 1"));
+    assert(!view_contains(v, "super_secret_token"));
+    assert(!view_contains(v, "SecretPlayer"));
+
+    // A crash-report-only session with normal latest.log and matching snapshot
+    // has no new-crash evidence.
+    write_file(p, "[12:00:00] [Render thread/INFO]: normal log\nStopping!\n");
+    snprintf(p, sizeof(p), "%s/latest.log", logdir);
+    write_file(p, "[12:00:00] [Render thread/INFO]: normal log\nStopping!\n");
+    assert(crash_report_load(game, "Default", "26.4.1", NULL,
+                             "crash-2025-02-03_11.22.33-client.txt", literals, 1,
+                             &v));
+    assert(v.has_crash_evidence == 0);
+    // Different snapshot marks it as new evidence.
+    assert(crash_report_load(game, "Default", "26.4.1", NULL,
+                             "crash-2024-01-01_10.00.00-client.txt", literals, 1,
+                             &v));
+    assert(v.has_crash_evidence == 1);
+    // No snapshot at all counts existing crash report as evidence.
+    assert(crash_report_load(game, "Default", "26.4.1", NULL, NULL, literals, 1,
+                             &v));
+    assert(v.has_crash_evidence == 1);
+
+    // Missing logs/reports with explicit failure still produces a usable view.
+    char empty[512];
+    snprintf(empty, sizeof(empty), "%s/empty_game", root);
+    mkdir_p(empty);
+    assert(crash_report_load(empty, "Empty", "26.4.1",
+                             "offline profile not loaded", NULL, literals, 1,
+                             &v));
+    assert(v.launch_failed == 1);
+    assert(v.has_crash_evidence == 0);
+    assert(view_contains(v, "offline profile not loaded"));
+    assert(view_contains(v, "No logs/latest.log found"));
+
+    assert(crash_report_load(empty, "Empty", "26.4.1", NULL, NULL, literals, 1,
+                             &v));
+    assert(v.launch_failed == 0);
+    assert(v.line_count > 0);
+
+    // Invalid game dir does not read through traversal and still shows error.
+    assert(crash_report_load("/tmp/../etc", "Bad", "26.4.1", "bad path",
+                             NULL, literals, 1, &v));
+    assert(v.launch_failed == 1);
+    assert(view_contains(v, "Invalid game folder path"));
+    assert(view_contains(v, "bad path"));
+}
+
+static void test_latest_tail_and_truncation(const char *root) {
+    char game[512], logdir[600], p[800];
+    snprintf(game, sizeof(game), "%s/tail_game", root);
+    snprintf(logdir, sizeof(logdir), "%s/logs", game);
+    mkdir_p(logdir);
+    snprintf(p, sizeof(p), "%s/latest.log", logdir);
+    FILE *f = fopen(p, "wb");
+    assert(f);
+    char filler[1024];
+    memset(filler, 'x', sizeof(filler) - 1);
+    filler[sizeof(filler) - 1] = '\n';
+    for (int i = 0; i < 320; i++)  // > 256 KiB
+        assert(fwrite(filler, 1, sizeof(filler), f) == sizeof(filler));
+    fputs("java.lang.OutOfMemoryError: Java heap space\n", f);
+    fputs("    at net.minecraft.Tail.frame(Tail.java:1)\n", f);
+    fclose(f);
+    CrashReportView v;
+    assert(crash_report_load(game, "Tail", "26.4.1", NULL, NULL, NULL, 0, &v));
+    assert(v.has_crash_evidence == 1);
+    assert(view_contains(v, "OutOfMemoryError: Java heap space"));
+    assert(view_contains(v, "net.minecraft.Tail.frame"));
+
+    // Line cap and truncation marker.
+    char crdir[600];
+    snprintf(crdir, sizeof(crdir), "%s/crash-reports", game);
+    mkdir_p(crdir);
+    snprintf(p, sizeof(p), "%s/crash-2030-01-01_00.00.00-client.txt", crdir);
+    f = fopen(p, "wb");
+    assert(f);
+    fputs("---- Minecraft Crash Report ----\nDescription: Too many lines\n", f);
+    for (int i = 0; i < 400; i++)
+        fprintf(f, "java.lang.RuntimeException: line %d with some padding text\n", i);
+    fclose(f);
+    remove(logdir);  // avoid latest log evidence here
+    rmdir(logdir);
+    assert(crash_report_load(game, "Tail", "26.4.1", NULL, NULL, NULL, 0, &v));
+    assert(v.line_count == CRASH_MAX_LINES);
+    assert(v.truncated == 1);
+    assert(v.lines[v.line_count - 1].kind == CRASH_LINE_TRUNCATED);
+
+    // Long-line wrapping remains bounded.
+    char wrapgame[512], wrapdir[600];
+    snprintf(wrapgame, sizeof(wrapgame), "%s/wrap_game", root);
+    snprintf(wrapdir, sizeof(wrapdir), "%s/crash-reports", wrapgame);
+    mkdir_p(wrapdir);
+    snprintf(p, sizeof(p), "%s/crash-2030-02-02_00.00.00-client.txt", wrapdir);
+    f = fopen(p, "wb");
+    assert(f);
+    fputs("---- Minecraft Crash Report ----\nDescription: ", f);
+    for (int i = 0; i < 160; i++) fputc('A' + (i % 26), f);
+    fputs("\njava.lang.IllegalStateException: wrap test\n", f);
+    fclose(f);
+    assert(crash_report_load(wrapgame, "Wrap", "26.4.1", NULL, NULL, NULL, 0, &v));
+    bool saw_wrap = false;
+    for (int i = 0; i < v.line_count; i++) {
+        assert(strlen(v.lines[i].text) < CRASH_LINE_MAX);
+        if (contains(v.lines[i].text, "Description:")) saw_wrap = true;
+    }
+    assert(saw_wrap);
+    assert(v.line_count >= 3);
+    assert(crash_has_latest_crash_signature("/tmp/tessel_crash_no_such_dir") == false);
+}
+
+static void test_marker(const char *root) {
+    char marker_dir[512], path[600];
+    snprintf(marker_dir, sizeof(marker_dir), "%s/marker", root);
+    mkdir_p(marker_dir);
+    snprintf(path, sizeof(path), "%s/last_launch.cfg", marker_dir);
+    remove(path);
+    CrashLaunchMarker m;
+    memset(&m, 0, sizeof(m));
+    m.state = CRASH_LAUNCH_STARTED;
+    snprintf(m.profile, sizeof(m.profile), "Default");
+    snprintf(m.version, sizeof(m.version), "26.4.1");
+    snprintf(m.game_dir, sizeof(m.game_dir), "/data/tessel/game");
+    snprintf(m.prev_crash, sizeof(m.prev_crash),
+             "crash-2024-01-01_10.00.00-client.txt");
+    assert(crash_marker_write(path, &m));
+    struct stat st;
+    assert(stat(path, &st) == 0 && (st.st_mode & 0777) == 0644);
+    CrashLaunchMarker r;
+    memset(&r, 0x7f, sizeof(r));
+    assert(crash_marker_read(path, &r));
+    assert(r.state == CRASH_LAUNCH_STARTED);
+    assert(strcmp(r.profile, "Default") == 0);
+    assert(strcmp(r.version, "26.4.1") == 0);
+    assert(strcmp(r.game_dir, "/data/tessel/game") == 0);
+    assert(strcmp(r.prev_crash, "crash-2024-01-01_10.00.00-client.txt") == 0);
+    assert(r.error[0] == '\0');
+
+    // Failed marker sanitizes newlines and redacts token patterns.
+    m.state = CRASH_LAUNCH_FAILED;
+    snprintf(m.error, sizeof(m.error),
+             "JNI_CreateJavaVM failed\naccessToken=should_not_leak");
+    snprintf(m.game_dir, sizeof(m.game_dir), "/data/tessel/games/My_Profile");
+    assert(crash_marker_write(path, &m));
+    assert(crash_marker_read(path, &r));
+    assert(r.state == CRASH_LAUNCH_FAILED);
+    assert(strcmp(r.game_dir, "/data/tessel/games/My_Profile") == 0);
+    assert(!contains(r.error, "should_not_leak"));
+    assert(contains(r.error, "<redacted>"));
+    assert(strchr(r.error, '\n') == NULL);
+
+    // Invalid marker dir is rejected on write and read.
+    m.game_dir[0] = '\0';
+    snprintf(m.game_dir, sizeof(m.game_dir), "/data/tessel/games/../escape");
+    assert(!crash_marker_write(path, &m));
+    m.state = CRASH_LAUNCH_STARTED;
+    snprintf(m.game_dir, sizeof(m.game_dir), "/data/tessel/game");
+    assert(crash_marker_write(path, &m));
+
+    // Corrupt / oversized / unknown-state markers fail read safely.
+    write_file(path, "state=bogus\ngame_dir=/data/tessel/game\n");
+    assert(!crash_marker_read(path, &r));
+    write_file(path, "state=started\ngame_dir=relative\n");
+    assert(!crash_marker_read(path, &r));
+    char big[5000];
+    memset(big, 'a', sizeof(big) - 1);
+    big[sizeof(big) - 1] = '\0';
+    write_file(path, big);
+    assert(!crash_marker_read(path, &r));
+    assert(!crash_marker_read("/tmp/tessel_crash_no_such_marker", &r));
+    assert(crash_marker_clear(path));
+    assert(crash_marker_clear(path));  // missing -> true
+    assert(crash_marker_read(path, &r) == false);
+
+    // consume reads then removes.
+    assert(crash_marker_write(path, &m));
+    memset(&r, 0, sizeof(r));
+    assert(crash_marker_consume(path, &r));
+    assert(r.state == CRASH_LAUNCH_STARTED);
+    assert(access(path, F_OK) != 0);
+    assert(!crash_marker_consume(path, &r));
+
+    // Atomic temp files are not left behind.
+    assert(crash_marker_write(path, &m));
+    int entries = 0;
+    DIR *d = opendir(marker_dir);
+    assert(d != NULL);
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (strcmp(e->d_name, ".") != 0 && strcmp(e->d_name, "..") != 0)
+            entries++;
+    }
+    closedir(d);
+    assert(entries == 1);
+    assert(crash_marker_clear(path));
+}
+
+static void test_scroll_clamp(void) {
+    assert(crash_scroll_clamp(0, 10, 0) == 0);
+    assert(crash_scroll_clamp(5, 10, 3) == 0);
+    assert(crash_scroll_clamp(30, 10, -4) == 0);
+    assert(crash_scroll_clamp(30, 10, 5) == 5);
+    assert(crash_scroll_clamp(30, 10, 20) == 20);
+    assert(crash_scroll_clamp(30, 10, 99) == 20);
+    assert(crash_scroll_clamp(30, 0, 99) == 29);
+}
+
+int main(void) {
+    char root[] = "/tmp/tessel_crash_report_test_XXXXXX";
+    assert(mkdtemp(root) != NULL);
+    test_paths();
+    test_redaction();
+    test_newest_report(root);
+    test_load_latest_and_crash(root);
+    test_latest_tail_and_truncation(root);
+    test_marker(root);
+    test_scroll_clamp();
+    char cmd[600];
+    snprintf(cmd, sizeof(cmd), "rm -rf %s", root);
+    assert(system(cmd) == 0);
+    std::printf("crash_report self-check OK\n");
+    return 0;
+}
