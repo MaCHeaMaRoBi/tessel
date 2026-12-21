@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <mutex>
 #include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -31,6 +32,12 @@ static const uint32_t HTTP_TIMEOUT_RESOLVE_US = 5 * 1000 * 1000;
 static const uint32_t HTTP_TIMEOUT_CONNECT_US = 10 * 1000 * 1000;
 static const uint32_t HTTP_TIMEOUT_SEND_US = 15 * 1000 * 1000;
 static const uint32_t HTTP_TIMEOUT_RECV_US = 30 * 1000 * 1000;
+
+// libSceHttp/libSceNet and the keep-alive/template state below are not
+// re-entrant or safe for concurrent requests. Serialize every public HTTP
+// entry point; recursive so http_get/http_request may call http_init while
+// holding the lock. Workers still keep the UI thread off blocking calls.
+static std::recursive_mutex g_http_mutex;
 
 static int g_net_mem = -1;
 static int g_ssl_ctx = -1;
@@ -161,6 +168,7 @@ static bool response_header_get(int req, const char *name, char *out,
 }
 
 int http_init(void) {
+    std::lock_guard<std::recursive_mutex> lock(g_http_mutex);
     if (g_ready) return 0;
     int rc;
 
@@ -181,10 +189,12 @@ int http_init(void) {
 }
 
 void http_shutdown(void) {
+    std::lock_guard<std::recursive_mutex> lock(g_http_mutex);
     http_cleanup();
 }
 
 int http_get(const char *url, const char *out_path, int *status, size_t *bytes, int *err) {
+    std::lock_guard<std::recursive_mutex> lock(g_http_mutex);
     if (status) *status = 0;
     if (bytes) *bytes = 0;
     if (err) *err = 0;
@@ -429,6 +439,7 @@ done:
 int http_request(bool post, const char *url, const char *body,
                  const char *const *headers, int nheaders,
                  char **out_body, size_t *out_bytes, int *status, int *err) {
+    std::lock_guard<std::recursive_mutex> lock(g_http_mutex);
     if (out_body) *out_body = NULL;
     if (out_bytes) *out_bytes = 0;
     if (status) *status = 0;

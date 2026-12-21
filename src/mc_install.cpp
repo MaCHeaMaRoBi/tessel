@@ -1,4 +1,5 @@
 #include "mc_install.h"
+#include "async_job.h"
 #include "fs_util.h"
 #include "http.h"
 #include "http_policy.h"
@@ -11,7 +12,9 @@
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
+#include <mutex>
 #include <sys/stat.h>
+#include <thread>
 #include <time.h>
 #include <unistd.h>
 
@@ -19,7 +22,11 @@
 #define MAX_LIBS 256
 #define MAX_ASSETS 8192
 
-static InstallStatus g_st;
+static InstallStatus g_st;          // owned by the install worker while active
+static std::mutex g_st_mu;          // protects g_pub_st and g_event_pending
+static InstallStatus g_pub_st;      // snapshot published for the UI thread
+static bool g_event_pending = false;
+static AsyncJob g_install_job;
 static McLibrary g_libs[MAX_LIBS];
 static int g_nlibs = 0;
 static McAssetIndex g_ai;
@@ -27,8 +34,10 @@ static McLogConfig g_log;
 static bool g_has_log = false;
 static McAssetObject g_assets[MAX_ASSETS];
 // Verification workspace kept in BSS: a 145 KiB McLibrary array on the main
-// thread stack was too large for the console runtime. The launcher is
-// single-threaded, so these are reused safely.
+// thread stack was too large for the console runtime. The UI may check an
+// installed layout while the install worker verifies its result, so access is
+// serialized with a recursive mutex.
+static std::recursive_mutex g_verify_mu;
 static McLibrary g_verify_libs[MAX_LIBS];
 static McAssetObject g_verify_assets[MAX_ASSETS];
 static int g_nassets = 0;
@@ -82,6 +91,8 @@ static void neg_cache_add(const char *data_root, const char *version_id) {
 }
 
 static bool read_text_file(const char *path, char **out);
+static int install_step(void);
+static void install_worker(AsyncJob &job, uint64_t gen);
 
 // Do not use struct stat's st_size here: the OpenOrbis headers' struct stat
 // layout does not match the PS4 libc stat ABI (st_size reads st_blocks), so
@@ -100,6 +111,17 @@ static bool file_size_bytes(const char *path, long long *out) {
 
 static void set_msg(const char *msg) {
     snprintf(g_st.message, sizeof(g_st.message), "%s", msg);
+}
+
+static void publish_status(void) {
+    std::lock_guard<std::mutex> lk(g_st_mu);
+    g_pub_st = g_st;
+}
+
+static void publish_final_event(void) {
+    std::lock_guard<std::mutex> lk(g_st_mu);
+    g_pub_st = g_st;
+    g_event_pending = true;
 }
 
 static void fail(const char *msg) {
@@ -172,6 +194,7 @@ static void fsync_parent_dir(const char *path) {
 }
 
 bool mc_install_marker_write(const char *data_root, const char *version_id) {
+    std::lock_guard<std::recursive_mutex> verify_lock(g_verify_mu);
     char path[640], tmp[704], expected[256];
     if (!install_marker_path(data_root, version_id, path, sizeof(path))) return false;
     int elen = install_marker_expected(version_id, expected, sizeof(expected));
@@ -198,6 +221,7 @@ bool mc_install_marker_write(const char *data_root, const char *version_id) {
 }
 
 void mc_install_marker_remove(const char *data_root, const char *version_id) {
+    std::lock_guard<std::recursive_mutex> verify_lock(g_verify_mu);
     char path[640], tmp[648];
     if (install_marker_path(data_root, version_id, path, sizeof(path))) {
         unlink(path);
@@ -246,6 +270,7 @@ static bool verify_regular_file(const char *version_id, const char *what,
 }
 
 bool mc_install_required_files_ok(const char *data_root, const char *version_id) {
+    std::lock_guard<std::recursive_mutex> verify_lock(g_verify_mu);
     char dir[512], json_path[640], jar_path[640];
     if (!version_dir_path(data_root, version_id, dir, sizeof(dir))) {
         logf("verify %s: invalid data root or version id", version_id ? version_id : "(null)");
@@ -354,6 +379,7 @@ bool mc_install_required_files_ok(const char *data_root, const char *version_id)
 }
 
 bool mc_install_version_installed(const char *data_root, const char *version_id) {
+    std::lock_guard<std::recursive_mutex> verify_lock(g_verify_mu);
     if (!data_root || !data_root[0] || !version_id || !mc_id_valid(version_id, 64))
         return false;
     McInstallMarkerState state = mc_install_marker_check(data_root, version_id);
@@ -534,11 +560,16 @@ static void update_progress(void) {
 }
 
 int install_begin(const McVersion *v) {
-    if (install_busy()) {
+    g_install_job.poll();
+    if (install_busy() || g_install_job.active()) {
         logf("install_begin refused: install already in progress");
         return -1;
     }
     memset(&g_st, 0, sizeof(g_st));
+    {
+        std::lock_guard<std::mutex> lk(g_st_mu);
+        g_event_pending = false;
+    }
     g_nlibs = 0;
     g_nassets = 0;
     g_cur = 0;
@@ -550,31 +581,35 @@ int install_begin(const McVersion *v) {
     g_has_log = false;
     if (!v) {
         fail("Invalid version.");
+        publish_status();
         return -1;
     }
     if (!mc_id_valid(v->id, sizeof(g_st.version_id))) {
         fail("Invalid version id.");
+        publish_status();
         return -1;
     }
     snprintf(g_st.version_id, sizeof(g_st.version_id), "%s", v->id);
-    sweep_install_temps();
 
     char json_path[384];
     int jn = snprintf(json_path, sizeof(json_path), MC_ROOT "/versions/%s/%s.json",
                       v->id, v->id);
     if (jn < 0 || (size_t)jn >= sizeof(json_path)) {
         fail("Version path too long.");
+        publish_status();
         return -1;
     }
     char *json = NULL;
     if (!read_text_file(json_path, &json)) {
         fail("Version JSON not found. Download the version first.");
+        publish_status();
         return -1;
     }
     bool ok = version_plan_parse(json, g_libs, MAX_LIBS, &g_nlibs, &g_ai, &g_log, &g_has_log);
     free(json);
     if (!ok) {
         fail("Could not parse the version JSON.");
+        publish_status();
         return -1;
     }
     // Invalidate any prior completion marker before starting the job; the
@@ -583,6 +618,14 @@ int install_begin(const McVersion *v) {
     g_st.total = 1;
     g_st.phase = INST_INDEX;
     update_progress();
+    publish_status();
+    if (!g_install_job.start([](AsyncJob &job, uint64_t gen) {
+            install_worker(job, gen);
+        })) {
+        fail("Could not start install worker.");
+        publish_status();
+        return -1;
+    }
     logf("install start %s: %d libraries", v->id, g_nlibs);
     return 0;
 }
@@ -716,28 +759,84 @@ static int install_step(void) {
     return 0;
 }
 
-// Runs steps for up to ~100 ms per frame so the UI keeps rendering while
-// thousands of small assets download over one keep-alive connection.
-int install_tick(void) {
-    if (!install_busy()) return 0;
-    struct timespec t0, t1;
-    clock_gettime(CLOCK_MONOTONIC, &t0);
-    for (int i = 0; i < 32; i++) {
+// Worker thread: runs install steps back-to-back without blocking the UI.
+// Progress is published through g_pub_st (snapshot) after each file/phase.
+static void install_worker(AsyncJob &job, uint64_t gen) {
+    // Sweep stale partial files off the UI thread before downloading.
+    sweep_install_temps();
+    publish_status();
+
+    for (;;) {
+        if (job.cancelled() || !job.current(gen)) {
+            g_st.phase = INST_IDLE;
+            snprintf(g_st.message, sizeof(g_st.message), "Install cancelled.");
+            publish_status();
+            logf("install cancelled %s", g_st.version_id);
+            return;
+        }
         int rc = install_step();
-        if (rc == 2) return 2;
-        if (rc == 0) break;
-        clock_gettime(CLOCK_MONOTONIC, &t1);
-        long ms = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000;
-        if (ms >= 100) break;
+        bool cancelled = job.cancelled() || !job.current(gen);
+        if (cancelled) {
+            g_st.phase = INST_IDLE;
+            snprintf(g_st.message, sizeof(g_st.message), "Install cancelled.");
+            publish_status();
+            logf("install cancelled %s", g_st.version_id);
+            return;
+        }
+        if (rc == 2) {
+            publish_final_event();
+            return;
+        }
+        publish_status();
+        if (rc == 0) return;
+        // Give the UI thread a scheduling opportunity between small files.
+        std::this_thread::yield();
     }
-    return install_busy() ? 1 : 0;
+}
+
+// Per-frame poll (UI thread). Returns 1 while an install is active, 2 once on
+// the transition to done/error, 0 when idle or already reported.
+int install_tick(void) {
+    g_install_job.poll();
+    bool running = g_install_job.running();
+    bool final_event = false;
+    {
+        std::lock_guard<std::mutex> lk(g_st_mu);
+        if (!running && g_event_pending) {
+            g_event_pending = false;
+            final_event = true;
+        }
+    }
+    if (final_event) return 2;
+    if (running) return 1;
+    if (install_busy()) return 1;
+    return 0;
+}
+
+void install_cancel(void) {
+    g_install_job.cancel();
+}
+
+void install_stop(void) {
+    g_install_job.stop();
 }
 
 bool install_busy(void) {
-    return g_st.phase == INST_INDEX || g_st.phase == INST_LOG_CONFIG ||
-           g_st.phase == INST_LIBRARIES || g_st.phase == INST_ASSETS;
+    std::lock_guard<std::mutex> lk(g_st_mu);
+    return g_pub_st.phase == INST_INDEX || g_pub_st.phase == INST_LOG_CONFIG ||
+           g_pub_st.phase == INST_LIBRARIES || g_pub_st.phase == INST_ASSETS;
 }
 
+void install_snapshot(InstallStatus *out) {
+    if (!out) return;
+    std::lock_guard<std::mutex> lk(g_st_mu);
+    *out = g_pub_st;
+}
+
+// Legacy pointer accessor for UI-thread callers; the returned pointer is a
+// snapshot refreshed on each call and must not be retained across threads.
 const InstallStatus *install_status(void) {
-    return &g_st;
+    static InstallStatus snapshot;
+    install_snapshot(&snapshot);
+    return &snapshot;
 }

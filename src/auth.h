@@ -28,14 +28,18 @@ struct AuthStatus {
 void auth_init(void);
 bool auth_has_client_id(void);
 
-// Starts the device-code flow. No-op while already waiting.
+// Starts the device-code flow on a background worker. No-op while already
+// waiting.
 void auth_begin(void);
-// Cancels a pending flow (Circle on the Accounts page).
+// Cancels a pending flow (Circle on the Accounts page). Non-blocking; stale
+// worker results are discarded by generation.
 void auth_cancel(void);
-// Call once per rendered frame; advances token polling and refresh deadlines
-// without blocking the UI between polls (it never performs network I/O for
-// token refresh).
+// Call once per rendered frame; polls workers, starts pending sign-in/refresh
+// work and advances refresh deadlines without blocking the UI.
 void auth_tick(void);
+// Cancels and joins auth workers (before launch/teardown). Safe to call when
+// idle; clears in-memory tokens.
+void auth_shutdown(void);
 
 // Token refresh worker hooks. auth_refresh_pending() is a cheap non-blocking
 // poll; when it returns true, call auth_refresh_step() from a worker thread
@@ -45,6 +49,10 @@ void auth_tick(void);
 bool auth_refresh_pending(void);
 bool auth_refresh_step(void);
 
+// Copies a consistent status snapshot for the UI thread.
+void auth_snapshot(AuthStatus *out);
+
+// Legacy UI-thread accessor (copies into a static snapshot).
 const AuthStatus *auth_status(void);
 
 // Local offline profile support

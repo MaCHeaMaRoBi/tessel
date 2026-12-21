@@ -1,4 +1,5 @@
 #include "auth.h"
+#include "async_job.h"
 #include "auth_codec.h"
 #include "auth_refresh.h"
 #include "fs_util.h"
@@ -6,11 +7,13 @@
 #include "log.h"
 #include "cJSON.h"
 
+#include <atomic>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <mutex>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -26,16 +29,20 @@ static const char *URL_MC_LOGIN = "https://api.minecraftservices.com/authenticat
 static const char *URL_MC_ENTITLEMENTS = "https://api.minecraftservices.com/entitlements/mcstore";
 static const char *URL_MC_PROFILE = "https://api.minecraftservices.com/minecraft/profile";
 
-// Frame-based timing (the render loop is vsynced at ~60 fps).
-static const int FRAMES_PER_SECOND = 60;
-
 static AuthStatus g_st;
+// g_st_mu protects g_st, refresh scheduling, expiry metadata and generations;
+// g_ops_mu serializes auth worker secret/form/buffer access. UI code never
+// holds g_ops_mu (it only takes g_st_mu briefly).
+static std::mutex g_st_mu;
+static std::mutex g_ops_mu;
+static AsyncJob g_signin_job;
+static AsyncJob g_refresh_job;
+static uint64_t g_auth_gen = 0;       // guarded by g_st_mu
+static bool g_signin_pending = false; // guarded by g_st_mu
+static uint64_t g_signin_pending_gen = 0;
+
 static char g_client_id[128];
 static AuthDeviceCode g_dc;
-static int g_frame = 0;
-static int g_poll_at = 0;
-static int g_expire_at = 0;
-static int g_net_failures = 0;
 
 static char g_ms_access[8192];
 static char g_ms_refresh[8192];
@@ -88,9 +95,45 @@ static void wipe_json_strings(cJSON *item) {
     }
 }
 
-static void clear_code_display(void) {
+// g_st_mu must be held by callers of *_locked helpers.
+static void clear_code_display_locked(void) {
     wipe_mem(g_st.user_code, sizeof(g_st.user_code));
     wipe_mem(g_st.verify_uri, sizeof(g_st.verify_uri));
+}
+
+static bool auth_gen_current_locked(uint64_t gen) {
+    return gen != 0 && g_auth_gen == gen;
+}
+
+static bool auth_job_ok(uint64_t auth_gen, AsyncJob *job, uint64_t job_gen) {
+    if (job && (job->cancelled() || !job->current(job_gen))) return false;
+    std::lock_guard<std::mutex> lk(g_st_mu);
+    return auth_gen_current_locked(auth_gen);
+}
+
+static bool auth_aborted(uint64_t auth_gen, AsyncJob *job, uint64_t job_gen) {
+    if (job && (job->cancelled() || !job->current(job_gen))) return true;
+    std::lock_guard<std::mutex> lk(g_st_mu);
+    return !auth_gen_current_locked(auth_gen);
+}
+
+// Publish an error only if this worker generation is still current. Returns
+// true when the status was updated.
+static bool publish_auth_error(uint64_t auth_gen, AsyncJob *job, uint64_t job_gen,
+                               const char *msg) {
+    bool current = false;
+    {
+        std::lock_guard<std::mutex> lk(g_st_mu);
+        if (auth_gen_current_locked(auth_gen) &&
+            !(job && (job->cancelled() || !job->current(job_gen)))) {
+            g_st.state = AUTH_ERROR;
+            snprintf(g_st.message, sizeof(g_st.message), "%s", msg);
+            clear_code_display_locked();
+            current = true;
+        }
+    }
+    if (current) logf("auth error: %s", msg);
+    return current;
 }
 
 static void zero_transient_secrets(void) {
@@ -106,14 +149,6 @@ static void zero_transient_secrets(void) {
 static void zero_secrets(void) {
     wipe_mem(g_ms_refresh, sizeof(g_ms_refresh));
     zero_transient_secrets();
-}
-
-static void set_error(const char *msg) {
-    g_st.state = AUTH_ERROR;
-    snprintf(g_st.message, sizeof(g_st.message), "%s", msg);
-    logf("auth error: %s", msg);
-    clear_code_display();
-    zero_secrets();
 }
 
 static void load_settings(void) {
@@ -270,12 +305,13 @@ static bool write_account_file(const char *data, size_t len) {
     return true;
 }
 
-static bool save_account(const char *mc_access, const char *refresh,
+static bool save_account(const char *name, const char *id,
+                         const char *mc_access, const char *refresh,
                          uint64_t ms_expires_at, int ms_expires_in) {
     cJSON *root = cJSON_CreateObject();
     if (!root) return false;
-    cJSON_AddStringToObject(root, "name", g_st.profile_name);
-    cJSON_AddStringToObject(root, "id", g_st.profile_id);
+    cJSON_AddStringToObject(root, "name", name);
+    cJSON_AddStringToObject(root, "id", id);
     cJSON_AddStringToObject(root, "mc_access_token", mc_access);
     cJSON_AddStringToObject(root, "refresh_token", refresh);
     cJSON_AddNumberToObject(root, "ms_expires_at", (double)ms_expires_at);
@@ -336,9 +372,16 @@ static void chain_fail(char *err, size_t err_sz, const char *msg) {
 }
 
 // Runs XBL -> XSTS -> Minecraft login -> entitlements -> profile using
-// g_ms_access. On success fills g_mc_access and profile name/id. Does not log
-// or expose tokens.
-static bool run_mc_chain(char *err, size_t err_sz) {
+// g_ms_access. On success fills out_name/out_id and g_mc_access. Does not log
+// or expose tokens. Caller holds g_ops_mu.
+static bool run_mc_chain(char *err, size_t err_sz,
+                         char *out_name, size_t name_sz,
+                         char *out_id, size_t id_sz,
+                         uint64_t auth_gen, AsyncJob *job, uint64_t job_gen,
+                         bool *aborted) {
+    if (aborted) *aborted = false;
+    if (out_name && name_sz) out_name[0] = '\0';
+    if (out_id && id_sz) out_id[0] = '\0';
     char *resp = NULL;
     char *req = NULL;
     int st = 0, net_err = 0;
@@ -347,10 +390,16 @@ static bool run_mc_chain(char *err, size_t err_sz) {
     bool ok;
 
     // 1. Xbox Live authentication.
+    if (auth_aborted(auth_gen, job, job_gen)) { if (aborted) *aborted = true; return false; }
     req = xbl_request_body(g_ms_access);
     if (!req) { chain_fail(err, err_sz, "Out of memory."); return false; }
     rc = call_api(true, URL_XBL, req, "application/json", NULL, &resp, &st, &net_err);
     free_secret(req);
+    if (auth_aborted(auth_gen, job, job_gen)) {
+        free_secret(resp);
+        if (aborted) *aborted = true;
+        return false;
+    }
     if (rc != 0) {
         logf("xbl auth failed http=%d err=0x%08x", st, (unsigned)net_err);
         free_secret(resp);
@@ -368,10 +417,16 @@ static bool run_mc_chain(char *err, size_t err_sz) {
     logf("xbl auth ok");
 
     // 2. XSTS authorization (Minecraft relying party).
+    if (auth_aborted(auth_gen, job, job_gen)) { if (aborted) *aborted = true; return false; }
     req = xsts_request_body(g_xbl_token);
     if (!req) { chain_fail(err, err_sz, "Out of memory."); return false; }
     rc = call_api(true, URL_XSTS, req, "application/json", NULL, &resp, &st, &net_err);
     free_secret(req);
+    if (auth_aborted(auth_gen, job, job_gen)) {
+        free_secret(resp);
+        if (aborted) *aborted = true;
+        return false;
+    }
     if (rc != 0) {
         long long xe = 0;
         if (resp) jwt_response_parse(resp, NULL, 0, NULL, 0, &xe);
@@ -394,10 +449,16 @@ static bool run_mc_chain(char *err, size_t err_sz) {
     logf("xsts ok");
 
     // 3. Minecraft services login.
+    if (auth_aborted(auth_gen, job, job_gen)) { if (aborted) *aborted = true; return false; }
     req = mc_login_body(g_uhs, g_xsts_token);
     if (!req) { chain_fail(err, err_sz, "Out of memory."); return false; }
     rc = call_api(true, URL_MC_LOGIN, req, "application/json", NULL, &resp, &st, &net_err);
     free_secret(req);
+    if (auth_aborted(auth_gen, job, job_gen)) {
+        free_secret(resp);
+        if (aborted) *aborted = true;
+        return false;
+    }
     if (rc != 0) {
         logf("mc login failed http=%d err=0x%08x", st, (unsigned)net_err);
         free_secret(resp);
@@ -414,7 +475,13 @@ static bool run_mc_chain(char *err, size_t err_sz) {
     logf("mc login ok");
 
     // 4. Ownership check (entitlements).
+    if (auth_aborted(auth_gen, job, job_gen)) { if (aborted) *aborted = true; return false; }
     rc = call_api(false, URL_MC_ENTITLEMENTS, NULL, NULL, g_mc_access, &resp, &st, &net_err);
+    if (auth_aborted(auth_gen, job, job_gen)) {
+        free_secret(resp);
+        if (aborted) *aborted = true;
+        return false;
+    }
     if (rc != 0) {
         logf("mc entitlements failed http=%d err=0x%08x", st, (unsigned)net_err);
         free_secret(resp);
@@ -432,7 +499,13 @@ static bool run_mc_chain(char *err, size_t err_sz) {
     logf("entitlements: java edition owned");
 
     // 5. Profile (also proves the account has a Java username).
+    if (auth_aborted(auth_gen, job, job_gen)) { if (aborted) *aborted = true; return false; }
     rc = call_api(false, URL_MC_PROFILE, NULL, NULL, g_mc_access, &resp, &st, &net_err);
+    if (auth_aborted(auth_gen, job, job_gen)) {
+        free_secret(resp);
+        if (aborted) *aborted = true;
+        return false;
+    }
     if (rc != 0) {
         logf("mc profile failed http=%d err=0x%08x", st, (unsigned)net_err);
         free_secret(resp);
@@ -441,8 +514,7 @@ static bool run_mc_chain(char *err, size_t err_sz) {
                              : "Could not read the Minecraft profile.");
         return false;
     }
-    ok = mc_profile_parse(resp, g_st.profile_name, sizeof(g_st.profile_name),
-                          g_st.profile_id, sizeof(g_st.profile_id));
+    ok = mc_profile_parse(resp, out_name, name_sz, out_id, id_sz);
     free_secret(resp);
     resp = NULL;
     if (!ok) {
@@ -452,27 +524,61 @@ static bool run_mc_chain(char *err, size_t err_sz) {
     return true;
 }
 
-static void finish_signin(void) {
+// Caller holds g_ops_mu and has just fetched a Microsoft token.
+static void finish_signin(uint64_t auth_gen, AsyncJob *job, uint64_t job_gen,
+                          uint64_t ms_expires_at, int ms_expires_in) {
     char err[256] = "";
-    if (!run_mc_chain(err, sizeof(err))) {
-        set_error(err[0] ? err : "Sign-in failed.");
+    char name[64] = "";
+    char id[64] = "";
+    bool aborted = false;
+    if (!run_mc_chain(err, sizeof(err), name, sizeof(name), id, sizeof(id),
+                      auth_gen, job, job_gen, &aborted)) {
+        if (aborted) {
+            zero_secrets();
+            return;
+        }
+        publish_auth_error(auth_gen, job, job_gen,
+                           err[0] ? err : "Sign-in failed.");
+        zero_secrets();
+        return;
+    }
+    if (auth_aborted(auth_gen, job, job_gen)) {
+        zero_secrets();
         return;
     }
     // 6. Persist tokens (0600, unique temp+fsync+rename) and finish.
-    if (!save_account(g_mc_access, g_ms_refresh, g_ms_expires_at, g_ms_expires_in)) {
-        set_error("Signed in, but could not save /data/tessel/account.json.");
+    if (!save_account(name, id, g_mc_access, g_ms_refresh,
+                      ms_expires_at, ms_expires_in)) {
+        publish_auth_error(auth_gen, job, job_gen,
+                           "Signed in, but could not save /data/tessel/account.json.");
+        zero_secrets();
         return;
     }
-    logf("account saved for %s", g_st.profile_name);
+    logf("account saved for %s", name);
+    bool current = false;
+    {
+        std::lock_guard<std::mutex> lk(g_st_mu);
+        if (auth_gen_current_locked(auth_gen) &&
+            !(job && (job->cancelled() || !job->current(job_gen)))) {
+            snprintf(g_st.profile_name, sizeof(g_st.profile_name), "%s", name);
+            snprintf(g_st.profile_id, sizeof(g_st.profile_id), "%s", id);
+            g_ms_expires_at = ms_expires_at;
+            g_ms_expires_in = ms_expires_in;
+            g_st.state = AUTH_DONE;
+            g_st.message[0] = '\0';
+            clear_code_display_locked();
+            uint64_t exp_s = ms_expires_in > 0 ? (uint64_t)ms_expires_in : 0;
+            auth_refresh_on_success(&g_refresh, auth_mono_ms(), exp_s,
+                                    auth_refresh_default_config());
+            current = true;
+        }
+    }
+    if (!current) {
+        zero_secrets();
+        return;
+    }
     zero_transient_secrets();
-    clear_code_display();
-
-    g_st.state = AUTH_DONE;
-    g_st.message[0] = '\0';
-    uint64_t exp_s = g_ms_expires_in > 0 ? (uint64_t)g_ms_expires_in : 0;
-    auth_refresh_on_success(&g_refresh, auth_mono_ms(), exp_s,
-                            auth_refresh_default_config());
-    logf("signed in as %s", g_st.profile_name);
+    logf("signed in as %s", name);
 }
 
 void auth_init(void) {
@@ -483,6 +589,9 @@ void auth_init(void) {
     g_ms_expires_at = 0;
     g_ms_expires_in = 0;
     g_st.state = AUTH_IDLE;
+    g_auth_gen = 0;
+    g_signin_pending = false;
+    g_signin_pending_gen = 0;
     zero_secrets();
     auth_offline_init_state();
     load_settings();
@@ -498,19 +607,127 @@ bool auth_has_client_id(void) {
     return g_client_id[0] != '\0';
 }
 
+static void signin_worker(AsyncJob &job, uint64_t job_gen, uint64_t auth_gen);
+static void refresh_worker(AsyncJob &job, uint64_t job_gen, uint64_t auth_gen);
+
 void auth_begin(void) {
-    logf("auth_begin state=%d", (int)g_st.state);
-    if (g_st.state == AUTH_WAITING) return;
-    clear_code_display();
-    g_st.message[0] = '\0';
-    zero_secrets();
-    g_ms_expires_at = 0;
-    g_ms_expires_in = 0;
-    memset(&g_refresh, 0, sizeof(g_refresh));
-    if (!g_client_id[0]) {
-        set_error("Missing client_id in /data/tessel/settings.cfg");
+    bool log_missing = false;
+    int state_for_log = 0;
+    {
+        std::lock_guard<std::mutex> lk(g_st_mu);
+        state_for_log = (int)g_st.state;
+        if (g_st.state == AUTH_WAITING) {
+            logf("auth_begin state=%d", state_for_log);
+            return;
+        }
+        logf("auth_begin state=%d", state_for_log);
+        g_auth_gen++;
+        clear_code_display_locked();
+        g_st.message[0] = '\0';
+        g_ms_expires_at = 0;
+        g_ms_expires_in = 0;
+        memset(&g_refresh, 0, sizeof(g_refresh));
+        g_signin_pending = false;
+        if (!g_client_id[0]) {
+            g_st.state = AUTH_ERROR;
+            snprintf(g_st.message, sizeof(g_st.message),
+                     "Missing client_id in /data/tessel/settings.cfg");
+            log_missing = true;
+            logf("auth error: Missing client_id in /data/tessel/settings.cfg");
+        } else {
+            g_st.state = AUTH_WAITING;
+            snprintf(g_st.message, sizeof(g_st.message), "Requesting device code...");
+            g_signin_pending = true;
+            g_signin_pending_gen = g_auth_gen;
+        }
+    }
+    // Invalidate any previous auth worker (refresh or cancelled sign-in); its
+    // generation no longer matches and stale results are discarded.
+    g_refresh_job.cancel();
+    g_signin_job.cancel();
+    if (log_missing && !g_signin_job.active() && !g_refresh_job.active()) {
+        std::lock_guard<std::mutex> ops(g_ops_mu);
+        zero_secrets();
+    }
+}
+
+void auth_cancel(void) {
+    bool was_waiting = false;
+    {
+        std::lock_guard<std::mutex> lk(g_st_mu);
+        if (g_st.state != AUTH_WAITING) return;
+        g_auth_gen++;
+        g_st.state = AUTH_IDLE;
+        clear_code_display_locked();
+        snprintf(g_st.message, sizeof(g_st.message), "Sign-in cancelled.");
+        g_signin_pending = false;
+        was_waiting = true;
+    }
+    g_signin_job.cancel();
+    // Only wipe directly when no auth worker can still be using the secret
+    // buffers; a running worker wipes them on its abort path.
+    if (!g_signin_job.active() && !g_refresh_job.active()) {
+        std::lock_guard<std::mutex> ops(g_ops_mu);
+        zero_secrets();
+    }
+    if (was_waiting) logf("sign-in cancelled");
+}
+
+void auth_tick(void) {
+    g_signin_job.poll();
+    g_refresh_job.poll();
+
+    // Start a requested sign-in once any previous worker thread has finished.
+    uint64_t auth_gen = 0;
+    bool pending = false;
+    {
+        std::lock_guard<std::mutex> lk(g_st_mu);
+        if (g_signin_pending && g_st.state == AUTH_WAITING) {
+            pending = true;
+            auth_gen = g_signin_pending_gen;
+        }
+    }
+    if (pending && !g_signin_job.active()) {
+        if (g_signin_job.start([auth_gen](AsyncJob &job, uint64_t job_gen) {
+                signin_worker(job, job_gen, auth_gen);
+            })) {
+            std::lock_guard<std::mutex> lk(g_st_mu);
+            if (g_signin_pending && g_signin_pending_gen == auth_gen)
+                g_signin_pending = false;
+        }
+    }
+
+    // Refresh scheduling: never overlap sign-in; refresh runs on its own
+    // worker and publishes results through generation-gated commits.
+    bool signin_busy = false;
+    bool refresh_due = false;
+    uint64_t refresh_gen = 0;
+    {
+        std::lock_guard<std::mutex> lk(g_st_mu);
+        auth_refresh_tick(&g_refresh, auth_mono_ms());
+        signin_busy = g_signin_pending || g_st.state == AUTH_WAITING ||
+                      g_signin_job.active();
+        if (!signin_busy && g_refresh.phase == AUTH_REFRESH_DUE) {
+            refresh_due = true;
+            refresh_gen = g_auth_gen;
+        }
+    }
+    if (signin_busy || g_refresh_job.active() || !refresh_due) return;
+    g_refresh_job.start([refresh_gen](AsyncJob &job, uint64_t job_gen) {
+        refresh_worker(job, job_gen, refresh_gen);
+    });
+}
+
+// Worker for the device-code sign-in flow. Caller owns g_ops_mu via entry;
+// network polling sleeps are interruptible so cancel/teardown/shutdown wakes
+// quickly. Stale generations wipe secrets and never publish status.
+static void signin_worker(AsyncJob &job, uint64_t job_gen, uint64_t auth_gen) {
+    std::lock_guard<std::mutex> ops_lock(g_ops_mu);
+    if (auth_job_ok(auth_gen, &job, job_gen) == false) {
+        zero_secrets();
         return;
     }
+    zero_secrets(); // clears previous transient/refresh/device-code state
 
     wipe_mem(g_form, sizeof(g_form));
     form_add(g_form, sizeof(g_form), "client_id", g_client_id);
@@ -519,161 +736,232 @@ void auth_begin(void) {
     char *resp = NULL;
     int st = 0, err = 0;
     logf("requesting device code");
-    int rc = call_api(true, URL_DEVICECODE, g_form, "application/x-www-form-urlencoded",
-                      NULL, &resp, &st, &err);
+    int rc = call_api(true, URL_DEVICECODE, g_form,
+                      "application/x-www-form-urlencoded", NULL, &resp, &st, &err);
     wipe_mem(g_form, sizeof(g_form));
+    if (auth_aborted(auth_gen, &job, job_gen)) {
+        free_secret(resp);
+        zero_secrets();
+        return;
+    }
     if (rc != 0) {
         logf("devicecode failed http=%d err=0x%08x", st, (unsigned)err);
         free_secret(resp);
-        set_error("Could not reach Microsoft sign-in.");
+        publish_auth_error(auth_gen, &job, job_gen,
+                           "Could not reach Microsoft sign-in.");
+        zero_secrets();
         return;
     }
     bool ok = dc_parse(resp, &g_dc);
     free_secret(resp);
+    resp = NULL;
     if (!ok) {
-        set_error("Microsoft returned an unexpected device-code response.");
-        return;
-    }
-
-    snprintf(g_st.user_code, sizeof(g_st.user_code), "%s", g_dc.user_code);
-    snprintf(g_st.verify_uri, sizeof(g_st.verify_uri), "%s", g_dc.verify_uri);
-    snprintf(g_st.message, sizeof(g_st.message), "Waiting for you to finish in a browser. Circle cancels.");
-    g_st.state = AUTH_WAITING;
-    g_frame = 0;
-    g_poll_at = g_dc.interval * FRAMES_PER_SECOND;
-    g_expire_at = g_dc.expires_in * FRAMES_PER_SECOND;
-    g_net_failures = 0;
-    logf("device code ready (interval=%ds, expires=%ds)", g_dc.interval, g_dc.expires_in);
-}
-
-void auth_cancel(void) {
-    if (g_st.state != AUTH_WAITING) return;
-    g_st.state = AUTH_IDLE;
-    clear_code_display();
-    snprintf(g_st.message, sizeof(g_st.message), "Sign-in cancelled.");
-    zero_secrets();
-    logf("sign-in cancelled");
-}
-
-void auth_tick(void) {
-    auth_refresh_tick(&g_refresh, auth_mono_ms());
-    if (g_st.state != AUTH_WAITING) return;
-
-    g_frame++;
-    if (g_frame < g_poll_at) return;
-    if (g_frame > g_expire_at) {
-        set_error("Sign-in code expired. Start again.");
-        return;
-    }
-
-    logf("token poll");
-    wipe_mem(g_form, sizeof(g_form));
-    form_add(g_form, sizeof(g_form), "grant_type", "urn:ietf:params:oauth:grant-type:device_code");
-    form_add(g_form, sizeof(g_form), "client_id", g_client_id);
-    form_add(g_form, sizeof(g_form), "device_code", g_dc.device_code);
-
-    char *resp = NULL;
-    int st = 0, err = 0;
-    int rc = call_api(true, URL_TOKEN, g_form, "application/x-www-form-urlencoded",
-                      NULL, &resp, &st, &err);
-    wipe_mem(g_form, sizeof(g_form));
-
-    if (rc == 0) {
-        int expires = 0;
-        bool ok = oauth_token_parse(resp, g_ms_access, sizeof(g_ms_access),
-                                    g_ms_refresh, sizeof(g_ms_refresh), &expires);
-        free_secret(resp);
-        if (!ok) {
-            set_error("Microsoft returned an unexpected token response.");
-            return;
-        }
-        g_ms_expires_in = expires > 0 ? expires : 0;
-        g_ms_expires_at = auth_wall_s() + (uint64_t)g_ms_expires_in;
-        logf("microsoft token ok");
-        finish_signin();
-        return;
-    }
-
-    if (st == 400) {
-        char ecode[64];
-        oauth_error_parse(resp, ecode, sizeof(ecode));
-        free_secret(resp);
-        if (strcmp(ecode, "authorization_pending") == 0) {
-            logf("sign-in pending");
-        } else if (strcmp(ecode, "slow_down") == 0) {
-            g_dc.interval = auth_slow_down_interval_s(g_dc.interval, 5);
-            logf("sign-in slow_down, interval=%ds", g_dc.interval);
-        } else if (strcmp(ecode, "expired_token") == 0) {
-            set_error("Sign-in code expired. Start again.");
-            return;
-        } else if (strcmp(ecode, "authorization_declined") == 0 ||
-                   strcmp(ecode, "access_denied") == 0) {
-            set_error("Sign-in was declined on the web page.");
-            return;
-        } else {
-            char msg[160];
-            snprintf(msg, sizeof(msg), "Microsoft sign-in error: %s", ecode[0] ? ecode : "unknown");
-            set_error(msg);
-            return;
-        }
-    } else if (st == 0) {
-        free_secret(resp);
-        g_net_failures++;
-        logf("sign-in poll network error 0x%08x (%d)", (unsigned)err, g_net_failures);
-        if (g_net_failures >= 5) {
-            set_error("Network error while waiting for sign-in.");
-            return;
-        }
-    } else {
-        free_secret(resp);
-        char msg[96];
-        snprintf(msg, sizeof(msg), "Microsoft sign-in failed (HTTP %d).", st);
-        set_error(msg);
-        return;
-    }
-    g_poll_at = g_frame + g_dc.interval * FRAMES_PER_SECOND;
-}
-
-static void on_refresh_failure(AuthFailureClass fail) {
-    AuthRefreshConfig cfg = auth_refresh_default_config();
-    auth_refresh_on_failure(&g_refresh, auth_mono_ms(), fail, 5000, cfg);
-    if (auth_refresh_should_wipe(fail)) {
+        publish_auth_error(auth_gen, &job, job_gen,
+                           "Microsoft returned an unexpected device-code response.");
         zero_secrets();
-        g_ms_expires_at = 0;
-        g_ms_expires_in = 0;
+        return;
+    }
+    if (auth_aborted(auth_gen, &job, job_gen)) {
+        zero_secrets();
+        return;
+    }
+    bool published = false;
+    {
+        std::lock_guard<std::mutex> lk(g_st_mu);
+        if (auth_gen_current_locked(auth_gen) &&
+            !job.cancelled() && job.current(job_gen)) {
+            snprintf(g_st.user_code, sizeof(g_st.user_code), "%s", g_dc.user_code);
+            snprintf(g_st.verify_uri, sizeof(g_st.verify_uri), "%s", g_dc.verify_uri);
+            snprintf(g_st.message, sizeof(g_st.message),
+                     "Waiting for you to finish in a browser. Circle cancels.");
+            g_st.state = AUTH_WAITING;
+            published = true;
+        }
+    }
+    if (!published) {
+        zero_secrets();
+        return;
+    }
+    logf("device code ready (interval=%ds, expires=%ds)",
+         g_dc.interval, g_dc.expires_in);
+
+    int interval = auth_poll_interval_s(g_dc.interval);
+    uint64_t started = auth_mono_ms();
+    uint64_t expire_at = g_dc.expires_in > 0
+        ? started + (uint64_t)g_dc.expires_in * 1000ull : 0;
+    uint64_t poll_at = started + (uint64_t)interval * 1000ull;
+    int net_failures = 0;
+
+    for (;;) {
+        for (;;) {
+            if (auth_aborted(auth_gen, &job, job_gen)) {
+                zero_secrets();
+                return;
+            }
+            uint64_t now = auth_mono_ms();
+            if (now >= poll_at) break;
+            uint64_t remain = poll_at - now;
+            int wait_ms = remain > 100 ? 100 : (int)remain;
+            if (job.sleep_ms(job_gen, wait_ms)) {
+                zero_secrets();
+                return;
+            }
+        }
+        uint64_t now = auth_mono_ms();
+        if (expire_at && now > expire_at) {
+            publish_auth_error(auth_gen, &job, job_gen,
+                               "Sign-in code expired. Start again.");
+            zero_secrets();
+            return;
+        }
+
+        logf("token poll");
+        wipe_mem(g_form, sizeof(g_form));
+        form_add(g_form, sizeof(g_form), "grant_type",
+                 "urn:ietf:params:oauth:grant-type:device_code");
+        form_add(g_form, sizeof(g_form), "client_id", g_client_id);
+        form_add(g_form, sizeof(g_form), "device_code", g_dc.device_code);
+
+        resp = NULL;
+        st = 0;
+        err = 0;
+        rc = call_api(true, URL_TOKEN, g_form,
+                      "application/x-www-form-urlencoded", NULL, &resp, &st, &err);
+        wipe_mem(g_form, sizeof(g_form));
+        if (auth_aborted(auth_gen, &job, job_gen)) {
+            free_secret(resp);
+            zero_secrets();
+            return;
+        }
+
+        if (rc == 0) {
+            int expires = 0;
+            bool tok_ok = oauth_token_parse(resp, g_ms_access, sizeof(g_ms_access),
+                                            g_ms_refresh, sizeof(g_ms_refresh),
+                                            &expires);
+            free_secret(resp);
+            if (!tok_ok) {
+                publish_auth_error(auth_gen, &job, job_gen,
+                                   "Microsoft returned an unexpected token response.");
+                zero_secrets();
+                return;
+            }
+            int exp_in = expires > 0 ? expires : 0;
+            uint64_t exp_at = auth_wall_s() + (uint64_t)exp_in;
+            logf("microsoft token ok");
+            finish_signin(auth_gen, &job, job_gen, exp_at, exp_in);
+            return;
+        }
+
+        if (st == 400) {
+            char ecode[64];
+            oauth_error_parse(resp, ecode, sizeof(ecode));
+            free_secret(resp);
+            if (strcmp(ecode, "authorization_pending") == 0) {
+                logf("sign-in pending");
+            } else if (strcmp(ecode, "slow_down") == 0) {
+                interval = auth_slow_down_interval_s(interval, 5);
+                logf("sign-in slow_down, interval=%ds", interval);
+            } else if (strcmp(ecode, "expired_token") == 0) {
+                publish_auth_error(auth_gen, &job, job_gen,
+                                   "Sign-in code expired. Start again.");
+                zero_secrets();
+                return;
+            } else if (strcmp(ecode, "authorization_declined") == 0 ||
+                       strcmp(ecode, "access_denied") == 0) {
+                publish_auth_error(auth_gen, &job, job_gen,
+                                   "Sign-in was declined on the web page.");
+                zero_secrets();
+                return;
+            } else {
+                char msg[160];
+                snprintf(msg, sizeof(msg), "Microsoft sign-in error: %s",
+                         ecode[0] ? ecode : "unknown");
+                publish_auth_error(auth_gen, &job, job_gen, msg);
+                zero_secrets();
+                return;
+            }
+        } else if (st == 0) {
+            free_secret(resp);
+            net_failures++;
+            logf("sign-in poll network error 0x%08x (%d)",
+                 (unsigned)err, net_failures);
+            if (net_failures >= 5) {
+                publish_auth_error(auth_gen, &job, job_gen,
+                                   "Network error while waiting for sign-in.");
+                zero_secrets();
+                return;
+            }
+        } else {
+            free_secret(resp);
+            char msg[96];
+            snprintf(msg, sizeof(msg), "Microsoft sign-in failed (HTTP %d).", st);
+            publish_auth_error(auth_gen, &job, job_gen, msg);
+            zero_secrets();
+            return;
+        }
+        poll_at = auth_mono_ms() + (uint64_t)auth_poll_interval_s(interval) * 1000ull;
+    }
+}
+
+// Caller holds g_ops_mu; applies a refresh failure only when the generation is
+// still current.
+static void on_refresh_failure_gated(uint64_t auth_gen, AsyncJob *job,
+                                     uint64_t job_gen, AuthFailureClass fail) {
+    AuthRefreshConfig cfg = auth_refresh_default_config();
+    bool wipe = false;
+    bool failed = false;
+    bool retrying = false;
+    int attempt = 0;
+    {
+        std::lock_guard<std::mutex> lk(g_st_mu);
+        if (!auth_gen_current_locked(auth_gen) ||
+            (job && (job->cancelled() || !job->current(job_gen))))
+            return;
+        auth_refresh_on_failure(&g_refresh, auth_mono_ms(), fail, 5000, cfg);
+        if (auth_refresh_should_wipe(fail)) {
+            zero_secrets();
+            g_ms_expires_at = 0;
+            g_ms_expires_in = 0;
+            wipe_mem(g_st.profile_name, sizeof(g_st.profile_name));
+            wipe_mem(g_st.profile_id, sizeof(g_st.profile_id));
+            clear_code_display_locked();
+            g_st.state = AUTH_ERROR;
+            snprintf(g_st.message, sizeof(g_st.message),
+                     "Sign-in expired. Sign in again.");
+            wipe = true;
+        } else if (g_refresh.phase == AUTH_REFRESH_FAILED) {
+            // Preserve the old saved account and refresh token on transient failures.
+            g_st.state = AUTH_ERROR;
+            snprintf(g_st.message, sizeof(g_st.message),
+                     "Could not refresh sign-in. Check network and try again.");
+            failed = true;
+        } else {
+            if (g_st.state != AUTH_WAITING)
+                snprintf(g_st.message, sizeof(g_st.message),
+                         "Could not refresh sign-in; retrying...");
+            retrying = true;
+            attempt = g_refresh.attempt;
+        }
+    }
+    if (wipe) {
         if (unlink(ACCOUNT_PATH) == 0)
             logf("saved account cleared (sign-in required)");
-        wipe_mem(g_st.profile_name, sizeof(g_st.profile_name));
-        wipe_mem(g_st.profile_id, sizeof(g_st.profile_id));
-        clear_code_display();
-        g_st.state = AUTH_ERROR;
-        snprintf(g_st.message, sizeof(g_st.message), "Sign-in expired. Sign in again.");
         logf("token refresh rejected: sign-in required");
-    } else if (g_refresh.phase == AUTH_REFRESH_FAILED) {
-        // Preserve the old saved account and refresh token on transient failures.
-        g_st.state = AUTH_ERROR;
-        snprintf(g_st.message, sizeof(g_st.message),
-                 "Could not refresh sign-in. Check network and try again.");
+    } else if (failed) {
         logf("token refresh failed after retries; saved account preserved");
-    } else {
-        if (g_st.state != AUTH_WAITING)
-            snprintf(g_st.message, sizeof(g_st.message),
-                     "Could not refresh sign-in; retrying...");
-        logf("token refresh failed; retry %d scheduled", g_refresh.attempt);
+    } else if (retrying) {
+        logf("token refresh failed; retry %d scheduled", attempt);
     }
 }
 
-bool auth_refresh_pending(void) {
-    auth_refresh_tick(&g_refresh, auth_mono_ms());
-    return g_refresh.phase == AUTH_REFRESH_DUE;
-}
-
-bool auth_refresh_step(void) {
+// Performs one refresh attempt after the state has been claimed IN_FLIGHT.
+// Caller holds g_ops_mu.
+static bool refresh_after_claim(uint64_t auth_gen, AsyncJob *job, uint64_t job_gen) {
     AuthRefreshConfig cfg = auth_refresh_default_config();
-    if (!auth_refresh_begin(&g_refresh)) return false;
     if (!g_client_id[0] || !g_ms_refresh[0]) {
         logf("token refresh unavailable (missing client_id or refresh token)");
-        on_refresh_failure(AUTH_FAIL_FATAL);
+        on_refresh_failure_gated(auth_gen, job, job_gen, AUTH_FAIL_FATAL);
         return false;
     }
 
@@ -685,60 +973,103 @@ bool auth_refresh_step(void) {
 
     char *resp = NULL;
     int st = 0, err = 0;
-    int rc = call_api(true, URL_TOKEN, g_form, "application/x-www-form-urlencoded",
-                      NULL, &resp, &st, &err);
+    int rc = call_api(true, URL_TOKEN, g_form,
+                      "application/x-www-form-urlencoded", NULL, &resp, &st, &err);
     wipe_mem(g_form, sizeof(g_form));
+    if (auth_aborted(auth_gen, job, job_gen)) {
+        free_secret(resp);
+        zero_secrets();
+        return false;
+    }
 
     if (rc == 0) {
-        char new_access[sizeof(g_ms_access)];
-        char new_refresh[sizeof(g_ms_refresh)];
-        wipe_mem(new_access, sizeof(new_access));
-        wipe_mem(new_refresh, sizeof(new_refresh));
+        char *new_access = (char *)malloc(sizeof(g_ms_access));
+        char *new_refresh = (char *)malloc(sizeof(g_ms_refresh));
+        if (!new_access || !new_refresh) {
+            free(new_access);
+            free(new_refresh);
+            free_secret(resp);
+            logf("token refresh parse failed");
+            on_refresh_failure_gated(auth_gen, job, job_gen, AUTH_FAIL_RETRY);
+            return false;
+        }
+        wipe_mem(new_access, sizeof(g_ms_access));
+        wipe_mem(new_refresh, sizeof(g_ms_refresh));
         int expires = 0;
-        bool ok = oauth_token_parse(resp, new_access, sizeof(new_access),
-                                    new_refresh, sizeof(new_refresh), &expires);
+        bool ok = oauth_token_parse(resp, new_access, sizeof(g_ms_access),
+                                    new_refresh, sizeof(g_ms_refresh), &expires);
         free_secret(resp);
         resp = NULL;
         if (!ok) {
-            wipe_mem(new_access, sizeof(new_access));
-            wipe_mem(new_refresh, sizeof(new_refresh));
+            wipe_mem(new_access, sizeof(g_ms_access));
+            wipe_mem(new_refresh, sizeof(g_ms_refresh));
+            free(new_access);
+            free(new_refresh);
             logf("token refresh parse failed");
-            on_refresh_failure(AUTH_FAIL_RETRY);
+            on_refresh_failure_gated(auth_gen, job, job_gen, AUTH_FAIL_RETRY);
             return false;
         }
         wipe_mem(g_ms_access, sizeof(g_ms_access));
         wipe_mem(g_ms_refresh, sizeof(g_ms_refresh));
         memcpy(g_ms_access, new_access, sizeof(g_ms_access));
         memcpy(g_ms_refresh, new_refresh, sizeof(g_ms_refresh));
-        wipe_mem(new_access, sizeof(new_access));
-        wipe_mem(new_refresh, sizeof(new_refresh));
+        wipe_mem(new_access, sizeof(g_ms_access));
+        wipe_mem(new_refresh, sizeof(g_ms_refresh));
+        free(new_access);
+        free(new_refresh);
 
         int exp_s = expires > 0 ? expires : 0;
-        uint64_t issued_wall = auth_wall_s();
-        uint64_t exp_at = issued_wall + (uint64_t)exp_s;
+        uint64_t exp_at = auth_wall_s() + (uint64_t)exp_s;
         logf("microsoft token refreshed (expires=%ds)", exp_s);
 
         char cerr[256] = "";
-        if (!run_mc_chain(cerr, sizeof(cerr))) {
+        char name[64] = "";
+        char id[64] = "";
+        bool aborted = false;
+        if (!run_mc_chain(cerr, sizeof(cerr), name, sizeof(name), id, sizeof(id),
+                          auth_gen, job, job_gen, &aborted)) {
+            if (aborted) {
+                zero_secrets();
+                return false;
+            }
             logf("token refresh chain failed: %s", cerr);
             zero_transient_secrets();
-            on_refresh_failure(AUTH_FAIL_RETRY);
+            on_refresh_failure_gated(auth_gen, job, job_gen, AUTH_FAIL_RETRY);
             return false;
         }
-        if (!save_account(g_mc_access, g_ms_refresh, exp_at, exp_s)) {
+        if (auth_aborted(auth_gen, job, job_gen)) {
+            zero_secrets();
+            return false;
+        }
+        if (!save_account(name, id, g_mc_access, g_ms_refresh, exp_at, exp_s)) {
             logf("token refresh save failed");
             zero_transient_secrets();
-            on_refresh_failure(AUTH_FAIL_RETRY);
+            on_refresh_failure_gated(auth_gen, job, job_gen, AUTH_FAIL_RETRY);
             return false;
         }
-        g_ms_expires_at = exp_at;
-        g_ms_expires_in = exp_s;
+        bool current = false;
+        {
+            std::lock_guard<std::mutex> lk(g_st_mu);
+            if (auth_gen_current_locked(auth_gen) &&
+                !(job && (job->cancelled() || !job->current(job_gen)))) {
+                snprintf(g_st.profile_name, sizeof(g_st.profile_name), "%s", name);
+                snprintf(g_st.profile_id, sizeof(g_st.profile_id), "%s", id);
+                g_ms_expires_at = exp_at;
+                g_ms_expires_in = exp_s;
+                clear_code_display_locked();
+                g_st.state = AUTH_DONE;
+                g_st.message[0] = '\0';
+                auth_refresh_on_success(&g_refresh, auth_mono_ms(),
+                                        (uint64_t)exp_s, cfg);
+                current = true;
+            }
+        }
+        if (!current) {
+            zero_secrets();
+            return false;
+        }
         zero_transient_secrets();
-        clear_code_display();
-        g_st.state = AUTH_DONE;
-        g_st.message[0] = '\0';
-        auth_refresh_on_success(&g_refresh, auth_mono_ms(), (uint64_t)exp_s, cfg);
-        logf("account refreshed for %s", g_st.profile_name);
+        logf("account refreshed for %s", name);
         return true;
     }
 
@@ -755,12 +1086,87 @@ bool auth_refresh_step(void) {
         logf("token refresh failed http=%d err=0x%08x", st, (unsigned)err);
     }
     free_secret(resp);
-    on_refresh_failure(fail);
+    on_refresh_failure_gated(auth_gen, job, job_gen, fail);
     return false;
 }
 
+static void refresh_worker(AsyncJob &job, uint64_t job_gen, uint64_t auth_gen) {
+    std::lock_guard<std::mutex> ops_lock(g_ops_mu);
+    bool claimed = false;
+    {
+        std::lock_guard<std::mutex> lk(g_st_mu);
+        if (auth_gen_current_locked(auth_gen) &&
+            !job.cancelled() && job.current(job_gen) &&
+            g_st.state != AUTH_WAITING && !g_signin_pending) {
+            claimed = auth_refresh_begin(&g_refresh);
+        }
+    }
+    if (!claimed) {
+        if (auth_aborted(auth_gen, &job, job_gen)) zero_secrets();
+        return;
+    }
+    refresh_after_claim(auth_gen, &job, job_gen);
+}
+
+bool auth_refresh_pending(void) {
+    std::lock_guard<std::mutex> lk(g_st_mu);
+    auth_refresh_tick(&g_refresh, auth_mono_ms());
+    return g_refresh.phase == AUTH_REFRESH_DUE;
+}
+
+bool auth_refresh_step(void) {
+    std::lock_guard<std::mutex> ops_lock(g_ops_mu);
+    uint64_t auth_gen = 0;
+    bool claimed = false;
+    {
+        std::lock_guard<std::mutex> lk(g_st_mu);
+        auth_gen = g_auth_gen;
+        if (g_st.state == AUTH_WAITING || g_signin_pending) return false;
+        claimed = auth_refresh_begin(&g_refresh);
+    }
+    if (!claimed) return false;
+    return refresh_after_claim(auth_gen, NULL, 0);
+}
+
+void auth_shutdown(void) {
+    {
+        std::lock_guard<std::mutex> lk(g_st_mu);
+        g_auth_gen++;
+        g_signin_pending = false;
+        if (g_st.state == AUTH_WAITING) {
+            g_st.state = AUTH_IDLE;
+            clear_code_display_locked();
+            snprintf(g_st.message, sizeof(g_st.message), "Sign-in cancelled.");
+        }
+    }
+    g_signin_job.stop();
+    g_refresh_job.stop();
+    {
+        std::lock_guard<std::mutex> ops(g_ops_mu);
+        zero_secrets();
+    }
+    {
+        std::lock_guard<std::mutex> lk(g_st_mu);
+        // Tokens were cleared from memory; a later process relaunch reloads
+        // account.json and reschedules refresh from persisted expiry.
+        g_refresh.phase = AUTH_REFRESH_IDLE;
+        g_refresh.sign_in_required = false;
+        g_refresh.attempt = 0;
+    }
+}
+
+void auth_snapshot(AuthStatus *out) {
+    if (!out) return;
+    std::lock_guard<std::mutex> lk(g_st_mu);
+    *out = g_st;
+}
+
+// Legacy pointer accessor for UI-thread callers; the returned pointer is a
+// snapshot refreshed on each call and must not be retained across threads.
 const AuthStatus *auth_status(void) {
-    return &g_st;
+    static AuthStatus snapshot;
+    auth_snapshot(&snapshot);
+    return &snapshot;
 }
 
 // Offline account mode
@@ -902,7 +1308,10 @@ bool auth_offline_rename(const char *name, char *err, size_t err_sz) {
     }
     snprintf(g_offline_name, sizeof(g_offline_name), "%s", clean);
     snprintf(g_offline_id, sizeof(g_offline_id), "%s", id);
-    snprintf(g_st.offline_name, sizeof(g_st.offline_name), "%s", clean);
+    {
+        std::lock_guard<std::mutex> lk(g_st_mu);
+        snprintf(g_st.offline_name, sizeof(g_st.offline_name), "%s", clean);
+    }
     logf("offline profile renamed to %s", clean);
     return true;
 }
@@ -956,6 +1365,7 @@ bool auth_load_offline_profile(McAccount *out) {
     if (ok) {
         snprintf(g_offline_name, sizeof(g_offline_name), "%s", out->name);
         snprintf(g_offline_id, sizeof(g_offline_id), "%s", out->id);
+        std::lock_guard<std::mutex> lk(g_st_mu);
         snprintf(g_st.offline_name, sizeof(g_st.offline_name), "%s", out->name);
     } else {
         mc_account_clear(out);

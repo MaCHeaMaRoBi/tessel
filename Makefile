@@ -36,8 +36,8 @@ LDFLAGS    := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr \
 
 JNI_INC    := /usr/lib/jvm/java-25-openjdk/include
 
-OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/http_policy.o $(INTDIR)/auth.o \
-              $(INTDIR)/auth_codec.o $(INTDIR)/auth_refresh.o $(INTDIR)/sha1.o $(INTDIR)/mc_version.o \
+OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/http_policy.o $(INTDIR)/async_job.o \
+              $(INTDIR)/auth.o $(INTDIR)/auth_codec.o $(INTDIR)/auth_refresh.o $(INTDIR)/sha1.o $(INTDIR)/mc_version.o \
               $(INTDIR)/mc_download.o $(INTDIR)/mc_install.o $(INTDIR)/cJSON.o $(INTDIR)/graphics.o \
               $(INTDIR)/text_render.o $(INTDIR)/controls.o $(INTDIR)/profiles.o \
               $(INTDIR)/diagnostics.o $(INTDIR)/launcher_ime.o $(INTDIR)/natives_sync.o \
@@ -153,14 +153,17 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_controls \
 		tests/controls_test.cpp src/controls.cpp
 	./$(INTDIR)/test_controls
-	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_profiles \
-		tests/profiles_test.cpp src/profiles.cpp src/mc_install.cpp src/mc_version.cpp \
-		src/http_policy.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
+	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_profiles \
+		tests/profiles_test.cpp src/profiles.cpp src/mc_install.cpp src/async_job.cpp \
+		src/mc_version.cpp src/http_policy.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_profiles
-	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_install_marker \
-		tests/install_marker_test.cpp src/mc_install.cpp src/mc_version.cpp \
+	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_install_marker \
+		tests/install_marker_test.cpp src/mc_install.cpp src/async_job.cpp src/mc_version.cpp \
 		src/http_policy.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_install_marker
+	clang++ -std=c++17 -Wall -Wextra -Isrc -pthread -o $(INTDIR)/test_async_job \
+		tests/async_job_test.cpp src/async_job.cpp
+	./$(INTDIR)/test_async_job
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_http_policy \
 		tests/http_policy_test.cpp src/http_policy.cpp
 	./$(INTDIR)/test_http_policy

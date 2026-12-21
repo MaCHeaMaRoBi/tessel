@@ -27,11 +27,20 @@ struct InstallStatus {
 // and prepares the job. Returns 0 on success; on failure sets INST_ERROR.
 int install_begin(const McVersion *v);
 
-// Advances one file per call. Returns 1 while busy, 2 on the call that
-// transitions to done/error, 0 when idle or already finished.
+// Polls the background install worker. Returns 1 while busy, 2 once on the
+// transition to done/error, 0 when idle or already finished.
 int install_tick(void);
 
 bool install_busy(void);
+// Copies a consistent status snapshot for the UI thread.
+void install_snapshot(InstallStatus *out);
+
+// Cooperative cancel / cancel-and-join hooks. install_stop() may block until an
+// in-flight HTTP request completes; call before launching or tearing down.
+void install_cancel(void);
+void install_stop(void);
+
+// Legacy UI-thread accessor (copies into a static snapshot).
 const InstallStatus *install_status(void);
 
 // Install completion marker ------------------------------------------------

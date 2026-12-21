@@ -25,6 +25,7 @@
 #include "text_render.h"
 #include <cstdlib>
 #include "log.h"
+#include "async_job.h"
 #include "http.h"
 #include "auth.h"
 #include "mc_version.h"
@@ -81,19 +82,37 @@ static int g_manifest_version_count = 0;
 static bool g_versions_loaded = false;
 static bool g_versions_filtered = false;
 
-static int load_manifest_versions(char *err, size_t err_sz) {
-    int n = 0;
-    if (versions_load(g_manifest_versions, MAX_LOADED_VERSIONS, &n, err, err_sz) != 0)
-        return -1;
-    if (n < 0) n = 0;
-    if (n > MAX_LOADED_VERSIONS) n = MAX_LOADED_VERSIONS;
-    g_manifest_version_count = n;
-    for (int i = 0; i < n; i++) g_versions[i] = g_manifest_versions[i];
-    g_version_count = n;
-    g_versions_loaded = true;
-    g_versions_filtered = false;
-    return 0;
-}
+// Background job state. Worker-written result fields are only read by the UI
+// thread after AsyncJob::poll() observes completion (acquire/release).
+static bool g_pending_manifest_play = false;
+static char g_pending_play_version[64] = "";
+static bool g_pending_play_offline = false;
+
+static AsyncJob g_manifest_job;
+static int g_manifest_job_count = 0;
+static bool g_manifest_job_ok = false;
+static char g_manifest_job_err[160] = "";
+static bool g_manifest_active = false;
+
+static AsyncJob g_download_job;
+static McVersion g_download_version;
+static char g_download_err[160] = "";
+static int g_download_rc = -1;
+static bool g_download_active = false;
+static bool g_download_auto_launch = false;
+static bool g_download_offline = false;
+
+static AsyncJob g_check_job;
+static char g_check_version[64] = "";
+static char g_check_profile[64] = "";
+static bool g_check_installed = false;
+static bool g_check_active = false;
+static bool g_check_offline = false;
+
+static AsyncJob g_net_job;
+static char g_net_result[256] = "";
+static int g_net_rc = -1;
+static bool g_net_active = false;
 
 static void filter_versions_for_ui(void) {
     if (g_versions_filtered) return;
@@ -106,21 +125,12 @@ static void filter_versions_for_ui(void) {
     g_versions_filtered = true;
 }
 
-static int find_manifest_version(const char *id, McVersion *out, char *err, size_t err_sz) {
-    if (!g_versions_loaded) {
-        if (load_manifest_versions(err, err_sz) != 0)
-            return -1;
-    }
+static int find_manifest_version(const char *id, McVersion *out) {
+    if (!g_versions_loaded) return -1;
     for (int i = 0; i < g_manifest_version_count; i++) {
         if (strcmp(g_manifest_versions[i].id, id) == 0) { *out = g_manifest_versions[i]; return 1; }
     }
     return 0;
-}
-
-static bool version_files_present(const char *version_id) {
-    // Marker-backed install check; migrates a complete legacy layout by
-    // verifying required file sizes and writing the marker on first use.
-    return mc_install_version_installed("/data/tessel", version_id);
 }
 
 static const char PROFILE_CFG[] = "/data/tessel/launch_profiles.cfg";
@@ -323,22 +333,53 @@ struct Input {
     }
 };
 
-static void net_test(char *status, size_t status_sz) {
-    static const char *URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
-    int st = 0, err = 0;
-    size_t bytes = 0;
+static const char NET_TEST_URL[] =
+    "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 
-    snprintf(status, status_sz, "Testing network...");
-    logf("net test -> %s", URL);
-
-    int rc = http_get(URL, "/data/tessel/net_test.json", &st, &bytes, &err);
-    if (rc == 0) {
-        snprintf(status, status_sz, "Network OK - HTTP %d, %u bytes", st, (unsigned)bytes);
-    } else {
-        snprintf(status, status_sz, "Network FAIL - HTTP %d, err 0x%08x, %u bytes",
-                 st, (unsigned)err, (unsigned)bytes);
+static void start_net_test(char *status, size_t status_sz) {
+    if (g_net_active) {
+        snprintf(status, status_sz, "Testing network...");
+        return;
     }
-    logf("net test rc=%d %s", rc, status);
+    g_net_job.poll();
+    if (g_net_job.active()) {
+        snprintf(status, status_sz, "Testing network...");
+        return;
+    }
+    g_net_rc = -1;
+    g_net_result[0] = '\0';
+    g_net_active = true;
+    snprintf(status, status_sz, "Testing network...");
+    logf("net test -> %s", NET_TEST_URL);
+    if (!g_net_job.start([](AsyncJob &job, uint64_t gen) {
+            (void)job;
+            (void)gen;
+            int st = 0, err = 0;
+            size_t bytes = 0;
+            int rc = http_get(NET_TEST_URL, "/data/tessel/net_test.json",
+                              &st, &bytes, &err);
+            g_net_rc = rc;
+            if (rc == 0) {
+                snprintf(g_net_result, sizeof(g_net_result),
+                         "Network OK - HTTP %d, %u bytes", st, (unsigned)bytes);
+            } else {
+                snprintf(g_net_result, sizeof(g_net_result),
+                         "Network FAIL - HTTP %d, err 0x%08x, %u bytes",
+                         st, (unsigned)err, (unsigned)bytes);
+            }
+        })) {
+        g_net_active = false;
+        snprintf(status, status_sz, "Network FAIL - could not start test");
+    }
+}
+
+static void poll_net_test(char *status, size_t status_sz) {
+    if (!g_net_active) return;
+    g_net_job.poll();
+    if (g_net_job.running()) return;
+    g_net_active = false;
+    snprintf(status, status_sz, "%s", g_net_result);
+    logf("net test rc=%d %s", g_net_rc, g_net_result);
 }
 
 // Reads assetIndex.id or LWJGL version from
@@ -476,6 +517,23 @@ static int run_jvm(const McLaunchSpec *spec, const char *game_dir, char *err, si
                    jargv.data(), (int)jargv.size(), err, (int)err_sz);
 }
 
+// Cancel and join every background worker before loading account/profile files
+// or tearing down Scene2D for the JVM. Stop may wait for an in-flight network
+// call to hit its HTTP timeout; workers never outlive the launcher UI.
+static void stop_all_background_jobs(void) {
+    g_manifest_job.stop();
+    g_download_job.stop();
+    g_check_job.stop();
+    g_net_job.stop();
+    g_manifest_active = false;
+    g_download_active = false;
+    g_check_active = false;
+    g_net_active = false;
+    g_pending_manifest_play = false;
+    install_stop();
+    auth_shutdown();
+}
+
 static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D **scene_ptr,
                                LauncherUI *ui, char *status, size_t status_sz) {
     McAccount acct;
@@ -490,10 +548,12 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
     } else if (!profiles_game_dir(ap, launch_game_dir, sizeof(launch_game_dir))) {
         ok = false;
         snprintf(err, sizeof(err), "profile game folder invalid");
-    } else if (!offline) {
+    }
+    if (ok) stop_all_background_jobs();
+    if (ok && !offline) {
         ok = mc_account_load("/data/tessel/account.json", &acct, err, sizeof(err));
         if (ok) ok = prepare_launch(ap, &acct, false, &spec, err, sizeof(err));
-    } else {
+    } else if (ok) {
         ok = auth_load_offline_profile(&acct);
         if (!ok && !err[0]) snprintf(err, sizeof(err), "offline profile not loaded");
         if (ok) ok = prepare_launch(ap, &acct, true, &spec, err, sizeof(err));
@@ -547,6 +607,183 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
     // Fresh-process relaunch (the JVM is one-shot); clean "exit" and _exit(0)
     // remain as fallbacks inside the helper.
     tessel_return_to_launcher_or_exit(jrc);
+}
+
+static bool start_client_download(const McVersion *v, bool auto_launch, bool offline);
+
+static bool start_manifest_load(void) {
+    if (g_manifest_active) return true;
+    g_manifest_job.poll();
+    if (g_manifest_job.active()) return false;
+    g_manifest_job_ok = false;
+    g_manifest_job_count = 0;
+    g_manifest_job_err[0] = '\0';
+    g_manifest_active = true;
+    if (!g_manifest_job.start([](AsyncJob &job, uint64_t gen) {
+            (void)job;
+            (void)gen;
+            int n = 0;
+            char err[160] = "";
+            int rc = versions_load(g_manifest_versions, MAX_LOADED_VERSIONS,
+                                   &n, err, sizeof(err));
+            g_manifest_job_ok = (rc == 0);
+            g_manifest_job_count = n;
+            snprintf(g_manifest_job_err, sizeof(g_manifest_job_err), "%s", err);
+        })) {
+        g_manifest_active = false;
+        return false;
+    }
+    return true;
+}
+
+static void poll_manifest(char *status, size_t status_sz) {
+    if (!g_manifest_active) return;
+    g_manifest_job.poll();
+    if (g_manifest_job.running()) return;
+    g_manifest_active = false;
+    if (!g_manifest_job_ok) {
+        const char *e = g_manifest_job_err[0] ? g_manifest_job_err : "Network error";
+        if (g_pending_manifest_play) {
+            g_pending_manifest_play = false;
+            snprintf(status, status_sz, "Play: %s", e);
+        } else {
+            snprintf(status, status_sz, "Versions: %s", e);
+        }
+        return;
+    }
+    int n = g_manifest_job_count;
+    if (n < 0) n = 0;
+    if (n > MAX_LOADED_VERSIONS) n = MAX_LOADED_VERSIONS;
+    g_manifest_version_count = n;
+    for (int i = 0; i < n; i++) g_versions[i] = g_manifest_versions[i];
+    g_version_count = n;
+    g_versions_loaded = true;
+    g_versions_filtered = false;
+    filter_versions_for_ui();
+    if (g_pending_manifest_play) {
+        char vid[64];
+        snprintf(vid, sizeof(vid), "%s", g_pending_play_version);
+        bool offline = g_pending_play_offline;
+        g_pending_manifest_play = false;
+        McVersion mv;
+        int frc = find_manifest_version(vid, &mv);
+        if (frc != 1) {
+            snprintf(status, status_sz, "Play: version not found in Mojang manifest");
+            return;
+        }
+        if (!start_client_download(&mv, true, offline)) {
+            snprintf(status, status_sz, "Install in progress, please wait...");
+            return;
+        }
+        snprintf(status, status_sz, "Downloading client.jar for %s...", vid);
+        return;
+    }
+    snprintf(status, status_sz, "Loaded %d versions (snapshots hidden)",
+             g_version_count);
+}
+
+static bool start_client_download(const McVersion *v, bool auto_launch, bool offline) {
+    if (!v) return false;
+    g_download_job.poll();
+    if (g_download_active || g_download_job.active() || install_busy() ||
+        g_check_active) {
+        return false;
+    }
+    g_download_version = *v;
+    g_download_err[0] = '\0';
+    g_download_rc = -1;
+    g_download_auto_launch = auto_launch;
+    g_download_offline = offline;
+    g_download_active = true;
+    logf("download version %s", v->id);
+    if (!g_download_job.start([](AsyncJob &job, uint64_t gen) {
+            (void)job;
+            (void)gen;
+            g_download_rc = client_download(&g_download_version, g_download_err,
+                                            sizeof(g_download_err));
+        })) {
+        g_download_active = false;
+        return false;
+    }
+    return true;
+}
+
+static void poll_download(char *status, size_t status_sz,
+                          bool *auto_launch_pending, bool *auto_launch_offline) {
+    if (!g_download_active) return;
+    g_download_job.poll();
+    if (g_download_job.running()) return;
+    g_download_active = false;
+    if (g_download_rc != 0) {
+        const char *e = g_download_err[0] ? g_download_err : "download failed";
+        logf("download error: %s", e);
+        snprintf(status, status_sz, "Download failed: %s", e);
+        return;
+    }
+    int irc = install_begin(&g_download_version);
+    InstallStatus tmp;
+    install_snapshot(&tmp);
+    if (irc == 0) {
+        snprintf(status, status_sz, "%s",
+                 tmp.message[0] ? tmp.message : "Installing...");
+        if (g_download_auto_launch) {
+            *auto_launch_pending = true;
+            *auto_launch_offline = g_download_offline;
+        }
+    } else {
+        snprintf(status, status_sz, "%s",
+                 tmp.message[0] ? tmp.message : "Install failed to start.");
+    }
+}
+
+static void request_auto_install(const char *version_id, bool offline,
+                                 char *status, size_t status_sz) {
+    snprintf(status, status_sz, "Preparing Minecraft %s...", version_id);
+    if (!g_versions_loaded) {
+        snprintf(g_pending_play_version, sizeof(g_pending_play_version),
+                 "%s", version_id);
+        g_pending_play_offline = offline;
+        g_pending_manifest_play = true;
+        if (!g_manifest_active) {
+            if (!start_manifest_load()) {
+                g_pending_manifest_play = false;
+                snprintf(status, status_sz, "Play: could not start version list load");
+            }
+        }
+        return;
+    }
+    McVersion mv;
+    int frc = find_manifest_version(version_id, &mv);
+    if (frc != 1) {
+        snprintf(status, status_sz, "Play: %s",
+                 frc < 0 ? "version list not loaded"
+                         : "version not found in Mojang manifest");
+        return;
+    }
+    if (!start_client_download(&mv, true, offline)) {
+        snprintf(status, status_sz, "Install in progress, please wait...");
+        return;
+    }
+    snprintf(status, status_sz, "Downloading client.jar for %s...", version_id);
+}
+
+static void poll_installed_check(Input *in, FT_Face *face, Scene2D **scene_ptr,
+                                 LauncherUI *ui, char *status, size_t status_sz) {
+    if (!g_check_active) return;
+    g_check_job.poll();
+    if (g_check_job.running()) return;
+    g_check_active = false;
+    bool installed = g_check_installed;
+    bool offline = g_check_offline;
+    char vid[64], prof[64];
+    snprintf(vid, sizeof(vid), "%s", g_check_version);
+    snprintf(prof, sizeof(prof), "%s", g_check_profile);
+    if (installed) {
+        launch_profile_now(offline, in, face, scene_ptr, ui, status, status_sz);
+        return;
+    }
+    logf("auto install for play: profile=%s version=%s", prof, vid);
+    request_auto_install(vid, offline, status, status_sz);
 }
 
 int main(void) {
@@ -630,15 +867,21 @@ int main(void) {
     char status[256] = "D-pad or left stick to move, Cross to select, Circle to go back.";
     bool auto_launch_pending = false;
     bool auto_launch_offline = false;
+    AuthStatus auth_view;
+    InstallStatus install_view;
 
     int frameID = 0;
     for (;;) {
         if (frameID < 3) logf("frame %d start", frameID);
         auth_tick();
+        poll_net_test(status, sizeof(status));
+        poll_manifest(status, sizeof(status));
+        poll_download(status, sizeof(status), &auto_launch_pending, &auto_launch_offline);
         int itick = install_tick();
         if (itick != 0) {
-            snprintf(status, sizeof(status), "%s", install_status()->message);
-            if (install_status()->phase == INST_DONE) {
+            install_snapshot(&install_view);
+            snprintf(status, sizeof(status), "%s", install_view.message);
+            if (install_view.phase == INST_DONE) {
                 int old_profile_count = g_profiles.count;
                 bool added = profiles_sync_and_save();
                 if (page == P_PROFILES) {
@@ -648,8 +891,7 @@ int main(void) {
                     if (sel > g_profiles.count) sel = g_profiles.count;
                     if (sel < 0) sel = 0;
                 }
-                const InstallStatus *isd = install_status();
-                int pi = profiles_find_version(&g_profiles, isd->version_id);
+                int pi = profiles_find_version(&g_profiles, install_view.version_id);
                 if (pi >= 0) {
                     profiles_set_active(&g_profiles, pi);
                     profiles_save(PROFILE_CFG, &g_profiles);
@@ -657,28 +899,30 @@ int main(void) {
                 if (added) {
                     char combined[256];
                     snprintf(combined, sizeof(combined),
-                             "%s Profile '%s' added.", status, isd->version_id);
+                             "%s Profile '%s' added.", status, install_view.version_id);
                     snprintf(status, sizeof(status), "%s", combined);
                 }
                 if (auto_launch_pending) {
                     auto_launch_pending = false;
                     logf("auto launch after install: version=%s offline=%d",
-                         isd->version_id, auto_launch_offline ? 1 : 0);
+                         install_view.version_id, auto_launch_offline ? 1 : 0);
                     launch_profile_now(auto_launch_offline, &in, &face, &scene, &ui,
                                        status, sizeof(status));
                 }
-            } else if (install_status()->phase == INST_ERROR) {
+            } else if (install_view.phase == INST_ERROR) {
                 auto_launch_pending = false;
             }
         }
+        poll_installed_check(&in, &face, &scene, &ui, status, sizeof(status));
         bool ime_busy = ime.active();
         if (ime_busy) {
             if (ime.tick()) {
                 if (ime.accepted()) {
                     char rerr[160] = "";
                     if (auth_offline_rename(ime.result(), rerr, sizeof(rerr))) {
+                        auth_snapshot(&auth_view);
                         snprintf(status, sizeof(status), "Offline account renamed to %s",
-                                 auth_status()->offline_name);
+                                 auth_view.offline_name);
                     } else {
                         snprintf(status, sizeof(status), "Rename failed: %s", rerr);
                     }
@@ -724,21 +968,16 @@ int main(void) {
                 logf("back to home");
             }
         } else if (in.cross) {
-            if (install_busy()) {
+            if (install_busy() || g_download_active || g_check_active) {
                 snprintf(status, sizeof(status), "Install in progress, please wait...");
                 goto drawn;
             }
             if (page == P_VERSIONS && sel < g_version_count) {
-                char err[160];
-                logf("download version %s", g_versions[sel].id);
-                snprintf(status, sizeof(status), "Downloading client.jar for %s...", g_versions[sel].id);
-                int drc = client_download(&g_versions[sel], err, sizeof(err));
-                if (drc == 0) {
-                    install_begin(&g_versions[sel]);
-                    snprintf(status, sizeof(status), "%s", install_status()->message);
+                if (!start_client_download(&g_versions[sel], false, false)) {
+                    snprintf(status, sizeof(status), "Install in progress, please wait...");
                 } else {
-                    logf("download error: %s", err);
-                    snprintf(status, sizeof(status), "Download failed: %s", err);
+                    snprintf(status, sizeof(status), "Downloading client.jar for %s...",
+                             g_versions[sel].id);
                 }
                 goto drawn;
             }
@@ -765,33 +1004,35 @@ int main(void) {
             logf("activate %s", item_label(page, sel, label, sizeof(label)));
             if (a == A_PLAY || a == A_OFFLINE) {
                 const LaunchProfile *ap = profiles_active(&g_profiles);
-                if (ap && !version_files_present(ap->version)) {
-                    McVersion mv;
-                    char verr[160] = "";
-                    logf("auto install for play: profile=%s version=%s",
-                         ap->name, ap->version);
-                    snprintf(status, sizeof(status), "Preparing Minecraft %s...", ap->version);
-                    int frc = find_manifest_version(ap->version, &mv, verr, sizeof(verr));
-                    if (frc != 1) {
-                        snprintf(status, sizeof(status), "Play: %s",
-                                 frc < 0 ? verr : "version not found in Mojang manifest");
-                    } else {
-                        int drc = client_download(&mv, verr, sizeof(verr));
-                        if (drc != 0) {
-                            snprintf(status, sizeof(status), "Download failed: %s", verr);
-                        } else if (install_begin(&mv) != 0) {
-                            snprintf(status, sizeof(status), "%s", install_status()->message);
-                        } else {
-                            auto_launch_pending = true;
-                            auto_launch_offline = (a == A_OFFLINE);
-                            snprintf(status, sizeof(status), "%s",
-                                     install_status()->message);
-                        }
+                if (ap) {
+                    // Check the install marker/layout on a worker (legacy
+                    // migration may verify thousands of files); the result
+                    // launches directly or enters the auto-install path.
+                    g_check_job.poll();
+                    if (g_check_job.active()) {
+                        snprintf(status, sizeof(status), "Play: please wait...");
+                        goto drawn;
                     }
-                    goto drawn;
+                    snprintf(g_check_version, sizeof(g_check_version), "%s", ap->version);
+                    snprintf(g_check_profile, sizeof(g_check_profile), "%s", ap->name);
+                    g_check_installed = false;
+                    g_check_offline = (a == A_OFFLINE);
+                    g_check_active = true;
+                    snprintf(status, sizeof(status), "Preparing Minecraft %s...", ap->version);
+                    if (!g_check_job.start([](AsyncJob &job, uint64_t gen) {
+                            (void)job;
+                            (void)gen;
+                            g_check_installed =
+                                mc_install_version_installed("/data/tessel", g_check_version);
+                        })) {
+                        g_check_active = false;
+                        snprintf(status, sizeof(status), "Play: could not start install check");
+                    }
+                } else {
+                    launch_profile_now(a == A_OFFLINE, &in, &face, &scene, &ui,
+                                       status, sizeof(status));
                 }
-                launch_profile_now(a == A_OFFLINE, &in, &face, &scene, &ui,
-                                   status, sizeof(status));
+                goto drawn;
             } else switch (a) {
                 case A_RENAME_OFFLINE: {
                     in.stop();
@@ -809,9 +1050,9 @@ int main(void) {
                             sceKernelUsleep(10000);
                         }
                     }
-                    const AuthStatus *as = auth_status();
-                    const char *cur = (as && as->offline_name[0])
-                        ? as->offline_name : "OfflinePlayer";
+                    auth_snapshot(&auth_view);
+                    const char *cur = auth_view.offline_name[0]
+                        ? auth_view.offline_name : "OfflinePlayer";
                     logf("ime: opening offline rename dialog (current=%s)", cur);
                     if (!ime.open("Offline account name",
                                   "1-16 letters, numbers or _", cur, 16, uid)) {
@@ -834,11 +1075,11 @@ int main(void) {
                     break;
                 case A_OPEN_ACCOUNTS: page = P_ACCOUNTS; sel = 0; break;
                 case A_OPEN_VERSIONS:
-                    if (!g_versions_loaded) {
-                        char verr[160];
+                    if (!g_versions_loaded && !g_manifest_active) {
                         snprintf(status, sizeof(status), "Loading version list...");
-                        if (load_manifest_versions(verr, sizeof(verr)) != 0) {
-                            snprintf(status, sizeof(status), "Versions: %s", verr);
+                        if (!start_manifest_load()) {
+                            snprintf(status, sizeof(status),
+                                     "Versions: could not start version list load");
                         }
                     }
                     if (g_versions_loaded) {
@@ -889,7 +1130,7 @@ int main(void) {
                     }
                     break;
                 case A_SIGNIN: auth_begin(); break;
-                case A_NETTEST: net_test(status, sizeof(status)); break;
+                case A_NETTEST: start_net_test(status, sizeof(status)); break;
                 case A_BACK:
                     if (page == P_CONTROLS) { page = P_SETTINGS; sel = 1; }
                     else { page = P_HOME; sel = 0; }
@@ -900,6 +1141,8 @@ int main(void) {
         }
 
 drawn:
+        auth_snapshot(&auth_view);
+        install_snapshot(&install_view);
         UiModel model;
         model.page = page;
         model.sel = sel;
@@ -907,9 +1150,9 @@ drawn:
         model.versions = g_versions;
         model.version_count = g_version_count;
         model.versions_loaded = g_versions_loaded;
-        model.auth = auth_status();
+        model.auth = &auth_view;
         model.install_busy = install_busy();
-        model.install = install_status();
+        model.install = &install_view;
         model.status = status;
         model.controls = &controls;
         model.profiles = &g_profiles;
