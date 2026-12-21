@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <sys/stat.h>
 
 int main(void) {
     const char *path = "/tmp/tessel_diagnostics_test.cfg";
@@ -16,6 +17,8 @@ int main(void) {
     assert(d.verbose_logs == 1);
     assert(std::strcmp(diagnostics_value(&d), "On") == 0);
     assert(diagnostics_save(path, &d));
+    struct stat dst;
+    assert(stat(path, &dst) == 0 && (dst.st_mode & 0777) == 0644);
 
     DiagnosticsSettings r;
     assert(diagnostics_load(path, &r));

@@ -1,4 +1,5 @@
 #include "profiles.h"
+#include "fs_util.h"
 #include "mc_install.h"
 #include "mc_version.h"
 
@@ -160,10 +161,15 @@ bool profiles_load(const char *path, ProfileStore *s) {
 
 bool profiles_save(const char *path, const ProfileStore *s) {
     if (!path || !path[0] || !s || s->count <= 0) return false;
-    char tmp[512];
-    if (snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= (int)sizeof(tmp)) return false;
-    FILE *f = fopen(tmp, "wb");
-    if (!f) return false;
+    char tmp[560];
+    int tfd = tessel_open_atomic_temp(path, tmp, sizeof(tmp), 0644);
+    if (tfd < 0) return false;
+    FILE *f = fdopen(tfd, "wb");
+    if (!f) {
+        close(tfd);
+        unlink(tmp);
+        return false;
+    }
     int ai = (s->active >= 0 && s->active < s->count) ? s->active : 0;
     bool ok = fprintf(f, "active=%s\n", s->items[ai].name) > 0;
     for (int i = 0; ok && i < s->count; i++) {

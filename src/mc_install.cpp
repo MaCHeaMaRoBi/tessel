@@ -1,4 +1,5 @@
 #include "mc_install.h"
+#include "fs_util.h"
 #include "http.h"
 #include "http_policy.h"
 #include "log.h"
@@ -171,14 +172,18 @@ static void fsync_parent_dir(const char *path) {
 }
 
 bool mc_install_marker_write(const char *data_root, const char *version_id) {
-    char path[640], tmp[648], expected[256];
+    char path[640], tmp[704], expected[256];
     if (!install_marker_path(data_root, version_id, path, sizeof(path))) return false;
     int elen = install_marker_expected(version_id, expected, sizeof(expected));
     if (elen < 0) return false;
-    int tn = snprintf(tmp, sizeof(tmp), "%s.tmp", path);
-    if (tn <= 0 || (size_t)tn >= sizeof(tmp)) return false;
-    FILE *f = fopen(tmp, "wb");
-    if (!f) return false;
+    int fd = tessel_open_atomic_temp(path, tmp, sizeof(tmp), 0644);
+    if (fd < 0) return false;
+    FILE *f = fdopen(fd, "wb");
+    if (!f) {
+        close(fd);
+        unlink(tmp);
+        return false;
+    }
     bool ok = fwrite(expected, 1, (size_t)elen, f) == (size_t)elen;
     if (fflush(f) != 0) ok = false;
     if (ok && fsync(fileno(f)) != 0) ok = false;
@@ -396,11 +401,11 @@ static void mkdir_parents(const char *file_path) {
     for (char *p = dir + 1; *p; p++) {
         if (*p == '/') {
             *p = '\0';
-            mkdir(dir, 0777);
+            mkdir(dir, 0755);
             *p = '/';
         }
     }
-    mkdir(dir, 0777);
+    mkdir(dir, 0755);
 }
 
 static void sweep_temp_dir(const char *dir, int depth) {
@@ -592,7 +597,7 @@ static int install_step(void) {
             fail("Asset index path too long.");
             return 2;
         }
-        mkdir(dir, 0777);
+        mkdir(dir, 0755);
         if (!ensure_file(path, g_ai.url, g_ai.sha1, g_ai.size)) {
             fail("Asset index download failed.");
             return 2;

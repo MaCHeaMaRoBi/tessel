@@ -11,6 +11,8 @@
 #include <stdio.h>
 #include <sys/types.h>
 
+#include "tessel_diag.h"
+
 #define WX_GRANULE 0x4000u
 #define WX_MAX_SLOTS 128
 #define WX_LOG_PATH "/data/tessel/jit.log"
@@ -24,6 +26,7 @@ static WxSlot g_slots[WX_MAX_SLOTS];
 static volatile int g_lock;
 
 static void wx_log(const char *fmt, ...) {
+    if (!tessel_diag_verbose_enabled()) return;
     char b[256];
     va_list ap;
     va_start(ap, fmt);
@@ -31,7 +34,7 @@ static void wx_log(const char *fmt, ...) {
     va_end(ap);
     if (n <= 0) return;
     if (n > (int)sizeof b) n = (int)sizeof b;
-    int fd = sceKernelOpen(WX_LOG_PATH, 0x1 | 0x8 | 0x200, 0666);
+    int fd = sceKernelOpen(WX_LOG_PATH, 0x1 | 0x8 | 0x200, 0644);
     if (fd >= 0) {
         sceKernelWrite(fd, b, (size_t)n);
         sceKernelClose(fd);

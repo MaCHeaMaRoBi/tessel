@@ -8,6 +8,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "tessel_diag.h"
+
 static char g_version[] = "tessel-tinyfd";
 static char g_needs[] = "";
 static char g_response[] = "";
@@ -17,6 +19,7 @@ static int g_win_utf8;
 static int g_force_console;
 
 static void tlog(const char *fmt, ...) {
+    if (!tessel_diag_verbose_enabled()) return;
     char b[384];
     va_list ap;
     va_start(ap, fmt);
@@ -24,7 +27,7 @@ static void tlog(const char *fmt, ...) {
     va_end(ap);
     if (n <= 0) return;
     if (n > (int)sizeof b) n = (int)sizeof b;
-    int fd = sceKernelOpen("/data/tessel/glfw.log", 0x1 | 0x8 | 0x200, 0666);
+    int fd = sceKernelOpen("/data/tessel/glfw.log", 0x1 | 0x8 | 0x200, 0644);
     if (fd >= 0) {
         sceKernelWrite(fd, b, (size_t)n);
         sceKernelClose(fd);

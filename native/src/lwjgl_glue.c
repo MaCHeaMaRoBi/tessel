@@ -7,6 +7,8 @@
 #include <jni.h>
 #include <orbis/libkernel.h>
 
+#include "tessel_diag.h"
+
 #ifndef RTLD_NOLOAD
 #define RTLD_NOLOAD 0x4
 #endif
@@ -35,6 +37,7 @@ static glue_mod mods[64];
 static volatile int mods_lock;
 
 static void glue_log(const char *fmt, ...) {
+    if (!tessel_diag_verbose_enabled()) return;
     char buf[384];
     va_list ap;
     va_start(ap, fmt);
@@ -42,7 +45,7 @@ static void glue_log(const char *fmt, ...) {
     va_end(ap);
     if (n <= 0) return;
     if (n > (int)sizeof(buf)) n = (int)sizeof(buf);
-    int32_t fd = sceKernelOpen("/data/tessel/dlopen.log", 0x1 | 0x8 | 0x200, 0666);
+    int32_t fd = sceKernelOpen("/data/tessel/dlopen.log", 0x1 | 0x8 | 0x200, 0644);
     if (fd >= 0) {
         sceKernelWrite(fd, buf, (size_t)n);
         sceKernelClose(fd);
@@ -57,8 +60,12 @@ static void run_contract(int32_t mod, const char *filename) {
     void *p;
     glue_log("contract[%s] start\n", filename);
     if (sceKernelDlsym(mod, "orbis_set_debug_log", &p) == 0 && p) {
-        glue_log("contract[%s] set_debug_log\n", filename);
-        ((SimpleFn)p)("/data/tessel/jvm-native.log");
+        int dbg = sceKernelOpen("/data/tessel/jvm_native_debug", 0, 0);
+        if (dbg >= 0) {
+            sceKernelClose(dbg);
+            glue_log("contract[%s] set_debug_log\n", filename);
+            ((SimpleFn)p)("/data/tessel/jvm-native.log");
+        }
     }
     if (sceKernelDlsym(mod, "orbis_configure_runtime_v2", &p) == 0 && p) {
         glue_log("contract[%s] configure\n", filename);

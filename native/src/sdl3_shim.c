@@ -23,13 +23,12 @@
 #include <string.h>
 #include <time.h>
 
+#include "tessel_diag.h"
+
 #define SLOG_PATH "/data/tessel/sdl.log"
 #define O_WRONLY 1
 #define O_APPEND 0x8
 #define O_CREAT 0x200
-
-static int g_diag_loaded;
-static int g_diag_verbose;
 
 /* Optional verbose native logging, controlled by /data/tessel/diagnostics.cfg
  * (launcher Settings -> Diagnostic logging). Off by default for normal play. */
@@ -71,47 +70,12 @@ static void load_runtime_env(void) {
     }
 }
 
-static bool diag_verbose_enabled(void) {
-    if (g_diag_loaded) return g_diag_verbose != 0;
-    g_diag_loaded = 1;
-    int fd = sceKernelOpen("/data/tessel/diagnostics.cfg", 0, 0);
-    if (fd < 0) return false;
-    char buf[512];
-    size_t n = sceKernelRead(fd, buf, sizeof(buf) - 1);
-    sceKernelClose(fd);
-    if (n == 0 || n >= sizeof(buf)) return false;
-    buf[n] = '\0';
-    char *line = buf;
-    while (line && *line) {
-        char *end = line;
-        while (*end && *end != '\n' && *end != '\r') end++;
-        char saved = *end;
-        *end = '\0';
-        char *p = line;
-        while (*p == ' ' || *p == '\t') p++;
-        if (strncmp(p, "verbose_logs", 12) == 0) {
-            char *q = p + 12;
-            while (*q == ' ' || *q == '\t') q++;
-            if (*q == '=') {
-                q++;
-                while (*q == ' ' || *q == '\t') q++;
-                if (*q == '1' || *q == 'o' || *q == 'O' || *q == 't' ||
-                    *q == 'T' || *q == 'y' || *q == 'Y')
-                    g_diag_verbose = 1;
-            }
-        }
-        if (!saved) break;
-        line = end + 1;
-    }
-    return g_diag_verbose != 0;
-}
-
 static void slog_write(const char *b, int n) {
     if (n <= 0) return;
-    if (!diag_verbose_enabled()) return;
+    if (!tessel_diag_verbose_enabled()) return;
     if (n > 512) n = 512;
     sceKernelDebugOutText(0, b);
-    int fd = sceKernelOpen(SLOG_PATH, O_WRONLY | O_APPEND | O_CREAT, 0666);
+    int fd = sceKernelOpen(SLOG_PATH, O_WRONLY | O_APPEND | O_CREAT, 0644);
     if (fd >= 0) {
         sceKernelWrite(fd, b, (size_t)n);
         sceKernelClose(fd);
@@ -2189,7 +2153,7 @@ bool SDL_Init(SDL_InitFlags flags) {
     if (!g_start_ns) g_start_ns = mono_ns();
     load_runtime_env();
     orbis_set_log(orbis_slog);
-    if (diag_verbose_enabled()) {
+    if (tessel_diag_verbose_enabled()) {
         setenv("MESA_LOG_FILE", "/data/tessel/mesa.log", 1);
         setenv("MESA_LOG_LEVEL", "info", 0);
     } else {

@@ -1,4 +1,5 @@
 #include "mc_launch.h"
+#include "fs_util.h"
 #include "mc_version.h"
 #include "cJSON.h"
 
@@ -489,13 +490,16 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz) {
             }
         }
 
-        char tmp[512];
-        if (snprintf(tmp, sizeof(tmp), "%s.tessel.tmp", path) >= (int)sizeof(tmp)) {
-            set_err(err, err_sz, "options temp path too long");
+        char tmp[560];
+        int tfd = tessel_open_atomic_temp(path, tmp, sizeof(tmp), 0644);
+        if (tfd < 0) {
+            set_err(err, err_sz, "options temp file unwritable");
             return false;
         }
-        FILE *wf = fopen(tmp, "wb");
+        FILE *wf = fdopen(tfd, "wb");
         if (!wf) {
+            close(tfd);
+            unlink(tmp);
             set_err(err, err_sz, "options temp file unwritable");
             return false;
         }

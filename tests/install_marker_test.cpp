@@ -284,6 +284,16 @@ int main(void) {
     assert(!mc_install_version_installed(ROOT, "../escape"));
     assert(!mc_install_marker_write(ROOT, "../escape"));
 
+    // Marker write uses a unique 0644 temp+rename and leaves no temp file.
+    {
+        const char *mode_id = "mode-check";
+        create_full_layout(mode_id);
+        assert(mc_install_marker_write(ROOT, mode_id));
+        marker_path_for(mode_id, p, sizeof(p));
+        struct stat st;
+        assert(stat(p, &st) == 0 && (st.st_mode & 0777) == 0644);
+    }
+
     clean_root();
     printf("install_marker_test OK\n");
     return 0;

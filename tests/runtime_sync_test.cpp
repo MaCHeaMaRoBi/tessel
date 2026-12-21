@@ -227,6 +227,7 @@ int main(void) {
             snprintf(tp, sizeof(tp), "%s/%s", fdst, tdirs[i]);
             struct stat tst;
             assert(stat(tp, &tst) == 0 && S_ISDIR(tst.st_mode));
+            assert((tst.st_mode & 0777) == 0700);
         }
     }
 

@@ -67,7 +67,8 @@ bool http_failure_keeps_part(int status, int err);
 // Builds `<final_path>.part`; false on buffer overflow or invalid input.
 bool http_part_path(const char *final_path, char *out, size_t out_sz);
 
-// True when a directory entry name is a download temp file (.part or legacy .tmp).
+// True when a directory entry name is a download temp file (.part, legacy
+// .tmp, or unique .tmp.<pid>.<seq> atomic temp).
 bool http_temp_name_is_sweepable(const char *name);
 
 // True when a temp file's mtime is older than max_age_sec at `now`.

@@ -1,4 +1,5 @@
 #include "natives_sync.h"
+#include "fs_util.h"
 
 #include <cerrno>
 #include <cstdio>
@@ -57,11 +58,7 @@ static bool read_stamp(const char *path, char *out, size_t out_sz) {
 }
 
 static bool copy_file(const char *src, const char *dst, char *err, size_t err_sz) {
-    char tmp[512];
-    if (snprintf(tmp, sizeof(tmp), "%s.tmp", dst) >= (int)sizeof(tmp)) {
-        set_err(err, err_sz, "native destination path too long");
-        return false;
-    }
+    char tmp[560];
     FILE *in = fopen(src, "rb");
     if (!in) {
         char msg[160];
@@ -69,8 +66,16 @@ static bool copy_file(const char *src, const char *dst, char *err, size_t err_sz
         set_err(err, err_sz, msg);
         return false;
     }
-    FILE *out = fopen(tmp, "wb");
+    int ofd = tessel_open_atomic_temp(dst, tmp, sizeof(tmp), 0755);
+    if (ofd < 0) {
+        fclose(in);
+        set_err(err, err_sz, "could not write /data/tessel/natives (storage full?)");
+        return false;
+    }
+    FILE *out = fdopen(ofd, "wb");
     if (!out) {
+        close(ofd);
+        unlink(tmp);
         fclose(in);
         set_err(err, err_sz, "could not write /data/tessel/natives (storage full?)");
         return false;
@@ -90,7 +95,6 @@ static bool copy_file(const char *src, const char *dst, char *err, size_t err_sz
         set_err(err, err_sz, "failed writing a native library; storage full?");
         return false;
     }
-    chmod(dst, 0755);
     return true;
 }
 
@@ -187,13 +191,16 @@ int natives_sync_bundle(const char *src_dir, const char *dst_dir,
         if (!copy_file(src, dst, err, err_sz)) return -1;
     }
 
-    char stamp_tmp[520];
-    if (snprintf(stamp_tmp, sizeof(stamp_tmp), "%s.tmp", stamp_path) >= (int)sizeof(stamp_tmp)) {
-        set_err(err, err_sz, "natives stamp path too long");
+    char stamp_tmp[560];
+    int sfd = tessel_open_atomic_temp(stamp_path, stamp_tmp, sizeof(stamp_tmp), 0644);
+    if (sfd < 0) {
+        set_err(err, err_sz, "could not write natives version stamp");
         return -1;
     }
-    FILE *sf = fopen(stamp_tmp, "wb");
+    FILE *sf = fdopen(sfd, "wb");
     if (!sf) {
+        close(sfd);
+        unlink(stamp_tmp);
         set_err(err, err_sz, "could not write natives version stamp");
         return -1;
     }

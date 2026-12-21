@@ -1,4 +1,5 @@
 #include "controls.h"
+#include "fs_util.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -96,10 +97,15 @@ bool controls_load(const char *path, ControlSettings *c) {
 
 bool controls_save(const char *path, const ControlSettings *c) {
     if (!path || !path[0] || !c) return false;
-    char tmp[512];
-    if (snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= (int)sizeof(tmp)) return false;
-    FILE *f = fopen(tmp, "wb");
-    if (!f) return false;
+    char tmp[560];
+    int tfd = tessel_open_atomic_temp(path, tmp, sizeof(tmp), 0644);
+    if (tfd < 0) return false;
+    FILE *f = fdopen(tfd, "wb");
+    if (!f) {
+        close(tfd);
+        unlink(tmp);
+        return false;
+    }
     static const char *look[] = {"low", "normal", "high"};
     static const char *dz[] = {"small", "normal", "large"};
     int look_i = c->look_sensitivity < 0 ? 0 : (c->look_sensitivity > 2 ? 2 : c->look_sensitivity);

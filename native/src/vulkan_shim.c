@@ -18,6 +18,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "tessel_diag.h"
+
 typedef void (*PFN_vkVoidFunction)(void);
 
 extern PFN_vkVoidFunction vk_icdGetInstanceProcAddr(void *instance, const char *pName);
@@ -25,42 +27,12 @@ extern PFN_vkVoidFunction vk_icdGetInstanceProcAddr(void *instance, const char *
 static FILE *g_log;
 static uint64_t g_present_calls;
 static int g_init_state; /* 0 = uninit, 1 = initializing, 2 = done */
-static int g_diag_verbose = -1;
 static volatile int g_log_lock;
 
 /* Optional verbose native logging, controlled by /data/tessel/diagnostics.cfg
  * (launcher Settings -> Diagnostic logging). Off by default for normal play. */
-static int diag_verbose_enabled(void) {
-    int cached = __atomic_load_n(&g_diag_verbose, __ATOMIC_ACQUIRE);
-    if (cached >= 0) return cached;
-    int result = 0;
-    FILE *f = fopen("/data/tessel/diagnostics.cfg", "r");
-    if (f) {
-        char line[256];
-        while (fgets(line, sizeof(line), f)) {
-            char *p = line;
-            while (*p == ' ' || *p == '\t') p++;
-            if (strncmp(p, "verbose_logs", 12) == 0) {
-                char *q = p + 12;
-                while (*q == ' ' || *q == '\t') q++;
-                if (*q == '=') {
-                    q++;
-                    while (*q == ' ' || *q == '\t') q++;
-                    if (*q == '1' || *q == 'o' || *q == 'O' || *q == 't' ||
-                        *q == 'T' || *q == 'y' || *q == 'Y')
-                        result = 1;
-                }
-                break;
-            }
-        }
-        fclose(f);
-    }
-    __atomic_store_n(&g_diag_verbose, result, __ATOMIC_RELEASE);
-    return result;
-}
-
 static void vklog(const char *fmt, ...) {
-    if (!diag_verbose_enabled()) return;
+    if (!tessel_diag_verbose_enabled()) return;
     while (__atomic_test_and_set(&g_log_lock, __ATOMIC_ACQUIRE)) {}
     if (!g_log) g_log = fopen("/data/tessel/vk_shim.log", "a");
     if (g_log) {
@@ -79,7 +51,7 @@ static void shim_init_once(void) {
     int expected = 0;
     if (__atomic_compare_exchange_n(&g_init_state, &expected, 1, 0,
                                     __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-        if (diag_verbose_enabled()) {
+        if (tessel_diag_verbose_enabled()) {
             setenv("MESA_LOG_FILE", "/data/tessel/mesa.log", 1);
             setenv("MESA_LOG_LEVEL", "info", 0);
             vklog("[shim] init: MESA_LOG_FILE=/data/tessel/mesa.log");

@@ -13,6 +13,7 @@
 #include <orbis/libkernel.h>
 #include <orbis/AudioOut.h>
 #include <orbis/UserService.h>
+#include "tessel_diag.h"
 #endif
 
 #define AL_FALSE 0
@@ -161,8 +162,9 @@ static void slog(const char *fmt, ...) {
     if (n <= 0) return;
     if (n >= (int)sizeof b) n = (int)sizeof b - 1;
 #ifndef OPENAL_HOST_TEST
+    if (!tessel_diag_verbose_enabled()) return;
     sceKernelDebugOutText(0, b);
-    int fd = sceKernelOpen(OPENAL_LOG_PATH, O_WRONLY | O_APPEND | O_CREAT, 0666);
+    int fd = sceKernelOpen(OPENAL_LOG_PATH, O_WRONLY | O_APPEND | O_CREAT, 0644);
     if (fd >= 0) {
         sceKernelWrite(fd, b, (size_t)n);
         sceKernelClose(fd);

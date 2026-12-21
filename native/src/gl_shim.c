@@ -10,6 +10,8 @@
 #include <string.h>
 #include <orbis/libkernel.h>
 
+#include "tessel_diag.h"
+
 #define LOG_PATH "/data/tessel/gl.log"
 #define O_WRONLY 0x1
 #define O_APPEND 0x8
@@ -17,48 +19,11 @@
 
 /* Verbose GL tracing is opt-in via /data/tessel/diagnostics.cfg, matching
  * sdl3_shim.c/vulkan_shim.c. Off by default for normal play. */
-static int g_diag_loaded;
-static int g_diag_verbose;
 static int g_log_fd = -1;
 static int g_log_fd_tried;
 
-static int diag_verbose_enabled(void) {
-    if (g_diag_loaded) return g_diag_verbose;
-    g_diag_loaded = 1;
-    int fd = sceKernelOpen("/data/tessel/diagnostics.cfg", 0, 0);
-    if (fd < 0) return 0;
-    char buf[512];
-    size_t n = sceKernelRead(fd, buf, sizeof(buf) - 1);
-    sceKernelClose(fd);
-    if (n == 0 || n >= sizeof(buf)) return 0;
-    buf[n] = '\0';
-    char *line = buf;
-    while (line && *line) {
-        char *end = line;
-        while (*end && *end != '\n' && *end != '\r') end++;
-        char saved = *end;
-        *end = '\0';
-        char *p = line;
-        while (*p == ' ' || *p == '\t') p++;
-        if (strncmp(p, "verbose_logs", 12) == 0) {
-            char *q = p + 12;
-            while (*q == ' ' || *q == '\t') q++;
-            if (*q == '=') {
-                q++;
-                while (*q == ' ' || *q == '\t') q++;
-                if (*q == '1' || *q == 'o' || *q == 'O' || *q == 't' ||
-                    *q == 'T' || *q == 'y' || *q == 'Y')
-                    g_diag_verbose = 1;
-            }
-        }
-        if (!saved) break;
-        line = end + 1;
-    }
-    return g_diag_verbose;
-}
-
 static void glog(const char *fmt, ...) {
-    if (!diag_verbose_enabled()) return;
+    if (!tessel_diag_verbose_enabled()) return;
     char body[256];
     va_list ap;
     va_start(ap, fmt);
@@ -72,7 +37,7 @@ static void glog(const char *fmt, ...) {
     if (n >= (int)sizeof b) n = (int)sizeof b - 1;
     if (g_log_fd < 0 && !g_log_fd_tried) {
         g_log_fd_tried = 1;
-        g_log_fd = sceKernelOpen(LOG_PATH, O_WRONLY | O_APPEND | O_CREAT, 0666);
+        g_log_fd = sceKernelOpen(LOG_PATH, O_WRONLY | O_APPEND | O_CREAT, 0644);
     }
     if (g_log_fd >= 0) sceKernelWrite(g_log_fd, b, (size_t)n);
 }
@@ -582,7 +547,7 @@ static void w_glDeleteVertexArrays(GLsizei_ n, const GLuint_ *a) {
 
 static void *resolve_proc(const char *name) {
     if (!name) return NULL;
-    if (!diag_verbose_enabled()) return raw_proc(name);
+    if (!tessel_diag_verbose_enabled()) return raw_proc(name);
     struct { const char *n; void *p; } table[] = {
         {"glGetString", w_glGetString}, {"glGetError", w_glGetError},
         {"glGetIntegerv", w_glGetIntegerv},

@@ -1,4 +1,5 @@
 #include "diagnostics.h"
+#include "fs_util.h"
 
 #include <cstdio>
 #include <cstring>
@@ -62,10 +63,15 @@ bool diagnostics_load(const char *path, DiagnosticsSettings *d) {
 
 bool diagnostics_save(const char *path, const DiagnosticsSettings *d) {
     if (!path || !path[0] || !d) return false;
-    char tmp[512];
-    if (snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= (int)sizeof(tmp)) return false;
-    FILE *f = fopen(tmp, "wb");
-    if (!f) return false;
+    char tmp[560];
+    int tfd = tessel_open_atomic_temp(path, tmp, sizeof(tmp), 0644);
+    if (tfd < 0) return false;
+    FILE *f = fdopen(tfd, "wb");
+    if (!f) {
+        close(tfd);
+        unlink(tmp);
+        return false;
+    }
     bool ok = fprintf(f, "verbose_logs=%d\n", d->verbose_logs ? 1 : 0) > 0;
     if (fflush(f) != 0) ok = false;
     if (fclose(f) != 0) ok = false;

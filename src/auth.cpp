@@ -1,6 +1,7 @@
 #include "auth.h"
 #include "auth_codec.h"
 #include "auth_refresh.h"
+#include "fs_util.h"
 #include "http.h"
 #include "log.h"
 #include "cJSON.h"
@@ -136,7 +137,7 @@ static void load_settings(void) {
 static void ensure_account_mode(void) {
     struct stat st;
     if (lstat(ACCOUNT_PATH, &st) != 0 || !S_ISREG(st.st_mode)) return;
-    if ((st.st_mode & 07777) != 0600 && chmod(ACCOUNT_PATH, 0600) == 0)
+    if ((tessel_stat_mode_bits(&st) & 07777) != 0600 && chmod(ACCOUNT_PATH, 0600) == 0)
         logf("saved account permissions tightened to 0600");
 }
 
@@ -766,7 +767,6 @@ const AuthStatus *auth_status(void) {
 static const char DEFAULT_OFFLINE_PROFILE_NAME[] = "OfflinePlayer";
 static const char DEFAULT_OFFLINE_UUID[] = "06d83ff4-0129-4a4b-b97c-5c0e8f7d1234";
 static const char OFFLINE_PROFILE_PATH[] = "/data/tessel/profiles/default_offline.json";
-static const char OFFLINE_PROFILE_TMP_PATH[] = "/data/tessel/profiles/default_offline.json.tmp";
 
 static bool g_offline_mode = false;
 static char g_offline_name[64] = "OfflinePlayer";
@@ -785,27 +785,31 @@ static bool write_offline_profile(const char *name, const char *id) {
     cJSON_Delete(root);
     if (!s) return false;
 
-    int fd = open(OFFLINE_PROFILE_TMP_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    char tmp[300];
+    int fd = tessel_open_atomic_temp(OFFLINE_PROFILE_PATH, tmp, sizeof(tmp), 0644);
     if (fd < 0) {
         free(s);
         return false;
     }
-    fchmod(fd, 0644);
     size_t len = strlen(s), off = 0;
     bool ok = true;
     while (off < len) {
         ssize_t w = write(fd, s + off, len - off);
-        if (w <= 0) { ok = false; break; }
+        if (w <= 0) {
+            if (w < 0 && errno == EINTR) continue;
+            ok = false;
+            break;
+        }
         off += (size_t)w;
     }
-    close(fd);
+    if (close(fd) != 0) ok = false;
     free(s);
     if (!ok) {
-        unlink(OFFLINE_PROFILE_TMP_PATH);
+        unlink(tmp);
         return false;
     }
-    if (rename(OFFLINE_PROFILE_TMP_PATH, OFFLINE_PROFILE_PATH) != 0) {
-        unlink(OFFLINE_PROFILE_TMP_PATH);
+    if (rename(tmp, OFFLINE_PROFILE_PATH) != 0) {
+        unlink(tmp);
         return false;
     }
     return true;

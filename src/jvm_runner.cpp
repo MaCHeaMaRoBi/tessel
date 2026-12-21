@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <fcntl.h>
 #include <string>
+#include <sys/stat.h>
 #include <vector>
 
 #include <jni.h>
@@ -40,9 +41,13 @@ int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
     /* Capture native stderr (JVM fatal error reports, LWJGL native
      * diagnostics) at the fd level; it is not part of Java System.err. */
     {
-        int efd = open("/data/tessel/jvm_stderr.log",
-                       O_WRONLY | O_CREAT | O_APPEND, 0666);
+        int flags = O_WRONLY | O_CREAT | O_APPEND;
+#ifdef O_NOFOLLOW
+        flags |= O_NOFOLLOW;
+#endif
+        int efd = open("/data/tessel/jvm_stderr.log", flags, 0644);
         if (efd >= 0) {
+            (void)fchmod(efd, 0644);
             dup2(efd, 2);
             if (efd != 2) close(efd);
         }

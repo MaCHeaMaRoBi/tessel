@@ -255,6 +255,7 @@ bool http_temp_name_is_sweepable(const char *name) {
     size_t n = strlen(name);
     if (n > 5 && strcmp(name + n - 5, ".part") == 0) return true;
     if (n > 4 && strcmp(name + n - 4, ".tmp") == 0) return true; // legacy temp
+    if (strstr(name, ".tmp.") != NULL) return true; // unique atomic temp
     return false;
 }
 

@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <dirent.h>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -144,7 +145,7 @@ int client_download(const McVersion *v, char *err, size_t err_sz) {
         return -1;
     }
 
-    mkdir(VERSIONS_DIR, 0777);
+    mkdir(VERSIONS_DIR, 0755);
     char dir[320], json_path[384], json_tmp[400], jar_tmp[400], jar_path[384];
     int n1 = snprintf(dir, sizeof(dir), "%s/%s", VERSIONS_DIR, v->id);
     int n2 = snprintf(json_path, sizeof(json_path), "%s/%s.json", dir, v->id);
@@ -158,7 +159,7 @@ int client_download(const McVersion *v, char *err, size_t err_sz) {
         set_err(err, err_sz, "Version path too long");
         return -1;
     }
-    if (mkdir(dir, 0777) != 0) {
+    if (mkdir(dir, 0755) != 0) {
         // Already exists is fine; a real problem shows up when writing below.
     }
 
@@ -166,7 +167,18 @@ int client_download(const McVersion *v, char *err, size_t err_sz) {
     // this partial reinstall look complete if writing/downloading fails.
     mc_install_marker_remove("/data/tessel", v->id);
 
-    FILE *jf = fopen(json_tmp, "wb");
+    FILE *jf = NULL;
+    {
+        int flags = O_WRONLY | O_CREAT | O_TRUNC;
+#ifdef O_NOFOLLOW
+        flags |= O_NOFOLLOW;
+#endif
+        int jfd = open(json_tmp, flags, 0644);
+        if (jfd >= 0) {
+            if (fchmod(jfd, 0644) == 0) jf = fdopen(jfd, "wb");
+            if (!jf) close(jfd);
+        }
+    }
     bool wrote = false;
     if (jf) {
         wrote = resp_len > 0 &&

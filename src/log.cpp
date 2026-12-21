@@ -1,8 +1,10 @@
 #include "log.h"
 
+#include <cerrno>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
+#include <fcntl.h>
 #include <mutex>
 #include <sys/stat.h>
 #include <orbis/libkernel.h>
@@ -19,8 +21,18 @@ static void tessel_atexit_log(void) {
 
 void log_init(void) {
     std::lock_guard<std::recursive_mutex> lock(g_log_mutex);
-    mkdir("/data/tessel", 0777);
-    g_log = fopen("/data/tessel/launcher.log", "a");
+    if (mkdir("/data/tessel", 0755) != 0 && errno != EEXIST) {
+        // Existing path: keep it as-is and let the log open below report failure.
+    }
+    int flags = O_WRONLY | O_CREAT | O_APPEND;
+#ifdef O_NOFOLLOW
+    flags |= O_NOFOLLOW;
+#endif
+    int fd = open("/data/tessel/launcher.log", flags, 0644);
+    if (fd >= 0) {
+        if (fchmod(fd, 0644) == 0) g_log = fdopen(fd, "a");
+        if (!g_log) close(fd);
+    }
     atexit(tessel_atexit_log);
     logf("==== launcher start ====");
 }

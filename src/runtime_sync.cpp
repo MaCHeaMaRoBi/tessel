@@ -72,21 +72,22 @@ static bool ensure_tmp_dirs(const char *dst_root, char *err, size_t err_sz) {
             set_err(err, err_sz, "tmp directory path too long");
             return false;
         }
-        if (mkdir(p, 0755) != 0 && errno != EEXIST) {
-            set_err(err, err_sz, "could not create /data/tessel/tmp");
-            return false;
+        if (mkdir(p, 0700) != 0) {
+            if (errno != EEXIST) {
+                set_err(err, err_sz, "could not create /data/tessel/tmp");
+                return false;
+            }
+            // Tighten temp directories created by older launcher versions;
+            // ownership is left untouched.
+            (void)chmod(p, 0700);
         }
     }
     return true;
 }
 
 static bool ensure_jvm_extra(const char *dst_root, char *err, size_t err_sz) {
-    char path[512], tmp[520];
+    char path[512];
     if (snprintf(path, sizeof(path), "%s/jvm_extra.txt", dst_root) >= (int)sizeof(path)) {
-        set_err(err, err_sz, "jvm_extra path too long");
-        return false;
-    }
-    if (snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= (int)sizeof(tmp)) {
         set_err(err, err_sz, "jvm_extra path too long");
         return false;
     }
@@ -132,8 +133,16 @@ static bool ensure_jvm_extra(const char *dst_root, char *err, size_t err_sz) {
         out += required;
         out.push_back('\n');
     }
-    FILE *wf = fopen(tmp, "wb");
+    char tmp[560];
+    int tfd = tessel_open_atomic_temp(path, tmp, sizeof(tmp), 0644);
+    if (tfd < 0) {
+        set_err(err, err_sz, "could not write /data/tessel/jvm_extra.txt");
+        return false;
+    }
+    FILE *wf = fdopen(tfd, "wb");
     if (!wf) {
+        close(tfd);
+        unlink(tmp);
         set_err(err, err_sz, "could not write /data/tessel/jvm_extra.txt");
         return false;
     }
@@ -274,9 +283,8 @@ int runtime_sync_bundle(const char *bundle_path, const char *dst_root,
         }
         for (int i = 0; i < ncrit; i++)
             if (strcmp(rel, CRITICAL_FILES[i]) == 0) seen_critical[i] = true;
-        char full[600], tmp[608];
-        if (snprintf(full, sizeof(full), "%s/%s", dst_root, rel) >= (int)sizeof(full) ||
-            snprintf(tmp, sizeof(tmp), "%s.tmp", full) >= (int)sizeof(tmp)) {
+        char full[600], tmp[656];
+        if (snprintf(full, sizeof(full), "%s/%s", dst_root, rel) >= (int)sizeof(full)) {
             fclose(bin);
             set_err(err, err_sz, "runtime destination path too long");
             return -1;
@@ -286,11 +294,20 @@ int runtime_sync_bundle(const char *bundle_path, const char *dst_root,
             set_err(err, err_sz, "could not create runtime directories");
             return -1;
         }
-        // Extract to a temp file and rename so a failed/truncated extraction
-        // never truncates or removes the previous runtime file.
-        FILE *out = fopen(tmp, "wb");
-        if (!out) {
+        // Extract to a unique temp file and rename so a failed/truncated
+        // extraction never truncates or removes the previous runtime file.
+        int ofd = tessel_open_atomic_temp(
+            full, tmp, sizeof(tmp), runtime_file_needs_exec(rel) ? 0755 : 0644);
+        if (ofd < 0) {
             fclose(bin);
+            set_err(err, err_sz, "could not write runtime file (storage full?)");
+            return -1;
+        }
+        FILE *out = fdopen(ofd, "wb");
+        if (!out) {
+            close(ofd);
+            fclose(bin);
+            unlink(tmp);
             set_err(err, err_sz, "could not write runtime file (storage full?)");
             return -1;
         }
@@ -305,7 +322,6 @@ int runtime_sync_bundle(const char *bundle_path, const char *dst_root,
                                          : "failed extracting runtime (storage full?)");
             return -1;
         }
-        chmod(tmp, runtime_file_needs_exec(rel) ? 0755 : 0644);
         if (rename(tmp, full) != 0) {
             fclose(bin);
             unlink(tmp);
@@ -326,13 +342,16 @@ int runtime_sync_bundle(const char *bundle_path, const char *dst_root,
     }
     if (!ensure_jvm_extra(dst_root, err, err_sz)) return -1;
 
-    char stamp_tmp[520];
-    if (snprintf(stamp_tmp, sizeof(stamp_tmp), "%s.tmp", stamp_path) >= (int)sizeof(stamp_tmp)) {
-        set_err(err, err_sz, "runtime stamp path too long");
+    char stamp_tmp[560];
+    int sfd = tessel_open_atomic_temp(stamp_path, stamp_tmp, sizeof(stamp_tmp), 0644);
+    if (sfd < 0) {
+        set_err(err, err_sz, "could not write runtime version stamp");
         return -1;
     }
-    FILE *sf = fopen(stamp_tmp, "wb");
+    FILE *sf = fdopen(sfd, "wb");
     if (!sf) {
+        close(sfd);
+        unlink(stamp_tmp);
         set_err(err, err_sz, "could not write runtime version stamp");
         return -1;
     }

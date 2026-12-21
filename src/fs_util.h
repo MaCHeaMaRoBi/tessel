@@ -16,8 +16,11 @@
 //    0o300755 for a 0755 file with nlink=1). The low 16 bits are the valid
 //    mode; mask them before any mode test.
 
+#include <cerrno>
 #include <cstdio>
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 static inline unsigned short tessel_stat_mode_bits(const struct stat *st) {
     if (!st) return 0;
@@ -57,6 +60,45 @@ static inline bool tessel_file_size(const char *path, long long *out) {
     if (!ok || sz < 0) return false;
     *out = (long long)sz;
     return true;
+}
+
+// Creates a unique temp file next to final_path using O_CREAT|O_EXCL and
+// fchmod(mode) before any data is written. The caller must close the fd and
+// unlink/rename tmp_out; returns -1 on failure (errno preserved).
+static inline int tessel_open_atomic_temp(const char *final_path, char *tmp_out,
+                                          size_t tmp_sz, unsigned mode) {
+    if (!final_path || !final_path[0] || !tmp_out || tmp_sz == 0) {
+        errno = EINVAL;
+        return -1;
+    }
+    static unsigned seq = 0;
+    for (int tries = 0; tries < 32; tries++) {
+        unsigned n = __atomic_add_fetch(&seq, 1u, __ATOMIC_RELAXED);
+        int len = snprintf(tmp_out, tmp_sz, "%s.tmp.%ld.%u", final_path,
+                           (long)getpid(), n);
+        if (len < 0 || (size_t)len >= tmp_sz) {
+            errno = ENAMETOOLONG;
+            return -1;
+        }
+        int flags = O_WRONLY | O_CREAT | O_EXCL;
+#ifdef O_NOFOLLOW
+        flags |= O_NOFOLLOW;
+#endif
+        int fd = open(tmp_out, flags, (mode_t)mode);
+        if (fd >= 0) {
+            if (fchmod(fd, (mode_t)mode) != 0) {
+                int saved = errno;
+                close(fd);
+                unlink(tmp_out);
+                errno = saved;
+                return -1;
+            }
+            return fd;
+        }
+        if (errno != EEXIST) return -1;
+    }
+    errno = EEXIST;
+    return -1;
 }
 
 #endif

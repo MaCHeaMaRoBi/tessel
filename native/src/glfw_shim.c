@@ -22,10 +22,13 @@ typedef struct VkAllocationCallbacks VkAllocationCallbacks;
 #include <stdlib.h>
 #include <string.h>
 
+#include "tessel_diag.h"
+
 #define GLFW_LOG_PATH "/data/tessel/glfw.log"
 #define SDL3_PATH "/data/tessel/natives/libSDL3.so"
 
 static void flog(const char *fmt, ...) {
+    if (!tessel_diag_verbose_enabled()) return;
     char body[384];
     va_list ap;
     va_start(ap, fmt);
@@ -39,7 +42,7 @@ static void flog(const char *fmt, ...) {
     if (n <= 0) return;
     if (n >= (int)sizeof b) n = (int)sizeof b - 1;
     sceKernelDebugOutText(0, b);
-    int fd = sceKernelOpen(GLFW_LOG_PATH, 0x1 | 0x8 | 0x200, 0666);
+    int fd = sceKernelOpen(GLFW_LOG_PATH, 0x1 | 0x8 | 0x200, 0644);
     if (fd >= 0) {
         sceKernelWrite(fd, b, (size_t)n);
         sceKernelClose(fd);

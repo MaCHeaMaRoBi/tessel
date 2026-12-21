@@ -33,7 +33,7 @@ static void append_dec(char *b, size_t cap, size_t *n, unsigned long v) {
 }
 static void flush_log(const char *b, size_t n) {
     if (!n) return;
-    int fd = sceKernelOpen(CRASH_LOG, 0x1 | 0x8 | 0x200, 0666);
+    int fd = sceKernelOpen(CRASH_LOG, 0x1 | 0x8 | 0x200, 0644);
     if (fd >= 0) {
         sceKernelWrite(fd, b, n);
         sceKernelClose(fd);

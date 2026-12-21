@@ -148,6 +148,7 @@ static void test_temp_policy(void) {
     assert(http_temp_name_is_sweepable("a.part"));
     assert(http_temp_name_is_sweepable("client.jar.tmp"));
     assert(http_temp_name_is_sweepable("abc.json.tmp"));
+    assert(http_temp_name_is_sweepable("26.4.1.json.tmp.1234.7"));
     assert(!http_temp_name_is_sweepable("client.jar"));
     assert(!http_temp_name_is_sweepable(".part"));
     assert(!http_temp_name_is_sweepable(".tmp"));

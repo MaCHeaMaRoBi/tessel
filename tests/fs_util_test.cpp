@@ -64,6 +64,27 @@ int main(void) {
     assert(tessel_is_dir(path));
     assert(!tessel_is_regular(path));
 
+    // Unique atomic temp helper: distinct names, exact modes, real data.
+    char cfg[512], tmp1[512], tmp2[512];
+    snprintf(cfg, sizeof(cfg), "%s/settings.cfg", root);
+    int fd1 = tessel_open_atomic_temp(cfg, tmp1, sizeof(tmp1), 0600);
+    assert(fd1 >= 0);
+    assert(strcmp(tmp1, cfg) != 0);
+    assert(strstr(tmp1, "/settings.cfg.tmp.") != NULL);
+    assert(write(fd1, "a", 1) == 1);
+    assert(close(fd1) == 0);
+    unsigned short tmode = 0;
+    assert(tessel_stat_mode(tmp1, &tmode) && (tmode & 0777) == 0600);
+    int fd2 = tessel_open_atomic_temp(cfg, tmp2, sizeof(tmp2), 0644);
+    assert(fd2 >= 0);
+    assert(strcmp(tmp2, tmp1) != 0);
+    assert(close(fd2) == 0);
+    assert(tessel_stat_mode(tmp2, &tmode) && (tmode & 0777) == 0644);
+    assert(rename(tmp1, cfg) == 0);
+    assert(tessel_is_regular(cfg));
+    unlink(cfg);
+    unlink(tmp2);
+
     // Cleanup.
     snprintf(path, sizeof(path), "%s/empty.bin", root); unlink(path);
     snprintf(path, sizeof(path), "%s/small.bin", root); unlink(path);

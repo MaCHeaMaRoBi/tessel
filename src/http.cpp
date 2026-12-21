@@ -6,7 +6,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <strings.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <orbis/Http.h>
 #include <orbis/Ssl.h>
@@ -350,10 +352,21 @@ int http_get(const char *url, const char *out_path, int *status, size_t *bytes, 
         }
 
         if (out_path) {
-            out = fopen(out_path,
-                        action == HTTP_TRANSFER_APPEND ? "ab" : "wb");
-            if (!out) { local_err = HTTP_ERR_IO; goto done; }
-            total = action == HTTP_TRANSFER_APPEND ? existing_size : 0;
+            bool append = action == HTTP_TRANSFER_APPEND;
+            int flags = O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC);
+#ifdef O_NOFOLLOW
+            flags |= O_NOFOLLOW;
+#endif
+            int ofd = open(out_path, flags, 0644);
+            if (ofd < 0) { local_err = HTTP_ERR_IO; goto done; }
+            if (fchmod(ofd, 0644) != 0) {
+                close(ofd);
+                local_err = HTTP_ERR_IO;
+                goto done;
+            }
+            out = fdopen(ofd, append ? "ab" : "wb");
+            if (!out) { close(ofd); local_err = HTTP_ERR_IO; goto done; }
+            total = append ? existing_size : 0;
         } else {
             total = 0;
         }

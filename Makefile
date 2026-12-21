@@ -176,6 +176,9 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_fs_util \
 		tests/fs_util_test.cpp
 	./$(INTDIR)/test_fs_util
+	clang++ -std=c++17 -Wall -Wextra -Inative/src -o $(INTDIR)/test_native_diag \
+		tests/native_diag_test.cpp
+	./$(INTDIR)/test_native_diag
 	clang -std=c11 -Wall -Wextra -DOPENAL_HOST_TEST -o $(INTDIR)/test_openal \
 		native/src/openal_fake.c -lm
 	./$(INTDIR)/test_openal
