@@ -16,10 +16,12 @@ in `assets/`. For 1.09 (historical) the affected PRXs were rebuilt from the
 fixed native sources and restaged here (SDL3, Vulkan, LWJGL modern + legacy set,
 GL, OpenAL, and JNA). The round-3 native changes below required rebuilt/relinked
 PRXs staged in `assets/` for the 1.10 release (PS4 hardware-confirmed). Round 4
-makes no native PRX source changes; no PRX rebuild/relink or new asset hashes
-are required for package version **1.11** (the hardware-confirmed Round 4
-release), which reuses the staged 1.10 native set. No PRX binaries/assets are
-tracked in git.
+made no native PRX source changes and reused the staged 1.10 native set for the
+1.11 release (hardware-confirmed). Round 5 adds guarded GLFW 3.3+/3.4 and
+TinyFD 3.3+ APIs for five **experimental GLFW native sets**; 17 new PRXs are
+staged flat in `assets/` for package version **1.12** (the host-tested Round 5
+test package, pending PS4 hardware confirmation) while all existing 1.10/1.11
+PRX hashes remain unchanged. No PRX binaries/assets are tracked in git.
 
 ## Source files
 
@@ -29,8 +31,8 @@ tracked in git.
 | `src/sdl_stubs.c` | Generated link-only SDL3 stubs for the remaining LWJGL SDL symbol set (do not hand-edit; edit only if removing symbols implemented in `sdl3_shim.c`) |
 | `src/vulkan_shim.c` | `libvulkan.so.1` loader entry point over Mesa RADV Orbis (`vk_icdGetInstanceProcAddr`): loader-style `vkEnumerateInstanceLayerProperties`, Mesa logging env, present/submit diagnostics |
 | `src/lwjgl_glue.c` | POSIX dlopen/dlsym/dlclose over Orbis modules, LWJGL library-path override (handle/path registry), Orbis JDK PRX contract hooks |
-| `src/glfw_shim.c` | GLFW 3.3 C ABI shim over the libSDL3 PRX, used by legacy LWJGL 3.2.2 clients (1.16.5-era) instead of modern SDL3 bindings; loaded as `libglfw.so` in the per-version legacy native directory |
-| `src/tinyfd_shim.c` | Minimal TinyFileDialogs JNI stub for legacy LWJGL 3.2.2 clients |
+| `src/glfw_shim.c` | GLFW 3.3 C ABI shim over the libSDL3 PRX, used by legacy LWJGL 3.2.2 clients (1.16.5-era) instead of modern SDL3 bindings; loaded as `libglfw.so` in the per-version legacy native directory. Compile-time `TESSEL_GLFW_EXTENDED` adds the GLFW 3.3+/3.4 API subset (`glfwInitAllocator`, `glfwInitVulkanLoader`, `glfwGetCocoaWindow`, title storage/query, `GLFW_NO_API` handling, version reported as 3.4.0) only for the experimental `libglfw340.so` build; the legacy `libglfw322.so` build and behavior remain unchanged |
+| `src/tinyfd_shim.c` | Minimal TinyFileDialogs JNI stub for legacy LWJGL 3.2.2 clients. Compile-time `TESSEL_TINYFD_33` adds the LWJGL 3.3+ `ntinyfd_getGlobalChar`/`getGlobalInt`/`setGlobalInt` JNI surface only for the experimental `liblwjgl_tinyfd33.so` build; the legacy `liblwjgl_tinyfd322.so` build and JNI surface remain unchanged |
 | `src/dyncall_wx_orbis.c` | Orbis executable-memory allocator for legacy dyncall callbacks |
 | `src/orbis_crashlog.c` | Opt-in diagnostic crash logger for the legacy native set (`/data/tessel/crashlog_enable`) |
 | `src/openal_fake.c` | OpenAL 1.1 software mixer over 48 kHz stereo S16 `sceAudioOut`; round 3 adds mono spatial panning, cone attenuation, per-source/global distance models (`AL_EXT_source_distance_model`/`AL_EXT_LINEAR_DISTANCE`), scalar/vector getters, validated API error handling, audio-output pacing/fresh-source fixes and `ALC_SOFT_HRTF` binaural rendering |
@@ -127,8 +129,41 @@ headers) as `libglfw322.so`. `glfw_shim.c` resolves SDL3 symbols at runtime from
 (with `glXGetProcAddress` aliases), `libopenal.so`, and `libjnidispatch.so`.
 The legacy set is included in package/launcher 1.07+ and rebuilt for 1.09;
 1.16.5 menu/world are supported with the native fixes and bundled legacy set
-(hardware-confirmed in 1.09); other LWJGL versions are outside the verified
-scope.
+(hardware-confirmed in 1.09). The 1.10/1.11 staged binaries are unchanged in
+Round 5. Round 5 adds experimental GLFW sets under separate directories for
+other exact LWJGL 3 families (below); those are pending PS4 hardware
+confirmation, and remaining LWJGL 2/unknown/ambiguous families stay
+unsupported.
+
+### Experimental GLFW native sets (`natives-lwjgl/3.1.6`, `3.2.1`, `3.3.1`, `3.3.2`, `3.3.3`)
+
+These five sets are **experimental and pending PS4 hardware confirmation**
+(test package 1.12). `natives_sync_bundle()` treats them as additive optional
+sets: each is copied only when all of its unique probe assets are present in
+`/app0/assets/`, an absent optional set is skipped cleanly, and a partially
+staged set fails loudly. Modern SDL3 and legacy 3.2.2 remain required.
+`natives_set_ready()` verifies every destination file for the selected plan; the
+launcher refuses to launch/download `client.jar` if the set is incomplete.
+
+| Plan/family | Minecraft range | Destination directory | Source assets → destination names |
+| --- | --- | --- | --- |
+| LWJGL 3.1.6 | 1.13–1.13.2 | `/data/tessel/natives-lwjgl/3.1.6/` | `liblwjgl316.so`→`liblwjgl.so`, `liblwjgl_opengl316.so`→`liblwjgl_opengl.so`, `liblwjgl_stb316.so`→`liblwjgl_stb.so`, existing `libglfw322.so`→`libglfw.so`, existing `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` (no tinyfd/freetype) |
+| LWJGL 3.2.1 | 1.14–1.14.2 | `/data/tessel/natives-lwjgl/3.2.1/` | `liblwjgl321.so`→`liblwjgl.so`, `liblwjgl_opengl321.so`→`liblwjgl_opengl.so`, `liblwjgl_stb321.so`→`liblwjgl_stb.so`, existing `libglfw322.so`→`libglfw.so`, existing `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` (no tinyfd/freetype) |
+| LWJGL 3.3.1 | 1.19–1.20.1 | `/data/tessel/natives-lwjgl/3.3.1/` | `liblwjgl331.so`, `liblwjgl_opengl331.so`, `liblwjgl_stb331.so`, `libglfw340.so`→`libglfw.so`, `liblwjgl_tinyfd33.so`→`liblwjgl_tinyfd.so`, existing `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` |
+| LWJGL 3.3.2 | 1.20.2–1.20.4 | `/data/tessel/natives-lwjgl/3.3.2/` | `liblwjgl332.so`, `liblwjgl_opengl332.so`, `liblwjgl_stb332.so`, `libglfw340.so`, `liblwjgl_tinyfd33.so`, existing `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` |
+| LWJGL 3.3.3 | 1.20.5–1.21.11 and matching snapshots | `/data/tessel/natives-lwjgl/3.3.3/` | `liblwjgl333.so`, `liblwjgl_opengl333.so`, `liblwjgl_stb333.so`, `libglfw340.so`, `liblwjgl_tinyfd33.so`, existing `libfreetype.so`, `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` |
+
+The LWJGL cores/opengl/stb PRXs for 3.1.6/3.2.1/3.3.1/3.3.2/3.3.3 are built
+externally from the corresponding LWJGL source tags with the project's
+`lwjgl_glue.c`/dyncall setup (see `THIRD_PARTY_NOTICES.md`). `libglfw340.so` is
+built from `native/src/glfw_shim.c` with `-DTESSEL_GLFW_EXTENDED` (against host
+SDL3/GLFW headers); `liblwjgl_tinyfd33.so` is built from
+`native/src/tinyfd_shim.c` with `-DTESSEL_TINYFD_33`. Do not rebuild the legacy
+`libglfw322.so`/`liblwjgl_tinyfd322.so` with those macros; the 1.10/1.11 legacy
+assets are unchanged. All 17 new assets are staged flat in `assets/` (see
+`Makefile` `NATIVE_NAMES`) for packaging. Launcher-side native selection and
+plan-aware OpenGL backend behavior live in `src/mc_version.cpp` /
+`src/natives_sync.cpp` / `src/mc_launch.cpp`.
 
 ## PS4 keyboard (IME) notes
 
@@ -269,6 +304,49 @@ resource pack manager, profile play stats/settings backup, optional Fabric API
 installer and the version compatibility sweep). The 1.11 release is
 hardware-confirmed on PS4. There are no new native PRX hashes for Round 4.
 
+## Round 5 (1.12 test package, pending PS4 hardware confirmation)
+
+Round 5 adds guarded API surface in `native/src/glfw_shim.c` and
+`native/src/tinyfd_shim.c` (see source table and experimental sets above), and
+stages 17 new PRXs in `assets/` for the five experimental GLFW families. The
+existing 1.10/1.11 PRXs (`libSDL3.so`, `libvulkan.so.1`, modern LWJGL set,
+`libopenal.so`, `libGL.so.1`, `libjnidispatch.so`, `libshaderc.so`,
+`libspirv-cross.so`, `libfreetype.so`, `liblwjgl_vma.so`, legacy 3.2.2 set,
+`libglfw322.so`, `liblwjgl_tinyfd322.so`, etc.) are unchanged byte-for-byte;
+their hashes remain as recorded in `HANDOFF.md`. No native changes touch
+`libSDL3.so`, Vulkan/Mesa, OpenAL, GL, JNA, TLS/contract or diagnostics code in
+Round 5.
+
+Staged Round 5 assets (flat in `assets/`, hashes verified from the current
+worktree; **test package pending PS4 hardware confirmation**):
+
+| Asset | SHA-256 | Used by |
+| --- | --- | --- |
+| `liblwjgl316.so` | `285135cdb12f5fe4b8c4f7f71e62eb8dd0a5ab591dd7cf12db127ebf78ffb26d` | 3.1.6 core |
+| `liblwjgl_opengl316.so` | `73eb3f7e53842875c00bf687c19d64a09ca085bf926d64386873a160efc4f7b8` | 3.1.6 opengl |
+| `liblwjgl_stb316.so` | `817db9a6316a8a3c30c6e142dbea30766e756c497de39bd63168b558b38ce002` | 3.1.6 stb |
+| `liblwjgl321.so` | `830e90b489695fcdc5dc34c153859dcbc0a20dc00a429a70aa0c4c172e65824f` | 3.2.1 core |
+| `liblwjgl_opengl321.so` | `d565d6e8c8e6d21aa626d35e1eb487dd7e4861e4f6c91f86ebe69c243775ca45` | 3.2.1 opengl |
+| `liblwjgl_stb321.so` | `255f79a2406770dfdce78a134291a0d0f2380b65a7d20113e3992c8f5f154474` | 3.2.1 stb |
+| `liblwjgl331.so` | `702509d23060a891c20bab2cdde85641f5b31a5b4b3e3dbaf280b2ca86b1f98d` | 3.3.1 core |
+| `liblwjgl_opengl331.so` | `aa53efe3c8594047a33348aaaa90264d542296a610de6439943e4ee751574978` | 3.3.1 opengl |
+| `liblwjgl_stb331.so` | `40a4dacdbc8236987fdda7495eba3f1a35ee083796cb22dea678575f4ae6d227` | 3.3.1 stb |
+| `liblwjgl332.so` | `135142d7e7fcabfa8edc2778fb7c6afb167b3f99c7efc7bb3656529992d1ed53` | 3.3.2 core |
+| `liblwjgl_opengl332.so` | `4029ffccbdd6b51635e96d12d864a6a9413ecc9c99ed200d1ac9f0477beac2d4` | 3.3.2 opengl |
+| `liblwjgl_stb332.so` | `438d69de78b02a63b62d8201cdcd81d159024465354396df112f9fc75225b314` | 3.3.2 stb |
+| `liblwjgl333.so` | `6d4bbe74f2810fc16b723c6e064b22b160240875e993d463ecbdb0062d9f55ea` | 3.3.3 core |
+| `liblwjgl_opengl333.so` | `85484fb07f6b87ba424d4ffe91b42e10929d7fb1d5df690cca836d6a23ae58f2` | 3.3.3 opengl |
+| `liblwjgl_stb333.so` | `d5423fcfb86d4bb25dbb05f3fab7ddcb209fef8da49df123e45b32f2cd860fb1` | 3.3.3 stb |
+| `libglfw340.so` | `f8d09f667cd13086a64953dbc7bb4d25d52d86a124de7b2e582f298835c14601` | 3.3.1/3.3.2/3.3.3 `libglfw.so` |
+| `liblwjgl_tinyfd33.so` | `00e53a5fc99c93f260d13c1cdb65342eed0a9ac8c9d5a94c4580ce7fc2d716e2` | 3.3.1/3.3.2/3.3.3 `liblwjgl_tinyfd.so` |
+
+`create-gp4` does not auto-create directories under `assets/`; keep all staged
+PRXs flat. The 1.12 package version stamp makes `natives_sync` copy the modern
+and legacy sets into their existing directories and populate the experimental
+directories when those staged assets are present. The experimental GLFW
+families remain pending PS4 hardware confirmation, as does the What's new /
+profile colors / world hash and safety backup behavior in the launcher.
+
 Launcher-side platform note from Round 4: the world manager's free-space probe
 lives in `src/disk_space.{cpp,h}` (not a native PRX). On PS4 it uses raw syscall
 instructions (`fstatfs` 397, `getfsstat` 395, `statfs` 396 fallbacks) and parses
@@ -302,13 +380,17 @@ ENOSYS stub. Host builds use POSIX `statvfs`, and the pure parser is covered by
   build including 3D panning/cone/API checks, installer fsync/marker/
   negative-cache/background SHA-1 verification fixtures, HTTP policy including
   Fabric allowlist, Fabric codec/profile parsing, optional Fabric API
-  metadata/version/URL checks, per-profile RAM/JVM/rename/delete/tombstones and
-  play stats, settings backup allowlist/roundtrip/rollback, screenshots
-  list/fit, resource pack listing/options toggle/backup, crash report
-  redaction/load/marker, world `level.dat` parsing, world listing/backup/
-  restore/delete and PS4 statfs parser, background world manager progress/
-  cancel/stop, real-metadata version compatibility sweep, auth
-  refresh/backoff, relaunch decision table, async worker cancellation/
-  generation, `fs_util.h` atomic temp/stat helpers, `tests/musl_libc_abi.py`
-  (toolchain-gated) and `tests/version_check_test.py` +
-  `tools/check_version.py` (CI parity).
+  metadata/version/URL checks, per-profile RAM/JVM/rename/delete/tombstones,
+  play stats and profile colors, settings backup allowlist/
+  roundtrip/rollback (including `profile.color`), What's new notes/state and
+  once-per-upgrade decisions, screenshots list/fit, resource pack
+  listing/options toggle/backup, crash report redaction/load/marker, world
+  `level.dat` parsing, v2 world backup hash manifests/`files.sha1`/restore
+  verification, automatic safety backups before restore/delete, legacy v1
+  warnings, PS4 statfs parser, background world manager progress/cancel/stop,
+  real-metadata version compatibility sweep and experimental GLFW native-plan
+  classification/directories, native-set sync/readiness, plan-aware OpenGL vs
+  Vulkan options profile, auth refresh/backoff, relaunch decision table, async
+  worker cancellation/generation, `fs_util.h` atomic temp/stat helpers,
+  `tests/musl_libc_abi.py` (toolchain-gated) and
+  `tests/version_check_test.py` + `tools/check_version.py` (CI parity).

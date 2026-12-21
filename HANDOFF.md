@@ -5,15 +5,17 @@ PS4 Slim FW 9.00, GoldHEN 2.4b18.14. Own C/C++/C shim code only; no unlicensed
 code/binaries, no DRM or ownership bypasses, no kernel work; game files only from
 Mojang official servers.
 
-`main` is the active branch (the old `native-vulkan` branch was removed). The
-`version-compat` work, released round-2 hardening, released round-3 work and
-Round 4 are merged into `main` (the `round4` branch was fast-forward merged and
-deleted). The current launcher/package version is **1.11** (Round 4 release,
-hardware-confirmed on PS4; released as **v1.11**, SHA-256
-`906d58ac6a5ed283c5151a8fa0dec948da809a32cb0d261b73cedba01fb0dc26`). The
-previous release is **v1.10** (hardware-confirmed on PS4; the `round3` branch
-was fast-forward merged into `main` and deleted). The release before that was
-**v1.09**.
+`main` holds the released, hardware-confirmed **v1.11** package (the old
+`native-vulkan` branch was removed; `version-compat`, round-2 hardening,
+round-3 work and Round 4 are merged into `main`, and `round4` was
+fast-forward merged and deleted). The current launcher/package version is **1.12**
+— the **Round 5 test package on branch `round5`**, host-tested with
+`make test`/`make check-version` but **not merged/pushed/released and pending
+PS4 hardware confirmation** (no package hash yet). The latest released,
+hardware-confirmed package is **v1.11** (Round 4; SHA-256
+`906d58ac6a5ed283c5151a8fa0dec948da809a32cb0d261b73cedba01fb0dc26`); the
+previous releases are **v1.10** (hardware-confirmed, `round3` merged/deleted)
+and **v1.09**.
 
 Round 2 (relaunch, non-blocking workers, auth refresh, HTTP hardening, PS4
 file/stat ABI helpers, fsync/negative caching, legacy log gating and the 1.16.5
@@ -27,7 +29,10 @@ released as **v1.10**; `make test` (including `tools/check_version.py` for
 resource pack manager, profile play stats/settings backup, optional Fabric API
 installer, version compatibility sweep) is merged into `main` at **1.11**,
 hardware-confirmed on PS4 and released as **v1.11** with `make test` and
-`make check-version` passing; it has no native PRX changes.
+`make check-version` passing; it had no native PRX changes. Round 5 is
+integrated on branch `round5` at **1.12** (host-tested test package only; see
+Round 5 below) and has 17 new staged experimental GLFW/TinyFD PRXs plus
+launcher/world/polish changes; it is pending PS4 hardware confirmation.
 
 ## Tessel repository / deployment status
 
@@ -479,9 +484,12 @@ released package across all 27 files).
   `26.1`/`26.2`) and LWJGL 2 (`1.7.10`/`1.12.2` and older) are explicitly
   unsupported categories (logged main-set fallback). Duplicate base-artifact
   counts and Linux native-artifact
-  counts across releases are pinned. Verified scope remains 26.x modern SDL3
-  (hardware-confirmed 26.4.1/26.3) and the 1.16.5-era LWJGL 3.2.2 legacy set
-  (hardware-confirmed 1.16.5); other versions are outside verified scope.
+  counts across releases are pinned. Verified scope at 1.11 remained 26.x
+  modern SDL3 (hardware-confirmed 26.4.1/26.3) and the 1.16.5-era LWJGL 3.2.2
+  legacy set (hardware-confirmed 1.16.5); other versions were outside verified
+  scope. Round 5 below supersedes the main-set fallback with explicit refusal
+  and adds experimental GLFW sets (pending PS4 confirmation), with exact
+  supported/experimental/unsupported lists.
 - **Tests/CI**: all new host tests are wired into the serial `Makefile` `test:`
   recipe (`crash_report_test.cpp`, `world_level_test.cpp`, `worlds_test.cpp`,
   `world_manager_test.cpp`, `resource_packs_test.cpp`,
@@ -493,11 +501,135 @@ released package across all 27 files).
   tests, 3 Python self-checks and `tests/musl_libc_abi.py`), the
   `OPENAL_HOST_TEST` self-check and `tools/check_version.py`.
 
-## Working state (releases through v1.11 hardware-confirmed)
+## Round 5 (1.12 test package, host-tested, pending PS4 hardware confirmation)
+
+Integrated on branch `round5` (commits `05d92fa`, `6554a84`, `12507f3`,
+`b6f99ef`, plus this docs/tests/version-bump commit) with launcher/package
+version **1.12**. All Round 5 work is covered by `make test` and
+`make check-version`; it is **not yet tested on PS4, not released, and has no
+package hash**. v1.11 remains the latest released, hardware-confirmed package.
+
+- **Experimental GLFW native sets and version gating**: `src/mc_version.{cpp,h}`
+  adds `McNativeClassification` / `version_native_classify()` (exact allowed
+  Linux x86_64 `org.lwjgl:lwjgl` family + `lwjgl-glfw`/`lwjgl-sdl` windowing
+  module), `mc_native_plan_supported()`, labels/set IDs, `mc_native_plan_dir()`
+  and `mc_native_unsupported_status()`. Hardware-confirmed mappings stay
+  unchanged: 26.4.1/26.3 modern LWJGL 3.4.x + `lwjgl-sdl` →
+  `/data/tessel/natives`; exact LWJGL 3.2.2 (1.16.5/1.14.3–1.18.2 era) →
+  `/data/tessel/natives-lwjgl/3.2.2`. New **experimental, pending PS4
+  confirmation** mappings: LWJGL 3.1.6 (1.13–1.13.2) →
+  `/data/tessel/natives-lwjgl/3.1.6`; 3.2.1 (1.14–1.14.2) → `3.2.1`; 3.3.1
+  (1.19–1.20.1) → `3.3.1`; 3.3.2 (1.20.2–1.20.4) → `3.3.2`; 3.3.3
+  (1.20.5–1.21.11 and matching snapshots) → `3.3.3`. `26.3-snapshot-4`
+  (`3.4.1` + `lwjgl-sdl`) remains modern SDL. Unsupported: LWJGL 2 (1.12.2 and
+  earlier), alpha/beta/early legacy metadata, old LWJGL 3.1.2 snapshots, LWJGL
+  3.3.6 outlier (`25w43a`), LWJGL 3.4.1 GLFW (`26.1`, `26.2`,
+  `26.3-snapshot-1`..`3`) and unknown/ambiguous families. `main.cpp` verifies
+  the classified native set is present (`natives_set_ready`) and refuses
+  Play/Play Offline, auto-install, Fabric-install checks and Versions installs
+  with `Minecraft <id> is not supported yet (...)` or `... native files are
+  missing - reinstall package`; planned refusals do not write launch markers,
+  open the crash report, or increment `play_count`. `mc_download.cpp` refuses
+  unsupported/missing-native versions after caching version JSON and before
+  downloading `client.jar` (returns `MC_DOWNLOAD_UNSUPPORTED`/
+  `MC_DOWNLOAD_MISSING_NATIVES`). `mc_launch.cpp` applies
+  `preferredGraphicsBackend:"opengl"` for experimental GLFW plans and keeps
+  `"vulkan"` for modern SDL/legacy 3.2.2. `natives_sync.cpp` maps each set to
+  its destination directory; experimental sets are additive optional (skipped
+  if their unique probe assets are absent; partial staging fails loudly) while
+  modern/legacy remain required. Tests: `mc_version_test.cpp` (classification,
+  directories, status text, ambiguous rules), `version_sweep_test.cpp`
+  (fixtures extended with real unmodified `1.20.4` and `26.3-snapshot-1` JSONs
+  — now 57 manifest entries, 23 version JSONs — plus edge cases),
+  `mc_launch_test.cpp` (plan-aware backend), `natives_sync_test.cpp`
+  (per-set sync/readiness/optional/partial/error paths).
+- **What's new and profile colors**: `src/whats_new.{cpp,h}` adds compiled
+  Round 5 notes (ASCII, `{VERSION}` substituted at runtime from `TESSEL_VERSION`;
+  no hard-coded note version), bounded view/scroll helpers, numeric version
+  parsing/comparison (`1.11` ↔ `1.12`), atomic 0644
+  `/data/tessel/whats_new.cfg` (`last_seen_version=<version>`, max 256 bytes,
+  regular/no-follow, symlink rejected, last valid line wins), prior-install
+  detection from existing launcher state markers (`launch_profiles.cfg`,
+  `controls.cfg`, `diagnostics.cfg`, `.tessel_runtime_version`,
+  `natives/.tessel_natives_version`, `whats_new.cfg`) and show/seed/NONE
+  decision table: upgrades/prior installs show once, fresh installs and
+  downgrades seed silently. `main.cpp` auto-opens it after initialization unless
+  the crash report opened first (then seen marker is left unwritten and shown on
+  the next normal start); **Settings → What's new** reopens it; D-pad/stick
+  scrolls, Cross/Circle closes. `whats_new.cfg` is intentionally excluded from
+  settings backup. Profiles gain 8 accent colors (`PROFILE_COLOR_COUNT`:
+  Blue default, Teal, Green, Amber, Orange, Pink, Purple, Gray) via
+  `profiles_color_*`/`profiles_set_color`; **Profiles → profile → Profile
+  color** cycles and persists non-default `color=<name>|<token>` lines in
+  `launch_profiles.cfg` (old configs default Blue; rename/upsert preserve
+  color). `settings_backup.cpp` allowlists `profile.color=<name>|<token>`
+  (non-default only; malformed/unknown/invalid/duplicate profile errors
+  rejected; old backups default Blue). UI adds colored dots in profile lists
+  and detail headers and fixes the Settings panel dispatch bug (some selections
+  showed the wrong panel). Tests: `whats_new_test.cpp`,
+  `profiles_test.cpp` (palette/persistence/backward compatibility/rename/remove/
+  invalid), `settings_backup_test.cpp` (`profile.color` allowlist/roundtrip/
+  rejection).
+- **World backup integrity and safety backups**: `src/worlds.{cpp,h}` upgrades
+  backups to manifest v2 under
+  `/data/tessel/backups/<YYYYMMDD-HHMMSS>[-NN]/{world,manifest.txt,files.sha1}`.
+  `manifest.txt` records `version=2`, encoded world/display/profile, created
+  timestamp, exact `bytes`/`files`, `tree_sha1` (SHA-1 of the sidecar bytes) and
+  `origin=manual|safety-restore|safety-delete`. `files.sha1` has header
+  `tessel-world-files=1` and sorted canonical URL-encoded relative paths with
+  lines `<sha1> <size> <path>`, per-file SHA-1 and exact size (bounds: 65,536
+  files, 16 MiB sidecar, 4 KiB manifest/line, 1024-byte raw relative path as
+  defined in `worlds.h`); manifest counts/tree hash must match the sidecar.
+  Restore validates sidecar/manifest structure, rejects
+  tampered/missing/truncated/symlinked/traversal entries or mismatched world
+  before touching the saved world, stages a copy with streaming SHA-1/size
+  verification (`compare_manifest_entries`), creates an automatic hashed safety
+  backup of an existing target world (`origin=safety-restore`), then swaps the
+  folder and restores the old folder on swap failure. Delete first creates an
+  automatic hashed safety backup (`origin=safety-delete`); if safety backup
+  fails or is cancelled, delete/restore aborts and the world remains intact.
+  Restoring into a missing world creates no safety backup. Legacy v1 backups
+  (no hashes) remain listed as legacy and restorable unverified with warning
+  (`*legacy_unverified_out`; UI/status notes); v2 backups require structural
+  sidecar validity to be listed/restored. `world_manager` passes profile and
+  backup root, reports stages via `WorldJobStatus.stage` and progress messages
+  (measure/copy/verify/safety/swap/delete), and keeps buffers/recursion
+  heap-safe for PS4 ~64 KiB worker stacks. UI shows integrity status, safety
+  origin, stage titles, and safety backup IDs/warnings in completion/cancel
+  messages; backups and safety backups are never deleted by restore/delete
+  cleanup. Tests: `worlds_test.cpp` and `world_manager_test.cpp` cover v2
+  manifest/sidecar/hash/tamper/symlink/traversal/missing-sidecar, legacy v1
+  warning, safety backup creation/failure/low-space/cancel, restore missing
+  target, delete safety ordering, suffix collisions and manager stages/messages.
+- **Native shim additions (guarded)**: `native/src/glfw_shim.c` adds
+  `TESSEL_GLFW_EXTENDED` API surface for GLFW 3.3+/3.4 (`glfwInitAllocator`,
+  `glfwInitVulkanLoader`, `glfwGetCocoaWindow`, title storage/query,
+  `GLFW_NO_API` handling, version 3.4.0) used only for
+  `assets/libglfw340.so`; `native/src/tinyfd_shim.c` adds `TESSEL_TINYFD_33`
+  global getter/setter JNI entries used only for
+  `assets/liblwjgl_tinyfd33.so`. Legacy `libglfw322.so` and
+  `liblwjgl_tinyfd322.so` are untouched. 17 new PRXs are staged flat in
+  `assets/` (hashes below); existing 1.10/1.11 PRX hashes remain unchanged.
+  `THIRD_PARTY_NOTICES.md` records LWJGL 3.1.6/3.2.1/3.3.1–3.3.3, dyncall and
+  GLFW 3.3/3.4 ABI notices.
+- **Tests/CI/docs**: `Makefile` `test:` includes `whats_new_test.cpp` and all
+  Round 5 extensions; `.github/workflows/host-tests.yml` remains unchanged
+  (`make test` + `python3 tools/check_version.py`); version bumped atomically
+  to **1.12** across Makefile, fallbacks, `tests/mc_launch_test.cpp`, docs and
+  `tests/version_check_test.py`. README/HANDOFF/native README document current
+  1.12 test-package status, exact supported/experimental/unsupported version
+  list and the staged PRX hashes. All Round 5 behavior is pending PS4 hardware
+  confirmation.
+
+## Working state (releases through v1.11 hardware-confirmed; 1.12 test package pending PS4 confirmation)
 
 - v1.11 is the latest released/hardware-confirmed package (Round 4 merged into
   `main`; see Round 4 above), SHA-256
   `906d58ac6a5ed283c5151a8fa0dec948da809a32cb0d261b73cedba01fb0dc26`.
+- The 1.12 test package on branch `round5` is host-tested only with `make test`
+  and `make check-version`; it is pending user PS4 hardware confirmation and has
+  no package hash yet. Do not merge/push/release or claim hardware success until
+  confirmed.
 - v1.10 and v1.09 remain available for rollback.
 - Launcher UI (OpenOrbis Scene2D + FreeType, `src/launcher_ui.h` with
   `src/main.cpp` integration), controller navigation, logging, network test,
@@ -586,9 +718,11 @@ released package across all 27 files).
   `System.exit(0)` inside `Minecraft.stop()`, so 1.09 also installs the JVM
   shutdown-hook relaunch above. The JVM's `ClientShutdownWatchdog` `System.exit(-8)`
   after ~15 s also requests relaunch through the same hook.
-- **Launcher UI**: Round 4 adds the Crash report, Worlds/backups, Resource
-  packs, Install Fabric API and Back up settings pages; the UI can still be
-  refined for layout/readability in future releases.
+- **Launcher UI**: Round 4 added the Crash report, Worlds/backups, Resource
+  packs, Install Fabric API and Back up settings pages; Round 5 adds the What's
+  new page, profile colors, world hash/safety status/progress and unsupported-
+  version refusal messages. All Round 5 UI behavior is pending PS4 hardware
+  confirmation; layout/readability can still be refined in future releases.
 - **Controller mapping**: Java Minecraft has no native gamepad API; current mapping
   is a shim translation (see README). User expressed unhappiness with controls;
   can be tuned (e.g. D-pad hotbar, sensitivity, menu navigation) if requested.
@@ -603,7 +737,20 @@ released package across all 27 files).
   parser parity gap (`enabled=` alias, last-line-wins, truthy prefix) is fixed
   in source and covered by `tests/native_diag_test.cpp`; rebuilt 1.10 PRXs are
   staged/bundled and hardware-confirmed on PS4.
-- **1.11 release (hardware-confirmed)**: version 1.11 is bumped consistently in
+- **1.12 test package (host-tested only; pending PS4 hardware confirmation)**:
+  version 1.12 is bumped consistently on `round5` (Makefile/tests/docs) and
+  `make test` + `make check-version` pass. Includes experimental GLFW native
+  sets for 1.13–1.21.11 (LWJGL 3.1.6/3.2.1/3.3.1/3.3.2/3.3.3, pending PS4
+  confirmation), explicit refusal for unsupported versions (LWJGL 2,
+  alpha/beta/old 3.1.2, 3.3.6 `25w43a`, 3.4.1 GLFW `26.1`/`26.2`/
+  `26.3-snapshot-1`..`3`, unknown/ambiguous), What's new + `/data/tessel/
+  whats_new.cfg`, profile colors + `profile.color=` backup, world backup v2
+  hashes/`files.sha1` + automatic safety backups + legacy v1 warning, and
+  guarded `TESSEL_GLFW_EXTENDED`/`TESSEL_TINYFD_33` shim additions. 17 new PRXs
+  are staged in `assets/` (hashes below); existing 1.10/1.11 PRX hashes are
+  unchanged. No package hash yet; test on PS4 and preserve the tested package
+  before release.
+- **1.11 release (hardware-confirmed; historical)**: version 1.11 is bumped consistently in
   the Makefile/tests/docs and `make test` + `make check-version` pass on `main`.
   Features are the redacted crash report viewer + `/data/tessel/last_launch.cfg`,
   background world manager with backups under `/data/tessel/backups/` and raw
@@ -667,11 +814,12 @@ released package across all 27 files).
   temp dirs under `/data/tessel/tmp*` are mode 0700; download partials use
   `.part` (validated resume; orphaned `.tmp` swept, `.part` kept).
 - Bundled `assets/` native PRXs (staged locally, gitignored; the package
-  syncs them to `/data/tessel/natives/` and the legacy directory on first launch
-  or version change). **1.10 release staged hashes (historical
-  hardware-confirmed; these are the PRXs deployed on the console and bundled in
-  the 1.10 package; Round 4 has no native PRX changes, so the 1.11 release
-  reuses this same staged set with no new hashes):**
+  syncs them to `/data/tessel/natives/`, the legacy directory and the
+  experimental GLFW directories on first launch or version change). **1.10
+  release staged hashes (historical hardware-confirmed; these are the PRXs
+  deployed on the console and bundled in the 1.10 package; Round 4/1.11 made no
+  native PRX changes and the 1.12 test package keeps all of these binaries
+  byte-identical):**
   - `assets/libSDL3.so` = `bec8ff9c06c288a8a610c90c45d2872f0b217ee991aae785cb66edfe9702323a`
   - `assets/libvulkan.so.1` = `3400c9445d874dcf4102c9e55b23c8fb5d9f98e8fa10d9e6819b78f977626682`
   - `assets/liblwjgl.so` = `ebbf8e247b71ed0d7dbcd9bcc54d776c2fd3549ad682ff0593b5e5cebc7f1900`
@@ -684,8 +832,35 @@ released package across all 27 files).
     `liblwjgl_opengl322.so` = `aaab2a1f725df16ae83cf8e5af09062cf234bcc370ed5e57020841e44052eda3`,
     `liblwjgl_stb322.so` = `826173606092e1260b1365f91b5d53a33000694432f4727a00b5544530043bb1`,
     `liblwjgl_tinyfd322.so` = `47c9a9a0a5ef0a4cd6d35c90828db9987ba57f0b039ec96fa6fde44c3a9fb1bb`
+  - unchanged in 1.12 (same staged files/hashes as 1.10/1.11):
+    `assets/liblwjgl_opengl.so` = `81c08dcfa2ae668a76ef8a1f8a5b569597c4e98be0067582c84c607640025f13`,
+    `assets/liblwjgl_stb.so` = `318a9103221b065acdc4c175fbf109033da57c1c9739aecef37b00db056e1428`,
+    `assets/liblwjgl_vma.so` = `acf76acf8305db40f5f2ad049ef15c030f800189211692d6a8af011a4cb19998`,
+    `assets/libfreetype.so` = `64895115a391a70a78caf335424a8fe4b3cb837809dd04484152bdad15159061`,
+    `assets/libspirv-cross.so` = `390d2321ca5eceeb28a0bf96fa7920c0fd7f70deb544656b33bb3bc2b73c3329`;
+    the legacy 3.2.2 set and all other 1.10/1.11 assets above are unchanged
   - `/data/tessel/jdkpatch/jdk/net/BsdSocketOptions.class` = `583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`
   - `/data/tessel/jvm_extra.txt` contains `--patch-module=jdk.net=/data/tessel/jdkpatch`
+  - **1.12 test package staged hashes (Round 5 experimental GLFW/TinyFD PRXs;
+    built/staged in the worktree, pending PS4 hardware confirmation; existing
+    1.10/1.11 PRXs above remain unchanged):**
+    - `assets/liblwjgl316.so` = `285135cdb12f5fe4b8c4f7f71e62eb8dd0a5ab591dd7cf12db127ebf78ffb26d`
+    - `assets/liblwjgl_opengl316.so` = `73eb3f7e53842875c00bf687c19d64a09ca085bf926d64386873a160efc4f7b8`
+    - `assets/liblwjgl_stb316.so` = `817db9a6316a8a3c30c6e142dbea30766e756c497de39bd63168b558b38ce002`
+    - `assets/liblwjgl321.so` = `830e90b489695fcdc5dc34c153859dcbc0a20dc00a429a70aa0c4c172e65824f`
+    - `assets/liblwjgl_opengl321.so` = `d565d6e8c8e6d21aa626d35e1eb487dd7e4861e4f6c91f86ebe69c243775ca45`
+    - `assets/liblwjgl_stb321.so` = `255f79a2406770dfdce78a134291a0d0f2380b65a7d20113e3992c8f5f154474`
+    - `assets/liblwjgl331.so` = `702509d23060a891c20bab2cdde85641f5b31a5b4b3e3dbaf280b2ca86b1f98d`
+    - `assets/liblwjgl_opengl331.so` = `aa53efe3c8594047a33348aaaa90264d542296a610de6439943e4ee751574978`
+    - `assets/liblwjgl_stb331.so` = `40a4dacdbc8236987fdda7495eba3f1a35ee083796cb22dea678575f4ae6d227`
+    - `assets/liblwjgl332.so` = `135142d7e7fcabfa8edc2778fb7c6afb167b3f99c7efc7bb3656529992d1ed53`
+    - `assets/liblwjgl_opengl332.so` = `4029ffccbdd6b51635e96d12d864a6a9413ecc9c99ed200d1ac9f0477beac2d4`
+    - `assets/liblwjgl_stb332.so` = `438d69de78b02a63b62d8201cdcd81d159024465354396df112f9fc75225b314`
+    - `assets/liblwjgl333.so` = `6d4bbe74f2810fc16b723c6e064b22b160240875e993d463ecbdb0062d9f55ea`
+    - `assets/liblwjgl_opengl333.so` = `85484fb07f6b87ba424d4ffe91b42e10929d7fb1d5df690cca836d6a23ae58f2`
+    - `assets/liblwjgl_stb333.so` = `d5423fcfb86d4bb25dbb05f3fab7ddcb209fef8da49df123e45b32f2cd860fb1`
+    - `assets/libglfw340.so` = `f8d09f667cd13086a64953dbc7bb4d25d52d86a124de7b2e582f298835c14601`
+    - `assets/liblwjgl_tinyfd33.so` = `00e53a5fc99c93f260d13c1cdb65342eed0a9ac8c9d5a94c4580ce7fc2d716e2`
 
 ## Key technical facts
 
@@ -758,6 +933,23 @@ released package across all 27 files).
   `ENTER_BUTTON_ASSIGN=1`.** The system IME intercepts pad input (`0x80000000`
   Intercepted bit in `OrbisPadData.buttons`; normal button bits are masked while
   dialog is up).
+- Round-5 host-testable seams: `src/whats_new.{cpp,h}` (compiled notes with
+  runtime version substitution, version compare/decision table, atomic
+  `/data/tessel/whats_new.cfg` marker, prior-install detection),
+  `src/mc_version.{cpp,h}` (`version_native_classify()`, plan support/labels/
+  directories, unsupported status text), `src/natives_sync.{cpp,h}`
+  (`natives_set_ready()`, additive experimental set sync), `src/profiles.{cpp,h}`
+  (profile color palette/validators/persistence), `src/settings_backup.cpp`
+  (`profile.color`), `src/worlds.{cpp,h}` (v2 manifest/`files.sha1`/tree hash/
+  verify/safety backups/legacy warning), `src/world_manager.cpp` (stages/
+  safety messages), and `src/mc_launch.cpp` (plan-aware
+  `preferredGraphicsBackend`). `make test` adds `tests/whats_new_test.cpp` and
+  extends `tests/mc_version_test.cpp`, `tests/version_sweep_test.cpp`,
+  `tests/natives_sync_test.cpp`, `tests/mc_launch_test.cpp`,
+  `tests/profiles_test.cpp`, `tests/settings_backup_test.cpp`,
+  `tests/worlds_test.cpp` and `tests/world_manager_test.cpp`; metadata fixtures
+  now include unmodified `1.20.4.json` and `26.3-snapshot-1.json` (57 manifest
+  entries, 23 version JSONs).
 - Round-4 host-testable seams: `src/crash_report.{cpp,h}` (bounded log/crash
   reader, redaction, `/data/tessel/last_launch.cfg` marker),
   `src/world_level.{cpp,h}` (bounded gzip-NBT `level.dat` parser),
@@ -826,12 +1018,14 @@ released package across all 27 files).
   classpath (non-native jars + client.jar), native/tmp paths, `StackShadowPages=32`,
   `--enable-native-access=ALL-UNNAMED`,
   `--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED`, GC log, brand/version
-  (`-Dminecraft.launcher.version=1.11`). Per-profile `ram_mb` (512–1536,
+  (`-Dminecraft.launcher.version=1.12`). Per-profile `ram_mb` (512–1536,
   default 768) selects `-Xmx<ram>M`; validated per-profile `jvm_args` are
   inserted before required options (Fabric appends its profile mainClass/JVM
-  args afterward). Game args include offline/full profile fields,
-  `--offlineDeveloperMode` in offline mode, `--width 1920 --height 1080`.
-  Optional extra JVM options are read from `/data/tessel/jvm_extra.txt`
+  args afterward). `options.txt` perf profile writes
+  `preferredGraphicsBackend:"vulkan"` for modern SDL/legacy 3.2.2 and
+  `"opengl"` for experimental GLFW plans. Game args include offline/full profile
+  fields, `--offlineDeveloperMode` in offline mode, `--width 1920 --height
+  1080`. Optional extra JVM options are read from `/data/tessel/jvm_extra.txt`
   (currently carries the `--patch-module`).
 - Startup timing: launcher logs show roughly 40 s from Play Offline to the game
   display on PS4 Slim (down from ~50 s after disabling verbose Orbis JDK native
@@ -864,20 +1058,23 @@ released package across all 27 files).
 
 - Launcher build:
   `OO_PS4_TOOLCHAIN=$HOME/ps4/OpenOrbis/PS4Toolchain make`
-- Host tests: `make test` (green at 1.11 on `main` including
+- Host tests: `make test` (green at 1.12 test package on `round5` including
   `tools/check_version.py`; covers auth codec/refresh, HTTP policy incl. Fabric
   allowlist, async jobs, relaunch, install marker/fsync/negative cache/
   background SHA-1 verify/cancel/epoch/legacy migration/download retry, fs_util
-  stat/temp, runtime/natives sync, diagnostics/native parser parity, OpenAL host
-  3D/API self-check, loading screen, text UTF-8, Fabric codec, Fabric API
-  metadata/version/URL checks, profiles/RAM/JVM/rename/delete/play stats/
-  tombstones, settings backup allowlist/roundtrip/rollback, screenshots list/fit,
-  resource packs list/options toggle/backup, crash report redaction/load/marker,
-  world level parser, worlds listing/backup/restore/delete/free-space parser,
-  background world manager progress/cancel/stop, real-metadata version
-  compatibility sweep, controls/launch, version consistency + CI workflow, musl
-  `__libc`/`__lock` ABI (skips without toolchain), runtime bundle tool and
-  embedded exit-hook class)
+  stat/temp, runtime/natives sync incl. experimental GLFW sets/readiness,
+  diagnostics/native parser parity, OpenAL host 3D/API self-check, loading
+  screen, text UTF-8, Fabric codec, Fabric API metadata/version/URL checks,
+  profiles/RAM/JVM/rename/delete/play stats/tombstones/profile colors,
+  What's new notes/state/decision table, settings backup allowlist/roundtrip/
+  rollback incl. `profile.color`, screenshots list/fit, resource packs list/
+  options toggle/backup, crash report redaction/load/marker, world level
+  parser, worlds listing/v2 hash manifest/sidecar/verify/safety backups/legacy
+  warning/free-space parser, background world manager stages/progress/cancel/
+  stop, real-metadata version compatibility sweep (57 entries/23 JSONs) and
+  experimental GLFW classification/directories, plan-aware options backend,
+  controls/launch, version consistency + CI workflow, musl `__libc`/`__lock` ABI
+  (skips without toolchain), runtime bundle tool and embedded exit-hook class)
 - Version check: `python3 tools/check_version.py` or `make check-version`
 - CI: `.github/workflows/host-tests.yml` runs `make test` + version check on
   push/PR/manual dispatch (Ubuntu, clang installed if absent; musl ABI check
@@ -899,6 +1096,23 @@ released package across all 27 files).
    `906d58ac6a5ed283c5151a8fa0dec948da809a32cb0d261b73cedba01fb0dc26`); Round 4
    is merged into `main` and the `round4` branch was deleted. v1.10 and v1.09
    remain available for rollback.
-2. Optionally fold `--patch-module=jdk.net=/data/tessel/jdkpatch` into
+2. Round 5 is integrated on branch `round5` as the **1.12 test package** and
+   host-tested (`make test`, `make check-version`), but is **pending user PS4
+   hardware confirmation**. Coordinator next: confirm all 17 new Round 5 assets
+   plus unchanged existing PRXs/runtime bundle are staged flat in `assets/`,
+   build the package serially (`make`, no `-j`), upload to `/data/pkg/`, verify
+   FTP readback SHA-256 and preserve the tested package copy. Have the user test
+   on PS4: What's new auto-open once/upgrade + Settings reopen + marker,
+   profile colors persistence + settings backup import/export, world v2
+   hash-verified backup/restore/delete + automatic safety backups + legacy v1
+   restore warning, experimental GLFW sets 3.1.6/3.2.1/3.3.1/3.3.2/3.3.3
+   (1.13–1.21.11 ranges, plus native sync directories and OpenGL backend),
+   unsupported-version refusals (LWJGL 2/alpha/beta/3.1.2/3.3.6/3.4.1 GLFW/
+   unknown), and regression checks for 26.4.1/26.3 modern and 1.16.5 legacy.
+   Wait for user confirmation before claiming hardware success, recording a
+   package hash, merging/pushing/releasing, or changing the 1.12 heading from
+   `test package` to `release` (and updating `tests/version_check_test.py`'s
+   README marker string at that time).
+3. Optionally fold `--patch-module=jdk.net=/data/tessel/jdkpatch` into
    `mc_launch.cpp`/package while clearing remote `jvm_extra.txt` to avoid
    duplicate options.

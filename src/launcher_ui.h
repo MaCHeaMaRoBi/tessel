@@ -31,7 +31,7 @@
 #include "whats_new.h"
 
 #ifndef TESSEL_VERSION
-#define TESSEL_VERSION "1.11"
+#define TESSEL_VERSION "1.12"
 #endif
 
 // ---------------------------------------------------------------------------

@@ -82,9 +82,19 @@
   (v1.11 release: redacted crash report viewer, background world manager/
   backups, resource pack manager, profile play stats/settings backup, optional
   official Fabric API installer, version compatibility sweep) are
-  hardware-confirmed on PS4 and merged into `main`; Round 4 has no native PRX
-  changes (staged 1.10 PRXs are reused), rebuilt PRXs must be staged in
-  `assets/` before packaging, and hardware success is never claimed until the
-  user confirms on PS4. Legacy shim
+  hardware-confirmed on PS4 and merged into `main`; v1.11 is the latest
+  released/hardware-confirmed package. Round 5 is on branch `round5` as the
+  **1.12 test package, host-tested only and pending PS4 hardware confirmation**
+  (no package hash yet): experimental GLFW native sets for exact LWJGL
+  3.1.6/3.2.1/3.3.1/3.3.2/3.3.3 (1.13–1.21.11 ranges; pending PS4 confirmation),
+  explicit refusal for unsupported LWJGL 2/alpha-beta/3.1.2/3.3.6/3.4.1-GLFW/
+  unknown versions, What's new page with `/data/tessel/whats_new.cfg`, profile
+  colors (`color=` + `profile.color=` settings backup), world backup v2 SHA-1
+  manifests with automatic safety backups before restore/delete and legacy v1
+  warnings, and guarded `TESSEL_GLFW_EXTENDED`/`TESSEL_TINYFD_33` native shim
+  additions. Round 4 had no native PRX changes (staged 1.10 PRXs reused); Round
+  5 adds 17 staged PRXs while keeping existing 1.10/1.11 PRX hashes unchanged,
+  rebuilt PRXs must be staged in `assets/` before packaging, and hardware success
+  is never claimed until the user confirms on PS4. Legacy shim
   logs (`glfw.log`/`dlopen.log`/`openal.log`/`jit.log`) are gated off by default
   via `diagnostics.cfg` in rebuilt PRXs. See `HANDOFF.md`.
