@@ -22,6 +22,7 @@
 #include "profiles.h"
 #include "diagnostics.h"
 #include "fabric.h"
+#include "fabric_api.h"
 #include "screenshots.h"
 
 #ifndef TESSEL_VERSION
@@ -34,8 +35,8 @@
 
 enum Page {
     P_HOME, P_ACCOUNTS, P_VERSIONS, P_PROFILES, P_PROFILE_DETAIL,
-    P_PROFILE_DELETE, P_SCREENSHOTS, P_SCREENSHOT_VIEW, P_SETTINGS, P_CONTROLS,
-    P_COUNT
+    P_PROFILE_DELETE, P_PROFILE_FABRIC_API, P_SCREENSHOTS, P_SCREENSHOT_VIEW,
+    P_SETTINGS, P_CONTROLS, P_COUNT
 };
 
 enum Action {
@@ -44,7 +45,8 @@ enum Action {
     A_RENAME_OFFLINE, A_DIAG_CYCLE, A_REPORT_BUG, A_INSTALL_FABRIC,
     A_PROFILE_SET_ACTIVE, A_PROFILE_RAM_CYCLE, A_PROFILE_JVM_EDIT,
     A_PROFILE_RENAME, A_PROFILE_DELETE, A_PROFILE_SCREENSHOTS,
-    A_DELETE_CONFIRM, A_SCREENSHOT_VIEW
+    A_PROFILE_INSTALL_FABRIC_API, A_DELETE_CONFIRM, A_FABRIC_API_CONFIRM,
+    A_SCREENSHOT_VIEW
 };
 
 static const char BUG_REPORT_URL[] =
@@ -78,10 +80,15 @@ static const Item PROFILE_DETAIL_ITEMS[] = {
     {"Rename profile", A_PROFILE_RENAME},
     {"Delete profile", A_PROFILE_DELETE},
     {"Screenshots", A_PROFILE_SCREENSHOTS},
+    {"Install Fabric API", A_PROFILE_INSTALL_FABRIC_API},
     {"Back", A_BACK},
 };
 static const Item PROFILE_DELETE_ITEMS[] = {
     {"Delete profile (keep game folder)", A_DELETE_CONFIRM},
+    {"Cancel", A_BACK},
+};
+static const Item PROFILE_FABRIC_API_ITEMS[] = {
+    {"Install Fabric API", A_FABRIC_API_CONFIRM},
     {"Cancel", A_BACK},
 };
 static const Item SCREENSHOT_ITEMS[] = {
@@ -107,13 +114,13 @@ static const Item CONTROL_ITEMS[] = {
 
 static const Item *PAGE_ITEMS[P_COUNT] = {
     HOME_ITEMS, ACCOUNT_ITEMS, VERSION_ITEMS, PROFILE_ITEMS,
-    PROFILE_DETAIL_ITEMS, PROFILE_DELETE_ITEMS, SCREENSHOT_ITEMS,
-    SCREENSHOT_ITEMS, SETTING_ITEMS, CONTROL_ITEMS
+    PROFILE_DETAIL_ITEMS, PROFILE_DELETE_ITEMS, PROFILE_FABRIC_API_ITEMS,
+    SCREENSHOT_ITEMS, SCREENSHOT_ITEMS, SETTING_ITEMS, CONTROL_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 7, 2, 1, 1, 6, 7};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 8, 2, 2, 1, 1, 6, 7};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
-    "Screenshots", "Screenshot", "Settings", "Controls"
+    "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls"
 };
 
 struct UiModel {
@@ -131,6 +138,7 @@ struct UiModel {
     const ProfileStore *profiles;
     const DiagnosticsSettings *diagnostics;
     const FabricStatus *fabric;
+    const FabricApiStatus *fabric_api;
     // Selected profile for detail/delete/screenshots pages and screenshot
     // viewer state (image pointer is owned by main.cpp).
     int profile_index;
@@ -736,7 +744,9 @@ private:
         case A_PROFILE_RENAME: return IC_USER;
         case A_PROFILE_DELETE: return IC_BACK;
         case A_PROFILE_SCREENSHOTS: return IC_LAYERS;
+        case A_PROFILE_INSTALL_FABRIC_API: return IC_LAYERS;
         case A_DELETE_CONFIRM: return IC_BACK;
+        case A_FABRIC_API_CONFIRM: return IC_LAYERS;
         case A_SCREENSHOT_VIEW: return IC_PLAY;
         default: return IC_PLAY;
         }
@@ -995,6 +1005,7 @@ private:
                                      ? &m.profiles->items[m.profile_index] : NULL;
         int count = PAGE_NITEMS[P_PROFILE_DETAIL];
         int y0 = 292, rh = 76, gap = 10;
+        if (count > 7) { rh = 66; gap = 8; }
         for (int i = 0; i < count; i++) {
             char dyn[200];
             const char *lbl = PAGE_DETAIL_LABEL(i, p, dyn, sizeof(dyn));
@@ -1089,6 +1100,8 @@ private:
             else snprintf(sub, sizeof(sub), "Profile settings.");
         } else if (m.page == P_PROFILE_DELETE) {
             snprintf(sub, sizeof(sub), "Confirm profile removal.");
+        } else if (m.page == P_PROFILE_FABRIC_API) {
+            snprintf(sub, sizeof(sub), "Confirm official Fabric API download.");
         } else if (m.page == P_SCREENSHOTS) {
             int sc = m.screenshots ? m.screenshots->count : 0;
             snprintf(sub, sizeof(sub), "%d screenshots in this profile.", sc);
@@ -1848,7 +1861,47 @@ private:
         else if (m.sel == 3) hint = "Cross  Rename profile (IME)";
         else if (m.sel == 4) hint = "Cross  Delete profile (asks to confirm)";
         else if (m.sel == 5) hint = "Cross  Open screenshots";
-        else if (m.sel == 6) hint = "Cross  Back to profiles";
+        else if (m.sel == 6) hint = "Cross  Install Fabric API (asks to confirm)";
+        else if (m.sel == 7) hint = "Cross  Back to profiles";
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
+    }
+
+    void draw_profile_fabric_api(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const ProfileStore *ps = m.profiles;
+        if (!ps || m.profile_index < 0 || m.profile_index >= ps->count) {
+            text("Profile unavailable", ix, PANEL_Y + 96, 42, text());
+            return;
+        }
+        const LaunchProfile &p = ps->items[m.profile_index];
+        char gd[256], mods[320];
+        if (!profiles_game_dir(&p, gd, sizeof(gd)))
+            snprintf(gd, sizeof(gd), "/data/tessel/game");
+        snprintf(mods, sizeof(mods), "%s/mods", gd);
+        text("Install Fabric API?", ix, PANEL_Y + 96, 42, text());
+        panel(ix, PANEL_Y + 150, 1000, 96, 18, c(12, 24, 44), c(38, 62, 104), 1);
+        fill_circle(ix + 30, PANEL_Y + 198, 6, blue_hi());
+        text_fit(p.name, ix + 54, PANEL_Y + 210, 30, text(), 900);
+        if (!profiles_is_fabric(&p)) {
+            text("Fabric API requires a Fabric profile.", ix, PANEL_Y + 296, 24, red());
+        } else {
+            text("Downloads the official Fabric API jar from maven.fabricmc.net,",
+                 ix, PANEL_Y + 296, 24, dim());
+            text("verifies SHA-1, and saves it into this profile's mods folder:",
+                 ix, PANEL_Y + 338, 22, dim());
+            text_fit(mods, ix, PANEL_Y + 384, 22, text_soft(), 1000);
+            text("No other mods are downloaded; existing user jars are never deleted.",
+                 ix, PANEL_Y + 446, 20, dim());
+        }
+        const FabricApiStatus *as = m.fabric_api;
+        if (as && as->phase != FAB_API_IDLE) {
+            text("Status", ix, PANEL_Y + 500, 18, dim());
+            text_fit(as->message, ix, PANEL_Y + 534, 21,
+                     result_color(as->message), 1000);
+        }
+        const char *hint = m.sel == 0 ? "Cross  Install Fabric API"
+                                      : "Cross  Cancel";
         glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
         text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
     }
@@ -2085,6 +2138,7 @@ private:
         case P_PROFILES: draw_profiles(m); break;
         case P_PROFILE_DETAIL: draw_profile_detail(m); break;
         case P_PROFILE_DELETE: draw_profile_delete(m); break;
+        case P_PROFILE_FABRIC_API: draw_profile_fabric_api(m); break;
         case P_SCREENSHOTS: draw_screenshots(m); break;
         case P_SETTINGS: draw_settings(m); break;
         case P_CONTROLS: draw_controls(m); break;

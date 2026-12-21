@@ -255,3 +255,174 @@ bool fabric_sha1_from_sidecar(const char *text, char *out, size_t out_sz) {
     out[40] = '\0';
     return true;
 }
+
+static bool api_mc_version_ok(const char *mc) {
+    if (!mc || !mc[0]) return false;
+    size_t n = strlen(mc);
+    if (n >= FABRIC_API_VERSION_MAX) return false;
+    if (mc[0] == '.' || strchr(mc, '+')) return false;
+    return maven_part_ok(mc, n);
+}
+
+static bool api_numeric_prefix_ok(const char *s, size_t n) {
+    if (n == 0) return false;
+    bool saw_digit = false;
+    for (size_t i = 0; i < n; i++) {
+        char c = s[i];
+        if (c == '.') {
+            if (!saw_digit) return false;
+            saw_digit = false;
+        } else if (c >= '0' && c <= '9') {
+            saw_digit = true;
+        } else {
+            return false;
+        }
+    }
+    return saw_digit;
+}
+
+// Shape check for a version string usable in URLs/filenames: numeric dotted
+// prefix + '+' + non-empty Maven-safe suffix, exactly one '+'.
+static bool api_version_shape_ok(const char *version) {
+    if (!version || !version[0]) return false;
+    size_t n = strlen(version);
+    if (n >= FABRIC_API_VERSION_MAX || version[0] == '.') return false;
+    if (!maven_part_ok(version, n)) return false;
+    const char *plus = strchr(version, '+');
+    if (!plus || plus == version || strchr(plus + 1, '+')) return false;
+    size_t plen = (size_t)(plus - version);
+    if (!api_numeric_prefix_ok(version, plen)) return false;
+    const char *suffix = plus + 1;
+    size_t slen = n - plen - 1;
+    if (slen == 0 || suffix[0] == '.') return false;
+    return maven_part_ok(suffix, slen);
+}
+
+bool fabric_api_version_valid(const char *version, const char *mc_version) {
+    if (!api_version_shape_ok(version) || !api_mc_version_ok(mc_version))
+        return false;
+    const char *plus = strchr(version, '+');
+    if (!plus) return false;
+    return strcmp(plus + 1, mc_version) == 0;
+}
+
+static int api_version_cmp(const char *a, const char *b) {
+    const char *pa = strchr(a, '+');
+    const char *pb = strchr(b, '+');
+    size_t alen = pa ? (size_t)(pa - a) : strlen(a);
+    size_t blen = pb ? (size_t)(pb - b) : strlen(b);
+    size_t ia = 0, ib = 0;
+    while (ia < alen || ib < blen) {
+        unsigned long long va = 0, vb = 0;
+        while (ia < alen && a[ia] != '.') {
+            unsigned d = (unsigned)(a[ia] - '0');
+            if (va > (0xffffffffffffffffULL - d) / 10ULL)
+                va = 0xffffffffffffffffULL;
+            else
+                va = va * 10ULL + d;
+            ia++;
+        }
+        if (ia < alen && a[ia] == '.') ia++;
+        while (ib < blen && b[ib] != '.') {
+            unsigned d = (unsigned)(b[ib] - '0');
+            if (vb > (0xffffffffffffffffULL - d) / 10ULL)
+                vb = 0xffffffffffffffffULL;
+            else
+                vb = vb * 10ULL + d;
+            ib++;
+        }
+        if (ib < blen && b[ib] == '.') ib++;
+        if (va < vb) return -1;
+        if (va > vb) return 1;
+    }
+    return 0;
+}
+
+bool fabric_api_version_pick(const char *metadata_xml, const char *mc_version,
+                             char *out, size_t out_sz) {
+    if (!out || out_sz == 0) return false;
+    out[0] = '\0';
+    if (!metadata_xml || !api_mc_version_ok(mc_version)) return false;
+    char best[FABRIC_API_VERSION_MAX] = "";
+    const char *p = metadata_xml;
+    while ((p = strstr(p, "<version>")) != NULL) {
+        p += 9;
+        const char *end = strstr(p, "</version>");
+        if (!end) break;
+        const char *s = p;
+        while (s < end && (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n'))
+            s++;
+        const char *e = end;
+        while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' ||
+                         e[-1] == '\n'))
+            e--;
+        size_t len = (size_t)(e - s);
+        if (len > 0 && len < sizeof(best)) {
+            char cand[FABRIC_API_VERSION_MAX];
+            memcpy(cand, s, len);
+            cand[len] = '\0';
+            if (fabric_api_version_valid(cand, mc_version) &&
+                (!best[0] || api_version_cmp(cand, best) > 0))
+                memcpy(best, cand, len + 1);
+        }
+        p = end + 10;
+    }
+    if (!best[0]) return false;
+    size_t n = strlen(best);
+    if (n >= out_sz) return false;
+    memcpy(out, best, n + 1);
+    return true;
+}
+
+bool fabric_api_urls(const char *version, char *jar_url, size_t jar_sz,
+                     char *sha1_url, size_t sha1_sz) {
+    if (jar_url && jar_sz) jar_url[0] = '\0';
+    if (sha1_url && sha1_sz) sha1_url[0] = '\0';
+    if (!jar_url || !sha1_url || !api_version_shape_ok(version)) return false;
+    int n = snprintf(jar_url, jar_sz,
+                     "https://maven.fabricmc.net/net/fabricmc/fabric-api/"
+                     "fabric-api/%s/fabric-api-%s.jar",
+                     version, version);
+    if (n <= 0 || (size_t)n >= jar_sz) {
+        jar_url[0] = '\0';
+        return false;
+    }
+    int sn = snprintf(sha1_url, sha1_sz, "%s.sha1", jar_url);
+    if (sn <= 0 || (size_t)sn >= sha1_sz) {
+        jar_url[0] = '\0';
+        sha1_url[0] = '\0';
+        return false;
+    }
+    if (!http_url_download_allowed(jar_url) ||
+        !http_url_download_allowed(sha1_url)) {
+        jar_url[0] = '\0';
+        sha1_url[0] = '\0';
+        return false;
+    }
+    return true;
+}
+
+bool fabric_api_mod_filename(const char *version, char *out, size_t out_sz) {
+    if (out && out_sz) out[0] = '\0';
+    if (!out || !out_sz || !api_version_shape_ok(version)) return false;
+    int n = snprintf(out, out_sz, "fabric-api-%s.jar", version);
+    if (n <= 0 || (size_t)n >= out_sz || !fabric_safe_rel_path(out)) {
+        out[0] = '\0';
+        return false;
+    }
+    return true;
+}
+
+bool fabric_api_is_api_jar_name(const char *name) {
+    if (!name) return false;
+    size_t n = strlen(name);
+    const char *prefix = "fabric-api-";
+    const size_t plen = 11;
+    if (n <= plen + 4) return false;
+    if (strncmp(name, prefix, plen) != 0) return false;
+    if (strcmp(name + n - 4, ".jar") != 0) return false;
+    for (size_t i = 0; i < n; i++) {
+        if (name[i] == '/' || name[i] == '\\') return false;
+    }
+    return true;
+}

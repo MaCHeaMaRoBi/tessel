@@ -41,6 +41,7 @@
 #include "natives_sync.h"
 #include "runtime_sync.h"
 #include "fabric.h"
+#include "fabric_api.h"
 #include "screenshots.h"
 #include "screenshot_image.h"
 #include "fs_util.h"
@@ -798,6 +799,7 @@ static void stop_all_background_jobs(void) {
     install_stop();
     mc_install_verify_stop();
     fabric_stop();
+    fabric_api_stop();
     g_shot_job.stop();
     screenshot_image_clear(&g_shot_pending);
     screenshot_image_clear(&g_shot_image);
@@ -1055,7 +1057,7 @@ static bool start_install_check(const char *version, const char *profile,
                                 bool offline, bool for_fabric_install) {
     g_check_job.poll();
     if (g_check_job.active() || install_busy() || fabric_busy() ||
-        g_download_active)
+        fabric_api_busy() || g_download_active)
         return false;
     snprintf(g_check_version, sizeof(g_check_version), "%s", version);
     snprintf(g_check_profile, sizeof(g_check_profile), "%s", profile);
@@ -1264,6 +1266,8 @@ int main(void) {
     InstallStatus install_view;
     FabricStatus fabric_view;
     memset(&fabric_view, 0, sizeof(fabric_view));
+    FabricApiStatus fabric_api_view;
+    memset(&fabric_api_view, 0, sizeof(fabric_api_view));
 
     int frameID = 0;
     for (;;) {
@@ -1370,6 +1374,19 @@ int main(void) {
                 }
             } else {
                 snprintf(status, sizeof(status), "%s", fabric_view.message);
+            }
+        }
+        int atick = fabric_api_tick();
+        if (atick != 0) {
+            fabric_api_snapshot(&fabric_api_view);
+            if (atick == 2) {
+                snprintf(status, sizeof(status), "%s",
+                         fabric_api_view.message[0]
+                             ? fabric_api_view.message
+                             : "Fabric API install failed");
+                logf("fabric api: final phase=%d", (int)fabric_api_view.phase);
+            } else {
+                snprintf(status, sizeof(status), "%s", fabric_api_view.message);
             }
         }
         {
@@ -1512,6 +1529,13 @@ int main(void) {
                 page = P_PROFILE_DETAIL;
                 sel = 4;
                 logf("delete cancelled");
+            } else if (page == P_PROFILE_FABRIC_API) {
+                page = P_PROFILE_DETAIL;
+                sel = 6;
+                if (!fabric_api_busy()) {
+                    snprintf(status, sizeof(status), "Fabric API install cancelled.");
+                    logf("fabric api cancelled");
+                }
             } else if (page == P_SCREENSHOTS) {
                 screenshot_leave_page();
                 page = P_PROFILE_DETAIL;
@@ -1528,7 +1552,7 @@ int main(void) {
             }
         } else if (in.cross) {
             if (install_busy() || g_download_active || g_check_active ||
-                fabric_busy()) {
+                fabric_busy() || fabric_api_busy()) {
                 snprintf(status, sizeof(status), "Install in progress, please wait...");
                 goto drawn;
             }
@@ -1623,9 +1647,55 @@ int main(void) {
                     page = P_SCREENSHOTS;
                     snprintf(status, sizeof(status), "Screenshots: %d found",
                              g_shots.count);
+                } else if (sel == 6) {
+                    if (!profiles_is_fabric(&pp)) {
+                        snprintf(status, sizeof(status),
+                                 "Fabric API requires a Fabric profile.");
+                        logf("fabric api: refused for non-Fabric profile %s",
+                             pp.name);
+                    } else {
+                        page = P_PROFILE_FABRIC_API;
+                        sel = 0;
+                        logf("fabric api confirm: %s (MC %s)", pp.name, pp.version);
+                        snprintf(status, sizeof(status),
+                                 "Install Fabric API for %s?", pp.name);
+                    }
                 } else {
                     page = P_PROFILES;
                     sel = detail_idx;
+                }
+                goto drawn;
+            }
+            if (page == P_PROFILE_FABRIC_API) {
+                if (detail_idx < 0 || detail_idx >= g_profiles.count) {
+                    page = P_PROFILES;
+                    sel = 0;
+                    goto drawn;
+                }
+                LaunchProfile &pp = g_profiles.items[detail_idx];
+                if (sel == 0) {
+                    if (!profiles_is_fabric(&pp)) {
+                        snprintf(status, sizeof(status),
+                                 "Fabric API requires a Fabric profile.");
+                    } else {
+                        char aerr[160] = "";
+                        if (fabric_api_begin(pp.version, pp.name, aerr,
+                                             sizeof(aerr)) != 0) {
+                            snprintf(status, sizeof(status), "Fabric API: %s",
+                                     aerr[0] ? aerr : "could not start install");
+                        } else {
+                            fabric_api_snapshot(&fabric_api_view);
+                            snprintf(status, sizeof(status), "%s",
+                                     fabric_api_view.message[0]
+                                         ? fabric_api_view.message
+                                         : "Fetching Fabric API version list...");
+                        }
+                    }
+                } else {
+                    page = P_PROFILE_DETAIL;
+                    sel = 6;
+                    logf("fabric api cancelled");
+                    snprintf(status, sizeof(status), "Fabric API install cancelled.");
                 }
                 goto drawn;
             }
@@ -1817,6 +1887,7 @@ drawn:
         auth_snapshot(&auth_view);
         install_snapshot(&install_view);
         fabric_snapshot(&fabric_view);
+        fabric_api_snapshot(&fabric_api_view);
         UiModel model;
         model.page = page;
         model.sel = sel;
@@ -1832,6 +1903,7 @@ drawn:
         model.profiles = &g_profiles;
         model.diagnostics = &diagnostics;
         model.fabric = &fabric_view;
+        model.fabric_api = &fabric_api_view;
         model.profile_index = detail_idx;
         model.screenshots = &g_shots;
         model.screenshot_index = sel;

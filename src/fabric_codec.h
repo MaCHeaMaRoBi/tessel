@@ -8,6 +8,9 @@
 #define FABRIC_MAX_LIBS 64
 #define FABRIC_MAX_JVM_ARGS 16
 #define FABRIC_MAX_JVM_ARG_LEN 256
+#define FABRIC_API_VERSION_MAX 64
+#define FABRIC_API_METADATA_URL \
+    "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml"
 
 struct FabricLibrary {
     char path[256]; // Maven-relative jar path, e.g. net/fabricmc/...jar
@@ -49,3 +52,25 @@ bool fabric_loader_pick(const char *json, char *out, size_t out_sz);
 
 // Extracts the 40-hex SHA-1 from a Maven .sha1 sidecar response.
 bool fabric_sha1_from_sidecar(const char *text, char *out, size_t out_sz);
+
+// Fabric API artifact helpers (official maven.fabricmc.net repository only).
+// A Fabric API version must be a numeric dotted version followed by an exact
+// "+<mc_version>" suffix and must be safe as a single path/filename component.
+bool fabric_api_version_valid(const char *version, const char *mc_version);
+
+// Picks the highest numeric dotted Fabric API version from Maven metadata XML
+// whose suffix exactly matches +mc_version. Ignores <latest>/<release> and
+// metadata listing order.
+bool fabric_api_version_pick(const char *metadata_xml, const char *mc_version,
+                             char *out, size_t out_sz);
+
+// Builds the official HTTPS jar URL and its .sha1 sidecar URL; both must pass
+// the existing Fabric/Mojang download allowlist.
+bool fabric_api_urls(const char *version, char *jar_url, size_t jar_sz,
+                     char *sha1_url, size_t sha1_sz);
+
+// Builds the mods/ destination filename "fabric-api-<version>.jar".
+bool fabric_api_mod_filename(const char *version, char *out, size_t out_sz);
+
+// True for a Fabric API jar filename ("fabric-api-*.jar", no path separators).
+bool fabric_api_is_api_jar_name(const char *name);
