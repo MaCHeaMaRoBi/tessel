@@ -253,14 +253,8 @@ bool http_part_path(const char *final_path, char *out, size_t out_sz) {
 bool http_temp_name_is_sweepable(const char *name) {
     if (!name) return false;
     size_t n = strlen(name);
-    if (n > 5 && strcmp(name + n - 5, ".part") == 0) return true;
     if (n > 4 && strcmp(name + n - 4, ".tmp") == 0) return true; // legacy temp
     if (strstr(name, ".tmp.") != NULL) return true; // unique atomic temp
+    // .part is a resumable download and must survive a restart.
     return false;
-}
-
-bool http_temp_is_stale(long long now, long long mtime, long long max_age_sec) {
-    if (max_age_sec < 0) return false;
-    if (now < mtime) return false;
-    return now - mtime > max_age_sec;
 }

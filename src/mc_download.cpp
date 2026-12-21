@@ -1,6 +1,7 @@
 #include "mc_download.h"
 #include "http.h"
 #include "http_policy.h"
+#include "fs_util.h"
 #include "log.h"
 #include "mc_install.h"
 #include "sha1.h"
@@ -27,21 +28,17 @@ static void sweep_temp_dir(const char *dir, int depth) {
     DIR *d = opendir(dir);
     if (!d) return;
     struct dirent *e;
-    time_t now = time(NULL);
     while ((e = readdir(d)) != NULL) {
         if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
         char path[512];
         int n = snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
         if (n <= 0 || (size_t)n >= sizeof(path)) continue;
-        struct stat st;
-        if (stat(path, &st) != 0) continue;
-        if (S_ISDIR(st.st_mode)) {
+        // stat mode is safe (low 16 bits); never read st_mtime/st_size here.
+        if (tessel_is_dir(path)) {
             sweep_temp_dir(path, depth + 1);
-        } else if (S_ISREG(st.st_mode) &&
-                   http_temp_name_is_sweepable(e->d_name) &&
-                   http_temp_is_stale((long long)now, (long long)st.st_mtime,
-                                      TESSEL_HTTP_TEMP_MAX_AGE_SEC)) {
-            if (unlink(path) == 0) logf("swept stale temp file %s", path);
+        } else if (tessel_is_regular(path) &&
+                   http_temp_name_is_sweepable(e->d_name)) {
+            if (unlink(path) == 0) logf("swept orphan temp file %s", path);
         }
     }
     closedir(d);

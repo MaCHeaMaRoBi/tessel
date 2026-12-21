@@ -6,8 +6,6 @@
 
 // Hard cap for a single downloaded file (client.jar, library, asset, etc.).
 #define TESSEL_HTTP_MAX_DOWNLOAD_BYTES (256ULL * 1024ULL * 1024ULL)
-// Temp files older than this are swept on download/install start.
-#define TESSEL_HTTP_TEMP_MAX_AGE_SEC (24LL * 60LL * 60LL)
 
 // Custom negative error codes returned through http_get()'s `err` out-param.
 // Real libSceHttp errors are negative values returned by the library.
@@ -67,9 +65,9 @@ bool http_failure_keeps_part(int status, int err);
 // Builds `<final_path>.part`; false on buffer overflow or invalid input.
 bool http_part_path(const char *final_path, char *out, size_t out_sz);
 
-// True when a directory entry name is a download temp file (.part, legacy
-// .tmp, or unique .tmp.<pid>.<seq> atomic temp).
+// True when a directory entry is an orphaned atomic temp file that can be
+// swept safely on download/install start (legacy .tmp or unique
+// .tmp.<pid>.<seq> name). Resumable .part files are deliberately kept.
+// PS4 struct stat mtime is not reliable under the OpenOrbis header ABI, so
+// sweep decisions must not depend on timestamps.
 bool http_temp_name_is_sweepable(const char *name);
-
-// True when a temp file's mtime is older than max_age_sec at `now`.
-bool http_temp_is_stale(long long now, long long mtime, long long max_age_sec);

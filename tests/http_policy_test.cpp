@@ -158,8 +158,8 @@ static void test_temp_policy(void) {
     assert(!http_part_path("", out, sizeof(out)));
     assert(!http_part_path(NULL, out, sizeof(out)));
 
-    assert(http_temp_name_is_sweepable("client.jar.part"));
-    assert(http_temp_name_is_sweepable("a.part"));
+    assert(!http_temp_name_is_sweepable("client.jar.part"));
+    assert(!http_temp_name_is_sweepable("a.part"));
     assert(http_temp_name_is_sweepable("client.jar.tmp"));
     assert(http_temp_name_is_sweepable("abc.json.tmp"));
     assert(http_temp_name_is_sweepable("26.4.1.json.tmp.1234.7"));
@@ -168,12 +168,6 @@ static void test_temp_policy(void) {
     assert(!http_temp_name_is_sweepable(".tmp"));
     assert(!http_temp_name_is_sweepable("client.jar.partx"));
     assert(!http_temp_name_is_sweepable(NULL));
-
-    assert(!http_temp_is_stale(1000, 1000, 10));
-    assert(!http_temp_is_stale(1010, 1000, 10));
-    assert(http_temp_is_stale(1011, 1000, 10));
-    assert(!http_temp_is_stale(900, 1000, 10));
-    assert(!http_temp_is_stale(100000, 1000, -1));
 }
 
 int main(void) {
