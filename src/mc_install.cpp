@@ -3,6 +3,7 @@
 #include "log.h"
 #include "sha1.h"
 
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -21,6 +22,11 @@ static McAssetIndex g_ai;
 static McLogConfig g_log;
 static bool g_has_log = false;
 static McAssetObject g_assets[MAX_ASSETS];
+// Verification workspace kept in BSS: a 145 KiB McLibrary array on the main
+// thread stack was too large for the console runtime. The launcher is
+// single-threaded, so these are reused safely.
+static McLibrary g_verify_libs[MAX_LIBS];
+static McAssetObject g_verify_assets[MAX_ASSETS];
 static int g_nassets = 0;
 static int g_cur = 0;
 static bool g_index_parsed = false;
@@ -109,83 +115,130 @@ void mc_install_marker_remove(const char *data_root, const char *version_id) {
     }
 }
 
-static bool regular_file_size(const char *path, long long expected) {
+static bool verify_regular_file(const char *version_id, const char *what,
+                                const char *path, long long expected) {
     struct stat st;
-    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) return false;
-    return st.st_size == (off_t)expected;
+    errno = 0;
+    if (stat(path, &st) != 0) {
+        logf("verify %s: %s stat failed error=%d (%s): %s", version_id, what,
+             errno, strerror(errno), path);
+        return false;
+    }
+    if (!S_ISREG(st.st_mode)) {
+        logf("verify %s: %s is not a regular file: %s", version_id, what, path);
+        return false;
+    }
+    if ((long long)st.st_size != expected) {
+        logf("verify %s: %s size mismatch got=%lld expected=%lld: %s",
+             version_id, what, (long long)st.st_size, expected, path);
+        return false;
+    }
+    return true;
 }
 
 bool mc_install_required_files_ok(const char *data_root, const char *version_id) {
     char dir[512], json_path[640], jar_path[640];
-    if (!version_dir_path(data_root, version_id, dir, sizeof(dir))) return false;
+    if (!version_dir_path(data_root, version_id, dir, sizeof(dir))) {
+        logf("verify %s: invalid data root or version id", version_id ? version_id : "(null)");
+        return false;
+    }
     int jn = snprintf(json_path, sizeof(json_path), "%s/%s.json", dir, version_id);
     int kn = snprintf(jar_path, sizeof(jar_path), "%s/client.jar", dir);
     if (jn <= 0 || (size_t)jn >= sizeof(json_path) ||
-        kn <= 0 || (size_t)kn >= sizeof(jar_path))
+        kn <= 0 || (size_t)kn >= sizeof(jar_path)) {
+        logf("verify %s: version path too long: %s", version_id, dir);
         return false;
+    }
     struct stat st;
-    if (stat(json_path, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0)
+    errno = 0;
+    if (stat(json_path, &st) != 0) {
+        logf("verify %s: version JSON stat failed error=%d (%s): %s",
+             version_id, errno, strerror(errno), json_path);
         return false;
+    }
+    if (!S_ISREG(st.st_mode) || st.st_size <= 0) {
+        logf("verify %s: version JSON missing or empty: %s", version_id, json_path);
+        return false;
+    }
     char *json = NULL;
-    if (!read_text_file(json_path, &json)) return false;
+    if (!read_text_file(json_path, &json)) {
+        logf("verify %s: version JSON read failed: %s", version_id, json_path);
+        return false;
+    }
     McClientFile client;
     bool client_ok = version_client_parse(json, &client);
-    McLibrary libs[MAX_LIBS];
     int nlibs = 0;
     McAssetIndex ai;
     McLogConfig log;
     bool has_log = false;
-    bool plan_ok = version_plan_parse(json, libs, MAX_LIBS, &nlibs, &ai, &log, &has_log);
+    bool plan_ok = version_plan_parse(json, g_verify_libs, MAX_LIBS, &nlibs,
+                                      &ai, &log, &has_log);
     free(json);
-    if (!client_ok || !plan_ok) return false;
-    if (!regular_file_size(jar_path, client.size)) return false;
+    if (!client_ok) {
+        logf("verify %s: version JSON client parse failed", version_id);
+        return false;
+    }
+    if (!plan_ok) {
+        logf("verify %s: version JSON plan parse failed", version_id);
+        return false;
+    }
+    if (!verify_regular_file(version_id, "client.jar", jar_path, client.size))
+        return false;
 
     for (int i = 0; i < nlibs; i++) {
         char path[640];
-        int n = snprintf(path, sizeof(path), "%s/libraries/%s", data_root, libs[i].path);
-        if (n <= 0 || (size_t)n >= sizeof(path) ||
-            !regular_file_size(path, libs[i].size))
+        int n = snprintf(path, sizeof(path), "%s/libraries/%s",
+                         data_root, g_verify_libs[i].path);
+        if (n <= 0 || (size_t)n >= sizeof(path)) {
+            logf("verify %s: library %d path too long", version_id, i);
+            return false;
+        }
+        if (!verify_regular_file(version_id, "library", path, g_verify_libs[i].size))
             return false;
     }
 
     char ai_path[640];
     int an = snprintf(ai_path, sizeof(ai_path), "%s/assets/indexes/%s.json",
                       data_root, ai.id);
-    if (an <= 0 || (size_t)an >= sizeof(ai_path) ||
-        !regular_file_size(ai_path, ai.size))
+    if (an <= 0 || (size_t)an >= sizeof(ai_path)) {
+        logf("verify %s: asset index path too long", version_id);
+        return false;
+    }
+    if (!verify_regular_file(version_id, "asset index", ai_path, ai.size))
         return false;
     char *idx = NULL;
-    if (!read_text_file(ai_path, &idx)) return false;
-    McAssetObject *assets = (McAssetObject *)malloc(sizeof(McAssetObject) * MAX_ASSETS);
-    if (!assets) {
-        free(idx);
+    if (!read_text_file(ai_path, &idx)) {
+        logf("verify %s: asset index read failed: %s", version_id, ai_path);
         return false;
     }
     int nassets = 0;
-    bool idx_ok = asset_index_parse(idx, assets, MAX_ASSETS, &nassets);
+    bool idx_ok = asset_index_parse(idx, g_verify_assets, MAX_ASSETS, &nassets);
     free(idx);
     if (!idx_ok) {
-        free(assets);
+        logf("verify %s: asset index parse failed: %s", version_id, ai_path);
         return false;
     }
-    bool all_ok = true;
-    for (int i = 0; i < nassets && all_ok; i++) {
+    for (int i = 0; i < nassets; i++) {
         char path[640];
         int n = snprintf(path, sizeof(path), "%s/assets/objects/%.2s/%s",
-                         data_root, assets[i].hash, assets[i].hash);
-        if (n <= 0 || (size_t)n >= sizeof(path) ||
-            !regular_file_size(path, assets[i].size))
-            all_ok = false;
+                         data_root, g_verify_assets[i].hash, g_verify_assets[i].hash);
+        if (n <= 0 || (size_t)n >= sizeof(path)) {
+            logf("verify %s: asset %d path too long", version_id, i);
+            return false;
+        }
+        if (!verify_regular_file(version_id, "asset", path, g_verify_assets[i].size))
+            return false;
     }
-    free(assets);
-    if (!all_ok) return false;
 
     if (has_log) {
         char path[640];
         int n = snprintf(path, sizeof(path), "%s/assets/log_configs/%s",
                          data_root, log.id);
-        if (n <= 0 || (size_t)n >= sizeof(path) ||
-            !regular_file_size(path, log.size))
+        if (n <= 0 || (size_t)n >= sizeof(path)) {
+            logf("verify %s: log config path too long", version_id);
+            return false;
+        }
+        if (!verify_regular_file(version_id, "log config", path, log.size))
             return false;
     }
     return true;
