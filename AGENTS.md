@@ -76,15 +76,15 @@
   claim a native controller path exists; improve the controller→Minecraft mapping
   only if asked.
 - Known open issues: online sign-in may require Mojang app approval. Round-2
-  relaunch (v1.09) and Round 3 (v1.10: Fabric profiles, per-profile RAM/JVM/
+  relaunch (v1.09), Round 3 (v1.10: Fabric profiles, per-profile RAM/JVM/
   rename/delete, screenshot viewer, background SHA-1 install integrity, native
-  TLS/contract/diagnostics parity, OpenAL 3D/API/HRTF/audio fixes) are
-  hardware-confirmed on PS4. Round 4 (1.11 test package on `round4`: redacted
-  crash report viewer, background world manager/backups, resource pack
-  manager, profile play stats/settings backup, optional official Fabric API
-  installer, version compatibility sweep) is host-tested only and pending PS4
-  hardware confirmation; Round 4 has no native PRX changes (staged 1.10 PRXs
-  are reused), rebuilt PRXs must be staged in `assets/` before packaging, and
-  hardware success is never claimed until the user confirms on PS4. Legacy shim
+  TLS/contract/diagnostics parity, OpenAL 3D/API/HRTF/audio fixes) and Round 4
+  (v1.11 release: redacted crash report viewer, background world manager/
+  backups, resource pack manager, profile play stats/settings backup, optional
+  official Fabric API installer, version compatibility sweep) are
+  hardware-confirmed on PS4 and merged into `main`; Round 4 has no native PRX
+  changes (staged 1.10 PRXs are reused), rebuilt PRXs must be staged in
+  `assets/` before packaging, and hardware success is never claimed until the
+  user confirms on PS4. Legacy shim
   logs (`glfw.log`/`dlopen.log`/`openal.log`/`jit.log`) are gated off by default
   via `diagnostics.cfg` in rebuilt PRXs. See `HANDOFF.md`.

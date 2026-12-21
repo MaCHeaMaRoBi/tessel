@@ -6,12 +6,14 @@ code/binaries, no DRM or ownership bypasses, no kernel work; game files only fro
 Mojang official servers.
 
 `main` is the active branch (the old `native-vulkan` branch was removed). The
-`version-compat` work, released round-2 hardening and released round-3 work are
-on `main`; Round 4 work is on the `round4` branch (not yet merged into `main`).
-The current launcher/package version is **1.11** (Round 4 test package,
-host-tested only; PS4 hardware confirmation pending). The previous release is
-**v1.10** (hardware-confirmed on PS4; the `round3` branch was fast-forward
-merged into `main` and deleted). The release before that was **v1.09**.
+`version-compat` work, released round-2 hardening, released round-3 work and
+Round 4 are merged into `main` (the `round4` branch was fast-forward merged and
+deleted). The current launcher/package version is **1.11** (Round 4 release,
+hardware-confirmed on PS4; released as **v1.11**, SHA-256
+`906d58ac6a5ed283c5151a8fa0dec948da809a32cb0d261b73cedba01fb0dc26`). The
+previous release is **v1.10** (hardware-confirmed on PS4; the `round3` branch
+was fast-forward merged into `main` and deleted). The release before that was
+**v1.09**.
 
 Round 2 (relaunch, non-blocking workers, auth refresh, HTTP hardening, PS4
 file/stat ABI helpers, fsync/negative caching, legacy log gating and the 1.16.5
@@ -23,9 +25,9 @@ tooling) is merged into `main` at **1.10**, hardware-confirmed on PS4 and
 released as **v1.10**; `make test` (including `tools/check_version.py` for
 1.10) passed. Round 4 (crash report viewer, background world manager/backups,
 resource pack manager, profile play stats/settings backup, optional Fabric API
-installer, version compatibility sweep) is host-tested on `round4` at **1.11**
-with `make test` and `make check-version` passing; it has no native PRX changes
-and is pending PS4 hardware confirmation.
+installer, version compatibility sweep) is merged into `main` at **1.11**,
+hardware-confirmed on PS4 and released as **v1.11** with `make test` and
+`make check-version` passing; it has no native PRX changes.
 
 ## Tessel repository / deployment status
 
@@ -342,16 +344,21 @@ build.
   `tests/version_check_test.py` covers valid tree, per-site mutation failures,
   malformed/missing files and workflow text/schema sanity.
 
-## Round 4 (1.11 test package; host-tested, PS4 hardware confirmation pending)
+## Round 4 (released in 1.11, hardware-confirmed)
 
-Implemented on branch `round4` at launcher/package version **1.11**. All Round 4
-features are covered by `make test` and `make check-version`; **PS4 hardware
-confirmation is pending and no release package hash has been recorded**. Do not
-claim hardware success until the user confirms the test package on console.
-Round 4 makes **no native PRX source changes**, so no PRX rebuild/relink is
-required; the staged 1.10 native PRX set is reused unchanged. The package
-version bump changes the native-sync stamp, so the staged `assets/` PRXs (and
-runtime bundle) must still be present when the 1.11 package is built.
+Merged into `main` at launcher/package version **1.11**. All Round 4 features
+are covered by `make test` and `make check-version`, hardware-confirmed on PS4
+and released as **v1.11**. The release package is
+`IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
+`906d58ac6a5ed283c5151a8fa0dec948da809a32cb0d261b73cedba01fb0dc26` (also uploaded
+to `/data/pkg/`). Round 4 makes **no native PRX source changes**, so no PRX
+rebuild/relink is required; the staged 1.10 native PRX set is reused unchanged.
+The package version bump changes the native-sync stamp, so the staged `assets/`
+PRXs (and runtime bundle) must still be present when the 1.11 package is built.
+Package hashes can differ between rebuilds of the same source because of PKG
+container metadata; the released file is the hardware-tested build (a fresh
+build from the same commit was extracted and verified byte-identical to the
+released package across all 27 files).
 
 - **Redacted crash report viewer**: `src/crash_report.{cpp,h}` (host-testable)
   reads only the selected profile's `<game_dir>/logs/latest.log` and newest
@@ -486,12 +493,12 @@ runtime bundle) must still be present when the 1.11 package is built.
   tests, 3 Python self-checks and `tests/musl_libc_abi.py`), the
   `OPENAL_HOST_TEST` self-check and `tools/check_version.py`.
 
-## Working state (prior releases confirmed on hardware; Round 4 pending)
+## Working state (releases through v1.11 hardware-confirmed)
 
-- v1.10 is the latest released/hardware-confirmed package (round-3 work merged
-  into `main`; see Round 3 above). v1.09 remains available for rollback.
-- The 1.11 Round 4 test package is on `round4` and is **host-tested only**;
-  PS4 hardware confirmation is pending and no package hash is recorded yet.
+- v1.11 is the latest released/hardware-confirmed package (Round 4 merged into
+  `main`; see Round 4 above), SHA-256
+  `906d58ac6a5ed283c5151a8fa0dec948da809a32cb0d261b73cedba01fb0dc26`.
+- v1.10 and v1.09 remain available for rollback.
 - Launcher UI (OpenOrbis Scene2D + FreeType, `src/launcher_ui.h` with
   `src/main.cpp` integration), controller navigation, logging, network test,
   version list, SHA-1/size-verified download/install of Minecraft 26.4 (67
@@ -596,17 +603,21 @@ runtime bundle) must still be present when the 1.11 package is built.
   parser parity gap (`enabled=` alias, last-line-wins, truthy prefix) is fixed
   in source and covered by `tests/native_diag_test.cpp`; rebuilt 1.10 PRXs are
   staged/bundled and hardware-confirmed on PS4.
-- **1.11 Round 4 test package (host-tested only; PS4 hardware confirmation
-  pending)**: version 1.11 is bumped consistently in the Makefile/tests/docs and
-  `make test` + `make check-version` pass on branch `round4`. Features are the
-  redacted crash report viewer + `/data/tessel/last_launch.cfg`, background world
-  manager with backups under `/data/tessel/backups/` and raw PS4 free-space
-  probe, per-profile resource pack manager with `options.txt.bak`, profile
-  `last_played`/`play_count` + allowlisted `/data/tessel/settings_backup.cfg`,
-  optional official Fabric API installer, and the real-metadata version
-  compatibility sweep/profile validation fixes. No native PRX changes; no
-  hardware confirmation or release package hash yet. Do not claim hardware
-  success until the user confirms on PS4.
+- **1.11 release (hardware-confirmed)**: version 1.11 is bumped consistently in
+  the Makefile/tests/docs and `make test` + `make check-version` pass on `main`.
+  Features are the redacted crash report viewer + `/data/tessel/last_launch.cfg`,
+  background world manager with backups under `/data/tessel/backups/` and raw
+  PS4 free-space probe, per-profile resource pack manager with `options.txt.bak`,
+  profile `last_played`/`play_count` + allowlisted
+  `/data/tessel/settings_backup.cfg`, optional official Fabric API installer,
+  and the real-metadata version compatibility sweep/profile validation fixes.
+  Released as **v1.11** with package SHA-256
+  `906d58ac6a5ed283c5151a8fa0dec948da809a32cb0d261b73cedba01fb0dc26`. Hardware
+  testing found and fixed: stale glyph cache blanking launcher text on relaunch
+  (`fb6b884`), OpenOrbis `lstat()` stub hiding worlds and other file checks
+  (`8ec4851`), benign 1.16.5 LWJGL/Realms log noise opening a false crash page
+  (`19aa882`), and a 64 KiB worker-stack copy buffer crashing world backup with
+  `CE-34878-0` (`ce5dad6`). No native PRX changes.
 - **1.10 release (hardware-confirmed; historical)**: version 1.10 in Makefile/tests/docs;
   released as **v1.10** with package SHA-256
   `1c7a013dab73ffc0dd580fcf0d63df5cb748091c4329966a82feaa84e37877b6` (also at
@@ -659,8 +670,8 @@ runtime bundle) must still be present when the 1.11 package is built.
   syncs them to `/data/tessel/natives/` and the legacy directory on first launch
   or version change). **1.10 release staged hashes (historical
   hardware-confirmed; these are the PRXs deployed on the console and bundled in
-  the 1.10 package; Round 4 has no native PRX changes, so the 1.11 test package
-  reuses this same staged set with no new hashes yet):**
+  the 1.10 package; Round 4 has no native PRX changes, so the 1.11 release
+  reuses this same staged set with no new hashes):**
   - `assets/libSDL3.so` = `bec8ff9c06c288a8a610c90c45d2872f0b217ee991aae785cb66edfe9702323a`
   - `assets/libvulkan.so.1` = `3400c9445d874dcf4102c9e55b23c8fb5d9f98e8fa10d9e6819b78f977626682`
   - `assets/liblwjgl.so` = `ebbf8e247b71ed0d7dbcd9bcc54d776c2fd3549ad682ff0593b5e5cebc7f1900`
@@ -853,7 +864,7 @@ runtime bundle) must still be present when the 1.11 package is built.
 
 - Launcher build:
   `OO_PS4_TOOLCHAIN=$HOME/ps4/OpenOrbis/PS4Toolchain make`
-- Host tests: `make test` (green at 1.11 on `round4` including
+- Host tests: `make test` (green at 1.11 on `main` including
   `tools/check_version.py`; covers auth codec/refresh, HTTP policy incl. Fabric
   allowlist, async jobs, relaunch, install marker/fsync/negative cache/
   background SHA-1 verify/cancel/epoch/legacy migration/download retry, fs_util
@@ -883,17 +894,11 @@ runtime bundle) must still be present when the 1.11 package is built.
 
 ## Next steps
 
-1. Round 4 is on `round4` as the **1.11** test package and is host-tested only
-   (`make test` + `make check-version` green; no native PRX rebuilds needed).
-   Next: build the 1.11 package with the staged `assets/` PRXs/runtime bundle,
-   upload it for user PS4 testing, and verify the crash report viewer, world
-   manager/backups, resource pack toggles, play stats/settings backup, optional
-   Fabric API install, and version compatibility/classification behavior on
-   hardware. Do not claim hardware success or merge/release until the user
-   confirms. v1.10 remains available for rollback.
-2. After hardware confirmation: record the tested package SHA-256 and staged
-   asset hashes (if any), mark 1.10/1.11 status accordingly, merge `round4` into
-   `main`, and keep v1.09/v1.10 available for rollback.
-3. Optionally fold `--patch-module=jdk.net=/data/tessel/jdkpatch` into
+1. v1.11 is released and hardware-confirmed on PS4 at launcher/package version
+   **1.11** (package SHA-256
+   `906d58ac6a5ed283c5151a8fa0dec948da809a32cb0d261b73cedba01fb0dc26`); Round 4
+   is merged into `main` and the `round4` branch was deleted. v1.10 and v1.09
+   remain available for rollback.
+2. Optionally fold `--patch-module=jdk.net=/data/tessel/jdkpatch` into
    `mc_launch.cpp`/package while clearing remote `jvm_extra.txt` to avoid
    duplicate options.

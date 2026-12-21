@@ -35,12 +35,13 @@ Confirmed on hardware:
   The package `param.sfo` sets `ATTRIBUTE = 2` (Enter Button for the Common Dialog
   is Cross), so **Cross = Enter/select, Circle = Back/cancel, R2 = confirm**.
 
-**1.10** remains the latest released, hardware-confirmed package. The Round 4
-**1.11 test package** (crash report viewer, world manager/backups, resource pack
-manager, profile play stats/settings backup, optional Fabric API installer and
-the version compatibility sweep) is host-tested with `make test` and
-`make check-version` only; PS4 hardware confirmation is pending (see Round 4
-below).
+**1.11** is the latest released, hardware-confirmed package. Round 4 (crash
+report viewer, world manager/backups, resource pack manager, profile play stats/
+settings backup, optional Fabric API installer and the version compatibility
+sweep) is merged into `main` and released as **v1.11**. The release package is
+`IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
+`906d58ac6a5ed283c5151a8fa0dec948da809a32cb0d261b73cedba01fb0dc26` (also uploaded
+to `/data/pkg/` and hardware-confirmed on PS4; see Round 4 below).
 
 ### Round 2 hardening (released in 1.09, hardware-confirmed)
 
@@ -180,13 +181,14 @@ hardware-tested build.
   `README.md`, `HANDOFF.md` and `native/README.md`; `make check-version` runs it
   locally.
 
-### Round 4 (1.11 test package, host-tested; PS4 hardware confirmation pending)
+### Round 4 (released in 1.11, hardware-confirmed)
 
-These changes are merged on the `round4` branch and covered by `make test` and
-`make check-version`, but are **not yet hardware-confirmed on PS4** and no
-release package hash is recorded yet. 1.10 remains the latest
-hardware-confirmed release. Round 4 makes no native PRX source changes, so no
-PRX rebuild/relink is required (the staged 1.10 native set is reused).
+These changes are merged into `main`, covered by `make test` and
+`make check-version`, hardware-confirmed on PS4 and released as **v1.11**. The
+release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
+`906d58ac6a5ed283c5151a8fa0dec948da809a32cb0d261b73cedba01fb0dc26` (also uploaded
+to `/data/pkg/`). Round 4 makes no native PRX source changes, so no PRX
+rebuild/relink is required (the staged 1.10 native set is reused).
 
 - **Crash report viewer**: **Settings → Crash report** inspects a profile's
   Minecraft `logs/latest.log` exception summary and newest
@@ -298,9 +300,9 @@ Known limitations:
 - Round-4 features above (crash report viewer, world manager/backups, resource
   pack manager, play stats/settings backup, optional Fabric API installer and
   version compatibility sweep) are covered by `make test` and
-  `make check-version` on `round4`, but are **host-tested only and pending PS4
-  hardware confirmation** for 1.11. Do not claim hardware success until the
-  user confirms the test package on the console.
+  `make check-version`, hardware-confirmed on PS4 and released as **v1.11**
+  (SHA-256
+  `906d58ac6a5ed283c5151a8fa0dec948da809a32cb0d261b73cedba01fb0dc26`).
 - Minecraft Java has no native gamepad input API. The SDL shim reads the PS4 pad
   and translates it to SDL mouse/keyboard events; the controls are controller-like
   but are not exposed to Minecraft as a native gamepad.
@@ -308,7 +310,7 @@ Known limitations:
   `_exit(0)` rather than idling indefinitely.
 - Online Play requires a Mojang-approved Entra client ID (see sign-in setup below).
 - Legacy versions: `version-compat` is merged into `main` (package/launcher
-  **1.11** test package, host-tested only; 1.10 was hardware-confirmed). LWJGL
+  **1.11** release, hardware-confirmed; 1.10 was hardware-confirmed). LWJGL
   3.2.2 clients (1.14.4/1.16.5-era) use the separate
   `/data/tessel/natives-lwjgl/3.2.2/` native set (GLFW-over-SDL3 shim). 1.16.5
   menu/world are supported with the bundled, hardware-confirmed legacy native
@@ -323,7 +325,7 @@ Known limitations:
   troubleshooting (saved to `/data/tessel/diagnostics.cfg`). The legacy
   `glfw.log`/`dlopen.log`/`openal.log`/`jit.log` paths use the same gate in the
   rebuilt 1.10 PRXs bundled in the release package (see Round 3); Round 4 has
-  no native PRX changes, so the 1.11 test package reuses that native set.
+  no native PRX changes, so the 1.11 release reuses that native set.
 
 ## Layout
 
@@ -549,13 +551,17 @@ verified library allowlist; mods are user-supplied in the profile `mods/`
 folder. During development, native PRXs can also be updated directly via FTP
 without rebuilding the launcher package.
 
-**1.11 test package:** the round-4 launcher changes pass `make test` and
-`make check-version` and are **host-tested only**; PS4 hardware confirmation is
-pending and no release package hash is recorded yet. The test package adds the
-redacted crash report viewer, background world manager/backups, resource pack
-manager, profile play stats/settings backup, optional official Fabric API
-installer and the version compatibility sweep. Round 4 has no native PRX
-changes, so the staged 1.10 native set is reused unchanged.
+**1.11 release:** the round-4 launcher changes pass `make test` and
+`make check-version`, are hardware-confirmed on PS4 and released as **v1.11**.
+The release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
+`906d58ac6a5ed283c5151a8fa0dec948da809a32cb0d261b73cedba01fb0dc26` (also
+uploaded to `/data/pkg/`). It adds the redacted crash report viewer, background
+world manager/backups, resource pack manager, profile play stats/settings
+backup, optional official Fabric API installer and the version compatibility
+sweep. Round 4 has no native PRX changes, so the staged 1.10 native set is
+reused unchanged. Package hashes can differ between rebuilds of the same source
+because of PKG container metadata; the released file is the hardware-tested
+build.
 
 **1.10 release (historical):** the round-3 launcher/native changes pass the host suite and
 `make check-version`, are hardware-confirmed on PS4, and are released as
@@ -731,7 +737,7 @@ the PS4 pad):
 Verbose native diagnostic logs (`sdl.log`, `mesa.log`, `vk_shim.log`, `gl.log`)
 are off by default. The legacy `glfw.log`, `dlopen.log`, `openal.log` and
 `jit.log` files use the same diagnostics gate and are also off by default in
-the bundled 1.10-gated PRXs (unchanged in the Round 4 1.11 test package).
+the bundled 1.10-gated PRXs (unchanged in the Round 4 1.11 release).
 **Settings → Crash report** shows a bounded, redacted summary of the active
 profile's `<game_dir>/logs/latest.log` and newest `crash-reports/*.txt` and
 provides the paths to paste into a bug report; it never reads `account.json`,
@@ -804,9 +810,10 @@ and `THIRD_PARTY_NOTICES.md`.
 
 ## Branches
 
-`main` is the active branch; the current Round 4 work is on the `round4` branch
-as the 1.11 test package using launcher/package version **1.11** (host-tested
-only; PS4 hardware confirmation pending). It builds on the native RenderPearl
+`main` is the active branch; Round 4 is merged into `main` as the 1.11 release
+using launcher/package version **1.11** (hardware-confirmed on PS4; the
+`round4` branch was fast-forward merged into `main` and deleted). It builds on
+the native RenderPearl
 Vulkan stack, the merged `version-compat` legacy LWJGL 3.2.2 support, the
 loading screen work, the round-2 hardening released as v1.09 (relaunch, async
 workers, auth refresh, HTTP policy, file/stat ABI and log gating), the round-3
