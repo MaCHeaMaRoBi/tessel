@@ -7,9 +7,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <new>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#ifndef TESSEL_VERSION
+#define TESSEL_VERSION "1.07"
+#endif
 
 static void set_err(char *err, size_t sz, const char *msg) {
     if (err && sz) snprintf(err, sz, "%s", msg);
@@ -328,7 +333,7 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
     o.push_back("--enable-native-access=ALL-UNNAMED");
     o.push_back("--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED");
     o.push_back("-Dminecraft.launcher.brand=tessel");
-    o.push_back("-Dminecraft.launcher.version=1.00");
+    o.push_back(std::string("-Dminecraft.launcher.version=") + TESSEL_VERSION);
 
     std::vector<std::string> &g = out->game_args;
     add_pair(g, "--username", acct->name);
@@ -391,69 +396,112 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz) {
         set_err(err, err_sz, "options.txt unreadable");
         return false;
     }
-    std::string data;
-    char chunk[4096];
-    size_t n;
-    while ((n = fread(chunk, 1, sizeof(chunk), f)) > 0) data.append(chunk, n);
-    bool read_ok = !ferror(f);
-    fclose(f);
-    if (!read_ok || data.size() > 4 * 1024 * 1024) {
-        set_err(err, err_sz, "options.txt unreadable or too large");
-        return false;
-    }
+    const size_t kMaxOptions = 4 * 1024 * 1024;
+    try {
+        std::string data;
+        bool read_ok = true;
+        if (fseek(f, 0, SEEK_END) == 0) {
+            long fsz = ftell(f);
+            if (fsz < 0 || (size_t)fsz > kMaxOptions) {
+                fclose(f);
+                f = NULL;
+                set_err(err, err_sz, "options.txt unreadable or too large");
+                return false;
+            }
+            if (fseek(f, 0, SEEK_SET) != 0) {
+                fclose(f);
+                f = NULL;
+                set_err(err, err_sz, "options.txt unreadable");
+                return false;
+            }
+            if (fsz > 0) {
+                data.resize((size_t)fsz);
+                size_t got = fread(&data[0], 1, (size_t)fsz, f);
+                read_ok = (got == (size_t)fsz) && !ferror(f);
+            }
+        } else {
+            // Non-seekable input: stream with a hard cap before buffering.
+            char chunk[4096];
+            size_t n;
+            while ((n = fread(chunk, 1, sizeof(chunk), f)) > 0) {
+                if (data.size() + n > kMaxOptions) {
+                    fclose(f);
+                    f = NULL;
+                    set_err(err, err_sz, "options.txt unreadable or too large");
+                    return false;
+                }
+                data.append(chunk, n);
+            }
+            read_ok = !ferror(f);
+        }
+        fclose(f);
+        f = NULL;
+        if (!read_ok) {
+            set_err(err, err_sz, "options.txt unreadable");
+            return false;
+        }
 
-    const int nopts = (int)(sizeof(PERF_OPTIONS) / sizeof(PERF_OPTIONS[0]));
-    std::vector<bool> seen((size_t)nopts, false);
-    std::string out;
-    out.reserve(data.size() + 512);
-    size_t pos = 0;
-    while (pos < data.size()) {
-        size_t nl = data.find('\n', pos);
-        bool had_nl = nl != std::string::npos;
-        size_t end = had_nl ? nl : data.size();
-        std::string line = data.substr(pos, end - pos);
-        pos = had_nl ? nl + 1 : data.size();
-        size_t colon = line.find(':');
-        if (colon != std::string::npos && colon > 0) {
-            std::string key = line.substr(0, colon);
-            for (int i = 0; i < nopts; i++) {
-                if (key == PERF_OPTIONS[i][0]) {
-                    line = key;
-                    line.push_back(':');
-                    line += PERF_OPTIONS[i][1];
-                    seen[(size_t)i] = true;
-                    break;
+        const int nopts = (int)(sizeof(PERF_OPTIONS) / sizeof(PERF_OPTIONS[0]));
+        std::vector<bool> seen((size_t)nopts, false);
+        std::string out;
+        out.reserve(data.size() + 512);
+        size_t pos = 0;
+        while (pos < data.size()) {
+            size_t nl = data.find('\n', pos);
+            bool had_nl = nl != std::string::npos;
+            size_t end = had_nl ? nl : data.size();
+            std::string line = data.substr(pos, end - pos);
+            pos = had_nl ? nl + 1 : data.size();
+            size_t colon = line.find(':');
+            if (colon != std::string::npos && colon > 0) {
+                std::string key = line.substr(0, colon);
+                for (int i = 0; i < nopts; i++) {
+                    if (key == PERF_OPTIONS[i][0]) {
+                        line = key;
+                        line.push_back(':');
+                        line += PERF_OPTIONS[i][1];
+                        seen[(size_t)i] = true;
+                        break;
+                    }
                 }
             }
+            out += line;
+            if (had_nl || pos <= data.size()) out.push_back('\n');
         }
-        out += line;
-        if (had_nl || pos <= data.size()) out.push_back('\n');
-    }
-    for (int i = 0; i < nopts; i++) {
-        if (!seen[(size_t)i]) {
-            out += PERF_OPTIONS[i][0];
-            out.push_back(':');
-            out += PERF_OPTIONS[i][1];
-            out.push_back('\n');
+        for (int i = 0; i < nopts; i++) {
+            if (!seen[(size_t)i]) {
+                out += PERF_OPTIONS[i][0];
+                out.push_back(':');
+                out += PERF_OPTIONS[i][1];
+                out.push_back('\n');
+            }
         }
-    }
 
-    char tmp[512];
-    if (snprintf(tmp, sizeof(tmp), "%s.tessel.tmp", path) >= (int)sizeof(tmp)) {
-        set_err(err, err_sz, "options temp path too long");
+        char tmp[512];
+        if (snprintf(tmp, sizeof(tmp), "%s.tessel.tmp", path) >= (int)sizeof(tmp)) {
+            set_err(err, err_sz, "options temp path too long");
+            return false;
+        }
+        FILE *wf = fopen(tmp, "wb");
+        if (!wf) {
+            set_err(err, err_sz, "options temp file unwritable");
+            return false;
+        }
+        bool write_ok = fwrite(out.data(), 1, out.size(), wf) == out.size() && fflush(wf) == 0;
+        if (fclose(wf) != 0) write_ok = false;
+        if (!write_ok || rename(tmp, path) != 0) {
+            unlink(tmp);
+            set_err(err, err_sz, "options.txt write failed");
+            return false;
+        }
+        return true;
+    } catch (const std::bad_alloc &) {
+        if (f) fclose(f);
+        set_err(err, err_sz, "options.txt out of memory");
+        return false;
+    } catch (...) {
+        if (f) fclose(f);
+        set_err(err, err_sz, "options.txt out of memory");
         return false;
     }
-    FILE *wf = fopen(tmp, "wb");
-    if (!wf) {
-        set_err(err, err_sz, "options temp file unwritable");
-        return false;
-    }
-    bool write_ok = fwrite(out.data(), 1, out.size(), wf) == out.size() && fflush(wf) == 0;
-    if (fclose(wf) != 0) write_ok = false;
-    if (!write_ok || rename(tmp, path) != 0) {
-        unlink(tmp);
-        set_err(err, err_sz, "options.txt write failed");
-        return false;
-    }
-    return true;
 }

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -61,23 +62,85 @@ static bool mkdir_parents(const char *file_path) {
     return true;
 }
 
+static bool ensure_tmp_dirs(const char *dst_root, char *err, size_t err_sz) {
+    static const char *const DIRS[] = {"tmp", "tmp/jna", "tmp/lwjgl", "tmp/netty"};
+    int count = (int)(sizeof(DIRS) / sizeof(DIRS[0]));
+    for (int i = 0; i < count; i++) {
+        char p[512];
+        if (snprintf(p, sizeof(p), "%s/%s", dst_root, DIRS[i]) >= (int)sizeof(p)) {
+            set_err(err, err_sz, "tmp directory path too long");
+            return false;
+        }
+        if (mkdir(p, 0755) != 0 && errno != EEXIST) {
+            set_err(err, err_sz, "could not create /data/tessel/tmp");
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool ensure_jvm_extra(const char *dst_root, char *err, size_t err_sz) {
-    char path[512];
+    char path[512], tmp[520];
     if (snprintf(path, sizeof(path), "%s/jvm_extra.txt", dst_root) >= (int)sizeof(path)) {
         set_err(err, err_sz, "jvm_extra path too long");
         return false;
     }
-    if (access(path, F_OK) == 0) return true;
-    FILE *f = fopen(path, "wb");
-    if (!f) {
+    if (snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= (int)sizeof(tmp)) {
+        set_err(err, err_sz, "jvm_extra path too long");
+        return false;
+    }
+    static const char required[] = "--patch-module=jdk.net=/data/tessel/jdkpatch";
+    static const char jdknet_prefix[] = "--patch-module=jdk.net";
+    bool have_required = false;
+    bool removed_bad = false;
+    std::string out;
+    FILE *f = fopen(path, "rb");
+    if (f) {
+        char line[1024];
+        while (fgets(line, sizeof(line), f)) {
+            size_t raw_len = strlen(line);
+            std::string raw(line, raw_len);
+            char *s = line;
+            while (*s == ' ' || *s == '\t') s++;
+            size_t n = strlen(s);
+            while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t' ||
+                             s[n - 1] == '\r' || s[n - 1] == '\n'))
+                s[--n] = '\0';
+            if (strcmp(s, required) == 0) {
+                have_required = true;
+                out += raw;
+            } else if (strncmp(s, jdknet_prefix, sizeof(jdknet_prefix) - 1) == 0 &&
+                       (s[sizeof(jdknet_prefix) - 1] == '\0' ||
+                        s[sizeof(jdknet_prefix) - 1] == '=')) {
+                // Drop malformed/stale jdk.net patch-module lines; re-add required below.
+                removed_bad = true;
+            } else {
+                out += raw;
+            }
+        }
+        bool read_err = ferror(f) != 0;
+        fclose(f);
+        if (read_err) {
+            set_err(err, err_sz, "could not read /data/tessel/jvm_extra.txt");
+            return false;
+        }
+        if (have_required && !removed_bad) return true;
+    }
+    if (!have_required) {
+        if (!out.empty() && out[out.size() - 1] != '\n') out.push_back('\n');
+        out += required;
+        out.push_back('\n');
+    }
+    FILE *wf = fopen(tmp, "wb");
+    if (!wf) {
         set_err(err, err_sz, "could not write /data/tessel/jvm_extra.txt");
         return false;
     }
-    static const char line[] = "--patch-module=jdk.net=/data/tessel/jdkpatch\n";
-    bool ok = fwrite(line, 1, sizeof(line) - 1, f) == sizeof(line) - 1 && fflush(f) == 0;
-    if (fclose(f) != 0) ok = false;
-    if (!ok) {
-        unlink(path);
+    bool ok = out.empty() || fwrite(out.data(), 1, out.size(), wf) == out.size();
+    if (fflush(wf) != 0) ok = false;
+    if (fclose(wf) != 0) ok = false;
+    if (!ok || rename(tmp, path) != 0) {
+        unlink(tmp);
         set_err(err, err_sz, "could not write /data/tessel/jvm_extra.txt");
         return false;
     }
@@ -94,11 +157,22 @@ static bool critical_present(const char *dst_root) {
     int count = (int)(sizeof(CRITICAL_FILES) / sizeof(CRITICAL_FILES[0]));
     for (int i = 0; i < count; i++) {
         char p[512];
-        snprintf(p, sizeof(p), "%s/%s", dst_root, CRITICAL_FILES[i]);
+        if (snprintf(p, sizeof(p), "%s/%s", dst_root, CRITICAL_FILES[i]) >= (int)sizeof(p))
+            return false;
         struct stat st;
-        if (stat(p, &st) != 0 || !S_ISREG(st.st_mode)) return false;
+        if (stat(p, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0) return false;
     }
     return true;
+}
+
+static bool runtime_file_needs_exec(const char *rel) {
+    size_t n = strlen(rel);
+    if (n >= 4 && strcmp(rel + n - 4, ".prx") == 0) return true;
+    if (n >= 3 && strcmp(rel + n - 3, ".so") == 0) return true;
+    if (strstr(rel, ".so.") != NULL) return true;
+    if (strstr(rel, "/bin/") != NULL) return true;
+    if (strstr(rel, "jspawnhelper") != NULL) return true;
+    return false;
 }
 
 static bool copy_exact(FILE *in, FILE *out, uint64_t size) {
@@ -125,6 +199,7 @@ int runtime_sync_bundle(const char *bundle_path, const char *dst_root,
         set_err(err, err_sz, "could not create /data/tessel");
         return -1;
     }
+    if (!ensure_tmp_dirs(dst_root, err, err_sz)) return -1;
 
     char stamp_path[512];
     if (snprintf(stamp_path, sizeof(stamp_path), "%s/.tessel_runtime_version", dst_root)
@@ -151,8 +226,26 @@ int runtime_sync_bundle(const char *bundle_path, const char *dst_root,
         return -1;
     }
 
+    int ncrit = (int)(sizeof(CRITICAL_FILES) / sizeof(CRITICAL_FILES[0]));
+    bool seen_critical[sizeof(CRITICAL_FILES) / sizeof(CRITICAL_FILES[0])] = {false};
     uint8_t hdr[12];
-    while (fread(hdr, 1, sizeof(hdr), bin) == sizeof(hdr)) {
+    for (;;) {
+        size_t hn = fread(hdr, 1, sizeof(hdr), bin);
+        if (hn == 0) {
+            if (ferror(bin)) {
+                fclose(bin);
+                set_err(err, err_sz, "runtime bundle read error");
+                return -1;
+            }
+            break;
+        }
+        if (hn != sizeof(hdr)) {
+            bool rd_err = ferror(bin) != 0;
+            fclose(bin);
+            set_err(err, err_sz, rd_err ? "runtime bundle read error"
+                                        : "runtime bundle is truncated");
+            return -1;
+        }
         uint32_t path_len = (uint32_t)hdr[0] | ((uint32_t)hdr[1] << 8) |
                             ((uint32_t)hdr[2] << 16) | ((uint32_t)hdr[3] << 24);
         uint64_t size = 0;
@@ -164,9 +257,12 @@ int runtime_sync_bundle(const char *bundle_path, const char *dst_root,
             return -1;
         }
         char rel[384];
-        if (fread(rel, 1, path_len, bin) != path_len) {
+        size_t rel_n = fread(rel, 1, path_len, bin);
+        if (rel_n != path_len) {
+            bool rd_err = ferror(bin) != 0;
             fclose(bin);
-            set_err(err, err_sz, "runtime bundle is truncated");
+            set_err(err, err_sz, rd_err ? "runtime bundle read error"
+                                        : "runtime bundle is truncated");
             return -1;
         }
         rel[path_len] = '\0';
@@ -175,8 +271,11 @@ int runtime_sync_bundle(const char *bundle_path, const char *dst_root,
             set_err(err, err_sz, "runtime bundle has an unsafe path");
             return -1;
         }
-        char full[600];
-        if (snprintf(full, sizeof(full), "%s/%s", dst_root, rel) >= (int)sizeof(full)) {
+        for (int i = 0; i < ncrit; i++)
+            if (strcmp(rel, CRITICAL_FILES[i]) == 0) seen_critical[i] = true;
+        char full[600], tmp[608];
+        if (snprintf(full, sizeof(full), "%s/%s", dst_root, rel) >= (int)sizeof(full) ||
+            snprintf(tmp, sizeof(tmp), "%s.tmp", full) >= (int)sizeof(tmp)) {
             fclose(bin);
             set_err(err, err_sz, "runtime destination path too long");
             return -1;
@@ -186,28 +285,39 @@ int runtime_sync_bundle(const char *bundle_path, const char *dst_root,
             set_err(err, err_sz, "could not create runtime directories");
             return -1;
         }
-        FILE *out = fopen(full, "wb");
+        // Extract to a temp file and rename so a failed/truncated extraction
+        // never truncates or removes the previous runtime file.
+        FILE *out = fopen(tmp, "wb");
         if (!out) {
             fclose(bin);
             set_err(err, err_sz, "could not write runtime file (storage full?)");
             return -1;
         }
         bool ok = copy_exact(bin, out, size);
+        bool src_err = ferror(bin) != 0;
         if (fflush(out) != 0) ok = false;
         if (fclose(out) != 0) ok = false;
         if (!ok) {
             fclose(bin);
-            unlink(full);
+            unlink(tmp);
+            set_err(err, err_sz, src_err ? "runtime bundle read error"
+                                         : "failed extracting runtime (storage full?)");
+            return -1;
+        }
+        chmod(tmp, runtime_file_needs_exec(rel) ? 0755 : 0644);
+        if (rename(tmp, full) != 0) {
+            fclose(bin);
+            unlink(tmp);
             set_err(err, err_sz, "failed extracting runtime (storage full?)");
             return -1;
         }
-        chmod(full, 0755);
     }
-    bool bad_tail = ferror(bin) != 0;
     fclose(bin);
-    if (bad_tail) {
-        set_err(err, err_sz, "runtime bundle read error");
-        return -1;
+    for (int i = 0; i < ncrit; i++) {
+        if (!seen_critical[i]) {
+            set_err(err, err_sz, "runtime bundle missing required files");
+            return -1;
+        }
     }
     if (!critical_present(dst_root)) {
         set_err(err, err_sz, "runtime bundle missing required files");

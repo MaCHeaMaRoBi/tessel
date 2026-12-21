@@ -21,9 +21,20 @@ void diagnostics_cycle(DiagnosticsSettings *d) {
     if (d) d->verbose_logs = d->verbose_logs ? 0 : 1;
 }
 
+static bool eq_nocase(const char *a, const char *b) {
+    for (; *a && *b; a++, b++) {
+        unsigned char ca = (unsigned char)*a;
+        unsigned char cb = (unsigned char)*b;
+        if (ca >= 'A' && ca <= 'Z') ca = (unsigned char)(ca - 'A' + 'a');
+        if (cb >= 'A' && cb <= 'Z') cb = (unsigned char)(cb - 'A' + 'a');
+        if (ca != cb) return false;
+    }
+    return *a == '\0' && *b == '\0';
+}
+
 static bool parse_bool(const char *v) {
-    return strcmp(v, "1") == 0 || strcmp(v, "on") == 0 ||
-           strcmp(v, "true") == 0 || strcmp(v, "yes") == 0;
+    return strcmp(v, "1") == 0 || eq_nocase(v, "on") ||
+           eq_nocase(v, "true") || eq_nocase(v, "yes");
 }
 
 bool diagnostics_load(const char *path, DiagnosticsSettings *d) {

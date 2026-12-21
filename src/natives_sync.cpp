@@ -120,7 +120,10 @@ int natives_sync_bundle(const char *src_dir, const char *dst_dir,
         int count = (int)(sizeof(NATIVE_FILES) / sizeof(NATIVE_FILES[0]));
         for (int i = 0; i < count; i++) {
             char dst[512];
-            snprintf(dst, sizeof(dst), "%s/%s", dst_dir, NATIVE_FILES[i]);
+            if (snprintf(dst, sizeof(dst), "%s/%s", dst_dir, NATIVE_FILES[i]) >= (int)sizeof(dst)) {
+                up_to_date = false;
+                break;
+            }
             struct stat st;
             if (stat(dst, &st) != 0 || !S_ISREG(st.st_mode)) {
                 up_to_date = false;
@@ -131,7 +134,11 @@ int natives_sync_bundle(const char *src_dir, const char *dst_dir,
             int lcount = (int)(sizeof(LEGACY_322_FILES) / sizeof(LEGACY_322_FILES[0]));
             for (int i = 0; i < lcount; i++) {
                 char dst[512];
-                snprintf(dst, sizeof(dst), "%s-lwjgl/3.2.2/%s", dst_dir, LEGACY_322_FILES[i][1]);
+                if (snprintf(dst, sizeof(dst), "%s-lwjgl/3.2.2/%s", dst_dir,
+                             LEGACY_322_FILES[i][1]) >= (int)sizeof(dst)) {
+                    up_to_date = false;
+                    break;
+                }
                 struct stat st;
                 if (stat(dst, &st) != 0 || !S_ISREG(st.st_mode)) {
                     up_to_date = false;
