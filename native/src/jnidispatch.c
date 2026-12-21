@@ -1,8 +1,8 @@
 /* Minimal JNA jnidispatch PRX: satisfies com.sun.jna.Native startup used by Minecraft. */
+#include <errno.h>
 #include <jni.h>
+#include <stddef.h>
 #include <stdint.h>
-
-static int jna_last_error;
 
 JNIEXPORT jstring JNICALL Java_com_sun_jna_Native_getNativeVersion(JNIEnv *env, jclass cls) {
     (void)cls;
@@ -35,12 +35,12 @@ JNIEXPORT jboolean JNICALL Java_com_sun_jna_Native_isProtected(JNIEnv *env, jcla
 
 JNIEXPORT jint JNICALL Java_com_sun_jna_Native_getLastError(JNIEnv *env, jclass cls) {
     (void)env; (void)cls;
-    return jna_last_error;
+    return errno;
 }
 
 JNIEXPORT void JNICALL Java_com_sun_jna_Native_setLastError(JNIEnv *env, jclass cls, jint err) {
     (void)env; (void)cls;
-    jna_last_error = err;
+    errno = err;
 }
 
 JNIEXPORT jlong JNICALL Java_com_sun_jna_Native__1getPointer(JNIEnv *env, jclass cls, jlong peer) {
@@ -61,3 +61,7 @@ JNIEXPORT void JNICALL Java_com_sun_jna_Native_free(JNIEnv *env, jclass cls, jlo
 }
 
 _Static_assert(sizeof(void *) == 8 && sizeof(long) == 8 && sizeof(int) == 4, "JNA ABI sizes");
+_Static_assert(sizeof(wchar_t) == 4, "JNA wchar_t size");
+_Static_assert(sizeof(size_t) == 8, "JNA size_t size");
+_Static_assert(sizeof(long double) == 16, "JNA long double size");
+_Static_assert(sizeof(_Bool) == 1, "JNA bool size");

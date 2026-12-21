@@ -22,7 +22,7 @@ FFI_TYPE(longdouble, sizeof(long double), _Alignof(long double), FFI_TYPE_LONGDO
 FFI_TYPE(pointer, 8, 8, FFI_TYPE_POINTER);
 
 const char *ffi_get_version(void) { return "3.5.2-stub"; }
-unsigned long ffi_get_version_number(void) { return 0; }
+unsigned long ffi_get_version_number(void) { return 0x030502ul; }
 unsigned int ffi_get_default_abi(void) { return FFI_DEFAULT_ABI; }
 size_t ffi_get_closure_size(void) { return 0; }
 

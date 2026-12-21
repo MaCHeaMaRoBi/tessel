@@ -2,6 +2,7 @@
  * One static PRX has one PT_TLS block, so all offsets share one 16 KiB block per thread. */
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include <orbis/libkernel.h>
 
@@ -36,6 +37,7 @@ __attribute__((visibility("hidden"))) void *__tls_get_addr(tls_index *ti) {
     }
     if (!block && slot_count < TLS_MAX_THREADS) {
         block = blocks[slot_count];
+        memset(block, 0, TLS_BLOCK_SIZE);
         slots[slot_count].tid = tid;
         slots[slot_count].block = block;
         slot_count++;

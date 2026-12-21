@@ -24,60 +24,74 @@ extern PFN_vkVoidFunction vk_icdGetInstanceProcAddr(void *instance, const char *
 
 static FILE *g_log;
 static uint64_t g_present_calls;
-static int g_init_done;
+static int g_init_state; /* 0 = uninit, 1 = initializing, 2 = done */
 static int g_diag_verbose = -1;
+static volatile int g_log_lock;
 
 /* Optional verbose native logging, controlled by /data/tessel/diagnostics.cfg
  * (launcher Settings -> Diagnostic logging). Off by default for normal play. */
 static int diag_verbose_enabled(void) {
-    if (g_diag_verbose >= 0) return g_diag_verbose;
-    g_diag_verbose = 0;
+    int cached = __atomic_load_n(&g_diag_verbose, __ATOMIC_ACQUIRE);
+    if (cached >= 0) return cached;
+    int result = 0;
     FILE *f = fopen("/data/tessel/diagnostics.cfg", "r");
-    if (!f) return 0;
-    char line[256];
-    while (fgets(line, sizeof(line), f)) {
-        char *p = line;
-        while (*p == ' ' || *p == '\t') p++;
-        if (strncmp(p, "verbose_logs", 12) == 0) {
-            char *q = p + 12;
-            while (*q == ' ' || *q == '\t') q++;
-            if (*q == '=') {
-                q++;
+    if (f) {
+        char line[256];
+        while (fgets(line, sizeof(line), f)) {
+            char *p = line;
+            while (*p == ' ' || *p == '\t') p++;
+            if (strncmp(p, "verbose_logs", 12) == 0) {
+                char *q = p + 12;
                 while (*q == ' ' || *q == '\t') q++;
-                if (*q == '1' || *q == 'o' || *q == 'O' || *q == 't' ||
-                    *q == 'T' || *q == 'y' || *q == 'Y')
-                    g_diag_verbose = 1;
+                if (*q == '=') {
+                    q++;
+                    while (*q == ' ' || *q == '\t') q++;
+                    if (*q == '1' || *q == 'o' || *q == 'O' || *q == 't' ||
+                        *q == 'T' || *q == 'y' || *q == 'Y')
+                        result = 1;
+                }
+                break;
             }
-            break;
         }
+        fclose(f);
     }
-    fclose(f);
-    return g_diag_verbose;
+    __atomic_store_n(&g_diag_verbose, result, __ATOMIC_RELEASE);
+    return result;
 }
 
 static void vklog(const char *fmt, ...) {
     if (!diag_verbose_enabled()) return;
+    while (__atomic_test_and_set(&g_log_lock, __ATOMIC_ACQUIRE)) {}
     if (!g_log) g_log = fopen("/data/tessel/vk_shim.log", "a");
-    if (!g_log) return;
-    va_list ap;
-    va_start(ap, fmt);
-    vfprintf(g_log, fmt, ap);
-    va_end(ap);
-    fputc('\n', g_log);
-    fflush(g_log);
+    if (g_log) {
+        va_list ap;
+        va_start(ap, fmt);
+        vfprintf(g_log, fmt, ap);
+        va_end(ap);
+        fputc('\n', g_log);
+        fflush(g_log);
+    }
+    __atomic_clear(&g_log_lock, __ATOMIC_RELEASE);
 }
 
 static void shim_init_once(void) {
-    if (__atomic_exchange_n(&g_init_done, 1, __ATOMIC_ACQ_REL)) return;
-    if (diag_verbose_enabled()) {
-        setenv("MESA_LOG_FILE", "/data/tessel/mesa.log", 1);
-        setenv("MESA_LOG_LEVEL", "info", 0);
-        vklog("[shim] init: MESA_LOG_FILE=/data/tessel/mesa.log");
-    } else {
-        setenv("MESA_LOG", "null", 1);
-        setenv("MESA_LOG_LEVEL", "error", 1);
-        setenv("MESA_LOG_FILE", "/dev/null", 1);
+    if (__atomic_load_n(&g_init_state, __ATOMIC_ACQUIRE) == 2) return;
+    int expected = 0;
+    if (__atomic_compare_exchange_n(&g_init_state, &expected, 1, 0,
+                                    __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        if (diag_verbose_enabled()) {
+            setenv("MESA_LOG_FILE", "/data/tessel/mesa.log", 1);
+            setenv("MESA_LOG_LEVEL", "info", 0);
+            vklog("[shim] init: MESA_LOG_FILE=/data/tessel/mesa.log");
+        } else {
+            setenv("MESA_LOG", "null", 1);
+            setenv("MESA_LOG_LEVEL", "error", 1);
+            setenv("MESA_LOG_FILE", "/dev/null", 1);
+        }
+        __atomic_store_n(&g_init_state, 2, __ATOMIC_RELEASE);
+        return;
     }
+    while (__atomic_load_n(&g_init_state, __ATOMIC_ACQUIRE) != 2) {}
 }
 
 __attribute__((visibility("default")))
@@ -101,11 +115,11 @@ static PFN_GetFenceStatus g_real_get_fence_status;
 static PFN_DeviceWaitIdle g_real_device_wait_idle;
 
 static int32_t wrap_present(void *queue, const void *info) {
-    g_present_calls++;
+    uint64_t present_calls = __atomic_add_fetch(&g_present_calls, 1, __ATOMIC_RELAXED);
     int32_t rc = g_real_present ? g_real_present(queue, info) : -1000000000;
-    if (rc != 0 || g_present_calls <= 2)
+    if (rc != 0 || present_calls <= 2)
         vklog("[shim] vkQueuePresentKHR #%llu -> %d",
-              (unsigned long long)g_present_calls, (int)rc);
+              (unsigned long long)present_calls, (int)rc);
     return rc;
 }
 
@@ -152,6 +166,8 @@ PFN_vkVoidFunction vkGetInstanceProcAddr(void *instance, const char *pName) {
     shim_init_once();
     if (!pName)
         return NULL;
+    if (strcmp(pName, "vkGetInstanceProcAddr") == 0)
+        return (PFN_vkVoidFunction)vkGetInstanceProcAddr;
     if (strcmp(pName, "vkEnumerateInstanceLayerProperties") == 0)
         return (PFN_vkVoidFunction)vkEnumerateInstanceLayerProperties;
 

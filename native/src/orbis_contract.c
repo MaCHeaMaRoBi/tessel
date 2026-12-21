@@ -12,7 +12,7 @@ extern void (*__init_array_end[])(void);
  * Mark the module's libc as multithreaded before any native code runs. */
 extern unsigned char __libc[];
 static void enable_thread_locks(void) {
-    *(int *)(__libc + 0x0c) = 1;
+    __atomic_store_n((int *)(void *)(__libc + 0x0c), 1, __ATOMIC_RELEASE);
 }
 
 __attribute__((visibility("default"))) int orbis_set_debug_log(const char *path) {
@@ -30,12 +30,17 @@ __attribute__((visibility("default"))) int orbis_configure_runtime_v2(
 }
 
 __attribute__((visibility("default"))) int orbis_run_initializers(void) {
-    static int ran;
-    if (!ran) {
-        ran = 1;
+    static int state; /* 0 = not run, 1 = running, 2 = complete */
+    int expected = 0;
+    if (__atomic_compare_exchange_n(&state, &expected, 1, 0,
+                                    __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
         enable_thread_locks();
         for (void (**fn)(void) = __init_array_start; fn != __init_array_end; ++fn)
             (*fn)();
+        __atomic_store_n(&state, 2, __ATOMIC_RELEASE);
+        return 0;
+    }
+    while (__atomic_load_n(&state, __ATOMIC_ACQUIRE) != 2) {
     }
     return 0;
 }
