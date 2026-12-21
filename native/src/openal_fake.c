@@ -37,6 +37,7 @@
 #define AL_GAIN 4106
 #define AL_ORIENTATION 4111
 #define AL_SOURCE_STATE 4112
+#define AL_INITIAL 4113
 #define AL_PLAYING 4114
 #define AL_PAUSED 4115
 #define AL_STOPPED 4116
@@ -577,6 +578,14 @@ static void mix_block(int16_t *out, int frames) {
 }
 
 /* ---- PS4 sceAudioOut backend ---- */
+/* sceAudioOutOutput returns the accepted sample count on success (512 for a
+ * 512-frame block), so only negative values are errors. Treating the positive
+ * success value as an error and sleeping 10 ms per block starves the port and
+ * produces periodic 256-frame silent gaps (audible music clicks). */
+static int audio_output_error(int32_t rc) {
+    return rc < 0;
+}
+
 #ifndef OPENAL_HOST_TEST
 static void *audio_thread(void *arg) {
     (void)arg;
@@ -590,7 +599,7 @@ static void *audio_thread(void *arg) {
             mix_block(block, MIX_FRAMES);
         state_unlock();
         int32_t rc = sceAudioOutOutput(g_audio_port, block);
-        if (rc != 0) {
+        if (audio_output_error(rc)) {
             if (failures < 8)
                 slog("[openal] sceAudioOutOutput rc=0x%08x\n", (unsigned)rc);
             failures++;
@@ -1041,7 +1050,7 @@ void alGetListeneriv(int p, int *v) {
 static void source_init(Source *s) {
     memset(s, 0, sizeof *s);
     s->in_use = 1;
-    s->state = AL_STOPPED;
+    s->state = AL_INITIAL;
     s->distance_model = -1;
     s->pitch = 1.0f;
     s->gain = 1.0f;
@@ -1051,6 +1060,15 @@ static void source_init(Source *s) {
     s->ref_dist = 1.0f;
     s->rolloff = 1.0f;
     s->max_dist = FLT_MAX;
+}
+
+/* Minecraft probes AL_SOURCE_STATE on a newly allocated or reused channel and
+ * drops it if it already reports AL_STOPPED before the async sound buffer has
+ * loaded. Setting up a stopped source for a new play marks it AL_INITIAL (as a
+ * fresh OpenAL source is); the state only becomes AL_STOPPED once it has
+ * actually played or been stopped. */
+static void source_prepare(Source *s) {
+    if (s->state == AL_STOPPED) s->state = AL_INITIAL;
 }
 
 static void source_release_buffers(Source *s) {
@@ -1109,7 +1127,7 @@ static void source_pause_id(int32_t id) {
 static void source_rewind_id(int32_t id) {
     if (!source_valid(id)) { al_error(AL_INVALID_NAME); return; }
     Source *s = &g_sources[id - 1];
-    s->state = AL_STOPPED;
+    s->state = AL_INITIAL;
     s->cursor = 0.0;
     if (!s->static_buffer) s->q_processed = 0;
 }
@@ -1155,6 +1173,7 @@ void alSourcef(int sid, int p, float v) {
     state_lock();
     if (!source_valid(sid)) { al_error(AL_INVALID_NAME); state_unlock(); return; }
     Source *s = &g_sources[sid - 1];
+    source_prepare(s);
     switch (p) {
     case AL_PITCH: if (isfinite(v) && v > 0.0f) s->pitch = v; else al_error(AL_INVALID_VALUE); break;
     case AL_GAIN: if (isfinite(v) && v >= 0.0f) s->gain = v; else al_error(AL_INVALID_VALUE); break;
@@ -1173,6 +1192,7 @@ void alSource3f(int sid, int p, float x, float y, float z) {
     state_lock();
     if (!source_valid(sid)) { al_error(AL_INVALID_NAME); state_unlock(); return; }
     Source *s = &g_sources[sid - 1];
+    source_prepare(s);
     if (p == AL_POSITION) {
         if (isfinite(x) && isfinite(y) && isfinite(z)) {
             s->pos[0] = x; s->pos[1] = y; s->pos[2] = z;
@@ -1202,6 +1222,7 @@ void alSourcefv(int sid, int p, const float *v) {
     state_lock();
     if (!source_valid(sid)) { al_error(AL_INVALID_NAME); state_unlock(); return; }
     Source *s = &g_sources[sid - 1];
+    source_prepare(s);
     if (p == AL_POSITION) {
         if (isfinite(v[0]) && isfinite(v[1]) && isfinite(v[2])) {
             s->pos[0] = v[0]; s->pos[1] = v[1]; s->pos[2] = v[2];
@@ -1270,12 +1291,15 @@ void alSourcei(int sid, int p, int v) {
         break;
     }
     case AL_LOOPING:
+        source_prepare(s);
         s->loop = v ? 1 : 0;
         break;
     case AL_SOURCE_RELATIVE:
+        source_prepare(s);
         s->relative = v ? 1 : 0;
         break;
     case AL_DISTANCE_MODEL:
+        source_prepare(s);
         if (v == AL_NONE || (v >= AL_INVERSE_DISTANCE && v <= AL_EXPONENT_DISTANCE_CLAMPED))
             s->distance_model = v;
         else
@@ -2765,6 +2789,33 @@ int main(void) {
         assert(alGetError() == AL_INVALID_VALUE);
         assert(alGetError() == AL_NO_ERROR);
         alDeleteSources(1, &src);
+    }
+
+    /* sceAudioOutOutput returns the accepted sample count (e.g. 512) on
+     * success; only negative values are errors. */
+    assert(!audio_output_error(0x200));
+    assert(!audio_output_error(0));
+    assert(audio_output_error(-1));
+
+    /* Fresh sources start AL_INITIAL, and setup on a stopped source resets
+     * it to AL_INITIAL so Minecraft does not drop async-loaded first sounds. */
+    {
+        int src = 0;
+        alGenSources(1, &src);
+        int st = 0;
+        alGetSourcei(src, AL_SOURCE_STATE, &st);
+        assert(st == AL_INITIAL);
+        alSourcef(src, AL_GAIN, 0.5f);
+        alGetSourcei(src, AL_SOURCE_STATE, &st);
+        assert(st == AL_INITIAL);
+        alSourceStop(src);
+        alGetSourcei(src, AL_SOURCE_STATE, &st);
+        assert(st == AL_STOPPED);
+        alSourcef(src, AL_GAIN, 0.75f);
+        alGetSourcei(src, AL_SOURCE_STATE, &st);
+        assert(st == AL_INITIAL);
+        alDeleteSources(1, &src);
+        assert(alGetError() == AL_NO_ERROR);
     }
 
     printf("openal host self-check passed\n");
