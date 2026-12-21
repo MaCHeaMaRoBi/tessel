@@ -46,7 +46,10 @@ New in 1.07 (worktree; not yet rebuilt/installed as a package): loading screen
 during JVM/Minecraft startup (`src/loading_screen.{cpp,h}`,
 `tessel_copy_active_framebuffer` in `src/text_render.cpp`, shown after pressing
 Play / Play Offline; hardware confirmation pending), the merged version-compat
-LWJGL 3.2.2 legacy support above, and `-Dminecraft.launcher.version=1.07`.
+LWJGL 3.2.2 legacy support above, `-Dminecraft.launcher.version=1.07`, and the
+`.tessel-installed` completion marker with legacy-layout size-check migration
+(a version only counts as installed after all required files verify and the
+marker is written atomically).
 
 New in 1.06: package also bundles the Orbis OpenJDK 25 runtime + jdkpatch as
 `assets/jre-runtime.bundle` (generated with `tools/make_runtime_bundle.py` from

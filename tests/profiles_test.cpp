@@ -1,4 +1,7 @@
 #include "profiles.h"
+#include "http.h"
+#include "log.h"
+#include "mc_install.h"
 #include "mc_version.h"
 
 #include <cassert>
@@ -7,6 +10,14 @@
 #include <cstring>
 #include <sys/stat.h>
 #include <unistd.h>
+
+// mc_install.cpp is linked for the install-marker helpers; its network/log
+// paths are unused by these tests.
+int http_get(const char *url, const char *out_path, int *status, size_t *bytes, int *err) {
+    (void)url; (void)out_path; (void)status; (void)bytes; (void)err;
+    return -1;
+}
+void logf(const char *fmt, ...) { (void)fmt; }
 
 static const char *ROOT = "/tmp/tessel_profiles_test";
 
@@ -71,6 +82,10 @@ int main(void) {
     snprintf(p, sizeof(p), "%s/1.16.5.json", d2); write_file(p, "{}");
     snprintf(p, sizeof(p), "%s/client.jar", d2); write_file(p, "x");
     snprintf(p, sizeof(p), "%s/incomplete.json", d3); write_file(p, "{}");
+    // A valid completion marker marks the two working versions as installed;
+    // the incomplete directory has neither marker nor a valid layout.
+    assert(mc_install_marker_write(ROOT, "26.4.1"));
+    assert(mc_install_marker_write(ROOT, "1.16.5"));
 
     assert(profiles_sync_installed(&s, versions));
     assert(s.count == 2 && s.active == 0);

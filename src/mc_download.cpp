@@ -1,6 +1,7 @@
 #include "mc_download.h"
 #include "http.h"
 #include "log.h"
+#include "mc_install.h"
 #include "sha1.h"
 
 #include <cstdio>
@@ -123,6 +124,10 @@ int client_download(const McVersion *v, char *err, size_t err_sz) {
     if (mkdir(dir, 0777) != 0) {
         // Already exists is fine; a real problem shows up when writing below.
     }
+
+    // The version is being rewritten; an old completion marker must not make
+    // this partial reinstall look complete if writing/downloading fails.
+    mc_install_marker_remove("/data/tessel", v->id);
 
     FILE *jf = fopen(json_tmp, "wb");
     bool wrote = false;

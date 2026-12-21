@@ -69,7 +69,8 @@ Known limitations:
 - `src/http.cpp` — libSceHttp/SSL wrapper (GET + POST, TLS verification on)
 - `src/mc_version.cpp` — pure version manifest / version JSON / asset index parsers
 - `src/mc_download.cpp` — version JSON + verified `client.jar` download
-- `src/mc_install.cpp` — per-frame install job (libraries, asset index, log config, assets)
+- `src/mc_install.cpp` — per-frame install job (libraries, asset index, log config, assets),
+  atomic `.tessel-installed` completion marker and legacy-layout migration
 - `src/mc_launch.cpp` — account parser, classpath builders (including version-aware
   library selection), JVM/game args, PS4 performance `options.txt` profile (Fancy
   visuals kept)
@@ -205,7 +206,8 @@ also be updated directly via FTP without rebuilding the launcher package.
   `--patch-module=jdk.net=/data/tessel/jdkpatch` — required because the launcher
   reports `-Dos.name=FreeBSD` for LWJGL while the Orbis JDK checks for `Orbis` in
   `ExtendedSocketOptions`
-- `/data/tessel/versions/26.4.1/` — `client.jar` and version JSON
+- `/data/tessel/versions/26.4.1/` — `client.jar`, version JSON and `.tessel-installed`
+  completion marker (written after all required files verify; older installs migrate by size check)
 - `/data/tessel/libraries/`, `/data/tessel/assets/`, `/data/tessel/game/`,
   `/data/tessel/tmp/`
 - `/data/tessel/controls.cfg`, `/data/tessel/diagnostics.cfg`,

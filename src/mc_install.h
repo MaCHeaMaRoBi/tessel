@@ -33,3 +33,23 @@ int install_tick(void);
 
 bool install_busy(void);
 const InstallStatus *install_status(void);
+
+// Install completion marker ------------------------------------------------
+// A version counts as installed only after all required files have been
+// verified and <data_root>/versions/<id>/.tessel-installed has been written
+// atomically as the last install step.  A missing marker triggers a one-time
+// legacy-layout migration: required files are verified by existence + exact
+// size, then the marker is written.  A present-but-invalid marker is reported
+// as corrupt and never trusted or automatically repaired.
+#define MC_INSTALL_MARKER_NAME ".tessel-installed"
+enum McInstallMarkerState {
+    MC_INSTALL_MARKER_MISSING = 0,
+    MC_INSTALL_MARKER_VALID,
+    MC_INSTALL_MARKER_CORRUPT,
+};
+
+McInstallMarkerState mc_install_marker_check(const char *data_root, const char *version_id);
+bool mc_install_marker_write(const char *data_root, const char *version_id);
+void mc_install_marker_remove(const char *data_root, const char *version_id);
+bool mc_install_required_files_ok(const char *data_root, const char *version_id);
+bool mc_install_version_installed(const char *data_root, const char *version_id);

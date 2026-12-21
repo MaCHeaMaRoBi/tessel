@@ -1,4 +1,5 @@
 #include "profiles.h"
+#include "mc_install.h"
 #include "mc_version.h"
 
 #include <algorithm>
@@ -177,8 +178,32 @@ bool profiles_save(const char *path, const ProfileStore *s) {
     return true;
 }
 
+static bool versions_dir_data_root(const char *versions_dir, char *out, size_t out_sz) {
+    if (!versions_dir || !versions_dir[0] || !out || out_sz == 0) return false;
+    size_t len = strlen(versions_dir);
+    while (len > 1 && versions_dir[len - 1] == '/') len--;
+    if (len == 0 || len >= 512) return false;
+    char buf[512];
+    memcpy(buf, versions_dir, len);
+    buf[len] = '\0';
+    char *slash = strrchr(buf, '/');
+    if (!slash) {
+        int n = snprintf(out, out_sz, ".");
+        return n > 0 && (size_t)n < out_sz;
+    }
+    if (slash == buf) {
+        int n = snprintf(out, out_sz, "/");
+        return n > 0 && (size_t)n < out_sz;
+    }
+    *slash = '\0';
+    int n = snprintf(out, out_sz, "%s", buf);
+    return n > 0 && (size_t)n < out_sz;
+}
+
 bool profiles_sync_installed(ProfileStore *s, const char *versions_dir) {
     if (!s || !versions_dir || !versions_dir[0]) return false;
+    char data_root[512];
+    if (!versions_dir_data_root(versions_dir, data_root, sizeof(data_root))) return false;
     DIR *d = opendir(versions_dir);
     if (!d) return false;
     std::vector<std::string> ids;
@@ -198,14 +223,9 @@ bool profiles_sync_installed(ProfileStore *s, const char *versions_dir) {
     bool changed = false;
     for (size_t i = 0; i < ids.size(); i++) {
         const char *id = ids[i].c_str();
-        char json[560], jar[560];
-        if (snprintf(json, sizeof(json), "%s/%s/%s.json", versions_dir, id, id) >= (int)sizeof(json))
-            continue;
-        if (snprintf(jar, sizeof(jar), "%s/%s/client.jar", versions_dir, id) >= (int)sizeof(jar))
-            continue;
-        struct stat st;
-        if (stat(json, &st) != 0 || !S_ISREG(st.st_mode)) continue;
-        if (stat(jar, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+        // Complete marker check; missing marker on a legacy install triggers a
+        // one-time required-file size verification and marker migration.
+        if (!mc_install_version_installed(data_root, id)) continue;
         if (profiles_find_version(s, id) >= 0) continue;
         if (!profiles_add(s, id, id)) continue;
         changed = true;

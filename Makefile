@@ -147,9 +147,14 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_controls \
 		tests/controls_test.cpp src/controls.cpp
 	./$(INTDIR)/test_controls
-	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_profiles \
-		tests/profiles_test.cpp src/profiles.cpp
+	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_profiles \
+		tests/profiles_test.cpp src/profiles.cpp src/mc_install.cpp src/mc_version.cpp \
+		src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_profiles
+	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_install_marker \
+		tests/install_marker_test.cpp src/mc_install.cpp src/mc_version.cpp \
+		src/sha1.cpp $(INTDIR)/cJSON_host.o
+	./$(INTDIR)/test_install_marker
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_diagnostics \
 		tests/diagnostics_test.cpp src/diagnostics.cpp
 	./$(INTDIR)/test_diagnostics

@@ -27,6 +27,8 @@ static bool g_index_parsed = false;
 static bool g_index_done = false;
 static bool g_log_done = false;
 
+static bool read_text_file(const char *path, char **out);
+
 static void set_msg(const char *msg) {
     snprintf(g_st.message, sizeof(g_st.message), "%s", msg);
 }
@@ -35,6 +37,170 @@ static void fail(const char *msg) {
     g_st.phase = INST_ERROR;
     set_msg(msg);
     logf("install error: %s", msg);
+}
+
+static bool version_dir_path(const char *data_root, const char *version_id,
+                             char *dir, size_t dir_sz) {
+    if (!data_root || !data_root[0] || !version_id ||
+        !mc_id_valid(version_id, 64))
+        return false;
+    int n = snprintf(dir, dir_sz, "%s/versions/%s", data_root, version_id);
+    return n > 0 && (size_t)n < dir_sz;
+}
+
+static bool install_marker_path(const char *data_root, const char *version_id,
+                                char *path, size_t path_sz) {
+    char dir[512];
+    if (!version_dir_path(data_root, version_id, dir, sizeof(dir))) return false;
+    int n = snprintf(path, path_sz, "%s/%s", dir, MC_INSTALL_MARKER_NAME);
+    return n > 0 && (size_t)n < path_sz;
+}
+
+static int install_marker_expected(const char *version_id, char *out, size_t out_sz) {
+    int n = snprintf(out, out_sz, "TESSEL_INSTALL_V1\n%s\n", version_id);
+    return (n > 0 && (size_t)n < out_sz) ? n : -1;
+}
+
+McInstallMarkerState mc_install_marker_check(const char *data_root, const char *version_id) {
+    char path[640], expected[256];
+    if (!install_marker_path(data_root, version_id, path, sizeof(path)))
+        return MC_INSTALL_MARKER_CORRUPT;
+    struct stat st;
+    if (stat(path, &st) != 0) return MC_INSTALL_MARKER_MISSING;
+    if (!S_ISREG(st.st_mode)) return MC_INSTALL_MARKER_CORRUPT;
+    int elen = install_marker_expected(version_id, expected, sizeof(expected));
+    if (elen < 0 || st.st_size != (off_t)elen) return MC_INSTALL_MARKER_CORRUPT;
+    FILE *f = fopen(path, "rb");
+    if (!f) return MC_INSTALL_MARKER_CORRUPT;
+    char buf[256];
+    size_t n = fread(buf, 1, sizeof(buf), f);
+    bool read_err = ferror(f) != 0;
+    fclose(f);
+    if (read_err || n != (size_t)elen || memcmp(buf, expected, (size_t)elen) != 0)
+        return MC_INSTALL_MARKER_CORRUPT;
+    return MC_INSTALL_MARKER_VALID;
+}
+
+bool mc_install_marker_write(const char *data_root, const char *version_id) {
+    char path[640], tmp[648], expected[256];
+    if (!install_marker_path(data_root, version_id, path, sizeof(path))) return false;
+    int elen = install_marker_expected(version_id, expected, sizeof(expected));
+    if (elen < 0) return false;
+    int tn = snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    if (tn <= 0 || (size_t)tn >= sizeof(tmp)) return false;
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return false;
+    bool ok = fwrite(expected, 1, (size_t)elen, f) == (size_t)elen;
+    if (fflush(f) != 0) ok = false;
+    if (fclose(f) != 0) ok = false;
+    if (!ok || rename(tmp, path) != 0) {
+        unlink(tmp);
+        return false;
+    }
+    return true;
+}
+
+void mc_install_marker_remove(const char *data_root, const char *version_id) {
+    char path[640], tmp[648];
+    if (install_marker_path(data_root, version_id, path, sizeof(path))) {
+        unlink(path);
+        int tn = snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+        if (tn > 0 && (size_t)tn < sizeof(tmp)) unlink(tmp);
+    }
+}
+
+static bool regular_file_size(const char *path, long long expected) {
+    struct stat st;
+    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) return false;
+    return st.st_size == (off_t)expected;
+}
+
+bool mc_install_required_files_ok(const char *data_root, const char *version_id) {
+    char dir[512], json_path[640], jar_path[640];
+    if (!version_dir_path(data_root, version_id, dir, sizeof(dir))) return false;
+    int jn = snprintf(json_path, sizeof(json_path), "%s/%s.json", dir, version_id);
+    int kn = snprintf(jar_path, sizeof(jar_path), "%s/client.jar", dir);
+    if (jn <= 0 || (size_t)jn >= sizeof(json_path) ||
+        kn <= 0 || (size_t)kn >= sizeof(jar_path))
+        return false;
+    struct stat st;
+    if (stat(json_path, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0)
+        return false;
+    char *json = NULL;
+    if (!read_text_file(json_path, &json)) return false;
+    McClientFile client;
+    bool client_ok = version_client_parse(json, &client);
+    McLibrary libs[MAX_LIBS];
+    int nlibs = 0;
+    McAssetIndex ai;
+    McLogConfig log;
+    bool has_log = false;
+    bool plan_ok = version_plan_parse(json, libs, MAX_LIBS, &nlibs, &ai, &log, &has_log);
+    free(json);
+    if (!client_ok || !plan_ok) return false;
+    if (!regular_file_size(jar_path, client.size)) return false;
+
+    for (int i = 0; i < nlibs; i++) {
+        char path[640];
+        int n = snprintf(path, sizeof(path), "%s/libraries/%s", data_root, libs[i].path);
+        if (n <= 0 || (size_t)n >= sizeof(path) ||
+            !regular_file_size(path, libs[i].size))
+            return false;
+    }
+
+    char ai_path[640];
+    int an = snprintf(ai_path, sizeof(ai_path), "%s/assets/indexes/%s.json",
+                      data_root, ai.id);
+    if (an <= 0 || (size_t)an >= sizeof(ai_path) ||
+        !regular_file_size(ai_path, ai.size))
+        return false;
+    char *idx = NULL;
+    if (!read_text_file(ai_path, &idx)) return false;
+    McAssetObject *assets = (McAssetObject *)malloc(sizeof(McAssetObject) * MAX_ASSETS);
+    if (!assets) {
+        free(idx);
+        return false;
+    }
+    int nassets = 0;
+    bool idx_ok = asset_index_parse(idx, assets, MAX_ASSETS, &nassets);
+    free(idx);
+    if (!idx_ok) {
+        free(assets);
+        return false;
+    }
+    bool all_ok = true;
+    for (int i = 0; i < nassets && all_ok; i++) {
+        char path[640];
+        int n = snprintf(path, sizeof(path), "%s/assets/objects/%.2s/%s",
+                         data_root, assets[i].hash, assets[i].hash);
+        if (n <= 0 || (size_t)n >= sizeof(path) ||
+            !regular_file_size(path, assets[i].size))
+            all_ok = false;
+    }
+    free(assets);
+    if (!all_ok) return false;
+
+    if (has_log) {
+        char path[640];
+        int n = snprintf(path, sizeof(path), "%s/assets/log_configs/%s",
+                         data_root, log.id);
+        if (n <= 0 || (size_t)n >= sizeof(path) ||
+            !regular_file_size(path, log.size))
+            return false;
+    }
+    return true;
+}
+
+bool mc_install_version_installed(const char *data_root, const char *version_id) {
+    if (!data_root || !data_root[0] || !version_id || !mc_id_valid(version_id, 64))
+        return false;
+    McInstallMarkerState state = mc_install_marker_check(data_root, version_id);
+    if (state == MC_INSTALL_MARKER_VALID) return true;
+    if (state == MC_INSTALL_MARKER_CORRUPT) return false;
+    if (!mc_install_required_files_ok(data_root, version_id)) return false;
+    if (!mc_install_marker_write(data_root, version_id)) return false;
+    logf("install: migrated legacy install marker for %s", version_id);
+    return true;
 }
 
 static bool file_sha1_ok(const char *path, const char *hex, long long size) {
@@ -199,6 +365,9 @@ int install_begin(const McVersion *v) {
         fail("Could not parse the version JSON.");
         return -1;
     }
+    // Invalidate any prior completion marker before starting the job; the
+    // marker is only written again after every required file is verified.
+    mc_install_marker_remove(MC_ROOT, g_st.version_id);
     g_st.total = 1;
     g_st.phase = INST_INDEX;
     update_progress();
@@ -292,6 +461,14 @@ static int install_step(void) {
 
     if (g_st.phase == INST_ASSETS) {
         if (g_cur >= g_nassets) {
+            if (!mc_install_required_files_ok(MC_ROOT, g_st.version_id)) {
+                fail("Required files are missing or invalid after install.");
+                return 2;
+            }
+            if (!mc_install_marker_write(MC_ROOT, g_st.version_id)) {
+                fail("Could not write install marker.");
+                return 2;
+            }
             g_st.phase = INST_DONE;
             snprintf(g_st.message, sizeof(g_st.message),
                      "Installed %s (%d libraries, %d assets).",

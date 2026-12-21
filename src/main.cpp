@@ -117,12 +117,9 @@ static int find_manifest_version(const char *id, McVersion *out, char *err, size
 }
 
 static bool version_files_present(const char *version_id) {
-    char json[384], jar[384];
-    snprintf(json, sizeof(json), "/data/tessel/versions/%s/%s.json", version_id, version_id);
-    snprintf(jar, sizeof(jar), "/data/tessel/versions/%s/client.jar", version_id);
-    struct stat st;
-    return stat(json, &st) == 0 && S_ISREG(st.st_mode) &&
-           stat(jar, &st) == 0 && S_ISREG(st.st_mode);
+    // Marker-backed install check; migrates a complete legacy layout by
+    // verifying required file sizes and writing the marker on first use.
+    return mc_install_version_installed("/data/tessel", version_id);
 }
 
 static const char PROFILE_CFG[] = "/data/tessel/launch_profiles.cfg";
