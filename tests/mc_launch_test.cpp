@@ -430,6 +430,38 @@ int main(void) {
         unlink(optpath.c_str());
     }
 
+    // Plan-aware graphics backend: experimental GLFW plans select OpenGL,
+    // while modern SDL and the hardware-confirmed legacy 3.2.2 keep Vulkan.
+    {
+        const McNativePlan glfw_plans[] = {
+            MC_NATIVE_GLFW_316, MC_NATIVE_GLFW_321, MC_NATIVE_GLFW_331,
+            MC_NATIVE_GLFW_332, MC_NATIVE_GLFW_333,
+        };
+        std::string p = std::string(BASE) + "/options_plan.txt";
+        char e[128] = "";
+        for (size_t i = 0; i < sizeof(glfw_plans) / sizeof(glfw_plans[0]); i++) {
+            write_file(p.c_str(),
+                       "preferredGraphicsBackend:\"vulkan\"\n"
+                       "graphicsPreset:\"fancy\"\n");
+            assert(mc_options_apply_perf(p.c_str(), e, sizeof(e), glfw_plans[i]));
+            std::string text = read_file(p.c_str());
+            assert(text.find("preferredGraphicsBackend:\"opengl\"\n") != std::string::npos);
+            assert(text.find("preferredGraphicsBackend:\"vulkan\"") == std::string::npos);
+            assert(text.find("graphicsPreset:\"custom\"\n") != std::string::npos);
+            assert(text.find("renderDistance:6\n") != std::string::npos);
+        }
+        write_file(p.c_str(), "preferredGraphicsBackend:\"opengl\"\n");
+        assert(mc_options_apply_perf(p.c_str(), e, sizeof(e), MC_NATIVE_MODERN_SDL));
+        std::string text = read_file(p.c_str());
+        assert(text.find("preferredGraphicsBackend:\"vulkan\"\n") != std::string::npos);
+
+        write_file(p.c_str(), "preferredGraphicsBackend:\"opengl\"\n");
+        assert(mc_options_apply_perf(p.c_str(), e, sizeof(e), MC_NATIVE_LEGACY_322));
+        text = read_file(p.c_str());
+        assert(text.find("preferredGraphicsBackend:\"vulkan\"\n") != std::string::npos);
+        unlink(p.c_str());
+    }
+
     // Duplicate keys, CRLF input, no trailing newline, and empty files.
     {
         std::string p = std::string(BASE) + "/options_dup.txt";

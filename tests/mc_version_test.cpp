@@ -342,6 +342,68 @@ int main(void) {
         sha, sha);
     assert(!version_plan_parse(bad_plan, libs, 8, &nl, &ai, &lc, &has_log));
 
+    // Native plan classification: exact metadata-driven GLFW families, SDL
+    // modern, legacy 3.2.2, ambiguous/unsupported cases and status wording.
+    {
+        McNativeClassification ci;
+        assert(version_native_classify(
+            "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.1.6\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.1.6\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_GLFW_316);
+        assert(strcmp(ci.windowing, "glfw") == 0);
+        assert(strcmp(mc_native_plan_name(ci.plan), "glfw-3.1.6") == 0);
+        assert(strcmp(mc_native_plan_label(ci.plan), "GLFW 3.1.6") == 0);
+        assert(mc_native_plan_supported(ci.plan));
+
+        assert(version_native_classify(
+            "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.2.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.2.1\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_GLFW_321);
+        assert(version_native_classify(
+            "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.3.2\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.3.2\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_GLFW_332);
+        assert(version_native_classify(
+            "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.3.3\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.3.3\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_GLFW_333);
+        assert(version_native_classify(
+            "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.3.6\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.3.6\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_UNSUPPORTED_GLFW);
+        assert(!mc_native_plan_supported(ci.plan));
+        // Rules disallow the windowing module on Linux -> unknown, not mapped.
+        assert(version_native_classify(
+            "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.3.3\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.3.3\","
+            "\"rules\":[{\"action\":\"allow\",\"os\":{\"name\":\"osx\"}}]}]}", &ci));
+        assert(ci.plan == MC_NATIVE_UNSUPPORTED_UNKNOWN);
+        // Both windowing modules -> ambiguous -> unsupported.
+        assert(version_native_classify(
+            "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-sdl:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_UNSUPPORTED_UNKNOWN);
+        assert(strcmp(ci.windowing, "both") == 0);
+        char msg[192] = "";
+        mc_native_unsupported_status("26.1", &ci, msg, sizeof(msg));
+        assert(strstr(msg, "not supported yet") != NULL);
+        assert(strstr(msg, "26.1") != NULL);
+
+        assert(version_native_classify(
+            "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-sdl:3.4.1\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_MODERN_SDL);
+        assert(strcmp(ci.windowing, "sdl") == 0);
+        assert(version_native_classify(
+            "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.2.2\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.2.2\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_LEGACY_322);
+        assert(!mc_native_plan_supported(MC_NATIVE_UNSUPPORTED_GLFW));
+        assert(!mc_native_plan_supported(MC_NATIVE_UNSUPPORTED_LWJGL2));
+        assert(!mc_native_plan_supported(MC_NATIVE_UNSUPPORTED_UNKNOWN));
+    }
+
     printf("mc_version_test OK\n");
     return 0;
 }

@@ -1,5 +1,6 @@
 #include "mc_version.h"
 
+#include <cstdio>
 #include <cstring>
 #include "cJSON.h"
 
@@ -220,38 +221,200 @@ static bool has_library_prefix(const cJSON *root, const char *prefix, bool requi
     return false;
 }
 
-McNativePlan version_native_plan(const char *json) {
-    if (!json) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+bool version_native_classify(const char *json, McNativeClassification *out) {
+    if (!out) return false;
+    memset(out, 0, sizeof(*out));
+    out->plan = MC_NATIVE_UNSUPPORTED_UNKNOWN;
+    if (!json) return false;
     cJSON *root = cJSON_Parse(json);
-    if (!root) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
-    char lwjgl[64] = "";
-    bool have_lwjgl = version_lwjgl_version(json, lwjgl, sizeof(lwjgl));
-    McNativePlan plan;
+    if (!root) return false;
+
+    static const char CORE[] = "org.lwjgl:lwjgl:";
+    static const char GLFW[] = "org.lwjgl:lwjgl-glfw:";
+    static const char SDL[] = "org.lwjgl:lwjgl-sdl:";
+    static const char LEGACY2[] = "org.lwjgl.lwjgl:lwjgl:";
+    const size_t core_len = sizeof(CORE) - 1;
+    const size_t glfw_len = sizeof(GLFW) - 1;
+    const size_t sdl_len = sizeof(SDL) - 1;
+    const size_t legacy2_len = sizeof(LEGACY2) - 1;
+
+    bool have_lwjgl = false;
+    bool have_glfw = false;
+    bool have_sdl = false;
+    bool have_lwjgl2 = false;
+    const cJSON *libs = cJSON_GetObjectItemCaseSensitive(root, "libraries");
+    if (cJSON_IsArray(libs)) {
+        const cJSON *it = NULL;
+        cJSON_ArrayForEach(it, libs) {
+            const cJSON *name = cJSON_GetObjectItemCaseSensitive(it, "name");
+            if (!cJSON_IsString(name) || !name->valuestring) continue;
+            if (!rules_allow(cJSON_GetObjectItemCaseSensitive(it, "rules"))) continue;
+            const char *n = name->valuestring;
+            if (!have_lwjgl && strncmp(n, CORE, core_len) == 0) {
+                const char *ver = n + core_len;
+                size_t len = strcspn(ver, ":");
+                if (len > 0 && len < sizeof(out->lwjgl_version)) {
+                    memcpy(out->lwjgl_version, ver, len);
+                    out->lwjgl_version[len] = '\0';
+                    have_lwjgl = true;
+                }
+            } else if (strncmp(n, GLFW, glfw_len) == 0) {
+                have_glfw = true;
+            } else if (strncmp(n, SDL, sdl_len) == 0) {
+                have_sdl = true;
+            } else if (strncmp(n, LEGACY2, legacy2_len) == 0) {
+                have_lwjgl2 = true;
+            }
+        }
+    }
+
+    if (have_sdl && have_glfw)
+        snprintf(out->windowing, sizeof(out->windowing), "both");
+    else if (have_glfw)
+        snprintf(out->windowing, sizeof(out->windowing), "glfw");
+    else if (have_sdl)
+        snprintf(out->windowing, sizeof(out->windowing), "sdl");
+
     if (!have_lwjgl) {
-        plan = has_library_prefix(root, "org.lwjgl.lwjgl:lwjgl:", true)
-                   ? MC_NATIVE_UNSUPPORTED_LWJGL2
-                   : MC_NATIVE_UNSUPPORTED_UNKNOWN;
-    } else if (strcmp(lwjgl, "3.2.2") == 0) {
-        plan = MC_NATIVE_LEGACY_322;
-    } else if (strncmp(lwjgl, "3.4.", 4) == 0 &&
-               has_library_prefix(root, "org.lwjgl:lwjgl-sdl:", true)) {
-        plan = MC_NATIVE_MODERN_SDL;
-    } else if (has_library_prefix(root, "org.lwjgl:lwjgl-glfw:", true)) {
-        plan = MC_NATIVE_UNSUPPORTED_GLFW;
+        // Keep the historical behavior when no org.lwjgl:lwjgl 3 entry is
+        // present: report LWJGL 2 if its legacy coordinates appear.
+        out->plan = (have_lwjgl2 || has_library_prefix(root, LEGACY2, true))
+                        ? MC_NATIVE_UNSUPPORTED_LWJGL2
+                        : MC_NATIVE_UNSUPPORTED_UNKNOWN;
+    } else if (have_sdl && have_glfw) {
+        out->plan = MC_NATIVE_UNSUPPORTED_UNKNOWN;
+    } else if (strcmp(out->lwjgl_version, "3.2.2") == 0) {
+        out->plan = MC_NATIVE_LEGACY_322;
+    } else if (have_sdl && strncmp(out->lwjgl_version, "3.4.", 4) == 0) {
+        out->plan = MC_NATIVE_MODERN_SDL;
+    } else if (have_glfw) {
+        if (strcmp(out->lwjgl_version, "3.1.6") == 0)
+            out->plan = MC_NATIVE_GLFW_316;
+        else if (strcmp(out->lwjgl_version, "3.2.1") == 0)
+            out->plan = MC_NATIVE_GLFW_321;
+        else if (strcmp(out->lwjgl_version, "3.3.1") == 0)
+            out->plan = MC_NATIVE_GLFW_331;
+        else if (strcmp(out->lwjgl_version, "3.3.2") == 0)
+            out->plan = MC_NATIVE_GLFW_332;
+        else if (strcmp(out->lwjgl_version, "3.3.3") == 0)
+            out->plan = MC_NATIVE_GLFW_333;
+        else
+            out->plan = MC_NATIVE_UNSUPPORTED_GLFW;
     } else {
-        plan = MC_NATIVE_UNSUPPORTED_UNKNOWN;
+        out->plan = MC_NATIVE_UNSUPPORTED_UNKNOWN;
     }
     cJSON_Delete(root);
-    return plan;
+    return true;
+}
+
+McNativePlan version_native_plan(const char *json) {
+    McNativeClassification info;
+    if (!version_native_classify(json, &info))
+        return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+    return info.plan;
+}
+
+bool mc_native_plan_supported(McNativePlan plan) {
+    switch (plan) {
+        case MC_NATIVE_LEGACY_322:
+        case MC_NATIVE_MODERN_SDL:
+        case MC_NATIVE_GLFW_316:
+        case MC_NATIVE_GLFW_321:
+        case MC_NATIVE_GLFW_331:
+        case MC_NATIVE_GLFW_332:
+        case MC_NATIVE_GLFW_333:
+            return true;
+        default:
+            return false;
+    }
 }
 
 const char *mc_native_plan_name(McNativePlan plan) {
     switch (plan) {
         case MC_NATIVE_LEGACY_322: return "legacy-3.2.2";
         case MC_NATIVE_MODERN_SDL: return "modern-sdl";
+        case MC_NATIVE_GLFW_316: return "glfw-3.1.6";
+        case MC_NATIVE_GLFW_321: return "glfw-3.2.1";
+        case MC_NATIVE_GLFW_331: return "glfw-3.3.1";
+        case MC_NATIVE_GLFW_332: return "glfw-3.3.2";
+        case MC_NATIVE_GLFW_333: return "glfw-3.3.3";
         case MC_NATIVE_UNSUPPORTED_LWJGL2: return "unsupported-lwjgl2";
         case MC_NATIVE_UNSUPPORTED_GLFW: return "unsupported-glfw";
         default: return "unsupported-unknown";
+    }
+}
+
+const char *mc_native_plan_set_id(McNativePlan plan) {
+    return mc_native_plan_name(plan);
+}
+
+const char *mc_native_plan_label(McNativePlan plan) {
+    switch (plan) {
+        case MC_NATIVE_LEGACY_322: return "GLFW 3.2.2";
+        case MC_NATIVE_MODERN_SDL: return "SDL3 modern";
+        case MC_NATIVE_GLFW_316: return "GLFW 3.1.6";
+        case MC_NATIVE_GLFW_321: return "GLFW 3.2.1";
+        case MC_NATIVE_GLFW_331: return "GLFW 3.3.1";
+        case MC_NATIVE_GLFW_332: return "GLFW 3.3.2";
+        case MC_NATIVE_GLFW_333: return "GLFW 3.3.3";
+        case MC_NATIVE_UNSUPPORTED_LWJGL2: return "LWJGL 2 (unsupported)";
+        case MC_NATIVE_UNSUPPORTED_GLFW: return "GLFW (unsupported)";
+        default: return "unknown (unsupported)";
+    }
+}
+
+bool mc_native_plan_dir(McNativePlan plan, const char *natives_root,
+                        char *out, size_t out_sz) {
+    if (out && out_sz) out[0] = '\0';
+    if (!out || out_sz == 0 || !natives_root || !natives_root[0]) return false;
+    const char *suffix = NULL;
+    switch (plan) {
+        case MC_NATIVE_MODERN_SDL: suffix = ""; break;
+        case MC_NATIVE_LEGACY_322: suffix = "-lwjgl/3.2.2"; break;
+        case MC_NATIVE_GLFW_316: suffix = "-lwjgl/3.1.6"; break;
+        case MC_NATIVE_GLFW_321: suffix = "-lwjgl/3.2.1"; break;
+        case MC_NATIVE_GLFW_331: suffix = "-lwjgl/3.3.1"; break;
+        case MC_NATIVE_GLFW_332: suffix = "-lwjgl/3.3.2"; break;
+        case MC_NATIVE_GLFW_333: suffix = "-lwjgl/3.3.3"; break;
+        default: return false;
+    }
+    int n = snprintf(out, out_sz, "%s%s", natives_root, suffix);
+    if (n < 0 || (size_t)n >= out_sz) {
+        out[0] = '\0';
+        return false;
+    }
+    return true;
+}
+
+void mc_native_unsupported_status(const char *version_id,
+                                  const McNativeClassification *info,
+                                  char *out, size_t out_sz) {
+    if (!out || out_sz == 0) return;
+    const char *vid = (version_id && version_id[0]) ? version_id : "This version";
+    if (!info) {
+        snprintf(out, out_sz, "Minecraft %s is not supported yet (unknown LWJGL)", vid);
+        return;
+    }
+    switch (info->plan) {
+        case MC_NATIVE_UNSUPPORTED_LWJGL2:
+            snprintf(out, out_sz, "Minecraft %s is not supported yet (LWJGL 2)", vid);
+            return;
+        case MC_NATIVE_UNSUPPORTED_GLFW:
+            if (info->lwjgl_version[0])
+                snprintf(out, out_sz,
+                         "Minecraft %s is not supported yet (LWJGL %s GLFW)",
+                         vid, info->lwjgl_version);
+            else
+                snprintf(out, out_sz, "Minecraft %s is not supported yet (GLFW)", vid);
+            return;
+        default:
+            if (info->lwjgl_version[0])
+                snprintf(out, out_sz, "Minecraft %s is not supported yet (LWJGL %s)",
+                         vid, info->lwjgl_version);
+            else
+                snprintf(out, out_sz,
+                         "Minecraft %s is not supported yet (unknown LWJGL)", vid);
+            return;
     }
 }
 

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <string>
 #include <vector>
+#include "mc_version.h"
 
 // Pure launch helpers for the official Minecraft: Java Edition client.
 // Host-testable: no Orbis headers here.
@@ -59,5 +60,8 @@ bool mc_launch_parse_jvm_args(const char *args, std::vector<std::string> *out,
 // Applies the PS4 performance profile to options.txt while preserving all
 // Fancy visual toggles (AO, fancy clouds/leaves, fog, shadows, particles,
 // mipmaps, filtering). Missing options.txt is not an error; the game creates
-// one and the next launch patches it.
-bool mc_options_apply_perf(const char *path, char *err, size_t err_sz);
+// one and the next launch patches it. The default modern SDL plan (and the
+// hardware-confirmed legacy 3.2.2 set) keeps preferredGraphicsBackend=vulkan;
+// experimental GLFW plans select opengl so they try the GLFW/OpenGL path.
+bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
+                           McNativePlan plan = MC_NATIVE_MODERN_SDL);

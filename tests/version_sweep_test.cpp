@@ -65,6 +65,7 @@ struct VersionCase {
     const char *id;
     const char *lwjgl;   // "" => LWJGL 2 / no LWJGL 3 entry
     McNativePlan plan;
+    const char *natives_dir; // empty for unsupported plans
     const char *asset_index;
     int libs;
     int duplicates;
@@ -77,27 +78,29 @@ struct VersionCase {
 // 1.13-1.18 base-artifact repetition alongside classifier entries; Linux
 // native artifacts are the 1.19+ "-natives-linux" jars included in the plan.
 static const VersionCase CASES[] = {
-    {"26.4.1", "3.4.3-mojang", MC_NATIVE_MODERN_SDL, "36", 67, 0, 11, true},
-    {"26.4-pre-3", "3.4.3-mojang", MC_NATIVE_MODERN_SDL, "36", 67, 0, 11, true},
-    {"26.4-pre-1", "3.4.3", MC_NATIVE_MODERN_SDL, "36", 67, 0, 11, true},
-    {"26.3", "3.4.3", MC_NATIVE_MODERN_SDL, "34", 66, 0, 11, true},
-    {"26.3-snapshot-4", "3.4.1", MC_NATIVE_MODERN_SDL, "33", 68, 0, 12, true},
-    {"26.2", "3.4.1", MC_NATIVE_UNSUPPORTED_GLFW, "32", 68, 0, 12, true},
-    {"26.1", "3.4.1", MC_NATIVE_UNSUPPORTED_GLFW, "30", 61, 0, 9, true},
-    {"25w43a", "3.3.6", MC_NATIVE_UNSUPPORTED_GLFW, "28", 63, 0, 9, true},
-    {"1.21.4", "3.3.3", MC_NATIVE_UNSUPPORTED_GLFW, "19", 70, 0, 9, true},
-    {"1.20.1", "3.3.1", MC_NATIVE_UNSUPPORTED_GLFW, "5", 52, 0, 7, true},
-    {"1.19.4", "3.3.1", MC_NATIVE_UNSUPPORTED_GLFW, "3", 52, 0, 7, true},
-    {"1.16.5", "3.2.2", MC_NATIVE_LEGACY_322, "1.16", 41, 8, 0, true},
-    {"1.14.4", "3.2.2", MC_NATIVE_LEGACY_322, "1.14", 39, 7, 0, true},
-    {"1.14", "3.2.1", MC_NATIVE_UNSUPPORTED_GLFW, "1.14", 40, 7, 0, true},
-    {"1.14 Pre-Release 1", "3.2.1", MC_NATIVE_UNSUPPORTED_GLFW, "1.14", 40, 7, 0, true},
-    {"1.13.2", "3.1.6", MC_NATIVE_UNSUPPORTED_GLFW, "1.13.1", 43, 7, 0, true},
-    {"1.12.2", "", MC_NATIVE_UNSUPPORTED_LWJGL2, "1.12", 33, 1, 0, true},
-    {"1.7.10", "", MC_NATIVE_UNSUPPORTED_LWJGL2, "1.7.10", 29, 0, 0, true},
-    {"1.6.4", "", MC_NATIVE_UNSUPPORTED_LWJGL2, "legacy", 16, 0, 0, false},
-    {"1.5.2", "", MC_NATIVE_UNSUPPORTED_LWJGL2, "pre-1.6", 7, 0, 0, false},
-    {"rd-132211", "", MC_NATIVE_UNSUPPORTED_LWJGL2, "pre-1.6", 7, 0, 0, false},
+    {"26.4.1", "3.4.3-mojang", MC_NATIVE_MODERN_SDL, "/data/tessel/natives", "36", 67, 0, 11, true},
+    {"26.4-pre-3", "3.4.3-mojang", MC_NATIVE_MODERN_SDL, "/data/tessel/natives", "36", 67, 0, 11, true},
+    {"26.4-pre-1", "3.4.3", MC_NATIVE_MODERN_SDL, "/data/tessel/natives", "36", 67, 0, 11, true},
+    {"26.3", "3.4.3", MC_NATIVE_MODERN_SDL, "/data/tessel/natives", "34", 66, 0, 11, true},
+    {"26.3-snapshot-4", "3.4.1", MC_NATIVE_MODERN_SDL, "/data/tessel/natives", "33", 68, 0, 12, true},
+    {"26.3-snapshot-1", "3.4.1", MC_NATIVE_UNSUPPORTED_GLFW, "", "33", 68, 0, 12, true},
+    {"26.2", "3.4.1", MC_NATIVE_UNSUPPORTED_GLFW, "", "32", 68, 0, 12, true},
+    {"26.1", "3.4.1", MC_NATIVE_UNSUPPORTED_GLFW, "", "30", 61, 0, 9, true},
+    {"25w43a", "3.3.6", MC_NATIVE_UNSUPPORTED_GLFW, "", "28", 63, 0, 9, true},
+    {"1.21.4", "3.3.3", MC_NATIVE_GLFW_333, "/data/tessel/natives-lwjgl/3.3.3", "19", 70, 0, 9, true},
+    {"1.20.4", "3.3.2", MC_NATIVE_GLFW_332, "/data/tessel/natives-lwjgl/3.3.2", "12", 52, 0, 7, true},
+    {"1.20.1", "3.3.1", MC_NATIVE_GLFW_331, "/data/tessel/natives-lwjgl/3.3.1", "5", 52, 0, 7, true},
+    {"1.19.4", "3.3.1", MC_NATIVE_GLFW_331, "/data/tessel/natives-lwjgl/3.3.1", "3", 52, 0, 7, true},
+    {"1.16.5", "3.2.2", MC_NATIVE_LEGACY_322, "/data/tessel/natives-lwjgl/3.2.2", "1.16", 41, 8, 0, true},
+    {"1.14.4", "3.2.2", MC_NATIVE_LEGACY_322, "/data/tessel/natives-lwjgl/3.2.2", "1.14", 39, 7, 0, true},
+    {"1.14", "3.2.1", MC_NATIVE_GLFW_321, "/data/tessel/natives-lwjgl/3.2.1", "1.14", 40, 7, 0, true},
+    {"1.14 Pre-Release 1", "3.2.1", MC_NATIVE_GLFW_321, "/data/tessel/natives-lwjgl/3.2.1", "1.14", 40, 7, 0, true},
+    {"1.13.2", "3.1.6", MC_NATIVE_GLFW_316, "/data/tessel/natives-lwjgl/3.1.6", "1.13.1", 43, 7, 0, true},
+    {"1.12.2", "", MC_NATIVE_UNSUPPORTED_LWJGL2, "", "1.12", 33, 1, 0, true},
+    {"1.7.10", "", MC_NATIVE_UNSUPPORTED_LWJGL2, "", "1.7.10", 29, 0, 0, true},
+    {"1.6.4", "", MC_NATIVE_UNSUPPORTED_LWJGL2, "", "legacy", 16, 0, 0, false},
+    {"1.5.2", "", MC_NATIVE_UNSUPPORTED_LWJGL2, "", "pre-1.6", 7, 0, 0, false},
+    {"rd-132211", "", MC_NATIVE_UNSUPPORTED_LWJGL2, "", "pre-1.6", 7, 0, 0, false},
 };
 
 static const char *SPACE_IDS[] = {
@@ -163,9 +166,30 @@ int main(void) {
         assert(have_lwjgl == (vc.lwjgl[0] != '\0'));
         if (have_lwjgl) assert(strcmp(lwjgl, vc.lwjgl) == 0);
 
+        McNativeClassification info;
+        assert(version_native_classify(json.c_str(), &info));
         McNativePlan plan = version_native_plan(json.c_str());
-        assert(plan == vc.plan);
+        assert(plan == vc.plan && info.plan == vc.plan);
         assert(mc_native_plan_name(plan) != NULL && mc_native_plan_name(plan)[0] != '\0');
+        assert(mc_native_plan_set_id(plan) != NULL && mc_native_plan_set_id(plan)[0] != '\0');
+        assert(mc_native_plan_label(plan) != NULL && mc_native_plan_label(plan)[0] != '\0');
+        char ndir[256] = "";
+        bool supported = mc_native_plan_supported(plan);
+        if (supported) {
+            assert(vc.natives_dir[0] != '\0');
+            assert(mc_native_plan_dir(plan, "/data/tessel/natives", ndir,
+                                      sizeof(ndir)));
+            assert(strcmp(ndir, vc.natives_dir) == 0);
+        } else {
+            assert(vc.natives_dir[0] == '\0');
+            assert(!mc_native_plan_supported(plan));
+            assert(!mc_native_plan_dir(plan, "/data/tessel/natives", ndir,
+                                       sizeof(ndir)));
+            char msg[256] = "";
+            mc_native_unsupported_status(vc.id, &info, msg, sizeof(msg));
+            assert(strstr(msg, "not supported yet") != NULL);
+            assert(strstr(msg, vc.id) != NULL);
+        }
 
         char ai_id[64] = "";
         assert(version_asset_index_id(json.c_str(), ai_id, sizeof(ai_id)));
@@ -229,8 +253,117 @@ int main(void) {
                "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"}]}") ==
            MC_NATIVE_UNSUPPORTED_GLFW);
     assert(version_native_plan(
+               "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.3.6\"},"
+               "{\"name\":\"org.lwjgl:lwjgl-glfw:3.3.6\"}]}") ==
+           MC_NATIVE_UNSUPPORTED_GLFW);
+    assert(version_native_plan(
+               "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.1.2\"},"
+               "{\"name\":\"org.lwjgl:lwjgl-glfw:3.1.2\"}]}") ==
+           MC_NATIVE_UNSUPPORTED_GLFW);
+    assert(version_native_plan(
+               "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.1.6\"},"
+               "{\"name\":\"org.lwjgl:lwjgl-glfw:3.1.6\"}]}") ==
+           MC_NATIVE_GLFW_316);
+    assert(version_native_plan(
+               "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.2.1\"},"
+               "{\"name\":\"org.lwjgl:lwjgl-glfw:3.2.1\"}]}") ==
+           MC_NATIVE_GLFW_321);
+    assert(version_native_plan(
+               "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.3.1\"},"
+               "{\"name\":\"org.lwjgl:lwjgl-glfw:3.3.1\"}]}") ==
+           MC_NATIVE_GLFW_331);
+    assert(version_native_plan(
+               "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.3.2\"},"
+               "{\"name\":\"org.lwjgl:lwjgl-glfw:3.3.2\"}]}") ==
+           MC_NATIVE_GLFW_332);
+    assert(version_native_plan(
+               "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.3.3\"},"
+               "{\"name\":\"org.lwjgl:lwjgl-glfw:3.3.3\"}]}") ==
+           MC_NATIVE_GLFW_333);
+    // Ambiguous windowing metadata never maps to a set.
+    assert(version_native_plan(
+               "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
+               "{\"name\":\"org.lwjgl:lwjgl-sdl:3.4.1\"},"
+               "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"}]}") ==
+           MC_NATIVE_UNSUPPORTED_UNKNOWN);
+    assert(version_native_plan(
+               "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.3.3\"},"
+               "{\"name\":\"org.lwjgl:lwjgl-sdl:3.3.3\"}]}") ==
+           MC_NATIVE_UNSUPPORTED_UNKNOWN);
+    // Exact legacy 3.2.2 behavior is preserved.
+    assert(version_native_plan(
+               "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.2.2\"}]}") ==
+           MC_NATIVE_LEGACY_322);
+    assert(version_native_plan(
                "{\"libraries\":[{\"name\":\"org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209\"}]}") ==
            MC_NATIVE_UNSUPPORTED_LWJGL2);
+
+    // Plan directories are pinned for the confirmed modern/legacy sets and
+    // every experimental GLFW family, and overflow/bad arguments are rejected.
+    {
+        struct DirCase { McNativePlan p; const char *suffix; const char *name; };
+        static const DirCase D[] = {
+            {MC_NATIVE_MODERN_SDL, "", "modern-sdl"},
+            {MC_NATIVE_LEGACY_322, "-lwjgl/3.2.2", "legacy-3.2.2"},
+            {MC_NATIVE_GLFW_316, "-lwjgl/3.1.6", "glfw-3.1.6"},
+            {MC_NATIVE_GLFW_321, "-lwjgl/3.2.1", "glfw-3.2.1"},
+            {MC_NATIVE_GLFW_331, "-lwjgl/3.3.1", "glfw-3.3.1"},
+            {MC_NATIVE_GLFW_332, "-lwjgl/3.3.2", "glfw-3.3.2"},
+            {MC_NATIVE_GLFW_333, "-lwjgl/3.3.3", "glfw-3.3.3"},
+        };
+        for (size_t i = 0; i < sizeof(D) / sizeof(D[0]); i++) {
+            char buf[128], want[128];
+            snprintf(want, sizeof(want), "/data/tessel/natives%s", D[i].suffix);
+            assert(mc_native_plan_supported(D[i].p));
+            assert(strcmp(mc_native_plan_name(D[i].p), D[i].name) == 0);
+            assert(strcmp(mc_native_plan_set_id(D[i].p), D[i].name) == 0);
+            assert(mc_native_plan_dir(D[i].p, "/data/tessel/natives", buf,
+                                      sizeof(buf)));
+            assert(strcmp(buf, want) == 0);
+            char tiny[8];
+            assert(!mc_native_plan_dir(D[i].p, "/data/tessel/natives", tiny,
+                                       sizeof(tiny)));
+        }
+        assert(!mc_native_plan_dir(MC_NATIVE_UNSUPPORTED_GLFW,
+                                   "/data/tessel/natives", (char[64]){0}, 64));
+        assert(!mc_native_plan_dir(MC_NATIVE_MODERN_SDL, NULL,
+                                   (char[64]){0}, 64));
+    }
+    {
+        McNativeClassification ci;
+        assert(version_native_classify(
+            "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.3.6\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.3.6\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_UNSUPPORTED_GLFW);
+        assert(strcmp(ci.lwjgl_version, "3.3.6") == 0);
+        assert(strcmp(ci.windowing, "glfw") == 0);
+        char msg[256] = "";
+        mc_native_unsupported_status("25w43a", &ci, msg, sizeof(msg));
+        assert(strstr(msg, "not supported yet") != NULL);
+        assert(strstr(msg, "25w43a") != NULL);
+        assert(strstr(msg, "3.3.6") != NULL);
+
+        assert(version_native_classify(
+            "{\"libraries\":[{\"name\":\"org.lwjgl.lwjgl:lwjgl:2.9.4\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_UNSUPPORTED_LWJGL2);
+        mc_native_unsupported_status("1.12.2", &ci, msg, sizeof(msg));
+        assert(strstr(msg, "not supported yet") != NULL);
+        assert(strstr(msg, "LWJGL 2") != NULL);
+
+        assert(version_native_classify(
+            "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-sdl:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_UNSUPPORTED_UNKNOWN);
+        assert(strcmp(ci.windowing, "both") == 0);
+        mc_native_unsupported_status("weird", &ci, msg, sizeof(msg));
+        assert(strstr(msg, "not supported yet") != NULL);
+        mc_native_unsupported_status("weird", NULL, msg, sizeof(msg));
+        assert(strstr(msg, "not supported yet") != NULL);
+        assert(!version_native_classify(NULL, &ci));
+        assert(!version_native_classify("not json", &ci));
+        assert(!version_native_classify("{}", NULL));
+    }
 
     puts("version_sweep_test OK");
     return 0;

@@ -66,19 +66,49 @@ bool version_asset_index_id(const char *json, char *out, size_t sz);
 bool version_lwjgl_version(const char *json, char *out, size_t sz);
 
 // Classifies which PS4 native set a version JSON can use. Pure host-testable
-// helper: classification is conservative and only marks the verified legacy
-// LWJGL 3.2.2 set and SDL3-based LWJGL 3.4.x clients as mapped; GLFW-based
-// LWJGL 3 versions and LWJGL 2 are reported as unsupported categories rather
-// than silently pretending the modern SDL3 PRX set is compatible.
+// helper: classification is conservative and driven by the version JSON's
+// allowed Linux x86_64 LWJGL core version and windowing module
+// (org.lwjgl:lwjgl-sdl vs org.lwjgl:lwjgl-glfw). Ambiguous windowing metadata
+// is never mapped. Unsupported LWJGL 3 / LWJGL 2 versions are reported
+// explicitly rather than falling back to the modern SDL3 PRX set.
 enum McNativePlan {
     MC_NATIVE_LEGACY_322 = 0,       // exact LWJGL 3.2.2 -> natives-lwjgl/3.2.2
     MC_NATIVE_MODERN_SDL,           // LWJGL 3.4.x with org.lwjgl:lwjgl-sdl -> natives
+    MC_NATIVE_GLFW_316,             // exact LWJGL 3.1.6 + lwjgl-glfw -> natives-lwjgl/3.1.6
+    MC_NATIVE_GLFW_321,             // exact LWJGL 3.2.1 + lwjgl-glfw -> natives-lwjgl/3.2.1
+    MC_NATIVE_GLFW_331,             // exact LWJGL 3.3.1 + lwjgl-glfw -> natives-lwjgl/3.3.1
+    MC_NATIVE_GLFW_332,             // exact LWJGL 3.3.2 + lwjgl-glfw -> natives-lwjgl/3.3.2
+    MC_NATIVE_GLFW_333,             // exact LWJGL 3.3.3 + lwjgl-glfw -> natives-lwjgl/3.3.3
     MC_NATIVE_UNSUPPORTED_LWJGL2,   // no LWJGL 3 entry (org.lwjgl.lwjgl:lwjgl:2.x)
-    MC_NATIVE_UNSUPPORTED_GLFW,     // GLFW-based LWJGL 3 (no modern libglfw.so)
+    MC_NATIVE_UNSUPPORTED_GLFW,     // other GLFW-based LWJGL 3 families
     MC_NATIVE_UNSUPPORTED_UNKNOWN
 };
+
+struct McNativeClassification {
+    McNativePlan plan;
+    char lwjgl_version[64];         // org.lwjgl:lwjgl version (empty if none)
+    char windowing[8];              // "sdl", "glfw", "both" or ""
+};
+
+// Classifies a version JSON. Returns false only for missing/invalid JSON or
+// output pointer; classification of valid JSON always yields a plan.
+bool version_native_classify(const char *json, McNativeClassification *out);
 McNativePlan version_native_plan(const char *json);
+bool mc_native_plan_supported(McNativePlan plan);
 const char *mc_native_plan_name(McNativePlan plan);
+const char *mc_native_plan_set_id(McNativePlan plan);
+const char *mc_native_plan_label(McNativePlan plan);
+// Writes the native library directory for a supported plan below natives_root
+// (e.g. "/data/tessel/natives" -> "/data/tessel/natives" for modern SDL or
+// "/data/tessel/natives-lwjgl/3.3.3" for GLFW 3.3.3). Returns false for
+// unsupported plans, bad arguments or path overflow.
+bool mc_native_plan_dir(McNativePlan plan, const char *natives_root,
+                        char *out, size_t out_sz);
+// Builds a short user-facing footer message for an unsupported plan. Always
+// includes the literal wording "not supported yet".
+void mc_native_unsupported_status(const char *version_id,
+                                  const McNativeClassification *info,
+                                  char *out, size_t out_sz);
 
 // Parses what a Linux x86_64 client install needs from a version JSON:
 // allowed library artifacts (rules evaluated for linux x86_64), the asset

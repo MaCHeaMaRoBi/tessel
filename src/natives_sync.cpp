@@ -7,37 +7,131 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static const char *const NATIVE_FILES[] = {
-    "libSDL3.so",
-    "libvulkan.so.1",
-    "liblwjgl.so",
-    "liblwjgl_vma.so",
-    "liblwjgl_opengl.so",
-    "liblwjgl_stb.so",
-    "libopenal.so",
-    "libfreetype.so",
-    "libshaderc.so",
-    "libspirv-cross.so",
-    "libjnidispatch.so",
-    "libGL.so.1",
+struct NativeFileMap {
+    const char *src;
+    const char *dst;
+    bool probe; // set-specific asset used to detect an optional set's presence
+};
+
+static const NativeFileMap MODERN_FILES[] = {
+    {"libSDL3.so", "libSDL3.so", false},
+    {"libvulkan.so.1", "libvulkan.so.1", false},
+    {"liblwjgl.so", "liblwjgl.so", false},
+    {"liblwjgl_vma.so", "liblwjgl_vma.so", false},
+    {"liblwjgl_opengl.so", "liblwjgl_opengl.so", false},
+    {"liblwjgl_stb.so", "liblwjgl_stb.so", false},
+    {"libopenal.so", "libopenal.so", false},
+    {"libfreetype.so", "libfreetype.so", false},
+    {"libshaderc.so", "libshaderc.so", false},
+    {"libspirv-cross.so", "libspirv-cross.so", false},
+    {"libjnidispatch.so", "libjnidispatch.so", false},
+    {"libGL.so.1", "libGL.so.1", false},
 };
 
 // Legacy LWJGL 3.2.2 (Minecraft 1.16.5 era) native set. Same source assets
 // copied under matching library names into a separate directory selected by
 // the launcher from the version JSON.
-static const char *const LEGACY_322_FILES[][2] = {
-    {"liblwjgl322.so", "liblwjgl.so"},
-    {"liblwjgl_opengl322.so", "liblwjgl_opengl.so"},
-    {"liblwjgl_stb322.so", "liblwjgl_stb.so"},
-    {"liblwjgl_tinyfd322.so", "liblwjgl_tinyfd.so"},
-    {"libglfw322.so", "libglfw.so"},
-    {"libGL.so.1", "libGL.so.1"},
-    {"libopenal.so", "libopenal.so"},
-    {"libjnidispatch.so", "libjnidispatch.so"},
+static const NativeFileMap LEGACY_322_FILES[] = {
+    {"liblwjgl322.so", "liblwjgl.so", false},
+    {"liblwjgl_opengl322.so", "liblwjgl_opengl.so", false},
+    {"liblwjgl_stb322.so", "liblwjgl_stb.so", false},
+    {"liblwjgl_tinyfd322.so", "liblwjgl_tinyfd.so", false},
+    {"libglfw322.so", "libglfw.so", false},
+    {"libGL.so.1", "libGL.so.1", false},
+    {"libopenal.so", "libopenal.so", false},
+    {"libjnidispatch.so", "libjnidispatch.so", false},
 };
+
+// Experimental GLFW families. Probe entries are the version-specific core
+// assets; shared assets (glfw shim, GL/OpenAL/JNA, freetype) do not make a set
+// look present on an older tree that only has the modern/3.2.2 assets staged.
+static const NativeFileMap GLFW_316_FILES[] = {
+    {"liblwjgl316.so", "liblwjgl.so", true},
+    {"liblwjgl_opengl316.so", "liblwjgl_opengl.so", true},
+    {"liblwjgl_stb316.so", "liblwjgl_stb.so", true},
+    {"libglfw322.so", "libglfw.so", false},
+    {"libGL.so.1", "libGL.so.1", false},
+    {"libopenal.so", "libopenal.so", false},
+    {"libjnidispatch.so", "libjnidispatch.so", false},
+};
+
+static const NativeFileMap GLFW_321_FILES[] = {
+    {"liblwjgl321.so", "liblwjgl.so", true},
+    {"liblwjgl_opengl321.so", "liblwjgl_opengl.so", true},
+    {"liblwjgl_stb321.so", "liblwjgl_stb.so", true},
+    {"libglfw322.so", "libglfw.so", false},
+    {"libGL.so.1", "libGL.so.1", false},
+    {"libopenal.so", "libopenal.so", false},
+    {"libjnidispatch.so", "libjnidispatch.so", false},
+};
+
+static const NativeFileMap GLFW_331_FILES[] = {
+    {"liblwjgl331.so", "liblwjgl.so", true},
+    {"liblwjgl_opengl331.so", "liblwjgl_opengl.so", true},
+    {"liblwjgl_stb331.so", "liblwjgl_stb.so", true},
+    {"libglfw340.so", "libglfw.so", false},
+    {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so", false},
+    {"libGL.so.1", "libGL.so.1", false},
+    {"libopenal.so", "libopenal.so", false},
+    {"libjnidispatch.so", "libjnidispatch.so", false},
+};
+
+static const NativeFileMap GLFW_332_FILES[] = {
+    {"liblwjgl332.so", "liblwjgl.so", true},
+    {"liblwjgl_opengl332.so", "liblwjgl_opengl.so", true},
+    {"liblwjgl_stb332.so", "liblwjgl_stb.so", true},
+    {"libglfw340.so", "libglfw.so", false},
+    {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so", false},
+    {"libGL.so.1", "libGL.so.1", false},
+    {"libopenal.so", "libopenal.so", false},
+    {"libjnidispatch.so", "libjnidispatch.so", false},
+};
+
+static const NativeFileMap GLFW_333_FILES[] = {
+    {"liblwjgl333.so", "liblwjgl.so", true},
+    {"liblwjgl_opengl333.so", "liblwjgl_opengl.so", true},
+    {"liblwjgl_stb333.so", "liblwjgl_stb.so", true},
+    {"libglfw340.so", "libglfw.so", false},
+    {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so", false},
+    {"libfreetype.so", "libfreetype.so", false},
+    {"libGL.so.1", "libGL.so.1", false},
+    {"libopenal.so", "libopenal.so", false},
+    {"libjnidispatch.so", "libjnidispatch.so", false},
+};
+
+struct NativeSet {
+    McNativePlan plan;
+    bool required;
+    const NativeFileMap *files;
+    int n_files;
+};
+
+#define FILE_COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
+static const NativeSet NATIVE_SETS[] = {
+    {MC_NATIVE_MODERN_SDL, true, MODERN_FILES, FILE_COUNT(MODERN_FILES)},
+    {MC_NATIVE_LEGACY_322, true, LEGACY_322_FILES, FILE_COUNT(LEGACY_322_FILES)},
+    {MC_NATIVE_GLFW_316, false, GLFW_316_FILES, FILE_COUNT(GLFW_316_FILES)},
+    {MC_NATIVE_GLFW_321, false, GLFW_321_FILES, FILE_COUNT(GLFW_321_FILES)},
+    {MC_NATIVE_GLFW_331, false, GLFW_331_FILES, FILE_COUNT(GLFW_331_FILES)},
+    {MC_NATIVE_GLFW_332, false, GLFW_332_FILES, FILE_COUNT(GLFW_332_FILES)},
+    {MC_NATIVE_GLFW_333, false, GLFW_333_FILES, FILE_COUNT(GLFW_333_FILES)},
+};
+#undef FILE_COUNT
+
+static const NativeSet *set_for_plan(McNativePlan plan) {
+    for (size_t i = 0; i < sizeof(NATIVE_SETS) / sizeof(NATIVE_SETS[0]); i++)
+        if (NATIVE_SETS[i].plan == plan) return &NATIVE_SETS[i];
+    return NULL;
+}
 
 static void set_err(char *err, size_t err_sz, const char *msg) {
     if (err && err_sz) snprintf(err, err_sz, "%s", msg);
+}
+
+static void set_missing_source_err(char *err, size_t err_sz, const char *src) {
+    char msg[192];
+    snprintf(msg, sizeof(msg), "bundled native missing: %.150s", src);
+    set_err(err, err_sz, msg);
 }
 
 static bool read_stamp(const char *path, char *out, size_t out_sz) {
@@ -61,9 +155,7 @@ static bool copy_file(const char *src, const char *dst, char *err, size_t err_sz
     char tmp[560];
     FILE *in = fopen(src, "rb");
     if (!in) {
-        char msg[160];
-        snprintf(msg, sizeof(msg), "bundled native missing: %.110s", src);
-        set_err(err, err_sz, msg);
+        set_missing_source_err(err, err_sz, src);
         return false;
     }
     int ofd = tessel_open_atomic_temp(dst, tmp, sizeof(tmp), 0755);
@@ -98,6 +190,95 @@ static bool copy_file(const char *src, const char *dst, char *err, size_t err_sz
     return true;
 }
 
+static bool mkdir_ok(const char *path) {
+    if (mkdir(path, 0755) == 0 || errno == EEXIST) return true;
+    return false;
+}
+
+// Creates the parent and target directory for a native set directory path.
+static bool ensure_set_dir(const char *dir, char *err, size_t err_sz) {
+    char parent[512];
+    int n = snprintf(parent, sizeof(parent), "%s", dir);
+    if (n < 0 || (size_t)n >= sizeof(parent)) {
+        set_err(err, err_sz, "native destination path too long");
+        return false;
+    }
+    char *slash = strrchr(parent, '/');
+    if (slash && slash != parent) {
+        *slash = '\0';
+        if (!mkdir_ok(parent)) {
+            char msg[160];
+            snprintf(msg, sizeof(msg), "could not create %.120s", parent);
+            set_err(err, err_sz, msg);
+            return false;
+        }
+    }
+    if (!mkdir_ok(dir)) {
+        char msg[160];
+        snprintf(msg, sizeof(msg), "could not create %.120s", dir);
+        set_err(err, err_sz, msg);
+        return false;
+    }
+    return true;
+}
+
+static bool dest_file_present(const char *dir, const char *name) {
+    char path[512];
+    if (snprintf(path, sizeof(path), "%s/%s", dir, name) >= (int)sizeof(path))
+        return false;
+    return tessel_is_regular(path);
+}
+
+// Determines whether an optional set is present (all probe assets exist),
+// absent (no probe assets exist), or partial (some probe assets exist).
+// Active sets must have every mapped source asset present.
+static int set_source_state(const NativeSet *set, const char *src_dir,
+                            char *err, size_t err_sz) {
+    int probes = 0;
+    int present = 0;
+    const char *first_missing_probe = NULL;
+    for (int i = 0; i < set->n_files; i++) {
+        if (!set->files[i].probe) continue;
+        probes++;
+        char path[512];
+        if (snprintf(path, sizeof(path), "%s/%s", src_dir, set->files[i].src) >=
+            (int)sizeof(path)) {
+            set_err(err, err_sz, "native source path too long");
+            return -1;
+        }
+        if (tessel_is_regular(path)) {
+            present++;
+        } else if (!first_missing_probe) {
+            first_missing_probe = set->files[i].src;
+        }
+    }
+    if (!set->required) {
+        if (present == 0) return 0; // absent optional set: skip cleanly
+        if (present < probes) {
+            char path[512];
+            snprintf(path, sizeof(path), "%s/%s", src_dir,
+                     first_missing_probe ? first_missing_probe : "?");
+            set_missing_source_err(err, err_sz, path);
+            return -1;
+        }
+    }
+    // Required set, or an optional set with all probe assets staged: every
+    // mapped source asset (including shared libraries) must be present.
+    for (int i = 0; i < set->n_files; i++) {
+        char path[512];
+        if (snprintf(path, sizeof(path), "%s/%s", src_dir, set->files[i].src) >=
+            (int)sizeof(path)) {
+            set_err(err, err_sz, "native source path too long");
+            return -1;
+        }
+        if (!tessel_is_regular(path)) {
+            set_missing_source_err(err, err_sz, path);
+            return -1;
+        }
+    }
+    return 1;
+}
+
 int natives_sync_bundle(const char *src_dir, const char *dst_dir,
                         const char *version, char *err, size_t err_sz) {
     if (err && err_sz) err[0] = '\0';
@@ -105,7 +286,7 @@ int natives_sync_bundle(const char *src_dir, const char *dst_dir,
         set_err(err, err_sz, "natives sync inputs missing");
         return -1;
     }
-    if (mkdir(dst_dir, 0755) != 0 && errno != EEXIST) {
+    if (!mkdir_ok(dst_dir)) {
         set_err(err, err_sz, "could not create /data/tessel/natives");
         return -1;
     }
@@ -117,78 +298,71 @@ int natives_sync_bundle(const char *src_dir, const char *dst_dir,
         return -1;
     }
 
+    const int n_sets = (int)(sizeof(NATIVE_SETS) / sizeof(NATIVE_SETS[0]));
+    int state[8];
+    bool needs_copy[8];
+    if (n_sets > (int)(sizeof(state) / sizeof(state[0]))) {
+        set_err(err, err_sz, "native set table too large");
+        return -1;
+    }
+    for (int i = 0; i < n_sets; i++) state[i] = 0;
+    memset(needs_copy, 0, sizeof(needs_copy));
+
+    // Validate every active set's source assets before touching destinations.
+    for (int i = 0; i < n_sets; i++) {
+        int s = set_source_state(&NATIVE_SETS[i], src_dir, err, err_sz);
+        if (s < 0) return -1;
+        state[i] = s;
+    }
+
     char have[64];
-    bool up_to_date = read_stamp(stamp_path, have, sizeof(have)) &&
-                      strcmp(have, version) == 0;
-    if (up_to_date) {
-        int count = (int)(sizeof(NATIVE_FILES) / sizeof(NATIVE_FILES[0]));
-        for (int i = 0; i < count; i++) {
-            char dst[512];
-            if (snprintf(dst, sizeof(dst), "%s/%s", dst_dir, NATIVE_FILES[i]) >= (int)sizeof(dst)) {
-                up_to_date = false;
-                break;
-            }
-            struct stat st;
-            if (stat(dst, &st) != 0 || !S_ISREG(st.st_mode)) {
-                up_to_date = false;
-                break;
-            }
+    bool version_changed = !(read_stamp(stamp_path, have, sizeof(have)) &&
+                             strcmp(have, version) == 0);
+
+    bool any_copy = false;
+    for (int i = 0; i < n_sets; i++) {
+        if (state[i] <= 0) continue;
+        char set_dir[512];
+        if (!mc_native_plan_dir(NATIVE_SETS[i].plan, dst_dir, set_dir,
+                                sizeof(set_dir))) {
+            set_err(err, err_sz, "native destination path too long");
+            return -1;
         }
-        if (up_to_date) {
-            int lcount = (int)(sizeof(LEGACY_322_FILES) / sizeof(LEGACY_322_FILES[0]));
-            for (int i = 0; i < lcount; i++) {
-                char dst[512];
-                if (snprintf(dst, sizeof(dst), "%s-lwjgl/3.2.2/%s", dst_dir,
-                             LEGACY_322_FILES[i][1]) >= (int)sizeof(dst)) {
-                    up_to_date = false;
-                    break;
-                }
-                struct stat st;
-                if (stat(dst, &st) != 0 || !S_ISREG(st.st_mode)) {
-                    up_to_date = false;
+        bool need = version_changed;
+        if (!need) {
+            const NativeSet *set = &NATIVE_SETS[i];
+            for (int k = 0; k < set->n_files; k++) {
+                if (!dest_file_present(set_dir, set->files[k].dst)) {
+                    need = true;
                     break;
                 }
             }
         }
-        if (up_to_date) return 0;
+        needs_copy[i] = need;
+        if (need) any_copy = true;
     }
+    if (!any_copy) return 0;
 
-    int count = (int)(sizeof(NATIVE_FILES) / sizeof(NATIVE_FILES[0]));
-    for (int i = 0; i < count; i++) {
-        char src[512], dst[512];
-        if (snprintf(src, sizeof(src), "%s/%s", src_dir, NATIVE_FILES[i]) >= (int)sizeof(src) ||
-            snprintf(dst, sizeof(dst), "%s/%s", dst_dir, NATIVE_FILES[i]) >= (int)sizeof(dst)) {
-            set_err(err, err_sz, "native path too long");
+    for (int i = 0; i < n_sets; i++) {
+        if (state[i] <= 0 || !needs_copy[i]) continue;
+        const NativeSet *set = &NATIVE_SETS[i];
+        char set_dir[512];
+        if (!mc_native_plan_dir(set->plan, dst_dir, set_dir, sizeof(set_dir))) {
+            set_err(err, err_sz, "native destination path too long");
             return -1;
         }
-        if (!copy_file(src, dst, err, err_sz)) return -1;
-    }
-
-    char legacy_parent[512], legacy_dir[512];
-    if (snprintf(legacy_parent, sizeof(legacy_parent), "%s-lwjgl", dst_dir) >=
-            (int)sizeof(legacy_parent) ||
-        snprintf(legacy_dir, sizeof(legacy_dir), "%s-lwjgl/3.2.2", dst_dir) >=
-            (int)sizeof(legacy_dir)) {
-        set_err(err, err_sz, "legacy native destination path too long");
-        return -1;
-    }
-    if (mkdir(legacy_parent, 0755) != 0 && errno != EEXIST) {
-        set_err(err, err_sz, "could not create /data/tessel/natives-lwjgl");
-        return -1;
-    }
-    if (mkdir(legacy_dir, 0755) != 0 && errno != EEXIST) {
-        set_err(err, err_sz, "could not create /data/tessel/natives-lwjgl/3.2.2");
-        return -1;
-    }
-    int lcount = (int)(sizeof(LEGACY_322_FILES) / sizeof(LEGACY_322_FILES[0]));
-    for (int i = 0; i < lcount; i++) {
-        char src[512], dst[512];
-        if (snprintf(src, sizeof(src), "%s/%s", src_dir, LEGACY_322_FILES[i][0]) >= (int)sizeof(src) ||
-            snprintf(dst, sizeof(dst), "%s/%s", legacy_dir, LEGACY_322_FILES[i][1]) >= (int)sizeof(dst)) {
-            set_err(err, err_sz, "legacy native path too long");
-            return -1;
+        if (!ensure_set_dir(set_dir, err, err_sz)) return -1;
+        for (int k = 0; k < set->n_files; k++) {
+            char src[512], dst[512];
+            if (snprintf(src, sizeof(src), "%s/%s", src_dir, set->files[k].src) >=
+                    (int)sizeof(src) ||
+                snprintf(dst, sizeof(dst), "%s/%s", set_dir, set->files[k].dst) >=
+                    (int)sizeof(dst)) {
+                set_err(err, err_sz, "native path too long");
+                return -1;
+            }
+            if (!copy_file(src, dst, err, err_sz)) return -1;
         }
-        if (!copy_file(src, dst, err, err_sz)) return -1;
     }
 
     char stamp_tmp[560];
@@ -211,4 +385,23 @@ int natives_sync_bundle(const char *src_dir, const char *dst_dir,
         return -1;
     }
     return 1;
+}
+
+bool natives_set_ready(const char *natives_root, McNativePlan plan,
+                       char *missing, size_t missing_sz) {
+    if (missing && missing_sz) missing[0] = '\0';
+    if (!natives_root || !natives_root[0]) return false;
+    const NativeSet *set = set_for_plan(plan);
+    if (!set) return false;
+    char set_dir[512];
+    if (!mc_native_plan_dir(plan, natives_root, set_dir, sizeof(set_dir)))
+        return false;
+    for (int i = 0; i < set->n_files; i++) {
+        if (!dest_file_present(set_dir, set->files[i].dst)) {
+            if (missing && missing_sz)
+                snprintf(missing, missing_sz, "%s", set->files[i].dst);
+            return false;
+        }
+    }
+    return true;
 }

@@ -123,6 +123,9 @@ static bool g_check_is_fabric = false;
 static bool g_check_base_installed = false;
 static bool g_check_fabric_ready = false;
 static bool g_check_for_fabric_install = false;
+static int g_check_native_state = 0;
+static char g_check_native_status[160] = "";
+static char g_check_native_detail[256] = "";
 
 // Pending Fabric install state (settings action or auto-install for Play on a
 // Fabric profile whose base version or Fabric files are missing).
@@ -807,28 +810,121 @@ static bool read_asset_index(const char *version_id, char *out, size_t sz) {
     return read_version_json_field(version_id, false, out, sz);
 }
 
-// Picks the native library directory for a version. Modern SDL3-based LWJGL
-// 3.4.x 26.x clients use the main package set; legacy LWJGL 3.2.2 clients
-// (1.14.3-1.18.2 era) use their own compatible PRX set synced by
-// natives_sync_bundle(). Other LWJGL families (GLFW-based 3.x without
-// libglfw.so, LWJGL 2) are logged clearly but keep the historical main-set
-// fallback so unsupported versions report rather than silently mislabel.
-static const char *select_natives_dir(const char *version_id) {
-    std::string json;
-    if (!read_version_json_text(version_id, &json))
-        return "/data/tessel/natives";
-    McNativePlan plan = version_native_plan(json.c_str());
-    if (plan == MC_NATIVE_LEGACY_322)
-        return "/data/tessel/natives-lwjgl/3.2.2";
-    char lwjgl[64] = "";
-    bool have_lwjgl = version_lwjgl_version(json.c_str(), lwjgl, sizeof(lwjgl));
-    if (plan != MC_NATIVE_MODERN_SDL) {
-        logf("play: %s native plan %s (lwjgl %s) uses main native set fallback",
-             version_id, mc_native_plan_name(plan), have_lwjgl ? lwjgl : "none");
-    } else if (have_lwjgl) {
-        logf("play: lwjgl %s for %s uses main native set", lwjgl, version_id);
+enum NativePreflightState {
+    NATIVE_PREFLIGHT_OK = 0,
+    NATIVE_PREFLIGHT_NEEDS_JSON,
+    NATIVE_PREFLIGHT_UNSUPPORTED,
+    NATIVE_PREFLIGHT_MISSING_FILES
+};
+
+struct NativePreflight {
+    NativePreflightState state;
+    McNativeClassification info;
+    char dir[256];
+    char status[160];
+    char detail[256];
+};
+
+static bool native_preflight_refused(const NativePreflight &pf) {
+    return pf.state == NATIVE_PREFLIGHT_UNSUPPORTED ||
+           pf.state == NATIVE_PREFLIGHT_MISSING_FILES;
+}
+
+// Classifies an installed/cached version JSON and verifies its native set is
+// present. Missing version JSON is not a refusal (the download path will fetch
+// and classify the metadata first).
+static NativePreflight native_preflight_version(const char *version_id) {
+    NativePreflight pf;
+    memset(&pf, 0, sizeof(pf));
+    pf.state = NATIVE_PREFLIGHT_NEEDS_JSON;
+    pf.info.plan = MC_NATIVE_UNSUPPORTED_UNKNOWN;
+    if (!version_id || !version_id[0]) {
+        snprintf(pf.status, sizeof(pf.status), "Play: no version selected");
+        snprintf(pf.detail, sizeof(pf.detail), "version id missing");
+        return pf;
     }
-    return "/data/tessel/natives";
+    std::string json;
+    if (!read_version_json_text(version_id, &json)) {
+        snprintf(pf.detail, sizeof(pf.detail),
+                 "version=%s version JSON not downloaded yet", version_id);
+        return pf;
+    }
+    (void)version_native_classify(json.c_str(), &pf.info);
+    if (!mc_native_plan_supported(pf.info.plan)) {
+        pf.state = NATIVE_PREFLIGHT_UNSUPPORTED;
+        mc_native_unsupported_status(version_id, &pf.info, pf.status,
+                                     sizeof(pf.status));
+        snprintf(pf.detail, sizeof(pf.detail),
+                 "version=%s plan=%s lwjgl=%s window=%s", version_id,
+                 mc_native_plan_name(pf.info.plan),
+                 pf.info.lwjgl_version[0] ? pf.info.lwjgl_version : "none",
+                 pf.info.windowing[0] ? pf.info.windowing : "none");
+        return pf;
+    }
+    char missing[128] = "";
+    if (!mc_native_plan_dir(pf.info.plan, "/data/tessel/natives", pf.dir,
+                            sizeof(pf.dir)) ||
+        !natives_set_ready("/data/tessel/natives", pf.info.plan, missing,
+                           sizeof(missing))) {
+        pf.state = NATIVE_PREFLIGHT_MISSING_FILES;
+        snprintf(pf.status, sizeof(pf.status),
+                 "Minecraft %.60s native files are missing - reinstall package",
+                 version_id);
+        snprintf(pf.detail, sizeof(pf.detail),
+                 "version=%s plan=%s dir=%.120s missing=%.80s", version_id,
+                 mc_native_plan_name(pf.info.plan),
+                 pf.dir[0] ? pf.dir : "?", missing[0] ? missing : "?");
+        return pf;
+    }
+    pf.state = NATIVE_PREFLIGHT_OK;
+    snprintf(pf.detail, sizeof(pf.detail),
+             "version=%s plan=%s lwjgl=%s window=%s dir=%s", version_id,
+             mc_native_plan_name(pf.info.plan),
+             pf.info.lwjgl_version[0] ? pf.info.lwjgl_version : "none",
+             pf.info.windowing[0] ? pf.info.windowing : "none", pf.dir);
+    return pf;
+}
+
+struct ResolvedNativeSet {
+    McNativeClassification info;
+    char dir[256];
+};
+
+// Resolves the native directory for a version from its parsed metadata. Never
+// falls back to the modern SDL3 set for unsupported plans or missing files.
+static bool resolve_native_set(const char *version_id, ResolvedNativeSet *out,
+                               char *err, size_t err_sz) {
+    if (!version_id || !out || !err || err_sz == 0) return false;
+    memset(out, 0, sizeof(*out));
+    out->info.plan = MC_NATIVE_UNSUPPORTED_UNKNOWN;
+    err[0] = '\0';
+    std::string json;
+    if (!read_version_json_text(version_id, &json)) {
+        snprintf(err, err_sz, "version JSON missing");
+        return false;
+    }
+    (void)version_native_classify(json.c_str(), &out->info);
+    if (!mc_native_plan_supported(out->info.plan)) {
+        mc_native_unsupported_status(version_id, &out->info, err, err_sz);
+        return false;
+    }
+    if (!mc_native_plan_dir(out->info.plan, "/data/tessel/natives", out->dir,
+                            sizeof(out->dir))) {
+        snprintf(err, err_sz, "native set path unavailable");
+        return false;
+    }
+    char missing[128] = "";
+    if (!natives_set_ready("/data/tessel/natives", out->info.plan, missing,
+                           sizeof(missing))) {
+        snprintf(err, err_sz,
+                 "Minecraft %.60s native files are missing - reinstall package",
+                 version_id);
+        logf("native: %s incomplete plan=%s dir=%s missing=%s", version_id,
+             mc_native_plan_name(out->info.plan), out->dir,
+             missing[0] ? missing : "?");
+        return false;
+    }
+    return true;
 }
 
 static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
@@ -840,9 +936,16 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
     const char *version_id = profile->version;
     const char *libs_dir = "/data/tessel/libraries";
     const char *assets_dir = "/data/tessel/assets";
-    const char *natives_dir = select_natives_dir(version_id);
+    ResolvedNativeSet native_set;
+    if (!resolve_native_set(version_id, &native_set, err, err_sz))
+        return false;
+    const char *natives_dir = native_set.dir;
     const char *tmp_dir = "/data/tessel/tmp";
-    logf("play: %s natives dir %s", version_id, natives_dir);
+    logf("play: %s native plan=%s lwjgl=%s window=%s dir=%s", version_id,
+         mc_native_plan_name(native_set.info.plan),
+         native_set.info.lwjgl_version[0] ? native_set.info.lwjgl_version : "none",
+         native_set.info.windowing[0] ? native_set.info.windowing : "none",
+         natives_dir);
 
     char game_dir[256];
     if (!profiles_game_dir(profile, game_dir, sizeof(game_dir))) {
@@ -910,7 +1013,8 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
     char opt_path[320];
     snprintf(opt_path, sizeof(opt_path), "%s/options.txt", game_dir);
     char opt_err[128] = "";
-    if (!mc_options_apply_perf(opt_path, opt_err, sizeof(opt_err)))
+    if (!mc_options_apply_perf(opt_path, opt_err, sizeof(opt_err),
+                               native_set.info.plan))
         logf("options patch: %s", opt_err);
     mc_launch_spec(acct, version_id, asset_index, cp_str.c_str(),
                    game_dir, assets_dir, natives_dir, tmp_dir, spec, offline,
@@ -1037,6 +1141,16 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
     } else if (!profiles_game_dir(ap, launch_game_dir, sizeof(launch_game_dir))) {
         ok = false;
         snprintf(err, sizeof(err), "profile game folder invalid");
+    }
+    if (ok) {
+        NativePreflight npf = native_preflight_version(ap->version);
+        if (native_preflight_refused(npf)) {
+            // Planned refusal, not a launch failure: do not open the crash
+            // viewer, write a launch marker, or count a play.
+            logf("play: refused %s: %s", ap->version, npf.detail);
+            snprintf(status, status_sz, "%s", npf.status);
+            return;
+        }
     }
     if (ok && !offline && auth_refresh_waiting()) {
         logf("play: waiting for sign-in refresh before online launch");
@@ -1282,6 +1396,17 @@ static void poll_download(char *status, size_t status_sz,
     g_download_job.poll();
     if (g_download_job.running()) return;
     g_download_active = false;
+    if (g_download_rc == MC_DOWNLOAD_UNSUPPORTED ||
+        g_download_rc == MC_DOWNLOAD_MISSING_NATIVES) {
+        const char *e = g_download_err[0] ? g_download_err : "version refused";
+        logf("download: refused %s: %s", g_download_version.id, e);
+        g_fabric_after_install = false;
+        g_fabric_then_launch = false;
+        g_pending_manifest_play = false;
+        if (auto_launch_pending) *auto_launch_pending = false;
+        snprintf(status, status_sz, "%s", e);
+        return;
+    }
     if (g_download_rc != 0) {
         const char *e = g_download_err[0] ? g_download_err : "download failed";
         logf("download error: %s", e);
@@ -1289,6 +1414,18 @@ static void poll_download(char *status, size_t status_sz,
         g_fabric_then_launch = false;
         snprintf(status, status_sz, "Download failed: %s", e);
         return;
+    }
+    {
+        NativePreflight npf = native_preflight_version(g_download_version.id);
+        if (native_preflight_refused(npf)) {
+            logf("download: refused install %s: %s", g_download_version.id,
+                 npf.detail);
+            g_fabric_after_install = false;
+            g_fabric_then_launch = false;
+            if (auto_launch_pending) *auto_launch_pending = false;
+            snprintf(status, status_sz, "%s", npf.status);
+            return;
+        }
     }
     int irc = install_begin(&g_download_version);
     InstallStatus tmp;
@@ -1309,6 +1446,16 @@ static void poll_download(char *status, size_t status_sz,
 static bool request_auto_install(const char *version_id, bool offline,
                                  char *status, size_t status_sz) {
     snprintf(status, status_sz, "Preparing Minecraft %s...", version_id);
+    {
+        NativePreflight npf = native_preflight_version(version_id);
+        if (native_preflight_refused(npf)) {
+            logf("play: refused auto install %s: %s", version_id, npf.detail);
+            g_fabric_after_install = false;
+            g_fabric_then_launch = false;
+            snprintf(status, status_sz, "%s", npf.status);
+            return false;
+        }
+    }
     if (!g_versions_loaded) {
         snprintf(g_pending_play_version, sizeof(g_pending_play_version),
                  "%s", version_id);
@@ -1354,6 +1501,9 @@ static bool start_install_check(const char *version, const char *profile,
     g_check_base_installed = false;
     g_check_fabric_ready = false;
     g_check_installed = false;
+    g_check_native_state = NATIVE_PREFLIGHT_NEEDS_JSON;
+    g_check_native_status[0] = '\0';
+    g_check_native_detail[0] = '\0';
     g_check_active = true;
     std::string ver(version ? version : "");
     std::string floader((is_fabric && fabric_loader) ? fabric_loader : "");
@@ -1361,6 +1511,18 @@ static bool start_install_check(const char *version, const char *profile,
     if (!g_check_job.start([ver, floader, isfab](AsyncJob &job, uint64_t gen) {
             (void)job;
             (void)gen;
+            NativePreflight npf = native_preflight_version(ver.c_str());
+            g_check_native_state = (int)npf.state;
+            if (native_preflight_refused(npf)) {
+                snprintf(g_check_native_status, sizeof(g_check_native_status), "%s",
+                         npf.status);
+                snprintf(g_check_native_detail, sizeof(g_check_native_detail), "%s",
+                         npf.detail);
+                g_check_base_installed = false;
+                g_check_fabric_ready = false;
+                g_check_installed = false;
+                return;
+            }
             bool base = mc_install_version_installed("/data/tessel", ver.c_str());
             bool fab_ok = true;
             if (isfab) {
@@ -1412,9 +1574,21 @@ static void poll_installed_check(Input *in, FT_Face *face, Scene2D **scene_ptr,
     bool is_fabric = g_check_is_fabric;
     bool base_installed = g_check_base_installed;
     bool for_fabric_install = g_check_for_fabric_install;
+    int native_state = g_check_native_state;
+    char native_status[160], native_detail[256];
+    snprintf(native_status, sizeof(native_status), "%s", g_check_native_status);
+    snprintf(native_detail, sizeof(native_detail), "%s", g_check_native_detail);
     char vid[64], prof[64];
     snprintf(vid, sizeof(vid), "%s", g_check_version);
     snprintf(prof, sizeof(prof), "%s", g_check_profile);
+    if (native_state == NATIVE_PREFLIGHT_UNSUPPORTED ||
+        native_state == NATIVE_PREFLIGHT_MISSING_FILES) {
+        logf("play: refused %s: %s", vid, native_detail);
+        g_fabric_after_install = false;
+        g_fabric_then_launch = false;
+        snprintf(status, status_sz, "%s", native_status);
+        return;
+    }
     if (for_fabric_install) {
         if (base_installed) {
             if (begin_fabric_job(vid, prof, false, false, status, status_sz)) {
@@ -2016,6 +2190,13 @@ int main(void) {
                 goto drawn;
             }
             if (page == P_VERSIONS && sel < g_version_count) {
+                NativePreflight npf = native_preflight_version(g_versions[sel].id);
+                if (native_preflight_refused(npf)) {
+                    logf("versions: refused %s: %s", g_versions[sel].id,
+                         npf.detail);
+                    snprintf(status, sizeof(status), "%s", npf.status);
+                    goto drawn;
+                }
                 if (!start_client_download(&g_versions[sel], false, false)) {
                     snprintf(status, sizeof(status), "Install in progress, please wait...");
                 } else {

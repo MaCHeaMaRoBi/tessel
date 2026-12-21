@@ -1,10 +1,22 @@
 #pragma once
 
 #include <stddef.h>
+#include "mc_version.h"
 
 // Copies the native PRX bundle shipped in the package from src_dir
 // (/app0/assets) into dst_dir (/data/tessel/natives) when the
 // version stamp differs or any destination file is missing.
+// Modern SDL and legacy 3.2.2 sets are always required. Experimental GLFW
+// family sets are additive: they are synced only when all of their unique
+// base assets exist in src_dir; a missing optional set is skipped without
+// touching its destination, while a partially staged set fails loudly.
 // Returns 1 if files were copied, 0 if already up to date, -1 on error.
 int natives_sync_bundle(const char *src_dir, const char *dst_dir,
                         const char *version, char *err, size_t err_sz);
+
+// Returns true when every mapped destination file for a supported native plan
+// exists as a regular file below natives_root (e.g. /data/tessel/natives).
+// On failure writes the first missing destination basename into missing (if
+// provided) and returns false.
+bool natives_set_ready(const char *natives_root, McNativePlan plan,
+                       char *missing, size_t missing_sz);

@@ -4,6 +4,7 @@
 #include "fs_util.h"
 #include "log.h"
 #include "mc_install.h"
+#include "natives_sync.h"
 #include "sha1.h"
 
 #include <cstdio>
@@ -188,6 +189,33 @@ int client_download(const McVersion *v, char *err, size_t err_sz) {
         free(resp);
         set_err(err, err_sz, "Could not save version JSON");
         return -1;
+    }
+    {
+        McNativeClassification info;
+        if (!version_native_classify(resp, &info) ||
+            !mc_native_plan_supported(info.plan)) {
+            mc_native_unsupported_status(v->id, &info, err, err_sz);
+            logf("download: refused %s: plan=%s lwjgl=%.60s window=%s: %s",
+                 v->id, mc_native_plan_name(info.plan), info.lwjgl_version,
+                 info.windowing, (err && err_sz) ? err : "");
+            free(resp);
+            return MC_DOWNLOAD_UNSUPPORTED;
+        }
+        char ndir[256] = "", missing[128] = "";
+        if (!mc_native_plan_dir(info.plan, "/data/tessel/natives", ndir,
+                                sizeof(ndir)) ||
+            !natives_set_ready("/data/tessel/natives", info.plan, missing,
+                               sizeof(missing))) {
+            if (err && err_sz)
+                snprintf(err, err_sz,
+                         "Minecraft %.60s native files are missing - reinstall package",
+                         v->id);
+            logf("download: %s missing native files plan=%s dir=%.120s file=%.80s",
+                 v->id, mc_native_plan_name(info.plan), ndir,
+                 missing[0] ? missing : "?");
+            free(resp);
+            return MC_DOWNLOAD_MISSING_NATIVES;
+        }
     }
     free(resp);
 

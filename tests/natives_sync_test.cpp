@@ -1,4 +1,5 @@
 #include "natives_sync.h"
+#include "mc_version.h"
 
 #include <cassert>
 #include <cstdio>
@@ -7,12 +8,27 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static const char *NAMES[] = {
+// Existing modern + legacy 3.2.2 sources (all present in an old tree).
+static const char *OLD_NAMES[] = {
     "libSDL3.so", "libvulkan.so.1", "liblwjgl.so", "liblwjgl_vma.so",
     "liblwjgl_opengl.so", "liblwjgl_stb.so", "libopenal.so", "libfreetype.so",
     "libshaderc.so", "libspirv-cross.so", "libjnidispatch.so", "libGL.so.1",
     "liblwjgl322.so", "liblwjgl_opengl322.so", "liblwjgl_stb322.so",
     "liblwjgl_tinyfd322.so", "libglfw322.so",
+};
+// Version-specific assets for the five experimental GLFW families.
+static const char *NEW_NAMES[] = {
+    "liblwjgl316.so", "liblwjgl_opengl316.so", "liblwjgl_stb316.so",
+    "liblwjgl321.so", "liblwjgl_opengl321.so", "liblwjgl_stb321.so",
+    "liblwjgl331.so", "liblwjgl_opengl331.so", "liblwjgl_stb331.so",
+    "liblwjgl332.so", "liblwjgl_opengl332.so", "liblwjgl_stb332.so",
+    "liblwjgl333.so", "liblwjgl_opengl333.so", "liblwjgl_stb333.so",
+    "libglfw340.so", "liblwjgl_tinyfd33.so",
+};
+static const char *OLD_MODERN[] = {
+    "libSDL3.so", "libvulkan.so.1", "liblwjgl.so", "liblwjgl_vma.so",
+    "liblwjgl_opengl.so", "liblwjgl_stb.so", "libopenal.so", "libfreetype.so",
+    "libshaderc.so", "libspirv-cross.so", "libjnidispatch.so", "libGL.so.1",
 };
 static const char *LEGACY_PAIRS[][2] = {
     {"liblwjgl322.so", "liblwjgl.so"},
@@ -24,9 +40,48 @@ static const char *LEGACY_PAIRS[][2] = {
     {"libopenal.so", "libopenal.so"},
     {"libjnidispatch.so", "libjnidispatch.so"},
 };
+static const char *SHARED3[][2] = {
+    {"libGL.so.1", "libGL.so.1"},
+    {"libopenal.so", "libopenal.so"},
+    {"libjnidispatch.so", "libjnidispatch.so"},
+};
+static const char *GLFW_316[][2] = {
+    {"liblwjgl316.so", "liblwjgl.so"},
+    {"liblwjgl_opengl316.so", "liblwjgl_opengl.so"},
+    {"liblwjgl_stb316.so", "liblwjgl_stb.so"},
+    {"libglfw322.so", "libglfw.so"},
+};
+static const char *GLFW_321[][2] = {
+    {"liblwjgl321.so", "liblwjgl.so"},
+    {"liblwjgl_opengl321.so", "liblwjgl_opengl.so"},
+    {"liblwjgl_stb321.so", "liblwjgl_stb.so"},
+    {"libglfw322.so", "libglfw.so"},
+};
+static const char *GLFW_331[][2] = {
+    {"liblwjgl331.so", "liblwjgl.so"},
+    {"liblwjgl_opengl331.so", "liblwjgl_opengl.so"},
+    {"liblwjgl_stb331.so", "liblwjgl_stb.so"},
+    {"libglfw340.so", "libglfw.so"},
+    {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so"},
+};
+static const char *GLFW_332[][2] = {
+    {"liblwjgl332.so", "liblwjgl.so"},
+    {"liblwjgl_opengl332.so", "liblwjgl_opengl.so"},
+    {"liblwjgl_stb332.so", "liblwjgl_stb.so"},
+    {"libglfw340.so", "libglfw.so"},
+    {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so"},
+};
+static const char *GLFW_333[][2] = {
+    {"liblwjgl333.so", "liblwjgl.so"},
+    {"liblwjgl_opengl333.so", "liblwjgl_opengl.so"},
+    {"liblwjgl_stb333.so", "liblwjgl_stb.so"},
+    {"libglfw340.so", "libglfw.so"},
+    {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so"},
+    {"libfreetype.so", "libfreetype.so"},
+};
 
 static void mkdir_p(const char *p) {
-    char b[256]; snprintf(b, sizeof(b), "%s", p);
+    char b[320]; snprintf(b, sizeof(b), "%s", p);
     for (char *q = b + 1; *q; q++) if (*q == '/') { *q = 0; mkdir(b, 0755); *q = '/'; }
     mkdir(b, 0755);
 }
@@ -35,65 +90,231 @@ static void write_file(const char *p, const char *s) {
 }
 static bool file_is(const char *p, const char *s) {
     FILE *f = fopen(p, "rb"); if (!f) return false;
-    char b[64] = {0}; size_t n = fread(b, 1, sizeof(b) - 1, f); fclose(f);
+    char b[128] = {0}; size_t n = fread(b, 1, sizeof(b) - 1, f); fclose(f);
     b[n] = 0; return strcmp(b, s) == 0;
+}
+static bool path_exists(const char *p) {
+    struct stat st;
+    return stat(p, &st) == 0;
+}
+static void assert_mapping(const char *base, const char *rel_dir,
+                           const char *pairs[][2], size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        char p[560];
+        snprintf(p, sizeof(p), "%s%s/%s", base, rel_dir, pairs[i][1]);
+        assert(file_is(p, pairs[i][0]));
+        struct stat st;
+        assert(stat(p, &st) == 0 && (st.st_mode & 0111) != 0);
+    }
+}
+static void write_named(const char *dir, const char *name) {
+    char p[520];
+    snprintf(p, sizeof(p), "%s/%s", dir, name);
+    write_file(p, name);
 }
 
 int main(void) {
-    const char *root = "/tmp/tessel_natives_sync_test";
-    char cmd[256]; snprintf(cmd, sizeof(cmd), "rm -rf %s", root); assert(system(cmd) == 0);
-    char src[200], dst[200], p[300];
-    snprintf(src, sizeof(src), "%s/src", root);
-    snprintf(dst, sizeof(dst), "%s/dst", root);
+    char root_tmpl[] = "/tmp/tessel_natives_sync_test_XXXXXX";
+    char *root = mkdtemp(root_tmpl);
+    assert(root);
+    char src[320], dst[320], p[520];
+    snprintf(src, sizeof(src), "%s/old_src", root);
+    snprintf(dst, sizeof(dst), "%s/old_dst", root);
     mkdir_p(src);
-    for (size_t i = 0; i < sizeof(NAMES)/sizeof(NAMES[0]); i++) {
-        snprintf(p, sizeof(p), "%s/%s", src, NAMES[i]); write_file(p, "one");
-    }
-    char err[160] = "";
+    for (size_t i = 0; i < sizeof(OLD_NAMES)/sizeof(OLD_NAMES[0]); i++)
+        write_named(src, OLD_NAMES[i]);
+    char err[192] = "";
+
+    // Old tree (no experimental assets): existing modern + legacy sync works
+    // exactly as before and creates no experimental directories.
     assert(natives_sync_bundle(src, dst, "1.05", err, sizeof(err)) == 1);
-    snprintf(p, sizeof(p), "%s/libSDL3.so", dst); assert(file_is(p, "one"));
-    // Same version and all files present: skip (does not overwrite).
-    write_file(p, "changed"); // simulate local edit in dst
+    for (size_t i = 0; i < sizeof(OLD_MODERN)/sizeof(OLD_MODERN[0]); i++) {
+        snprintf(p, sizeof(p), "%s/%s", dst, OLD_MODERN[i]);
+        assert(file_is(p, OLD_MODERN[i]));
+    }
+    assert_mapping(dst, "-lwjgl/3.2.2", LEGACY_PAIRS,
+                   sizeof(LEGACY_PAIRS)/sizeof(LEGACY_PAIRS[0]));
+    snprintf(p, sizeof(p), "%s-lwjgl/3.1.6", dst); assert(!path_exists(p));
+    snprintf(p, sizeof(p), "%s-lwjgl/3.3.1", dst); assert(!path_exists(p));
+    char missing[64] = "";
+    assert(natives_set_ready(dst, MC_NATIVE_MODERN_SDL, missing, sizeof(missing)));
+    assert(natives_set_ready(dst, MC_NATIVE_LEGACY_322, missing, sizeof(missing)));
+    assert(!natives_set_ready(dst, MC_NATIVE_GLFW_333, missing, sizeof(missing)));
+    assert(strcmp(missing, "liblwjgl.so") == 0);
+    assert(!natives_set_ready(dst, MC_NATIVE_UNSUPPORTED_GLFW, missing, sizeof(missing)));
+
+    // Same version and all files present: skip without overwriting.
+    snprintf(p, sizeof(p), "%s/libSDL3.so", dst);
+    write_file(p, "changed");
     assert(natives_sync_bundle(src, dst, "1.05", err, sizeof(err)) == 0);
     assert(file_is(p, "changed"));
-    // Missing destination triggers a recopy.
+
+    // Missing modern file recopies modern only; a local legacy edit stays.
+    snprintf(p, sizeof(p), "%s-lwjgl/3.2.2/liblwjgl.so", dst);
+    write_file(p, "legacy-local");
+    snprintf(p, sizeof(p), "%s/libSDL3.so", dst);
     remove(p);
     assert(natives_sync_bundle(src, dst, "1.05", err, sizeof(err)) == 1);
-    assert(file_is(p, "one"));
-    // New version recopies every modern and legacy destination name.
-    assert(natives_sync_bundle(src, dst, "1.06", err, sizeof(err)) == 1);
-    snprintf(p, sizeof(p), "%s-lwjgl/3.2.2/libglfw.so", dst); assert(file_is(p, "one"));
-    snprintf(p, sizeof(p), "%s-lwjgl/3.2.2/libGL.so.1", dst); assert(file_is(p, "one"));
-    for (size_t i = 0; i < sizeof(LEGACY_PAIRS)/sizeof(LEGACY_PAIRS[0]); i++) {
-        char legacy[256];
-        snprintf(legacy, sizeof(legacy), "%s-lwjgl/3.2.2/%s", dst, LEGACY_PAIRS[i][1]);
-        assert(file_is(legacy, "one"));
-        struct stat lst;
-        assert(stat(legacy, &lst) == 0 && (lst.st_mode & 0111) != 0);
-    }
-    struct stat mst;
+    assert(file_is(p, "libSDL3.so"));
+    snprintf(p, sizeof(p), "%s-lwjgl/3.2.2/liblwjgl.so", dst);
+    assert(file_is(p, "legacy-local"));
+    // Missing legacy file recopies legacy only; a local modern edit stays.
     snprintf(p, sizeof(p), "%s/libSDL3.so", dst);
-    assert(stat(p, &mst) == 0 && (mst.st_mode & 0111) != 0);
-    // Missing legacy file triggers a recopy.
-    snprintf(p, sizeof(p), "%s-lwjgl/3.2.2/libGL.so.1", dst); remove(p);
+    write_file(p, "modern-local");
+    snprintf(p, sizeof(p), "%s-lwjgl/3.2.2/libGL.so.1", dst);
+    remove(p);
+    assert(natives_sync_bundle(src, dst, "1.05", err, sizeof(err)) == 1);
+    assert(file_is(p, "libGL.so.1"));
+    snprintf(p, sizeof(p), "%s/libSDL3.so", dst);
+    assert(file_is(p, "modern-local"));
+
+    // Missing optional files/directories are preserved when no new assets are
+    // staged; user-supplied files in an optional family directory stay intact.
+    snprintf(p, sizeof(p), "%s-lwjgl/3.3.1", dst); mkdir_p(p);
+    char userfile[520];
+    snprintf(userfile, sizeof(userfile), "%s-lwjgl/3.3.1/liblwjgl.so", dst);
+    write_file(userfile, "user-native");
+    snprintf(p, sizeof(p), "%s-lwjgl/3.3.1/user-extra.txt", dst);
+    write_file(p, "keep");
+    char user_extra[520]; snprintf(user_extra, sizeof(user_extra), "%s", p);
     assert(natives_sync_bundle(src, dst, "1.06", err, sizeof(err)) == 1);
-    assert(file_is(p, "one"));
+    assert(file_is(userfile, "user-native"));
+    assert(file_is(user_extra, "keep"));
+
+    // Partial optional set (some probes present) fails loudly without copying
+    // anything or writing the stamp.
+    char psrc[320], pdst[320];
+    snprintf(psrc, sizeof(psrc), "%s/partial_src", root);
+    snprintf(pdst, sizeof(pdst), "%s/partial_dst", root);
+    mkdir_p(psrc);
+    for (size_t i = 0; i < sizeof(OLD_NAMES)/sizeof(OLD_NAMES[0]); i++)
+        write_named(psrc, OLD_NAMES[i]);
+    write_named(psrc, "liblwjgl331.so"); // missing opengl331/stb331
+    assert(natives_sync_bundle(psrc, pdst, "1.00", err, sizeof(err)) == -1);
+    assert(strstr(err, "bundled native missing") != NULL);
+    assert(strstr(err, "331") != NULL);
+    snprintf(p, sizeof(p), "%s/libSDL3.so", pdst);
+    assert(!path_exists(p));
+    snprintf(p, sizeof(p), "%s/.tessel_natives_version", pdst);
+    assert(!path_exists(p));
+
+    // All probes present but a shared asset missing also fails loudly.
+    write_named(psrc, "liblwjgl_opengl331.so");
+    write_named(psrc, "liblwjgl_stb331.so");
+    assert(natives_sync_bundle(psrc, pdst, "1.00", err, sizeof(err)) == -1);
+    assert(strstr(err, "bundled native missing") != NULL);
+    assert(strstr(err, "libglfw340.so") != NULL);
+
+    // A lone shared new asset (no complete family probes) is skipped cleanly.
+    char lone_dst[320];
+    snprintf(lone_dst, sizeof(lone_dst), "%s/lone_dst", root);
+    char lsrc[320];
+    snprintf(lsrc, sizeof(lsrc), "%s/lone_src", root);
+    mkdir_p(lsrc);
+    for (size_t i = 0; i < sizeof(OLD_NAMES)/sizeof(OLD_NAMES[0]); i++)
+        write_named(lsrc, OLD_NAMES[i]);
+    write_named(lsrc, "libglfw340.so");
+    assert(natives_sync_bundle(lsrc, lone_dst, "1.00", err, sizeof(err)) == 1);
+    snprintf(p, sizeof(p), "%s-lwjgl/3.3.1", lone_dst);
+    assert(!path_exists(p));
+
+    // Complete new asset bundle: map all five experimental sets plus modern
+    // and legacy 3.2.2.
+    char fsrc[320], fdst[320];
+    snprintf(fsrc, sizeof(fsrc), "%s/full_src", root);
+    snprintf(fdst, sizeof(fdst), "%s/full_dst", root);
+    mkdir_p(fsrc);
+    for (size_t i = 0; i < sizeof(OLD_NAMES)/sizeof(OLD_NAMES[0]); i++)
+        write_named(fsrc, OLD_NAMES[i]);
+    for (size_t i = 0; i < sizeof(NEW_NAMES)/sizeof(NEW_NAMES[0]); i++)
+        write_named(fsrc, NEW_NAMES[i]);
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
+    for (size_t i = 0; i < sizeof(OLD_MODERN)/sizeof(OLD_MODERN[0]); i++) {
+        snprintf(p, sizeof(p), "%s/%s", fdst, OLD_MODERN[i]);
+        assert(file_is(p, OLD_MODERN[i]));
+    }
+    assert_mapping(fdst, "-lwjgl/3.2.2", LEGACY_PAIRS,
+                   sizeof(LEGACY_PAIRS)/sizeof(LEGACY_PAIRS[0]));
+    assert_mapping(fdst, "-lwjgl/3.1.6", GLFW_316,
+                   sizeof(GLFW_316)/sizeof(GLFW_316[0]));
+    assert_mapping(fdst, "-lwjgl/3.1.6", SHARED3,
+                   sizeof(SHARED3)/sizeof(SHARED3[0]));
+    assert_mapping(fdst, "-lwjgl/3.2.1", GLFW_321,
+                   sizeof(GLFW_321)/sizeof(GLFW_321[0]));
+    assert_mapping(fdst, "-lwjgl/3.2.1", SHARED3,
+                   sizeof(SHARED3)/sizeof(SHARED3[0]));
+    assert_mapping(fdst, "-lwjgl/3.3.1", GLFW_331,
+                   sizeof(GLFW_331)/sizeof(GLFW_331[0]));
+    assert_mapping(fdst, "-lwjgl/3.3.1", SHARED3,
+                   sizeof(SHARED3)/sizeof(SHARED3[0]));
+    assert_mapping(fdst, "-lwjgl/3.3.2", GLFW_332,
+                   sizeof(GLFW_332)/sizeof(GLFW_332[0]));
+    assert_mapping(fdst, "-lwjgl/3.3.2", SHARED3,
+                   sizeof(SHARED3)/sizeof(SHARED3[0]));
+    assert_mapping(fdst, "-lwjgl/3.3.3", GLFW_333,
+                   sizeof(GLFW_333)/sizeof(GLFW_333[0]));
+    assert_mapping(fdst, "-lwjgl/3.3.3", SHARED3,
+                   sizeof(SHARED3)/sizeof(SHARED3[0]));
+    const McNativePlan supported_plans[] = {
+        MC_NATIVE_MODERN_SDL, MC_NATIVE_LEGACY_322, MC_NATIVE_GLFW_316,
+        MC_NATIVE_GLFW_321, MC_NATIVE_GLFW_331, MC_NATIVE_GLFW_332,
+        MC_NATIVE_GLFW_333,
+    };
+    for (size_t i = 0; i < sizeof(supported_plans)/sizeof(supported_plans[0]); i++)
+        assert(natives_set_ready(fdst, supported_plans[i], missing, sizeof(missing)));
+
+    // Same version + all mapped files (including optional sets) present: skip.
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
+    // Deleting an optional mapped file triggers repair of that set only; local
+    // edits to modern and legacy 3.2.2 files are never touched.
+    char modern_edit[520], legacy_edit[520];
+    snprintf(modern_edit, sizeof(modern_edit), "%s/libSDL3.so", fdst);
+    write_file(modern_edit, "modern-local");
+    snprintf(legacy_edit, sizeof(legacy_edit), "%s-lwjgl/3.2.2/liblwjgl.so", fdst);
+    write_file(legacy_edit, "legacy-local");
+    snprintf(p, sizeof(p), "%s-lwjgl/3.3.3/libfreetype.so", fdst);
+    remove(p);
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
+    assert(file_is(p, "libfreetype.so"));
+    assert(file_is(modern_edit, "modern-local"));
+    assert(file_is(legacy_edit, "legacy-local"));
+    // Extra user files inside a family directory are preserved.
+    snprintf(p, sizeof(p), "%s-lwjgl/3.3.3/user-extra.txt", fdst);
+    write_file(p, "keep-gfx");
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
+    // Missing legacy file repairs legacy only; modern edit still untouched.
+    snprintf(p, sizeof(p), "%s-lwjgl/3.2.2/libGL.so.1", fdst);
+    remove(p);
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
+    assert(file_is(p, "libGL.so.1"));
+    assert(file_is(modern_edit, "modern-local"));
+    // New package version recopies active sets (existing behavior).
+    assert(natives_sync_bundle(fsrc, fdst, "1.01", err, sizeof(err)) == 1);
+    assert(file_is(modern_edit, "libSDL3.so"));
+    assert(file_is(legacy_edit, "liblwjgl322.so"));
+    snprintf(p, sizeof(p), "%s-lwjgl/3.3.3/user-extra.txt", fdst);
+    assert(file_is(p, "keep-gfx"));
 
     // Invalid inputs and overlong paths fail cleanly.
-    char e2[160] = "";
-    assert(natives_sync_bundle(NULL, dst, "1.07", e2, sizeof(e2)) == -1);
-    assert(natives_sync_bundle(src, NULL, "1.07", e2, sizeof(e2)) == -1);
-    assert(natives_sync_bundle(src, dst, "", e2, sizeof(e2)) == -1);
-    char long_src[600];
+    char e2[192] = "";
+    assert(natives_sync_bundle(NULL, fdst, "1.07", e2, sizeof(e2)) == -1);
+    assert(natives_sync_bundle(fsrc, NULL, "1.07", e2, sizeof(e2)) == -1);
+    assert(natives_sync_bundle(fsrc, fdst, "", e2, sizeof(e2)) == -1);
+    char long_src[700];
     memset(long_src, 'a', sizeof(long_src) - 1);
     long_src[sizeof(long_src) - 1] = '\0';
-    assert(natives_sync_bundle(long_src, dst, "1.09", e2, sizeof(e2)) == -1);
+    assert(natives_sync_bundle(long_src, fdst, "1.09", e2, sizeof(e2)) == -1);
     assert(e2[0] != '\0');
 
-    // Missing source is an error and reports the missing file.
-    snprintf(p, sizeof(p), "%s/libGL.so.1", src); remove(p);
-    assert(natives_sync_bundle(src, dst, "1.07", err, sizeof(err)) == -1);
+    // Missing required source is an error and reports the missing file.
+    snprintf(p, sizeof(p), "%s/libGL.so.1", fsrc); remove(p);
+    assert(natives_sync_bundle(fsrc, fdst, "1.08", err, sizeof(err)) == -1);
     assert(strstr(err, "bundled native missing") != NULL);
+    assert(strstr(err, "libGL.so.1") != NULL);
+
+    char cmd[400];
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", root);
+    assert(system(cmd) == 0);
     printf("natives_sync_test OK\n");
     return 0;
 }

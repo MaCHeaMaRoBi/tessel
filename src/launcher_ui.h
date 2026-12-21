@@ -2001,7 +2001,8 @@ private:
     Color result_color(const char *msg) {
         if (!msg) return blue_hi();
         if (strstr(msg, "FAIL") || strstr(msg, "failed") || strstr(msg, "error") ||
-            strstr(msg, "Error"))
+            strstr(msg, "Error") || strstr(msg, "not supported") ||
+            strstr(msg, "missing"))
             return red();
         if (strstr(msg, "OK") || strstr(msg, "Loaded") || strstr(msg, "done") ||
             strstr(msg, "renamed") || strstr(msg, "Active profile") ||

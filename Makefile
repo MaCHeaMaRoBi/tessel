@@ -54,7 +54,13 @@ NATIVE_NAMES := libSDL3.so libvulkan.so.1 liblwjgl.so liblwjgl_vma.so \
                 liblwjgl_opengl.so liblwjgl_stb.so libopenal.so libfreetype.so \
                 libshaderc.so libspirv-cross.so libjnidispatch.so libGL.so.1 \
                 liblwjgl322.so liblwjgl_opengl322.so liblwjgl_stb322.so \
-                liblwjgl_tinyfd322.so libglfw322.so
+                liblwjgl_tinyfd322.so libglfw322.so \
+                liblwjgl316.so liblwjgl_opengl316.so liblwjgl_stb316.so \
+                liblwjgl321.so liblwjgl_opengl321.so liblwjgl_stb321.so \
+                liblwjgl331.so liblwjgl_opengl331.so liblwjgl_stb331.so \
+                liblwjgl332.so liblwjgl_opengl332.so liblwjgl_stb332.so \
+                liblwjgl333.so liblwjgl_opengl333.so liblwjgl_stb333.so \
+                libglfw340.so liblwjgl_tinyfd33.so
 NATIVE_FILES := $(addprefix assets/,$(NATIVE_NAMES))
 RUNTIME_BUNDLE := assets/jre-runtime.bundle
 ASSETS     := assets/font.ttf assets/OFL.txt LICENSE THIRD_PARTY_NOTICES.md $(NATIVE_FILES) $(RUNTIME_BUNDLE)
@@ -123,7 +129,7 @@ $(INTDIR)/settings_backup.o: src/settings_backup.cpp src/settings_backup.h src/c
 $(INTDIR)/launcher_ime.o: src/launcher_ime.cpp src/launcher_ime.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-$(INTDIR)/natives_sync.o: src/natives_sync.cpp src/natives_sync.h Makefile | prepare
+$(INTDIR)/natives_sync.o: src/natives_sync.cpp src/natives_sync.h src/mc_version.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/runtime_sync.o: src/runtime_sync.cpp src/runtime_sync.h Makefile | prepare
@@ -260,8 +266,9 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_diagnostics \
 		tests/diagnostics_test.cpp src/diagnostics.cpp
 	./$(INTDIR)/test_diagnostics
-	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_natives_sync \
-		tests/natives_sync_test.cpp src/natives_sync.cpp
+	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_natives_sync \
+		tests/natives_sync_test.cpp src/natives_sync.cpp src/mc_version.cpp \
+		$(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_natives_sync
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_runtime_sync \
 		tests/runtime_sync_test.cpp src/runtime_sync.cpp
