@@ -97,6 +97,7 @@ typedef struct {
     int32_t bits;
     int32_t format;
     int32_t refs;        /* sources holding this buffer */
+    uint32_t gen;        /* generation for lock-dropped data revalidation */
     uint8_t in_use;
     uint8_t deleted;     /* free when refs reaches 0 */
 } Buffer;
@@ -127,6 +128,7 @@ typedef struct {
 
 static Buffer g_buffers[MAX_BUFFERS];
 static Source g_sources[MAX_SOURCES];
+static uint32_t g_buffer_gen;
 
 static int32_t g_al_error;
 static int32_t g_alc_error;
@@ -157,7 +159,7 @@ static void slog(const char *fmt, ...) {
     int n = vsnprintf(b, sizeof b, fmt, ap);
     va_end(ap);
     if (n <= 0) return;
-    if (n > (int)sizeof b) n = (int)sizeof b;
+    if (n >= (int)sizeof b) n = (int)sizeof b - 1;
 #ifndef OPENAL_HOST_TEST
     sceKernelDebugOutText(0, b);
     int fd = sceKernelOpen(OPENAL_LOG_PATH, O_WRONLY | O_APPEND | O_CREAT, 0666);
@@ -172,24 +174,41 @@ static void slog(const char *fmt, ...) {
 
 #ifndef OPENAL_HOST_TEST
 static OrbisPthreadMutex g_mutex;
-static volatile int g_mutex_ready;
+static volatile int g_mutex_state; /* 0=uninit, 1=mutex, 2=spin fallback */
 static volatile int g_mutex_spin;
 
-static void state_lock(void) {
-    if (!__atomic_load_n(&g_mutex_ready, __ATOMIC_ACQUIRE)) {
-        while (__atomic_test_and_set(&g_mutex_spin, __ATOMIC_ACQUIRE)) {}
-        if (!__atomic_load_n(&g_mutex_ready, __ATOMIC_RELAXED)) {
-            int rc = scePthreadMutexInit(&g_mutex, NULL, "openal");
-            if (rc == 0) __atomic_store_n(&g_mutex_ready, 1, __ATOMIC_RELEASE);
-            else slog("[openal] scePthreadMutexInit rc=0x%08x\n", (unsigned)rc);
+static int state_init_mutex(void) {
+    while (__atomic_test_and_set(&g_mutex_spin, __ATOMIC_ACQUIRE)) {}
+    int state = __atomic_load_n(&g_mutex_state, __ATOMIC_RELAXED);
+    if (state == 0) {
+        int rc = scePthreadMutexInit(&g_mutex, NULL, "openal");
+        if (rc == 0) {
+            state = 1;
+        } else {
+            state = 2;
+            slog("[openal] scePthreadMutexInit rc=0x%08x, using spin lock\n", (unsigned)rc);
         }
-        __atomic_clear(&g_mutex_spin, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_mutex_state, state, __ATOMIC_RELEASE);
     }
-    scePthreadMutexLock(&g_mutex);
+    __atomic_clear(&g_mutex_spin, __ATOMIC_RELEASE);
+    return state;
+}
+
+static void state_lock(void) {
+    int state = __atomic_load_n(&g_mutex_state, __ATOMIC_ACQUIRE);
+    if (state == 0) state = state_init_mutex();
+    if (state == 1)
+        scePthreadMutexLock(&g_mutex);
+    else
+        while (__atomic_test_and_set(&g_mutex_spin, __ATOMIC_ACQUIRE)) {}
 }
 
 static void state_unlock(void) {
-    scePthreadMutexUnlock(&g_mutex);
+    int state = __atomic_load_n(&g_mutex_state, __ATOMIC_RELAXED);
+    if (state == 1)
+        scePthreadMutexUnlock(&g_mutex);
+    else
+        __atomic_clear(&g_mutex_spin, __ATOMIC_RELEASE);
 }
 #else
 static void state_lock(void) {}
@@ -242,8 +261,38 @@ static Buffer *source_current_buffer(const Source *s) {
     return NULL;
 }
 
-/* Called when the current buffer has finished. Returns 1 if another buffer
- * (or a looped pass) should play, 0 if the source stopped. */
+/* Next queued buffer after the current one (wrapping when looping), used for
+ * boundary interpolation. */
+static const Buffer *queued_next_buffer(const Source *s) {
+    if (s->q_total <= 0) return NULL;
+    int32_t next = s->q_processed + 1;
+    if (next < s->q_total) {
+        int32_t idx = (s->q_head + next) % QUEUE_MAX;
+        return buffer_get(s->q_ids[idx]);
+    }
+    if (s->loop) {
+        int32_t idx = s->q_head % QUEUE_MAX;
+        return buffer_get(s->q_ids[idx]);
+    }
+    return NULL;
+}
+
+static void buffer_frame_at(const Buffer *b, int32_t idx, float *l, float *r) {
+    if (b->channels == 1) {
+        float v = (float)b->pcm[idx];
+        *l = v;
+        *r = v;
+    } else {
+        *l = (float)b->pcm[idx * 2];
+        *r = (float)b->pcm[idx * 2 + 1];
+    }
+}
+
+/* Called when the current buffer has finished. For a queued source,
+ * s->cursor holds the absolute cursor that crossed the old buffer end, so
+ * the fractional overshoot is carried into the next buffer (scaled if the
+ * sample rates differ). Returns 1 if another buffer (or a looped pass)
+ * should play, 0 if the source stopped. */
 static int source_advance(Source *s) {
     if (s->static_buffer) {
         Buffer *b = buffer_get(s->static_buffer);
@@ -254,9 +303,12 @@ static int source_advance(Source *s) {
         }
         if (s->loop) {
             double frames = (double)b->frames;
-            if (s->cursor >= frames) {
-                uint64_t k = (uint64_t)(s->cursor / frames);
-                s->cursor -= (double)k * frames;
+            if (!isfinite(s->cursor) || s->cursor < 0.0) {
+                s->cursor = 0.0;
+            } else if (s->cursor >= frames) {
+                double wrapped = fmod(s->cursor, frames);
+                if (!isfinite(wrapped) || wrapped < 0.0) wrapped = 0.0;
+                s->cursor = wrapped;
             }
             return 1;
         }
@@ -265,15 +317,28 @@ static int source_advance(Source *s) {
         return 0;
     }
     if (s->q_processed < s->q_total) {
+        int32_t cur_idx = (s->q_head + s->q_processed) % QUEUE_MAX;
+        Buffer *cur = buffer_get(s->q_ids[cur_idx]);
+        double old_frames = (cur && cur->frames > 0) ? (double)cur->frames : 0.0;
+        double old_rate = (cur && cur->rate > 0) ? (double)cur->rate : (double)MIX_RATE;
+        double over = s->cursor - old_frames;
+        if (!isfinite(over) || over < 0.0) over = 0.0;
         s->q_processed++;
-        s->cursor = 0.0;
-        if (s->q_processed < s->q_total) return 1;
-        if (s->loop && s->q_total > 0) {
-            s->q_processed = 0;
-            return 1;
+        if (s->q_processed >= s->q_total) {
+            if (s->loop && s->q_total > 0) {
+                s->q_processed = 0;
+            } else {
+                s->state = AL_STOPPED;
+                s->cursor = 0.0;
+                return 0;
+            }
         }
-        s->state = AL_STOPPED;
-        return 0;
+        Buffer *nextb = buffer_get(s->q_ids[(s->q_head + s->q_processed) % QUEUE_MAX]);
+        double next_rate = (nextb && nextb->rate > 0) ? (double)nextb->rate : old_rate;
+        double carried = over * (next_rate / old_rate);
+        if (!isfinite(carried) || carried < 0.0) carried = 0.0;
+        s->cursor = carried;
+        return 1;
     }
     s->state = AL_STOPPED;
     s->cursor = 0.0;
@@ -282,7 +347,7 @@ static int source_advance(Source *s) {
 
 /* ---- attenuation ---- */
 static float clamp01(float v) {
-    if (v < 0.0f) return 0.0f;
+    if (!(v > 0.0f)) return 0.0f;
     if (v > 1.0f) return 1.0f;
     return v;
 }
@@ -351,6 +416,7 @@ static void mix_block(int16_t *out, int frames) {
         Source *s = &g_sources[si];
         if (!s->in_use || s->state != AL_PLAYING) continue;
         float gain = s->gain * g_listener_gain * source_gain(s);
+        if (!isfinite(gain)) gain = 0.0f;
         int emitted = 0;
         int transitions = 0;
         while (emitted < frames && s->state == AL_PLAYING && transitions < QUEUE_MAX + 4) {
@@ -366,8 +432,9 @@ static void mix_block(int16_t *out, int frames) {
                 break;
             }
             double step = (double)b->rate / (double)MIX_RATE * (double)s->pitch;
-            if (!(step > 0.0)) step = 1.0e-6;
+            if (!(step > 0.0) || !isfinite(step)) step = 1.0e-6;
             double cursor = s->cursor;
+            if (!isfinite(cursor) || cursor < 0.0) cursor = 0.0;
             double bframes = (double)b->frames;
             int inner_broke = 0;
             while (emitted < frames) {
@@ -380,19 +447,25 @@ static void mix_block(int16_t *out, int frames) {
                 }
                 int32_t i0 = (int32_t)cursor;
                 float frac = (float)(cursor - (double)i0);
-                int32_t i1 = i0 + 1;
-                if (i1 >= (int32_t)b->frames)
-                    i1 = s->loop ? 0 : i0;
                 float l0, r0, l1, r1;
-                if (b->channels == 1) {
-                    l0 = (float)b->pcm[i0];
-                    l1 = (float)b->pcm[i1];
-                    r0 = l0; r1 = l1;
+                buffer_frame_at(b, i0, &l0, &r0);
+                if (i0 + 1 < (int32_t)b->frames) {
+                    buffer_frame_at(b, i0 + 1, &l1, &r1);
+                } else if (!s->static_buffer) {
+                    const Buffer *nb = queued_next_buffer(s);
+                    if (nb && nb->frames > 0 && nb->pcm)
+                        buffer_frame_at(nb, 0, &l1, &r1);
+                    else if (s->loop)
+                        buffer_frame_at(b, 0, &l1, &r1);
+                    else {
+                        l1 = l0;
+                        r1 = r0;
+                    }
+                } else if (s->loop) {
+                    buffer_frame_at(b, 0, &l1, &r1);
                 } else {
-                    l0 = (float)b->pcm[i0 * 2];
-                    r0 = (float)b->pcm[i0 * 2 + 1];
-                    l1 = (float)b->pcm[i1 * 2];
-                    r1 = (float)b->pcm[i1 * 2 + 1];
+                    l1 = l0;
+                    r1 = r0;
                 }
                 float sl = (l0 + (l1 - l0) * frac) * gain;
                 float sr = (r0 + (r1 - r0) * frac) * gain;
@@ -412,12 +485,14 @@ static void mix_block(int16_t *out, int frames) {
     for (int i = 0; i < frames; i++) {
         float vl = mix_l[i];
         float vr = mix_r[i];
+        if (!isfinite(vl)) vl = 0.0f;
+        else if (vl > 32767.0f) vl = 32767.0f;
+        else if (vl < -32768.0f) vl = -32768.0f;
+        if (!isfinite(vr)) vr = 0.0f;
+        else if (vr > 32767.0f) vr = 32767.0f;
+        else if (vr < -32768.0f) vr = -32768.0f;
         int32_t il = (int32_t)(vl >= 0.0f ? vl + 0.5f : vl - 0.5f);
         int32_t ir = (int32_t)(vr >= 0.0f ? vr + 0.5f : vr - 0.5f);
-        if (il > 32767) il = 32767;
-        if (il < -32768) il = -32768;
-        if (ir > 32767) ir = 32767;
-        if (ir < -32768) ir = -32768;
         out[i * 2] = (int16_t)il;
         out[i * 2 + 1] = (int16_t)ir;
     }
@@ -431,7 +506,10 @@ static void *audio_thread(void *arg) {
     int failures = 0;
     for (;;) {
         state_lock();
-        mix_block(block, MIX_FRAMES);
+        if (!g_context)
+            memset(block, 0, sizeof block);
+        else
+            mix_block(block, MIX_FRAMES);
         state_unlock();
         int32_t rc = sceAudioOutOutput(g_audio_port, block);
         if (rc != 0) {
@@ -449,7 +527,6 @@ static void *audio_thread(void *arg) {
 
 static void audio_backend_start(void) {
     if (g_backend_started) return;
-    g_backend_started = 1;
 #ifndef OPENAL_HOST_TEST
     slog("[openal] backend start\n");
     int32_t rc = sceUserServiceInitialize(NULL);
@@ -478,9 +555,16 @@ static void audio_backend_start(void) {
     rc = scePthreadCreate(&tid, NULL, audio_thread, NULL, "openal-mix");
     if (rc != 0) {
         slog("[openal] scePthreadCreate rc=0x%08x\n", (unsigned)rc);
+        int32_t crc = sceAudioOutClose(port);
+        if (crc != 0)
+            slog("[openal] sceAudioOutClose rc=0x%08x\n", (unsigned)crc);
+        g_audio_port = -1;
         return;
     }
+    g_backend_started = 1;
     slog("[openal] mixer thread started port=0x%08x\n", (unsigned)port);
+#else
+    g_backend_started = 1;
 #endif
 }
 
@@ -714,14 +798,14 @@ void alDistanceModel(int m) {
 }
 
 void alDopplerFactor(float f) {
-    if (f < 0.0f) { state_lock(); al_error(AL_INVALID_VALUE); state_unlock(); return; }
+    if (!isfinite(f) || f < 0.0f) { state_lock(); al_error(AL_INVALID_VALUE); state_unlock(); return; }
     state_lock();
     g_doppler_factor = f;
     state_unlock();
 }
 
 void alDopplerVelocity(float f) {
-    if (f <= 0.0f) { state_lock(); al_error(AL_INVALID_VALUE); state_unlock(); return; }
+    if (!isfinite(f) || f <= 0.0f) { state_lock(); al_error(AL_INVALID_VALUE); state_unlock(); return; }
     state_lock();
     g_doppler_velocity = f;
     state_unlock();
@@ -730,8 +814,12 @@ void alDopplerVelocity(float f) {
 /* ---- listener ---- */
 void alListenerf(int p, float v) {
     state_lock();
-    if (p == AL_GAIN) g_listener_gain = v < 0.0f ? 0.0f : v;
-    else al_error(AL_INVALID_ENUM);
+    if (p == AL_GAIN) {
+        if (isfinite(v) && v >= 0.0f) g_listener_gain = v;
+        else al_error(AL_INVALID_VALUE);
+    } else {
+        al_error(AL_INVALID_ENUM);
+    }
     state_unlock();
 }
 
@@ -745,9 +833,17 @@ void alListeneri(int p, int v) {
 void alListener3f(int p, float x, float y, float z) {
     state_lock();
     if (p == AL_POSITION) {
-        g_listener_pos[0] = x; g_listener_pos[1] = y; g_listener_pos[2] = z;
+        if (isfinite(x) && isfinite(y) && isfinite(z)) {
+            g_listener_pos[0] = x; g_listener_pos[1] = y; g_listener_pos[2] = z;
+        } else {
+            al_error(AL_INVALID_VALUE);
+        }
     } else if (p == AL_VELOCITY) {
-        g_listener_vel[0] = x; g_listener_vel[1] = y; g_listener_vel[2] = z;
+        if (isfinite(x) && isfinite(y) && isfinite(z)) {
+            g_listener_vel[0] = x; g_listener_vel[1] = y; g_listener_vel[2] = z;
+        } else {
+            al_error(AL_INVALID_VALUE);
+        }
     } else {
         al_error(AL_INVALID_ENUM);
     }
@@ -758,13 +854,29 @@ void alListenerfv(int p, const float *v) {
     if (!v) { state_lock(); al_error(AL_INVALID_VALUE); state_unlock(); return; }
     state_lock();
     if (p == AL_POSITION) {
-        g_listener_pos[0] = v[0]; g_listener_pos[1] = v[1]; g_listener_pos[2] = v[2];
+        if (isfinite(v[0]) && isfinite(v[1]) && isfinite(v[2])) {
+            g_listener_pos[0] = v[0]; g_listener_pos[1] = v[1]; g_listener_pos[2] = v[2];
+        } else {
+            al_error(AL_INVALID_VALUE);
+        }
     } else if (p == AL_VELOCITY) {
-        g_listener_vel[0] = v[0]; g_listener_vel[1] = v[1]; g_listener_vel[2] = v[2];
+        if (isfinite(v[0]) && isfinite(v[1]) && isfinite(v[2])) {
+            g_listener_vel[0] = v[0]; g_listener_vel[1] = v[1]; g_listener_vel[2] = v[2];
+        } else {
+            al_error(AL_INVALID_VALUE);
+        }
     } else if (p == AL_ORIENTATION) {
-        for (int i = 0; i < 6; i++) g_listener_orient[i] = v[i];
+        int finite = 1;
+        for (int i = 0; i < 6; i++)
+            if (!isfinite(v[i])) finite = 0;
+        if (finite) {
+            for (int i = 0; i < 6; i++) g_listener_orient[i] = v[i];
+        } else {
+            al_error(AL_INVALID_VALUE);
+        }
     } else if (p == AL_GAIN) {
-        g_listener_gain = v[0] < 0.0f ? 0.0f : v[0];
+        if (isfinite(v[0]) && v[0] >= 0.0f) g_listener_gain = v[0];
+        else al_error(AL_INVALID_VALUE);
     } else {
         al_error(AL_INVALID_ENUM);
     }
@@ -966,14 +1078,14 @@ void alSourcef(int sid, int p, float v) {
     if (!source_valid(sid)) { al_error(AL_INVALID_NAME); state_unlock(); return; }
     Source *s = &g_sources[sid - 1];
     switch (p) {
-    case AL_PITCH: if (v > 0.0f) s->pitch = v; else al_error(AL_INVALID_VALUE); break;
-    case AL_GAIN: if (v >= 0.0f) s->gain = v; else al_error(AL_INVALID_VALUE); break;
-    case AL_CONE_INNER_ANGLE: s->cone_inner = v; break;
-    case AL_CONE_OUTER_ANGLE: s->cone_outer = v; break;
-    case AL_CONE_OUTER_GAIN: s->cone_outer_gain = v; break;
-    case AL_REFERENCE_DISTANCE: if (v >= 0.0f) s->ref_dist = v; else al_error(AL_INVALID_VALUE); break;
-    case AL_ROLLOFF_FACTOR: if (v >= 0.0f) s->rolloff = v; else al_error(AL_INVALID_VALUE); break;
-    case AL_MAX_DISTANCE: if (v >= 0.0f) s->max_dist = v; else al_error(AL_INVALID_VALUE); break;
+    case AL_PITCH: if (isfinite(v) && v > 0.0f) s->pitch = v; else al_error(AL_INVALID_VALUE); break;
+    case AL_GAIN: if (isfinite(v) && v >= 0.0f) s->gain = v; else al_error(AL_INVALID_VALUE); break;
+    case AL_CONE_INNER_ANGLE: if (isfinite(v)) s->cone_inner = v; else al_error(AL_INVALID_VALUE); break;
+    case AL_CONE_OUTER_ANGLE: if (isfinite(v)) s->cone_outer = v; else al_error(AL_INVALID_VALUE); break;
+    case AL_CONE_OUTER_GAIN: if (isfinite(v) && v >= 0.0f) s->cone_outer_gain = v; else al_error(AL_INVALID_VALUE); break;
+    case AL_REFERENCE_DISTANCE: if (isfinite(v) && v >= 0.0f) s->ref_dist = v; else al_error(AL_INVALID_VALUE); break;
+    case AL_ROLLOFF_FACTOR: if (isfinite(v) && v >= 0.0f) s->rolloff = v; else al_error(AL_INVALID_VALUE); break;
+    case AL_MAX_DISTANCE: if (isfinite(v) && v >= 0.0f) s->max_dist = v; else al_error(AL_INVALID_VALUE); break;
     default: al_error(AL_INVALID_ENUM); break;
     }
     state_unlock();
@@ -984,9 +1096,17 @@ void alSource3f(int sid, int p, float x, float y, float z) {
     if (!source_valid(sid)) { al_error(AL_INVALID_NAME); state_unlock(); return; }
     Source *s = &g_sources[sid - 1];
     if (p == AL_POSITION) {
-        s->pos[0] = x; s->pos[1] = y; s->pos[2] = z;
+        if (isfinite(x) && isfinite(y) && isfinite(z)) {
+            s->pos[0] = x; s->pos[1] = y; s->pos[2] = z;
+        } else {
+            al_error(AL_INVALID_VALUE);
+        }
     } else if (p == AL_VELOCITY) {
-        s->vel[0] = x; s->vel[1] = y; s->vel[2] = z;
+        if (isfinite(x) && isfinite(y) && isfinite(z)) {
+            s->vel[0] = x; s->vel[1] = y; s->vel[2] = z;
+        } else {
+            al_error(AL_INVALID_VALUE);
+        }
     } else {
         al_error(AL_INVALID_ENUM);
     }
@@ -999,15 +1119,23 @@ void alSourcefv(int sid, int p, const float *v) {
     if (!source_valid(sid)) { al_error(AL_INVALID_NAME); state_unlock(); return; }
     Source *s = &g_sources[sid - 1];
     if (p == AL_POSITION) {
-        s->pos[0] = v[0]; s->pos[1] = v[1]; s->pos[2] = v[2];
+        if (isfinite(v[0]) && isfinite(v[1]) && isfinite(v[2])) {
+            s->pos[0] = v[0]; s->pos[1] = v[1]; s->pos[2] = v[2];
+        } else {
+            al_error(AL_INVALID_VALUE);
+        }
     } else if (p == AL_VELOCITY) {
-        s->vel[0] = v[0]; s->vel[1] = v[1]; s->vel[2] = v[2];
+        if (isfinite(v[0]) && isfinite(v[1]) && isfinite(v[2])) {
+            s->vel[0] = v[0]; s->vel[1] = v[1]; s->vel[2] = v[2];
+        } else {
+            al_error(AL_INVALID_VALUE);
+        }
     } else if (p == AL_GAIN) {
         float g = v[0];
-        if (g >= 0.0f) s->gain = g; else al_error(AL_INVALID_VALUE);
+        if (isfinite(g) && g >= 0.0f) s->gain = g; else al_error(AL_INVALID_VALUE);
     } else if (p == AL_PITCH) {
         float g = v[0];
-        if (g > 0.0f) s->pitch = g; else al_error(AL_INVALID_VALUE);
+        if (isfinite(g) && g > 0.0f) s->pitch = g; else al_error(AL_INVALID_VALUE);
     } else if (p == AL_DIRECTION) {
         /* directional cones are not spatialised in this mixer */
     } else {
@@ -1026,6 +1154,8 @@ void alSourcei(int sid, int p, int v) {
             if (s->static_buffer) {
                 buffer_unref(s->static_buffer);
                 s->static_buffer = 0;
+                s->cursor = 0.0;
+                s->state = AL_STOPPED;
             }
         } else {
             Buffer *b = buffer_get_live(v);
@@ -1035,6 +1165,7 @@ void alSourcei(int sid, int p, int v) {
             if (s->static_buffer) buffer_unref(s->static_buffer);
             s->static_buffer = v;
             s->cursor = 0.0;
+            s->state = AL_STOPPED;
         }
         break;
     }
@@ -1180,7 +1311,7 @@ void alSourceQueueBuffers(int sid, int n, const int *ids) {
     if (!source_valid(sid)) { al_error(AL_INVALID_NAME); state_unlock(); return; }
     Source *s = &g_sources[sid - 1];
     if (s->static_buffer) { al_error(AL_INVALID_OPERATION); state_unlock(); return; }
-    if (s->q_total + n > QUEUE_MAX) { al_error(AL_INVALID_VALUE); state_unlock(); return; }
+    if (n > QUEUE_MAX - s->q_total) { al_error(AL_INVALID_VALUE); state_unlock(); return; }
     for (int i = 0; i < n; i++) {
         if (!buffer_get_live(ids[i])) { al_error(AL_INVALID_NAME); state_unlock(); return; }
     }
@@ -1200,7 +1331,6 @@ void alSourceUnqueueBuffers(int sid, int n, int *ids) {
     if (!source_valid(sid)) { al_error(AL_INVALID_NAME); state_unlock(); return; }
     Source *s = &g_sources[sid - 1];
     if (n > s->q_processed) {
-        for (int i = 0; i < n; i++) ids[i] = 0;
         al_error(AL_INVALID_VALUE);
         state_unlock();
         return;
@@ -1227,7 +1357,10 @@ void alGenBuffers(int n, int *ids) {
         for (int j = 0; j < MAX_BUFFERS; j++) {
             if (!g_buffers[j].in_use) {
                 memset(&g_buffers[j], 0, sizeof g_buffers[j]);
+                g_buffer_gen++;
+                if (g_buffer_gen == 0) g_buffer_gen = 1;
                 g_buffers[j].in_use = 1;
+                g_buffers[j].gen = g_buffer_gen;
                 id = j + 1;
                 break;
             }
@@ -1271,7 +1404,10 @@ void alBufferData(int bid, int fmt, const void *data, int size, int rate) {
     state_lock();
     Buffer *b = buffer_get_live(bid);
     if (!b) { al_error(AL_INVALID_NAME); state_unlock(); return; }
+    uint32_t gen = b->gen;
+    state_unlock();
     if (size < 0 || rate <= 0 || (!data && size > 0)) {
+        state_lock();
         al_error(AL_INVALID_VALUE);
         state_unlock();
         return;
@@ -1282,7 +1418,12 @@ void alBufferData(int bid, int fmt, const void *data, int size, int rate) {
     if (frames > 0) {
         size_t samples = (size_t)frames * (size_t)channels;
         pcm = (int16_t *)malloc(samples * sizeof(int16_t));
-        if (!pcm) { al_error(AL_OUT_OF_MEMORY); state_unlock(); return; }
+        if (!pcm) {
+            state_lock();
+            al_error(AL_OUT_OF_MEMORY);
+            state_unlock();
+            return;
+        }
         if (bits == 16) {
             memcpy(pcm, data, samples * sizeof(int16_t));
         } else {
@@ -1290,6 +1431,14 @@ void alBufferData(int bid, int fmt, const void *data, int size, int rate) {
             for (size_t i = 0; i < samples; i++)
                 pcm[i] = (int16_t)(((int32_t)in[i] - 128) * 256);
         }
+    }
+    state_lock();
+    b = buffer_get_live(bid);
+    if (!b || b->gen != gen) {
+        free(pcm);
+        al_error(AL_INVALID_NAME);
+        state_unlock();
+        return;
     }
     free(b->pcm);
     b->pcm = pcm;
@@ -1646,6 +1795,7 @@ static void *find_sym(const char *name) {
 /* Host self-check: resampling, queue/processed/unqueue, deferred delete,
  * attenuation and error state. */
 #include <assert.h>
+#include <limits.h>
 
 static int near_i(int a, int b, int tol) {
     return (a >= b - tol) && (a <= b + tol);
@@ -2029,6 +2179,213 @@ int main(void) {
         assert(out[0] == 1000 && out[2] == 2000 && out[4] == 0);
         alGetSourcei(src, AL_SOURCE_STATE, &st);
         assert(st == AL_STOPPED);
+        alDeleteSources(1, &src);
+        alDeleteBuffers(1, &buf);
+        assert(alGetError() == AL_NO_ERROR);
+    }
+
+    /* Non-finite/invalid gains/positions/pitch rejected; large gain clips positive. */
+    {
+        alListenerf(AL_GAIN, 1.0f);
+        assert(alGetError() == AL_NO_ERROR);
+        alListenerf(AL_GAIN, -1.0f);
+        assert(alGetError() == AL_INVALID_VALUE);
+        alListenerf(AL_GAIN, NAN);
+        assert(alGetError() == AL_INVALID_VALUE);
+        alListenerf(AL_GAIN, INFINITY);
+        assert(alGetError() == AL_INVALID_VALUE);
+        float lg = 0.0f;
+        alGetListenerf(AL_GAIN, &lg);
+        assert(lg == 1.0f);
+        alListener3f(AL_POSITION, 4.0f, 5.0f, 6.0f);
+        alListener3f(AL_POSITION, NAN, 0.0f, 0.0f);
+        assert(alGetError() == AL_INVALID_VALUE);
+        float lx = 0.0f, ly = 0.0f, lz = 0.0f;
+        alGetListener3f(AL_POSITION, &lx, &ly, &lz);
+        assert(lx == 4.0f && ly == 5.0f && lz == 6.0f);
+        alListener3f(AL_POSITION, 0.0f, 0.0f, 0.0f);
+
+        int16_t pcm[4] = { 20000, -20000, 20000, -20000 };
+        int buf = make_buffer(AL_FORMAT_MONO16, pcm, sizeof pcm, 48000);
+        int src = 0;
+        alGenSources(1, &src);
+        alSourcei(src, AL_BUFFER, buf);
+        alSourcei(src, AL_DISTANCE_MODEL, AL_NONE);
+        alSourcef(src, AL_GAIN, -2.0f);
+        assert(alGetError() == AL_INVALID_VALUE);
+        alSourcef(src, AL_GAIN, NAN);
+        assert(alGetError() == AL_INVALID_VALUE);
+        alSourcef(src, AL_PITCH, NAN);
+        assert(alGetError() == AL_INVALID_VALUE);
+        alSourcef(src, AL_PITCH, INFINITY);
+        assert(alGetError() == AL_INVALID_VALUE);
+        alSourcef(src, AL_PITCH, -1.0f);
+        assert(alGetError() == AL_INVALID_VALUE);
+        alSource3f(src, AL_POSITION, 1.0f, 2.0f, 3.0f);
+        alSource3f(src, AL_POSITION, NAN, 0.0f, 0.0f);
+        assert(alGetError() == AL_INVALID_VALUE);
+        float px = 0.0f, py = 0.0f, pz = 0.0f;
+        alGetSource3f(src, AL_POSITION, &px, &py, &pz);
+        assert(px == 1.0f && py == 2.0f && pz == 3.0f);
+        alSource3f(src, AL_VELOCITY, INFINITY, 0.0f, 0.0f);
+        assert(alGetError() == AL_INVALID_VALUE);
+        alSourcef(src, AL_GAIN, 200000.0f);
+        assert(alGetError() == AL_NO_ERROR);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(out[0] == 32767 && out[1] == 32767);
+        assert(out[2] == -32768 && out[3] == -32768);
+        alSourceStop(src);
+        alDeleteSources(1, &src);
+        alDeleteBuffers(1, &buf);
+        assert(alGetError() == AL_NO_ERROR);
+    }
+
+    /* Queue capacity overflow and unqueue validation leave outputs untouched. */
+    {
+        int16_t pcm[64];
+        for (int i = 0; i < 64; i++) pcm[i] = 100;
+        int buf = make_buffer(AL_FORMAT_MONO16, pcm, sizeof pcm, 48000);
+        int src = 0;
+        alGenSources(1, &src);
+        alSourcei(src, AL_DISTANCE_MODEL, AL_NONE);
+        int one = buf;
+        alSourceQueueBuffers(src, INT_MAX, &one);
+        assert(alGetError() == AL_INVALID_VALUE);
+        int q = 0;
+        alGetSourcei(src, AL_BUFFERS_QUEUED, &q);
+        assert(q == 0);
+        int many[65];
+        for (int i = 0; i < 65; i++) many[i] = buf;
+        alSourceQueueBuffers(src, 65, many);
+        assert(alGetError() == AL_INVALID_VALUE);
+        alGetSourcei(src, AL_BUFFERS_QUEUED, &q);
+        assert(q == 0);
+        int ids[1] = { buf };
+        alSourceQueueBuffers(src, 1, ids);
+        assert(alGetError() == AL_NO_ERROR);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        alSourceStop(src);
+        alSourceRewind(src);
+        int sentinel = 12345;
+        int chosen = sentinel;
+        alSourceUnqueueBuffers(src, 1, &chosen);
+        assert(alGetError() == AL_INVALID_VALUE);
+        assert(chosen == sentinel);
+        alSourceStop(src);
+        alSourceUnqueueBuffers(src, 1, &chosen);
+        assert(alGetError() == AL_NO_ERROR);
+        assert(chosen == buf);
+        alDeleteSources(1, &src);
+        alDeleteBuffers(1, &buf);
+    }
+
+    /* 44.1 kHz queued-stream phase continuity and boundary interpolation. */
+    {
+        int16_t pa[4] = { 0, 1000, 2000, 3000 };
+        int16_t pb[4] = { 10000, 11000, 12000, 13000 };
+        int ba = make_buffer(AL_FORMAT_MONO16, pa, sizeof pa, 44100);
+        int bb = make_buffer(AL_FORMAT_MONO16, pb, sizeof pb, 44100);
+        int src = 0;
+        alGenSources(1, &src);
+        alSourcei(src, AL_DISTANCE_MODEL, AL_NONE);
+        int ids[2] = { ba, bb };
+        alSourceQueueBuffers(src, 2, ids);
+        alSourcePlay(src);
+        mix_block(out, 10);
+        assert(out[0] == 0);
+        assert(near_i(out[8], 7725, 2));
+        assert(near_i(out[10], 10594, 2));
+        assert(near_i(out[12], 11513, 2));
+        assert(out[18] == 0);
+        alSourceStop(src);
+        alDeleteSources(1, &src);
+        alDeleteBuffers(2, ids);
+        assert(alGetError() == AL_NO_ERROR);
+    }
+
+    /* Queued-stream phase continuity under pitch > 1. */
+    {
+        int16_t pa[4] = { 0, 1000, 2000, 3000 };
+        int16_t pb[4] = { 10000, 11000, 12000, 13000 };
+        int ba = make_buffer(AL_FORMAT_MONO16, pa, sizeof pa, 48000);
+        int bb = make_buffer(AL_FORMAT_MONO16, pb, sizeof pb, 48000);
+        int src = 0;
+        alGenSources(1, &src);
+        alSourcei(src, AL_DISTANCE_MODEL, AL_NONE);
+        alSourcef(src, AL_PITCH, 1.75f);
+        int ids[2] = { ba, bb };
+        alSourceQueueBuffers(src, 2, ids);
+        alSourcePlay(src);
+        mix_block(out, 4);
+        assert(out[0] == 0);
+        assert(near_i(out[2], 1750, 2));
+        assert(near_i(out[4], 6500, 2));
+        assert(near_i(out[6], 11250, 2));
+        alSourceStop(src);
+        alDeleteSources(1, &src);
+        alDeleteBuffers(2, ids);
+        assert(alGetError() == AL_NO_ERROR);
+    }
+
+    /* AL_BUFFER detach/replace stops the source; no playing-with-null-buffer. */
+    {
+        int16_t pa[4] = { 111, 111, 111, 111 };
+        int16_t pb[4] = { 222, 222, 222, 222 };
+        int ba = make_buffer(AL_FORMAT_MONO16, pa, sizeof pa, 48000);
+        int bb = make_buffer(AL_FORMAT_MONO16, pb, sizeof pb, 48000);
+        int src = 0;
+        alGenSources(1, &src);
+        alSourcei(src, AL_DISTANCE_MODEL, AL_NONE);
+        alSourcei(src, AL_BUFFER, ba);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(out[0] == 111);
+        int state = 0, attached = -1;
+        alSourcei(src, AL_BUFFER, 0);
+        alGetSourcei(src, AL_SOURCE_STATE, &state);
+        alGetSourcei(src, AL_BUFFER, &attached);
+        assert(state == AL_STOPPED && attached == 0);
+        alSourcePlay(src);
+        assert(alGetError() == AL_INVALID_OPERATION);
+        assert(alGetError() == AL_NO_ERROR);
+        alSourcei(src, AL_BUFFER, bb);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(out[0] == 222);
+        alSourcei(src, AL_BUFFER, ba);
+        alGetSourcei(src, AL_SOURCE_STATE, &state);
+        assert(state == AL_STOPPED);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(out[0] == 111);
+        alSourceStop(src);
+        alDeleteSources(1, &src);
+        int ids[2] = { ba, bb };
+        alDeleteBuffers(2, ids);
+        assert(alGetError() == AL_NO_ERROR);
+    }
+
+    /* Extreme finite pitch on a looping source stays bounded and alive. */
+    {
+        int16_t pcm[2] = { 1000, 2000 };
+        int buf = make_buffer(AL_FORMAT_MONO16, pcm, sizeof pcm, 48000);
+        int src = 0;
+        alGenSources(1, &src);
+        alSourcei(src, AL_BUFFER, buf);
+        alSourcei(src, AL_LOOPING, 1);
+        alSourcei(src, AL_DISTANCE_MODEL, AL_NONE);
+        alSourcef(src, AL_PITCH, FLT_MAX);
+        assert(alGetError() == AL_NO_ERROR);
+        alSourcePlay(src);
+        mix_block(out, 8);
+        int state = 0;
+        alGetSourcei(src, AL_SOURCE_STATE, &state);
+        assert(state == AL_PLAYING);
+        for (int i = 0; i < 8; i++)
+            assert(out[i * 2] >= 1000 && out[i * 2] <= 2000);
+        alSourceStop(src);
         alDeleteSources(1, &src);
         alDeleteBuffers(1, &buf);
         assert(alGetError() == AL_NO_ERROR);
