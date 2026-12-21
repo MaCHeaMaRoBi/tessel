@@ -154,6 +154,10 @@ bool settings_backup_encode(const TesselSettingsBackup *b, char *out,
             set_error(err, err_sz, "invalid profile RAM setting");
             return false;
         }
+        if (!profiles_valid_color((int)p.color)) {
+            set_error(err, err_sz, "invalid profile color");
+            return false;
+        }
         if (p.ram_mb != PROFILE_RAM_DEFAULT)
             appendf(s, "profile.ram=%s|%d\n", p.name, p.ram_mb);
         if (p.jvm_args[0]) {
@@ -163,6 +167,9 @@ bool settings_backup_encode(const TesselSettingsBackup *b, char *out,
             }
             appendf(s, "profile.jvm_args=%s|%s\n", p.name, p.jvm_args);
         }
+        if (p.color != PROFILE_COLOR_BLUE)
+            appendf(s, "profile.color=%s|%s\n", p.name,
+                    profiles_color_name((int)p.color));
         if (p.play_count > 0) {
             unsigned int pc = p.play_count > PROFILE_PLAY_COUNT_MAX
                                   ? PROFILE_PLAY_COUNT_MAX : p.play_count;
@@ -215,7 +222,7 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
         std::string value;
         int line;
     };
-    std::vector<Keyed> ram_lines, jvm_lines, play_lines, last_lines;
+    std::vector<Keyed> ram_lines, jvm_lines, play_lines, last_lines, color_lines;
     std::string active_name;
     bool saw_header = false;
     bool saw_any = false;
@@ -357,9 +364,11 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
                 snprintf(p.fabric_loader, sizeof(p.fabric_loader), "%s",
                          fabric_loader);
             p.ram_mb = PROFILE_RAM_DEFAULT;
+            p.color = PROFILE_COLOR_BLUE;
         } else if (key == "profile.ram" || key == "profile.jvm_args" ||
                    key == "profile.play_count" ||
-                   key == "profile.last_played") {
+                   key == "profile.last_played" ||
+                   key == "profile.color") {
             size_t bar = val.find('|');
             if (bar == std::string::npos)
                 return line_error("malformed profile setting");
@@ -374,7 +383,8 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
             if (key == "profile.ram") ram_lines.push_back(k);
             else if (key == "profile.jvm_args") jvm_lines.push_back(k);
             else if (key == "profile.play_count") play_lines.push_back(k);
-            else last_lines.push_back(k);
+            else if (key == "profile.last_played") last_lines.push_back(k);
+            else color_lines.push_back(k);
         } else if (key == "noauto") {
             if (!profiles_valid_version(val.c_str()))
                 return line_error("invalid noauto version");
@@ -462,6 +472,20 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
             continue;
         }
         parsed.profiles.items[pi].last_played = v;
+    }
+    for (size_t i = 0; i < color_lines.size(); i++) {
+        const Keyed &k = color_lines[i];
+        int pi = profiles_find_name(&parsed.profiles, k.name.c_str());
+        if (pi < 0) {
+            if (!apply_keyed_error(k, "color for unknown profile")) return false;
+            continue;
+        }
+        int cid = profiles_color_from_name(k.value.c_str());
+        if (!profiles_valid_color(cid)) {
+            if (!apply_keyed_error(k, "invalid profile color")) return false;
+            continue;
+        }
+        parsed.profiles.items[pi].color = (unsigned char)cid;
     }
     parsed.profiles.active = 0;
     if (!active_name.empty()) {

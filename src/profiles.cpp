@@ -124,6 +124,46 @@ void profiles_format_last_played(uint64_t unix_seconds, char *out, size_t out_sz
              (long long)y, m, d, rem / 3600u, (rem % 3600u) / 60u);
 }
 
+static const char *const PROFILE_COLOR_NAMES[PROFILE_COLOR_COUNT] = {
+    "blue", "teal", "green", "amber", "orange", "pink", "purple", "gray"
+};
+static const char *const PROFILE_COLOR_LABELS[PROFILE_COLOR_COUNT] = {
+    "Blue", "Teal", "Green", "Amber", "Orange", "Pink", "Purple", "Gray"
+};
+
+bool profiles_valid_color(int color_id) {
+    return color_id >= 0 && color_id < PROFILE_COLOR_COUNT;
+}
+
+const char *profiles_color_name(int color_id) {
+    return profiles_valid_color(color_id) ? PROFILE_COLOR_NAMES[color_id] : "";
+}
+
+const char *profiles_color_label(int color_id) {
+    return profiles_valid_color(color_id) ? PROFILE_COLOR_LABELS[color_id]
+                                          : PROFILE_COLOR_LABELS[0];
+}
+
+int profiles_color_from_name(const char *name) {
+    if (!name || !name[0]) return -1;
+    for (int i = 0; i < PROFILE_COLOR_COUNT; i++) {
+        if (strcmp(name, PROFILE_COLOR_NAMES[i]) == 0) return i;
+    }
+    return -1;
+}
+
+int profiles_next_color(int current) {
+    if (!profiles_valid_color(current)) return PROFILE_COLOR_BLUE;
+    return (current + 1) % PROFILE_COLOR_COUNT;
+}
+
+bool profiles_set_color(ProfileStore *s, int index, int color_id) {
+    if (!s || index < 0 || index >= s->count || !profiles_valid_color(color_id))
+        return false;
+    s->items[index].color = (unsigned char)color_id;
+    return true;
+}
+
 void profiles_defaults(ProfileStore *s) {
     if (!s) return;
     memset(s, 0, sizeof(*s));
@@ -131,6 +171,7 @@ void profiles_defaults(ProfileStore *s) {
     snprintf(s->items[0].version, sizeof(s->items[0].version), "%s", MC_VERSION_ID);
     snprintf(s->items[0].loader, sizeof(s->items[0].loader), "vanilla");
     s->items[0].ram_mb = PROFILE_RAM_DEFAULT;
+    s->items[0].color = PROFILE_COLOR_BLUE;
     s->count = 1;
     s->active = 0;
 }
@@ -167,6 +208,7 @@ bool profiles_add_ex(ProfileStore *s, const char *name, const char *version,
         snprintf(p.fabric_loader, sizeof(p.fabric_loader), "%s",
                  fabric_loader ? fabric_loader : "");
     p.ram_mb = PROFILE_RAM_DEFAULT;
+    p.color = PROFILE_COLOR_BLUE;
     s->count++;
     if (s->active < 0 || s->active >= s->count) s->active = 0;
     profiles_clear_tombstone(s, version);
@@ -197,6 +239,7 @@ bool profiles_upsert_ex(ProfileStore *s, const char *name, const char *version,
     if (strcmp(ld, "fabric") == 0)
         snprintf(p.fabric_loader, sizeof(p.fabric_loader), "%s",
                  fabric_loader ? fabric_loader : "");
+    if (!profiles_valid_color((int)p.color)) p.color = PROFILE_COLOR_BLUE;
     profiles_clear_tombstone(s, version);
     return true;
 }
@@ -243,6 +286,7 @@ bool profiles_load(const char *path, ProfileStore *s) {
     std::vector<Setting> jvm_lines;
     std::vector<Setting> play_count_lines;
     std::vector<Setting> last_played_lines;
+    std::vector<Setting> color_lines;
     while (fgets(line, sizeof(line), f)) {
         char *nl = strpbrk(line, "\r\n");
         if (nl) *nl = '\0';
@@ -288,6 +332,7 @@ bool profiles_load(const char *path, ProfileStore *s) {
                 snprintf(p.fabric_loader, sizeof(p.fabric_loader), "%s",
                          fabric_loader);
             p.ram_mb = PROFILE_RAM_DEFAULT;
+            p.color = PROFILE_COLOR_BLUE;
             saw_profile = true;
         } else if (strcmp(key, "noauto") == 0) {
             if (profiles_valid_version(val)) {
@@ -300,7 +345,8 @@ bool profiles_load(const char *path, ProfileStore *s) {
             }
         } else if (strcmp(key, "ram") == 0 || strcmp(key, "jvm_args") == 0 ||
                    strcmp(key, "play_count") == 0 ||
-                   strcmp(key, "last_played") == 0) {
+                   strcmp(key, "last_played") == 0 ||
+                   strcmp(key, "color") == 0) {
             char *bar = strchr(val, '|');
             if (!bar) continue;
             *bar = '\0';
@@ -314,7 +360,8 @@ bool profiles_load(const char *path, ProfileStore *s) {
             if (strcmp(key, "ram") == 0) ram_lines.push_back(st);
             else if (strcmp(key, "jvm_args") == 0) jvm_lines.push_back(st);
             else if (strcmp(key, "play_count") == 0) play_count_lines.push_back(st);
-            else last_played_lines.push_back(st);
+            else if (strcmp(key, "last_played") == 0) last_played_lines.push_back(st);
+            else color_lines.push_back(st);
         }
     }
     fclose(f);
@@ -356,6 +403,13 @@ bool profiles_load(const char *path, ProfileStore *s) {
                                 PROFILE_LAST_PLAYED_MAX, &v))
             parsed.items[pi].last_played = v;
     }
+    for (size_t i = 0; i < color_lines.size(); i++) {
+        int pi = profiles_find_name(&parsed, color_lines[i].name);
+        if (pi < 0) continue;
+        int cid = profiles_color_from_name(color_lines[i].value);
+        if (profiles_valid_color(cid))
+            parsed.items[pi].color = (unsigned char)cid;
+    }
     parsed.active = 0;
     if (active_name[0]) {
         int ai = profiles_find_name(&parsed, active_name);
@@ -392,6 +446,10 @@ bool profiles_save(const char *path, const ProfileStore *s) {
             ok = fprintf(f, "ram=%s|%d\n", p.name, p.ram_mb) > 0;
         if (ok && p.jvm_args[0] && profiles_valid_jvm_args(p.jvm_args))
             ok = fprintf(f, "jvm_args=%s|%s\n", p.name, p.jvm_args) > 0;
+        if (ok && profiles_valid_color((int)p.color) &&
+            p.color != PROFILE_COLOR_BLUE)
+            ok = fprintf(f, "color=%s|%s\n", p.name,
+                         profiles_color_name((int)p.color)) > 0;
     }
     for (int i = 0; ok && i < s->count; i++) {
         const LaunchProfile &p = s->items[i];

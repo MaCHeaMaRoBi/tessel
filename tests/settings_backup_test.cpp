@@ -90,6 +90,8 @@ static TesselSettingsBackup make_bundle(void) {
     assert(profiles_add(&ps, "Legacy", "1.16.5"));
     assert(profiles_set_active(&ps, 1));
     assert(profiles_set_ram(&ps, 1, 1280));
+    assert(profiles_set_color(&ps, 1, PROFILE_COLOR_TEAL));
+    assert(profiles_set_color(&ps, 2, PROFILE_COLOR_AMBER));
     char rerr[160] = "";
     assert(profiles_set_jvm_args(&ps, 1, "-XX:+UseSerialGC -Dfoo=bar",
                                  rerr, sizeof(rerr)));
@@ -121,7 +123,7 @@ int main(void) {
         "controls.swap_face", "controls.deadzone",
         "diagnostics.verbose_logs", "profiles.active", "profile",
         "profile.ram", "profile.jvm_args", "profile.play_count",
-        "profile.last_played", "noauto"
+        "profile.last_played", "profile.color", "noauto"
     };
     std::vector<std::string> keys = keys_of(text);
     assert(!keys.empty());
@@ -140,6 +142,9 @@ int main(void) {
     assert(contains(encoded, "profile.jvm_args=Fabric Pack|-XX:+UseSerialGC -Dfoo=bar\n"));
     assert(contains(encoded, "profile.play_count=Fabric Pack|2\n"));
     assert(contains(encoded, "profile.last_played=Fabric Pack|1797863401\n"));
+    assert(contains(encoded, "profile.color=Fabric Pack|teal\n"));
+    assert(contains(encoded, "profile.color=Legacy|amber\n"));
+    assert(!contains(encoded, "profile.color=Main|"));
     assert(contains(encoded, "noauto=1.18.2\n"));
     static const char *forbidden[] = {
         "client_id", "refresh_token", "accessToken", "mc_access_token",
@@ -158,17 +163,20 @@ int main(void) {
     assert(r.diagnostics.verbose_logs == 1);
     assert(r.profiles.count == 3 && r.profiles.active == 1);
     assert(strcmp(r.profiles.items[0].name, "Main") == 0);
+    assert(r.profiles.items[0].color == PROFILE_COLOR_BLUE);
     assert(r.profiles.items[0].play_count == 1 &&
            r.profiles.items[0].last_played == 1970);
     assert(strcmp(r.profiles.items[1].name, "Fabric Pack") == 0);
     assert(profiles_is_fabric(&r.profiles.items[1]));
     assert(strcmp(r.profiles.items[1].fabric_loader, "0.20.1") == 0);
     assert(r.profiles.items[1].ram_mb == 1280);
+    assert(r.profiles.items[1].color == PROFILE_COLOR_TEAL);
     assert(strcmp(r.profiles.items[1].jvm_args,
                   "-XX:+UseSerialGC -Dfoo=bar") == 0);
     assert(r.profiles.items[1].play_count == 2 &&
            r.profiles.items[1].last_played == 1797863401ull);
     assert(r.profiles.items[2].ram_mb == PROFILE_RAM_DEFAULT);
+    assert(r.profiles.items[2].color == PROFILE_COLOR_AMBER);
     assert(r.profiles.items[2].play_count == PROFILE_PLAY_COUNT_MAX &&
            r.profiles.items[2].last_played == PROFILE_LAST_PLAYED_MAX);
     assert(r.profiles.tombstone_count == 1 &&
@@ -189,6 +197,9 @@ int main(void) {
         snprintf(bad3.profiles.items[0].jvm_args,
                  sizeof(bad3.profiles.items[0].jvm_args), "-Xmx2048M");
         assert(!settings_backup_encode(&bad3, text, SETTINGS_BACKUP_MAX_TEXT, err, sizeof(err)));
+        TesselSettingsBackup bad4 = b;
+        bad4.profiles.items[0].color = 99;
+        assert(!settings_backup_encode(&bad4, text, SETTINGS_BACKUP_MAX_TEXT, err, sizeof(err)));
         // Restore canonical encoded text for later tests.
         assert(settings_backup_encode(&b, text, sizeof(text), err, sizeof(err)));
     }
@@ -210,6 +221,8 @@ int main(void) {
         assert(c.diagnostics.verbose_logs == 0);
         assert(c.profiles.count == 2 && c.profiles.active == 0);
         assert(c.profiles.items[0].ram_mb == PROFILE_RAM_DEFAULT);
+        assert(c.profiles.items[0].color == PROFILE_COLOR_BLUE);
+        assert(c.profiles.items[1].color == PROFILE_COLOR_BLUE);
         assert(c.profiles.items[0].play_count == 0 &&
                c.profiles.items[0].last_played == 0);
         assert(profiles_is_fabric(&c.profiles.items[1]));
@@ -248,6 +261,11 @@ int main(void) {
             "tessel_settings=1\nprofile=One|1.20.1\nprofile.play_count=One|1000000001\n",
             "tessel_settings=1\nprofile=One|1.20.1\nprofile.last_played=One|253402300800\n",
             "tessel_settings=1\nprofile=One|1.20.1\nprofile.last_played=One|abc\n",
+            "tessel_settings=1\nprofile=One|1.20.1\nprofile.color=One|neon\n",
+            "tessel_settings=1\nprofile=One|1.20.1\nprofile.color=One|Teal\n",
+            "tessel_settings=1\nprofile=One|1.20.1\nprofile.color=One\n",
+            "tessel_settings=1\nprofile=One|1.20.1\nprofile.color=Missing|blue\n",
+            "tessel_settings=1\nprofile=One|1.20.1\nprofile.color=Bad/Name|blue\n",
             "tessel_settings=1\nprofile=One|1.20.1\nprofile.ram=Missing|512\n",
             "tessel_settings=1\nprofile=One|1.20.1\nprofile.ram=One\n",
             "tessel_settings=1\nprofile=One|1.20.1\nprofile.ram=Bad/Name|512\n",
@@ -304,13 +322,16 @@ int main(void) {
             " profiles.active = Two \r\n"
             " profile = One | 1.20.1 \r\n"
             " profile = Two | 1.20.1 | fabric | 0.20.2 \r\n"
-            " profile.ram = Two | 1024 \r\n";
+            " profile.ram = Two | 1024 \r\n"
+            " profile.color = Two | pink \r\n";
         TesselSettingsBackup w;
         assert(settings_backup_decode(ws, &w, err, sizeof(err)));
         assert(w.controls.look_sensitivity == 0 && w.controls.invert_y == 1);
         assert(w.controls.sprint_toggle == 0);
         assert(w.diagnostics.verbose_logs == 1);
         assert(w.profiles.active == 1 && w.profiles.items[1].ram_mb == 1024);
+        assert(w.profiles.items[0].color == PROFILE_COLOR_BLUE);
+        assert(w.profiles.items[1].color == PROFILE_COLOR_PINK);
     }
 
     // Atomic backup file write/read, mode and no leftover temp files.
@@ -422,6 +443,9 @@ int main(void) {
     assert(nc.look_sensitivity == 2 && nc.invert_y == 1 && nc.deadzone == 0);
     assert(nd.verbose_logs == 1);
     assert(np.count == 3 && np.active == 1);
+    assert(np.items[0].color == PROFILE_COLOR_BLUE);
+    assert(np.items[1].color == PROFILE_COLOR_TEAL);
+    assert(np.items[2].color == PROFILE_COLOR_AMBER);
     assert(np.items[1].ram_mb == 1280);
     assert(strcmp(np.items[1].jvm_args, "-XX:+UseSerialGC -Dfoo=bar") == 0);
     assert(np.items[1].play_count == 2 &&
@@ -440,6 +464,8 @@ int main(void) {
     assert(controls_load(cpath, &nc) && nc.look_sensitivity == 2);
     assert(diagnostics_load(dpath, &nd) && nd.verbose_logs == 1);
     assert(profiles_load(ppath, &np) && np.count == 3 && np.active == 1);
+    assert(np.items[1].color == PROFILE_COLOR_TEAL);
+    assert(np.items[2].color == PROFILE_COLOR_AMBER);
     assert(dir_count(dir) == 3);
 
     // Rollback when the original files did not exist removes newly written ones.

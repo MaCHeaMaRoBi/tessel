@@ -49,6 +49,7 @@
 #include "crash_report.h"
 #include "worlds.h"
 #include "world_manager.h"
+#include "whats_new.h"
 #include "fs_util.h"
 
 extern "C" int32_t tessel_launch_web_browser(const char *uri, void *param)
@@ -157,6 +158,8 @@ static int find_manifest_version(const char *id, McVersion *out) {
 
 static const char PROFILE_CFG[] = "/data/tessel/launch_profiles.cfg";
 static ProfileStore g_profiles;
+static const char WHATS_NEW_CFG[] = "/data/tessel/whats_new.cfg";
+static WhatsNewView g_whats_new_view;
 
 // Crash/log viewer state. The launch outcome marker survives the fresh-process
 // relaunch after jvm_run(); it contains only profile/path/error metadata (never
@@ -1457,6 +1460,10 @@ static void poll_installed_check(Input *in, FT_Face *face, Scene2D **scene_ptr,
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     log_init();
+    // Detect prior launcher state before the sync calls below write/update
+    // their version stamps (which would otherwise look like an existing
+    // install on a fresh current-version launch).
+    bool whats_new_prior = whats_new_prior_install("/data/tessel");
     {
         char nerr[192] = "";
         int nrc = natives_sync_bundle("/app0/assets", "/data/tessel/natives",
@@ -1533,6 +1540,36 @@ int main(void) {
             }
         }
     }
+    whats_new_build_view(TESSEL_VERSION, &g_whats_new_view);
+    bool whats_new_auto_open = false;
+    {
+        WhatsNewState wn_state;
+        whats_new_state_load(WHATS_NEW_CFG, &wn_state);
+        WhatsNewDecision wd = whats_new_decision(&wn_state, TESSEL_VERSION,
+                                                 whats_new_prior);
+        if (wd == WHATS_NEW_SEED) {
+            if (whats_new_state_save(WHATS_NEW_CFG, TESSEL_VERSION))
+                logf("whats_new: recorded seen version %s (prior=%d)",
+                     TESSEL_VERSION, whats_new_prior ? 1 : 0);
+            else
+                logf("whats_new: could not save seen version %s", TESSEL_VERSION);
+        } else if (wd == WHATS_NEW_SHOW) {
+            if (g_crash_auto_open) {
+                // Crash report takes priority; leave the seen marker unwritten
+                // so What's new appears on the next normal launcher start.
+                logf("whats_new: deferred while crash report is open");
+            } else {
+                whats_new_auto_open = true;
+                if (whats_new_state_save(WHATS_NEW_CFG, TESSEL_VERSION))
+                    logf("whats_new: showing release notes for %s (previous=%s)",
+                         TESSEL_VERSION,
+                         wn_state.seen_known ? wn_state.last_seen_version : "none");
+                else
+                    logf("whats_new: showing release notes for %s; could not save seen version",
+                         TESSEL_VERSION);
+            }
+        }
+    }
 
     Scene2D *scene = new Scene2D(W, H, 4);
     if (!scene->Init(0xC000000, 2)) die("Scene2D init failed");
@@ -1568,17 +1605,24 @@ int main(void) {
     LauncherIme ime;
     logf("entering loop");
 
-    Page page = g_crash_auto_open ? P_CRASH_REPORT : P_HOME;
+    Page page = g_crash_auto_open ? P_CRASH_REPORT
+                                  : (whats_new_auto_open ? P_WHATS_NEW : P_HOME);
     int sel = 0;
     int detail_idx = -1;
     int shot_list_sel = 0;
     int crash_scroll = 0;
+    int whats_new_scroll = 0;
     Page crash_return_page = P_HOME;
     int crash_return_sel = 0;
+    Page whats_new_return_page = P_HOME;
+    int whats_new_return_sel = 0;
     ImePurpose ime_purpose = IME_NONE;
     char status[256] = "D-pad or left stick to move, Cross to select, Circle to go back.";
     if (g_crash_auto_open)
         snprintf(status, sizeof(status), "Previous launch problem - crash report opened.");
+    else if (whats_new_auto_open)
+        snprintf(status, sizeof(status), "What's new in Tessel %s opened.",
+                 TESSEL_VERSION);
     bool auto_launch_pending = false;
     bool auto_launch_offline = false;
     AuthStatus auth_view;
@@ -1844,7 +1888,13 @@ int main(void) {
         else if (page == P_SCREENSHOT_VIEW)
             count = g_shots.count > 0 ? g_shots.count : 1;
         char label[128];
-        if (page == P_CRASH_REPORT) {
+        if (page == P_WHATS_NEW) {
+            if (in.nav != 0) {
+                whats_new_scroll = whats_new_scroll_clamp(
+                    g_whats_new_view.line_count, WHATS_NEW_VISIBLE_LINES,
+                    whats_new_scroll + in.nav);
+            }
+        } else if (page == P_CRASH_REPORT) {
             if (in.nav != 0) {
                 crash_scroll = crash_scroll_clamp(g_crash_view.line_count,
                                                   CRASH_VISIBLE_LINES,
@@ -1866,7 +1916,13 @@ int main(void) {
             }
         }
         if (in.circle && page != P_HOME) {
-            if (page == P_CRASH_REPORT) {
+            if (page == P_WHATS_NEW) {
+                page = (whats_new_return_page == P_WHATS_NEW)
+                           ? P_HOME : whats_new_return_page;
+                sel = whats_new_return_sel;
+                whats_new_scroll = 0;
+                logf("whats new closed");
+            } else if (page == P_CRASH_REPORT) {
                 page = crash_return_page == P_CRASH_REPORT ? P_HOME
                                                            : crash_return_page;
                 sel = crash_return_sel;
@@ -1944,6 +2000,14 @@ int main(void) {
         } else if (in.cross) {
             if (page == P_CRASH_REPORT) {
                 open_bug_report(status, sizeof(status));
+                goto drawn;
+            }
+            if (page == P_WHATS_NEW) {
+                page = (whats_new_return_page == P_WHATS_NEW)
+                           ? P_HOME : whats_new_return_page;
+                sel = whats_new_return_sel;
+                whats_new_scroll = 0;
+                logf("whats new closed");
                 goto drawn;
             }
             if (install_busy() || g_download_active || g_check_active ||
@@ -2071,6 +2135,21 @@ int main(void) {
                     page = P_RESOURCE_PACKS;
                     snprintf(status, sizeof(status), "Resource packs: %d found",
                              g_resource_packs.count);
+                } else if (sel == 9) {
+                    int nv = profiles_next_color((int)pp.color);
+                    ProfileStore next = g_profiles;
+                    if (profiles_set_color(&next, detail_idx, nv) &&
+                        profiles_save(PROFILE_CFG, &next)) {
+                        g_profiles = next;
+                        snprintf(status, sizeof(status), "Profile color: %s",
+                                 profiles_color_label(nv));
+                        logf("profile color: %s -> %s",
+                             g_profiles.items[detail_idx].name,
+                             profiles_color_name(nv));
+                    } else {
+                        snprintf(status, sizeof(status),
+                                 "Failed to save profile color setting");
+                    }
                 } else {
                     page = P_PROFILES;
                     sel = detail_idx;
@@ -2397,6 +2476,16 @@ int main(void) {
                     page = P_SETTINGS_BACKUP;
                     sel = 0;
                     break;
+                case A_OPEN_WHATS_NEW:
+                    whats_new_return_page = P_SETTINGS;
+                    whats_new_return_sel = 7;
+                    page = P_WHATS_NEW;
+                    sel = 0;
+                    whats_new_scroll = 0;
+                    snprintf(status, sizeof(status), "What's new in Tessel %s",
+                             TESSEL_VERSION);
+                    logf("whats new opened from settings");
+                    break;
                 case A_EXPORT_SETTINGS: {
                     TesselSettingsBackup backup;
                     memset(&backup, 0, sizeof(backup));
@@ -2604,6 +2693,8 @@ drawn:
         model.backup_id = g_world_selected_backup;
         model.world_job = &g_world_view;
         model.world_busy = g_world_job_active || world_manager_busy();
+        model.whats_new = &g_whats_new_view;
+        model.whats_new_scroll = whats_new_scroll;
         ui.draw_dynamic(model);
 
         scene->SubmitFlip(frameID);

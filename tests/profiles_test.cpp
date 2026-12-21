@@ -632,6 +632,143 @@ int main(void) {
         assert(!profiles_valid_loader_pair("quilt", "1.0"));
     }
 
+    // Profile accent colors: palette API, defaults, persistence, backward
+    // compatibility, rename/delete/upsert preservation.
+    {
+        assert(PROFILE_COLOR_COUNT == 8);
+        assert(strcmp(profiles_color_name(PROFILE_COLOR_BLUE), "blue") == 0);
+        assert(strcmp(profiles_color_name(PROFILE_COLOR_TEAL), "teal") == 0);
+        assert(strcmp(profiles_color_name(PROFILE_COLOR_GRAY), "gray") == 0);
+        assert(strcmp(profiles_color_name(-1), "") == 0);
+        assert(strcmp(profiles_color_name(PROFILE_COLOR_COUNT), "") == 0);
+        assert(strcmp(profiles_color_label(PROFILE_COLOR_BLUE), "Blue") == 0);
+        assert(strcmp(profiles_color_label(PROFILE_COLOR_AMBER), "Amber") == 0);
+        assert(strcmp(profiles_color_label(99), "Blue") == 0);
+        assert(profiles_color_from_name("teal") == PROFILE_COLOR_TEAL);
+        assert(profiles_color_from_name("blue") == PROFILE_COLOR_BLUE);
+        assert(profiles_color_from_name("gray") == PROFILE_COLOR_GRAY);
+        assert(profiles_color_from_name("Teal") == -1);
+        assert(profiles_color_from_name("red") == -1);
+        assert(profiles_color_from_name("") == -1);
+        assert(profiles_color_from_name(NULL) == -1);
+        assert(profiles_valid_color(0) && profiles_valid_color(7));
+        assert(!profiles_valid_color(-1) && !profiles_valid_color(8));
+        assert(profiles_next_color(PROFILE_COLOR_BLUE) == PROFILE_COLOR_TEAL);
+        assert(profiles_next_color(PROFILE_COLOR_GRAY) == PROFILE_COLOR_BLUE);
+        assert(profiles_next_color(99) == PROFILE_COLOR_BLUE);
+
+        char croot[] = "/tmp/tessel_profiles_color_XXXXXX";
+        assert(mkdtemp(croot) != NULL);
+        char ccfg[512];
+        snprintf(ccfg, sizeof(ccfg), "%s/color_profiles.cfg", croot);
+
+        ProfileStore cs;
+        profiles_defaults(&cs);
+        assert(cs.items[0].color == PROFILE_COLOR_BLUE);
+        assert(profiles_add(&cs, "Teal One", "1.20.1"));
+        assert(cs.items[1].color == PROFILE_COLOR_BLUE);
+        assert(profiles_set_color(&cs, 1, PROFILE_COLOR_TEAL));
+        assert(!profiles_set_color(&cs, 1, -1));
+        assert(!profiles_set_color(&cs, 1, PROFILE_COLOR_COUNT));
+        assert(!profiles_set_color(&cs, 9, PROFILE_COLOR_TEAL));
+        assert(!profiles_set_color(NULL, 0, PROFILE_COLOR_TEAL));
+        assert(profiles_add_ex(&cs, "Fab Color", "1.20.1", "fabric", "0.20.1"));
+        assert(profiles_set_color(&cs, 2, PROFILE_COLOR_GRAY));
+        assert(profiles_save(ccfg, &cs));
+        char cbuf[4096];
+        FILE *cf = fopen(ccfg, "rb");
+        assert(cf);
+        size_t cn = fread(cbuf, 1, sizeof(cbuf) - 1, cf);
+        fclose(cf);
+        cbuf[cn] = '\0';
+        assert(strstr(cbuf, "color=Teal One|teal\n") != NULL);
+        assert(strstr(cbuf, "color=Fab Color|gray\n") != NULL);
+        // Default Blue is omitted from the config.
+        assert(strstr(cbuf, "color=26.4.1|") == NULL);
+
+        ProfileStore cl;
+        assert(profiles_load(ccfg, &cl));
+        assert(cl.count == 3);
+        assert(cl.items[0].color == PROFILE_COLOR_BLUE);
+        assert(cl.items[1].color == PROFILE_COLOR_TEAL);
+        assert(cl.items[2].color == PROFILE_COLOR_GRAY);
+
+        // Rename preserves color; upsert preserves existing color and defaults
+        // newly added profiles to Blue; remove shifts colors with profiles.
+        char cerr[160] = "";
+        assert(profiles_rename(&cl, 1, "Renamed Teal", cerr, sizeof(cerr)));
+        assert(cl.items[1].color == PROFILE_COLOR_TEAL);
+        bool cadded = false;
+        assert(profiles_upsert_ex(&cl, "Renamed Teal", "1.20.1", "vanilla", "",
+                                  &cadded));
+        assert(!cadded && cl.items[1].color == PROFILE_COLOR_TEAL);
+        assert(profiles_upsert_ex(&cl, "Fresh Profile", "1.19.4", "vanilla", "",
+                                  &cadded));
+        assert(cadded && cl.items[3].color == PROFILE_COLOR_BLUE);
+        assert(profiles_add(&cl, "Drop Color", "1.19.4"));
+        assert(profiles_set_color(&cl, 4, PROFILE_COLOR_PURPLE));
+        assert(profiles_remove(&cl, 4));
+        assert(profiles_rename(&cl, 2, "Renamed Gray", cerr, sizeof(cerr)));
+        assert(cl.items[2].color == PROFILE_COLOR_GRAY);
+        char ccfg2[512];
+        snprintf(ccfg2, sizeof(ccfg2), "%s/color_profiles2.cfg", croot);
+        assert(profiles_save(ccfg2, &cl));
+        FILE *cf2 = fopen(ccfg2, "rb");
+        assert(cf2);
+        size_t cn2 = fread(cbuf, 1, sizeof(cbuf) - 1, cf2);
+        fclose(cf2);
+        cbuf[cn2] = '\0';
+        assert(strstr(cbuf, "color=Renamed Teal|teal\n") != NULL);
+        assert(strstr(cbuf, "color=Renamed Gray|gray\n") != NULL);
+
+        // Old configs without color lines default to Blue; keyed lines may
+        // appear before profile lines, whitespace/CRLF is tolerated, invalid
+        // tokens/orphans are ignored, and the last valid color wins.
+        char cold[512];
+        snprintf(cold, sizeof(cold), "%s/color_old.cfg", croot);
+        write_file(cold, "active=legacy\nprofile=legacy|1.20.1\n");
+        ProfileStore co;
+        assert(profiles_load(cold, &co));
+        assert(co.count == 1 && co.items[0].color == PROFILE_COLOR_BLUE);
+        char cmix[512];
+        snprintf(cmix, sizeof(cmix), "%s/color_mix.cfg", croot);
+        write_file(cmix,
+                   "color=two|amber\r\n"
+                   "color=one|invalid\r\n"
+                   "color=missing|teal\r\n"
+                   "active=one\r\n"
+                   "profile=one|1.20.1\r\n"
+                   "profile=two|1.20.1\r\n"
+                   "color=two|pink\r\n"
+                   "color=two|PINK\r\n"
+                   "color=two|purple\r\n");
+        ProfileStore cm;
+        assert(profiles_load(cmix, &cm));
+        assert(cm.count == 2);
+        assert(cm.items[0].color == PROFILE_COLOR_BLUE);
+        assert(cm.items[1].color == PROFILE_COLOR_PURPLE);
+        // Invalid color in memory is skipped on save, never written.
+        ProfileStore cbad;
+        profiles_load(cold, &cbad);
+        cbad.items[0].color = 99;
+        char cbadcfg[512];
+        snprintf(cbadcfg, sizeof(cbadcfg), "%s/color_bad.cfg", croot);
+        assert(profiles_save(cbadcfg, &cbad));
+        FILE *cf3 = fopen(cbadcfg, "rb");
+        assert(cf3);
+        size_t cn3 = fread(cbuf, 1, sizeof(cbuf) - 1, cf3);
+        fclose(cf3);
+        cbuf[cn3] = '\0';
+        assert(strstr(cbuf, "color=") == NULL);
+
+        remove(ccfg);
+        remove(ccfg2);
+        remove(cold);
+        remove(cmix);
+        remove(cbadcfg);
+        rmdir(croot);
+    }
+
     printf("profiles_test OK\n");
     return 0;
 }

@@ -28,6 +28,7 @@
 #include "crash_report.h"
 #include "worlds.h"
 #include "world_manager.h"
+#include "whats_new.h"
 
 #ifndef TESSEL_VERSION
 #define TESSEL_VERSION "1.11"
@@ -42,7 +43,7 @@ enum Page {
     P_PROFILE_DELETE, P_PROFILE_FABRIC_API, P_SCREENSHOTS, P_SCREENSHOT_VIEW,
     P_SETTINGS, P_CONTROLS, P_SETTINGS_BACKUP, P_SETTINGS_IMPORT_CONFIRM,
     P_RESOURCE_PACKS, P_CRASH_REPORT, P_WORLDS, P_WORLD_DETAIL,
-    P_WORLD_BACKUPS, P_WORLD_RESTORE, P_WORLD_DELETE, P_COUNT
+    P_WORLD_BACKUPS, P_WORLD_RESTORE, P_WORLD_DELETE, P_WHATS_NEW, P_COUNT
 };
 
 enum Action {
@@ -56,7 +57,7 @@ enum Action {
     A_IMPORT_SETTINGS, A_IMPORT_CONFIRM, A_PROFILE_RESOURCE_PACKS,
     A_OPEN_CRASH_REPORT, A_PROFILE_WORLDS, A_WORLD_BACKUP,
     A_WORLD_RESTORE_LIST, A_WORLD_RESTORE_CONFIRM, A_WORLD_DELETE,
-    A_WORLD_DELETE_CONFIRM
+    A_WORLD_DELETE_CONFIRM, A_OPEN_WHATS_NEW, A_PROFILE_COLOR_CYCLE
 };
 
 static const char BUG_REPORT_URL[] =
@@ -93,6 +94,7 @@ static const Item PROFILE_DETAIL_ITEMS[] = {
     {"Screenshots", A_PROFILE_SCREENSHOTS},
     {"Install Fabric API", A_PROFILE_INSTALL_FABRIC_API},
     {"Resource packs", A_PROFILE_RESOURCE_PACKS},
+    {"Profile color", A_PROFILE_COLOR_CYCLE},
     {"Back", A_BACK},
 };
 static const Item PROFILE_DELETE_ITEMS[] = {
@@ -137,6 +139,7 @@ static const Item SETTING_ITEMS[] = {
     {"Install Fabric", A_INSTALL_FABRIC},
     {"Crash report", A_OPEN_CRASH_REPORT},
     {"Back up settings", A_OPEN_SETTINGS_BACKUP},
+    {"What's new", A_OPEN_WHATS_NEW},
     {"Back", A_BACK},
 };
 static const Item SETTINGS_BACKUP_ITEMS[] = {
@@ -157,6 +160,9 @@ static const Item CONTROL_ITEMS[] = {
     {"Stick deadzone", A_CONTROL_CYCLE},
     {"Back", A_BACK},
 };
+static const Item WHATS_NEW_ITEMS[] = {
+    {"Back", A_BACK},
+};
 
 static const Item *PAGE_ITEMS[P_COUNT] = {
     HOME_ITEMS, ACCOUNT_ITEMS, VERSION_ITEMS, PROFILE_ITEMS,
@@ -164,14 +170,14 @@ static const Item *PAGE_ITEMS[P_COUNT] = {
     SCREENSHOT_ITEMS, SCREENSHOT_ITEMS, SETTING_ITEMS, CONTROL_ITEMS,
     SETTINGS_BACKUP_ITEMS, SETTINGS_IMPORT_CONFIRM_ITEMS, RESOURCE_PACK_ITEMS,
     CRASH_ITEMS, WORLD_LIST_ITEMS, WORLD_DETAIL_ITEMS, WORLD_LIST_ITEMS,
-    WORLD_RESTORE_ITEMS, WORLD_DELETE_ITEMS
+    WORLD_RESTORE_ITEMS, WORLD_DELETE_ITEMS, WHATS_NEW_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 10, 2, 2, 1, 1, 8, 7, 3, 2, 1, 1, 1, 4, 1, 2, 2};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 11, 2, 2, 1, 1, 9, 7, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
     "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls",
     "Back up settings", "Import settings", "Resource packs", "Crash report",
-    "Worlds", "World", "Backups", "Restore world", "Delete world"
+    "Worlds", "World", "Backups", "Restore world", "Delete world", "What's new"
 };
 
 struct UiModel {
@@ -212,6 +218,9 @@ struct UiModel {
     const char *backup_id;
     const WorldJobStatus *world_job;
     bool world_busy;
+    // What's new release notes (owned by main.cpp).
+    const WhatsNewView *whats_new;
+    int whats_new_scroll;
 };
 
 // ---------------------------------------------------------------------------
@@ -866,6 +875,8 @@ private:
         case A_IMPORT_SETTINGS: return IC_LAYERS;
         case A_IMPORT_CONFIRM: return IC_LAYERS;
         case A_OPEN_CRASH_REPORT: return IC_LAYERS;
+        case A_OPEN_WHATS_NEW: return IC_LAYERS;
+        case A_PROFILE_COLOR_CYCLE: return IC_USER;
         default: return IC_PLAY;
         }
     }
@@ -1004,6 +1015,28 @@ private:
 
     int visible_version_rows() const { return 7; }
 
+    Color profile_accent(int color_id) const {
+        switch (color_id) {
+        case PROFILE_COLOR_TEAL: return c(64, 210, 190);
+        case PROFILE_COLOR_GREEN: return c(118, 236, 170);
+        case PROFILE_COLOR_AMBER: return c(250, 203, 110);
+        case PROFILE_COLOR_ORANGE: return c(255, 150, 90);
+        case PROFILE_COLOR_PINK: return c(255, 120, 160);
+        case PROFILE_COLOR_PURPLE: return c(176, 140, 255);
+        case PROFILE_COLOR_GRAY: return c(164, 184, 214);
+        case PROFILE_COLOR_BLUE:
+        default: return c(96, 176, 255);
+        }
+    }
+
+    void draw_profile_color_dot(int cx, int cy, int r, int color_id,
+                                bool selected) {
+        Color fill = profile_accent(color_id);
+        fill_circle(cx, cy, r, fill);
+        stroke_circle(cx, cy, r, 2,
+                      selected ? c(232, 244, 255) : c(30, 46, 74));
+    }
+
     void draw_version_list(const UiModel &m) {
         int vc = (m.version_count > 0 && m.versions) ? m.version_count : 0;
         int count = vc + 1;
@@ -1080,8 +1113,9 @@ private:
             int cy = y + rh / 2;
             if (i < pc) {
                 const LaunchProfile &p = m.profiles->items[i];
-                text_fit_vc(p.name, LEFT_X + 26, cy - 12, 22,
-                            selected ? text() : text_soft(), 300);
+                draw_profile_color_dot(LEFT_X + 38, cy, 13, p.color, selected);
+                text_fit_vc(p.name, LEFT_X + 64, cy - 12, 22,
+                            selected ? text() : text_soft(), 280);
                 char when[64], sub[128];
                 profiles_format_last_played(p.last_played, when, sizeof(when));
                 if (p.last_played == 0 && p.play_count == 0)
@@ -1089,7 +1123,7 @@ private:
                 else
                     snprintf(sub, sizeof(sub), "%s - %u play%s", when,
                              p.play_count, p.play_count == 1 ? "" : "s");
-                text_fit_vc(sub, LEFT_X + 26, cy + 15, 14, dim(), 300);
+                text_fit_vc(sub, LEFT_X + 64, cy + 15, 14, dim(), 280);
                 if (i == active) {
                     int bw = 86, bx = LEFT_X + LIST_W - 22 - bw;
                     round_rect(bx, cy - 14, bw, 28, 14,
@@ -1328,6 +1362,11 @@ private:
                      p->jvm_args[0] ? p->jvm_args : "none");
             return buf;
         }
+        if (i == 9 && p) {
+            snprintf(buf, sz, "Profile color: %s",
+                     profiles_color_label((int)p->color));
+            return buf;
+        }
         return PROFILE_DETAIL_ITEMS[i].label;
     }
 
@@ -1499,6 +1538,10 @@ private:
             snprintf(sub, sizeof(sub), "%s",
                      failed ? "Launch failure details and logs."
                             : "Latest log and crash report summary.");
+        } else if (m.page == P_WHATS_NEW) {
+            const char *ver = (m.whats_new && m.whats_new->version[0])
+                                  ? m.whats_new->version : TESSEL_VERSION;
+            snprintf(sub, sizeof(sub), "What's new in Tessel %s.", ver);
         } else snprintf(sub, sizeof(sub), "Network and launcher information.");
         text_fit(sub, LEFT_X, 252, 20, dim(), LEFT_W);
 
@@ -1535,10 +1578,15 @@ private:
             draw_crash_report_left(m);
             return;
         }
+        if (m.page == P_WHATS_NEW) {
+            draw_whats_new_left(m);
+            return;
+        }
 
         int count = PAGE_NITEMS[m.page];
         int y0 = 292, rh = 88, gap = 12;
-        if (count > 7) { rh = 66; gap = 8; }
+        if (count > 8) { rh = 60; gap = 8; }
+        else if (count > 7) { rh = 66; gap = 8; }
         else if (count > 6) { rh = 76; gap = 10; }
         for (int i = 0; i < count; i++) {
             const Item &it = PAGE_ITEMS[m.page][i];
@@ -2169,6 +2217,110 @@ private:
                        PANEL_Y + PANEL_H - 22, 18, amber());
     }
 
+    void draw_whats_new_left(const UiModel &m) {
+        const char *ver = (m.whats_new && m.whats_new->version[0])
+                              ? m.whats_new->version : TESSEL_VERSION;
+        panel(LEFT_X, 292, LEFT_W, 154, 18, c(12, 24, 44), c(38, 62, 104), 1);
+        fill_circle(LEFT_X + 30, 330, 6, blue_hi());
+        char title[128];
+        snprintf(title, sizeof(title), "Tessel %s release notes", ver);
+        text_fit(title, LEFT_X + 50, 340, 25, text(), 480);
+        text("Launcher polish and compatibility", LEFT_X + 30, 384, 19, dim());
+        text("improvements in this update.", LEFT_X + 30, 412, 19, dim());
+
+        panel(LEFT_X, 468, LEFT_W, 220, 18, c(12, 24, 44), c(38, 62, 104), 1);
+        text("Navigation", LEFT_X + 30, 512, 22, text());
+        text("Up/down or stick scrolls the notes.", LEFT_X + 30, 552, 18,
+             dim());
+        text("Cross or Circle closes this page.", LEFT_X + 30, 582, 18, dim());
+        text("Reopen from Settings > What's new.", LEFT_X + 30, 612, 18, dim());
+        glyph_cross(LEFT_X + 30, 654, 15, blue_hi());
+        text_vc("Cross  Close release notes", LEFT_X + 56, 654, 20,
+                c(126, 188, 255));
+    }
+
+    void draw_whats_new(const UiModel &m) {
+        const WhatsNewView *wn = m.whats_new;
+        int ix = RIGHT_X + 56;
+        const char *ver = (wn && wn->version[0]) ? wn->version : TESSEL_VERSION;
+        char head[160];
+        snprintf(head, sizeof(head), "What's new in Tessel %s", ver);
+        text_fit(head, ix, PANEL_Y + 96, 42, text(), 1000);
+        text("Shown once after an update - scroll for all release notes.", ix,
+             PANEL_Y + 148, 20, dim());
+        rect(ix, PANEL_Y + 176, 1000, 1, c(34, 52, 84));
+
+        int body_y = PANEL_Y + 214;
+        int body_lh = 25;
+        int total = wn ? wn->line_count : 0;
+        if (total < 0) total = 0;
+        if (total > WHATS_NEW_MAX_LINES) total = WHATS_NEW_MAX_LINES;
+        int first = whats_new_scroll_clamp(total, WHATS_NEW_VISIBLE_LINES,
+                                           m.whats_new_scroll);
+        if (!wn || total == 0) {
+            text("No release notes available.", ix, body_y + 24, 22, dim());
+        } else {
+            for (int r = 0; r < WHATS_NEW_VISIBLE_LINES; r++) {
+                int i = first + r;
+                if (i >= total) break;
+                const WhatsNewLine &ln = wn->lines[i];
+                if (ln.kind == WHATS_NEW_BLANK) continue;
+                Color col = text_soft();
+                if (ln.kind == WHATS_NEW_HEADING) col = blue_hi();
+                else if (ln.kind == WHATS_NEW_BODY) col = dim();
+                text_fit(ln.text, ix + 8, body_y + r * body_lh, 18, col, 940);
+            }
+        }
+        if (total > WHATS_NEW_VISIBLE_LINES) {
+            int track_x = ix + 982;
+            int track_y = body_y;
+            int track_h = WHATS_NEW_VISIBLE_LINES * body_lh - 8;
+            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            int thumb_h = track_h * WHATS_NEW_VISIBLE_LINES / total;
+            if (thumb_h < 48) thumb_h = 48;
+            if (thumb_h > track_h) thumb_h = track_h;
+            int range = total - WHATS_NEW_VISIBLE_LINES;
+            int thumb_y = track_y +
+                          (range > 0 ? (track_h - thumb_h) * first / range : 0);
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+        }
+        char info[96];
+        if (total > 0) {
+            int last = first + WHATS_NEW_VISIBLE_LINES;
+            if (last > total) last = total;
+            snprintf(info, sizeof(info), "Lines %d-%d of %d", first + 1, last,
+                     total);
+        } else {
+            snprintf(info, sizeof(info), "No lines");
+        }
+        text(info, ix, PANEL_Y + PANEL_H - 22, 18, dim());
+    }
+
+    void draw_whats_new_settings(const UiModel &m) {
+        (void)m;
+        int ix = RIGHT_X + 56;
+        text("What's new", ix, PANEL_Y + 96, 42, text());
+        text("Read the release notes for this Tessel update.", ix,
+             PANEL_Y + 156, 22, dim());
+        text("The page also opens automatically once after an update.", ix,
+             PANEL_Y + 188, 22, dim());
+        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+        panel(ix, PANEL_Y + 268, 1000, 140, 18, c(12, 24, 44), c(38, 62, 104),
+              1);
+        fill_circle(ix + 32, PANEL_Y + 328, 6, blue_hi());
+        text("Installed version", ix + 56, PANEL_Y + 318, 20, dim());
+        text("Tessel " TESSEL_VERSION, ix + 56, PANEL_Y + 360, 30, text());
+        text("Highlights, fixes and compatibility changes in this release.",
+             ix + 56, PANEL_Y + 394, 18, dim());
+        text("From the release page: D-pad or stick scrolls the notes;", ix,
+             PANEL_Y + 462, 21, dim());
+        text("Cross or Circle closes and returns to Settings.", ix,
+             PANEL_Y + 494, 21, dim());
+        glyph_cross(ix + 15, PANEL_Y + 648, 15, blue_hi());
+        text_vc("Cross  Open release notes", ix + 42, PANEL_Y + 648, 21,
+                c(126, 188, 255));
+    }
+
     void draw_fabric_settings(const UiModel &m) {
         int ix = RIGHT_X + 56;
         const LaunchProfile *ap = profiles_active(m.profiles);
@@ -2240,7 +2392,7 @@ private:
         text("/data/tessel/settings_backup.cfg", ix + 56, PANEL_Y + 352, 26, text());
         text("Includes controls, diagnostic logging and launch profiles", ix,
              PANEL_Y + 438, 21, dim());
-        text("(RAM, extra JVM options, names, versions and play counts).", ix,
+        text("(RAM, JVM options, names, versions, colors and play counts).", ix,
              PANEL_Y + 470, 21, dim());
         glyph_cross(ix + 15, PANEL_Y + 648, 15, blue_hi());
         text_vc("Cross  Open backup options", ix + 42, PANEL_Y + 648, 21,
@@ -2258,7 +2410,7 @@ private:
         if (m.sel == 0) {
             text("Writes controls, diagnostic logging and launch profile", ix,
                  PANEL_Y + 286, 22, dim());
-            text("settings to the single backup file on this console.", ix,
+            text("settings (RAM, JVM options, colors) to the backup file.", ix,
                  PANEL_Y + 318, 22, dim());
             text("Account data, tokens and the client ID are excluded.", ix,
                  PANEL_Y + 382, 22, text_soft());
@@ -2268,7 +2420,7 @@ private:
         } else if (m.sel == 1) {
             text("Reads the backup file and replaces controls, diagnostic", ix,
                  PANEL_Y + 286, 22, dim());
-            text("logging and launch profile settings on this console.", ix,
+            text("logging and launch profile settings (including colors).", ix,
                  PANEL_Y + 318, 22, dim());
             text("Game folders, worlds, screenshots and account files are kept.", ix,
                  PANEL_Y + 382, 22, text_soft());
@@ -2314,7 +2466,6 @@ private:
             return;
         }
         if (m.sel == 5) {
-        if (m.sel == 5) {
             draw_crash_settings(m);
             return;
         }
@@ -2322,6 +2473,8 @@ private:
             draw_settings_backup_summary(m);
             return;
         }
+        if (m.sel == 7) {
+            draw_whats_new_settings(m);
             return;
         }
         int ix = RIGHT_X + 56;
@@ -2376,7 +2529,8 @@ private:
             bool is_active = (m.sel == active);
             char head[96];
             snprintf(head, sizeof(head), "%s", p.name);
-            text_fit(head, ix, PANEL_Y + 96, 42, text(), 1000);
+            draw_profile_color_dot(ix + 16, PANEL_Y + 82, 14, p.color, false);
+            text_fit(head, ix + 42, PANEL_Y + 96, 42, text(), 958);
             if (is_active) {
                 fill_circle(ix + 8, PANEL_Y + 140, 6, green());
                 text("Active profile", ix + 26, PANEL_Y + 148, 21, green());
@@ -2465,7 +2619,8 @@ private:
         }
         const LaunchProfile &p = ps->items[m.profile_index];
         bool is_active = (m.profile_index == ps->active);
-        text_fit(p.name, ix, PANEL_Y + 96, 42, text(), 1000);
+        draw_profile_color_dot(ix + 16, PANEL_Y + 82, 14, p.color, false);
+        text_fit(p.name, ix + 42, PANEL_Y + 96, 42, text(), 958);
         if (is_active) {
             fill_circle(ix + 8, PANEL_Y + 140, 6, green());
             text("Active profile", ix + 26, PANEL_Y + 148, 21, green());
@@ -2531,7 +2686,8 @@ private:
         else if (m.sel == 6) hint = "Cross  Open screenshots";
         else if (m.sel == 7) hint = "Cross  Install Fabric API (asks to confirm)";
         else if (m.sel == 8) hint = "Cross  Open resource packs";
-        else if (m.sel == 9) hint = "Cross  Back to profiles";
+        else if (m.sel == 9) hint = "Cross  Cycle profile color";
+        else if (m.sel == 10) hint = "Cross  Back to profiles";
         glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
         text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
     }
@@ -3075,9 +3231,11 @@ private:
         Hint hints[3];
         int nh = 0;
         bool crash_page = (m.page == P_CRASH_REPORT);
-        hints[nh].label = crash_page ? "Scroll" : "Navigate";
+        bool whats_new_page = (m.page == P_WHATS_NEW);
+        hints[nh].label = (crash_page || whats_new_page) ? "Scroll" : "Navigate";
         hints[nh].kind = 0; nh++;
         hints[nh].label = crash_page ? "Report a bug"
+                        : whats_new_page ? "Close"
                         : (m.page == P_SCREENSHOT_VIEW) ? "List" : "Select";
         hints[nh].kind = 1; nh++;
         if (m.page != P_HOME) { hints[nh].label = "Back"; hints[nh].kind = 2; nh++; }
@@ -3143,6 +3301,7 @@ private:
         case P_CONTROLS: draw_controls(m); break;
         case P_SETTINGS_BACKUP: draw_settings_backup(m); break;
         case P_SETTINGS_IMPORT_CONFIRM: draw_settings_import_confirm(m); break;
+        case P_WHATS_NEW: draw_whats_new(m); break;
         default: break;
         }
     }

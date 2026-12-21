@@ -19,6 +19,18 @@
 #define PROFILE_PLAY_COUNT_MAX 1000000000u
 // Largest timestamp accepted from launch_profiles.cfg (9999-12-31 23:59:59 UTC).
 #define PROFILE_LAST_PLAYED_MAX 253402300799ull
+#define PROFILE_COLOR_COUNT 8
+
+enum ProfileColorId {
+    PROFILE_COLOR_BLUE = 0, // default accent
+    PROFILE_COLOR_TEAL,
+    PROFILE_COLOR_GREEN,
+    PROFILE_COLOR_AMBER,
+    PROFILE_COLOR_ORANGE,
+    PROFILE_COLOR_PINK,
+    PROFILE_COLOR_PURPLE,
+    PROFILE_COLOR_GRAY
+};
 
 struct LaunchProfile {
     char name[PROFILE_NAME_MAX];
@@ -29,6 +41,7 @@ struct LaunchProfile {
     char jvm_args[PROFILE_JVM_ARGS_MAX];           // validated extra JVM options
     uint64_t last_played;                          // Unix UTC seconds, 0 = never
     unsigned int play_count;                       // saturating launch counter
+    unsigned char color;                           // ProfileColorId, default blue
 };
 
 struct ProfileStore {
@@ -78,6 +91,15 @@ void profiles_format_last_played(uint64_t unix_seconds, char *out, size_t out_sz
 bool profiles_set_ram(ProfileStore *s, int index, int ram_mb);
 bool profiles_set_jvm_args(ProfileStore *s, int index, const char *args,
                            char *err, size_t err_sz);
+
+// Bounded profile accent colors persisted as color=<name>|<token> lines in
+// launch_profiles.cfg (non-default only; old configs default to blue).
+bool profiles_valid_color(int color_id);
+const char *profiles_color_name(int color_id);  // "blue", ...; "" if invalid
+const char *profiles_color_label(int color_id); // "Blue", ...; "Blue" fallback
+int profiles_color_from_name(const char *name); // -1 if invalid
+int profiles_next_color(int current);           // cycles 0..COUNT-1
+bool profiles_set_color(ProfileStore *s, int index, int color_id);
 
 // Rename/delete profile metadata. Renaming does not touch disk folders by
 // itself; callers validate/mutate a copy then use profiles_move_game_dir()

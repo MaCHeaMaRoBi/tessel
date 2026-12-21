@@ -7,8 +7,8 @@
 
 // Launcher settings backup: a single allowlisted text file in /data/tessel/
 // containing controls, diagnostics and launch profiles (including per-profile
-// RAM/JVM options and play statistics). It never contains account data, tokens,
-// the offline profile, the client_id or arbitrary runtime files.
+// RAM/JVM options, colors and play statistics). It never contains account data,
+// tokens, the offline profile, the client_id or arbitrary runtime files.
 #define SETTINGS_BACKUP_PATH "/data/tessel/settings_backup.cfg"
 #define SETTINGS_BACKUP_MAX_TEXT 65536
 #define SETTINGS_BACKUP_MAX_LINE 512

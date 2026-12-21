@@ -49,7 +49,7 @@ OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/http_p
               $(INTDIR)/world_manager.o \
               $(INTDIR)/jvm_runner.o $(INTDIR)/mc_launch.o \
               $(INTDIR)/loading_screen.o $(INTDIR)/scene2d_dtor.o $(INTDIR)/relaunch.o \
-              $(INTDIR)/crash_report.o
+              $(INTDIR)/crash_report.o $(INTDIR)/whats_new.o
 NATIVE_NAMES := libSDL3.so libvulkan.so.1 liblwjgl.so liblwjgl_vma.so \
                 liblwjgl_opengl.so liblwjgl_stb.so libopenal.so libfreetype.so \
                 libshaderc.so libspirv-cross.so libjnidispatch.so libGL.so.1 \
@@ -72,7 +72,7 @@ prepare:
 sce_sys/icon0.png: assets/icon0.png | prepare
 	cp $< $@
 
-$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h src/crash_report.h src/worlds.h src/world_manager.h | prepare
+$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h src/crash_report.h src/worlds.h src/world_manager.h src/whats_new.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/loading_screen.o: src/loading_screen.cpp src/loading_screen.h src/log.h Makefile | prepare
@@ -91,6 +91,9 @@ $(INTDIR)/screenshots.o: src/screenshots.cpp src/screenshots.h src/fs_util.h Mak
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/crash_report.o: src/crash_report.cpp src/crash_report.h src/fs_util.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/whats_new.o: src/whats_new.cpp src/whats_new.h src/fs_util.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/screenshot_image.o: src/screenshot_image.cpp src/screenshot_image.h src/screenshots.h src/fs_util.h Makefile | prepare
@@ -183,8 +186,9 @@ $(CONTENT_ID).pkg: pkg.gp4
 # Host-side self-checks for pure launcher/native helpers (no PS4 needed).
 # Includes round-2 auth refresh/HTTP policy/async/relaunch/fs_util/marker,
 # round-3 Fabric/profiles/screenshots/install-integrity, round-4 crash report,
-# world manager/backups, resource packs, settings backup, Fabric API and
-# version-sweep coverage; all tests are serial and self-contained.
+# world manager/backups, resource packs, settings backup, Fabric API,
+# round-5 What's new/profile colors and version-sweep coverage; all tests are
+# serial and self-contained.
 test:
 	mkdir -p $(INTDIR)
 	clang -c -Wall -Wextra -Ithird_party -o $(INTDIR)/cJSON_host.o third_party/cJSON.c
@@ -215,6 +219,9 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_crash_report \
 		tests/crash_report_test.cpp src/crash_report.cpp
 	./$(INTDIR)/test_crash_report
+	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_whats_new \
+		tests/whats_new_test.cpp src/whats_new.cpp
+	./$(INTDIR)/test_whats_new
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_world_level \
 		tests/world_level_test.cpp src/world_level.cpp
 	./$(INTDIR)/test_world_level
