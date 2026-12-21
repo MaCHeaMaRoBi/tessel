@@ -2,7 +2,7 @@
 # Requires OO_PS4_TOOLCHAIN pointing at the OpenOrbis v0.5.4 tree.
 
 TITLE      := TESSEL
-VERSION    := 1.09
+VERSION    := 1.10
 TITLE_ID   := TESS00001
 CONTENT_ID := IV0000-TESS00001_00-TESSEL0000000000
 
@@ -197,6 +197,7 @@ test:
 		tests/text_render_utf8_test.cpp
 	./$(INTDIR)/test_text_utf8
 	python3 tests/runtime_bundle_tool_test.py
+	python3 tests/exit_hook_class_test.py
 
 clean:
 	rm -rf build eboot.bin pkg.gp4 *.pkg sce_module sce_sys

@@ -1,6 +1,8 @@
 // Minimal Orbis OpenJDK runner: loads lib/server/libjvm.prx and calls a Java main.
 #include "jvm_runner.h"
 #include "log.h"
+#include "relaunch.h"
+#include "tessel_exit_hook_class.h"
 
 #include <cstdio>
 #include <cstring>
@@ -11,6 +13,7 @@
 #include <vector>
 
 #include <jni.h>
+#include <orbis/SystemService.h>
 #include <orbis/libkernel.h>
 #include <time.h>
 #include <unistd.h>
@@ -31,6 +34,128 @@ static double mono_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1000000.0;
+}
+
+// Some Minecraft versions (1.16.5) call System.exit(0) from Minecraft.stop()
+// instead of returning from main(), so jvm_run never gets control back and
+// the PS4 process would exit to the home menu. A JVM shutdown hook re-enters
+// the launcher here while Shutdown.halt is still blocked waiting for hooks;
+// sceSystemServiceLoadExec("/app0/eboot.bin") then replaces the image with a
+// fresh Tessel process. Other shutdown hooks get a short window to finish.
+static void JNICALL tessel_exit_hook_run(JNIEnv *env, jobject self) {
+    (void)env;
+    (void)self;
+    for (int i = 0; i < 20; i++) sceKernelUsleep(10000);
+    for (int attempt = 1; attempt <= TESSEL_RELAUNCH_MAX_ATTEMPTS; attempt++) {
+        if (attempt > 1) sceKernelUsleep(60000);
+        logf("app: JVM exit requested; relaunching launcher via %s (attempt %d/%d)",
+             tessel_relaunch_path(), attempt, TESSEL_RELAUNCH_MAX_ATTEMPTS);
+        int rc = sceSystemServiceLoadExec(tessel_relaunch_path(), NULL);
+        logf("app: SceSystemServiceLoadExec relaunch from JVM exit rc=%d", rc);
+        if (rc == 0) {
+            for (int i = 0; i < 10; i++) sceKernelUsleep(10000);
+        }
+    }
+    logf("app: relaunch from JVM exit failed; allowing JVM shutdown");
+}
+
+static bool jni_check(JNIEnv *env, const char *what) {
+    if (!env->ExceptionCheck()) return true;
+    logf("jvm: exit hook %s failed", what);
+    env->ExceptionClear();
+    return false;
+}
+
+static bool install_exit_relaunch_hook(JNIEnv *env) {
+    jclass loader_cls = env->FindClass("java/lang/ClassLoader");
+    if (!loader_cls || !jni_check(env, "ClassLoader lookup")) {
+        if (loader_cls) env->DeleteLocalRef(loader_cls);
+        return false;
+    }
+    jmethodID get_loader = env->GetStaticMethodID(
+        loader_cls, "getSystemClassLoader", "()Ljava/lang/ClassLoader;");
+    if (!get_loader || !jni_check(env, "getSystemClassLoader")) {
+        env->DeleteLocalRef(loader_cls);
+        return false;
+    }
+    jobject loader = env->CallStaticObjectMethod(loader_cls, get_loader);
+    if (!loader || !jni_check(env, "system class loader")) {
+        if (loader) env->DeleteLocalRef(loader);
+        env->DeleteLocalRef(loader_cls);
+        return false;
+    }
+    jclass hook_cls = env->DefineClass(
+        "tessel/ExitHook", loader,
+        reinterpret_cast<const jbyte *>(tessel_exit_hook_class),
+        static_cast<jsize>(tessel_exit_hook_class_len));
+    env->DeleteLocalRef(loader);
+    env->DeleteLocalRef(loader_cls);
+    if (!hook_cls || !jni_check(env, "DefineClass")) {
+        if (hook_cls) env->DeleteLocalRef(hook_cls);
+        return false;
+    }
+
+    JNINativeMethod method;
+    method.name = const_cast<char *>("run");
+    method.signature = const_cast<char *>("()V");
+    method.fnPtr = reinterpret_cast<void *>(
+        reinterpret_cast<uintptr_t>(&tessel_exit_hook_run));
+    if (env->RegisterNatives(hook_cls, &method, 1) != JNI_OK ||
+        !jni_check(env, "RegisterNatives")) {
+        env->DeleteLocalRef(hook_cls);
+        return false;
+    }
+    jmethodID hook_ctor = env->GetMethodID(hook_cls, "<init>", "()V");
+    if (!hook_ctor || !jni_check(env, "ExitHook constructor")) {
+        env->DeleteLocalRef(hook_cls);
+        return false;
+    }
+    jobject hook = env->NewObject(hook_cls, hook_ctor);
+    env->DeleteLocalRef(hook_cls);
+    if (!hook || !jni_check(env, "ExitHook allocation")) {
+        if (hook) env->DeleteLocalRef(hook);
+        return false;
+    }
+
+    jclass thread_cls = env->FindClass("java/lang/Thread");
+    jmethodID thread_ctor = thread_cls
+        ? env->GetMethodID(thread_cls, "<init>", "(Ljava/lang/Runnable;)V")
+        : nullptr;
+    if (!thread_cls || !thread_ctor || !jni_check(env, "Thread setup")) {
+        if (thread_cls) env->DeleteLocalRef(thread_cls);
+        env->DeleteLocalRef(hook);
+        return false;
+    }
+    jobject thread = env->NewObject(thread_cls, thread_ctor, hook);
+    env->DeleteLocalRef(hook);
+    if (!thread || !jni_check(env, "shutdown thread allocation")) {
+        if (thread) env->DeleteLocalRef(thread);
+        env->DeleteLocalRef(thread_cls);
+        return false;
+    }
+
+    jclass runtime_cls = env->FindClass("java/lang/Runtime");
+    jmethodID get_runtime = runtime_cls
+        ? env->GetStaticMethodID(runtime_cls, "getRuntime", "()Ljava/lang/Runtime;")
+        : nullptr;
+    jobject runtime = (runtime_cls && get_runtime)
+        ? env->CallStaticObjectMethod(runtime_cls, get_runtime)
+        : nullptr;
+    jmethodID add_hook = runtime_cls
+        ? env->GetMethodID(runtime_cls, "addShutdownHook", "(Ljava/lang/Thread;)V")
+        : nullptr;
+    bool ok = runtime_cls && get_runtime && runtime && add_hook &&
+              jni_check(env, "Runtime shutdown hook lookup");
+    if (ok) {
+        env->CallVoidMethod(runtime, add_hook, thread);
+        ok = jni_check(env, "addShutdownHook");
+    }
+    if (runtime) env->DeleteLocalRef(runtime);
+    if (runtime_cls) env->DeleteLocalRef(runtime_cls);
+    env->DeleteLocalRef(thread_cls);
+    env->DeleteLocalRef(thread);
+    if (ok) logf("jvm: shutdown-hook relaunch installed");
+    return ok;
 }
 
 int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
@@ -180,6 +305,8 @@ int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
         if (str) env->DeleteLocalRef(str);
         if (env->ExceptionCheck()) env->ExceptionClear();
     }
+
+    install_exit_relaunch_hook(env);
 
     // FindClass wants the internal "a/b/C" form; main_class is dotted.
     if (!main_class) {

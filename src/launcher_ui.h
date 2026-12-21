@@ -23,7 +23,7 @@
 #include "diagnostics.h"
 
 #ifndef TESSEL_VERSION
-#define TESSEL_VERSION "1.09"
+#define TESSEL_VERSION "1.10"
 #endif
 
 // ---------------------------------------------------------------------------
