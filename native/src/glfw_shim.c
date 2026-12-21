@@ -1044,14 +1044,25 @@ static void handle_event(const SDL_Event *ev) {
                 flog("[glfw] key n=%lu key=%d action=%d cb=%d\n",
                      key_log, key, action, w->key_cb != NULL);
             int mods = mods_from_sdl(ev->key.mod);
+            /* Minecraft 1.16.5 (GLFW) has no StartTextInput call.  The in-game
+             * chat/command keys are the point where it opens a text field, so
+             * raise the PS4 IME there and let SDL_EVENT_TEXT_INPUT below feed
+             * the result to GLFW's char callbacks. */
+            bool chat_ime = action == GLFW_PRESS &&
+                            w->cursor_mode == GLFW_CURSOR_DISABLED &&
+                            (sc == SDL_SCANCODE_T || sc == SDL_SCANCODE_SLASH);
             if (w->key_cb) w->key_cb((GLFWwindow *)w, key, sc, action, mods);
-            if (action == GLFW_PRESS && w->char_cb && key != GLFW_KEY_UNKNOWN &&
+            if (!chat_ime && action == GLFW_PRESS && w->char_cb && key != GLFW_KEY_UNKNOWN &&
                 !(mods & (GLFW_MOD_CONTROL | GLFW_MOD_ALT | GLFW_MOD_SUPER))) {
                 unsigned cp = 0;
                 if (printable_key_char(key, (mods & GLFW_MOD_SHIFT) != 0, &cp)) {
                     w->char_cb((GLFWwindow *)w, cp);
                     if (w->char_mods_cb) w->char_mods_cb((GLFWwindow *)w, cp, mods);
                 }
+            }
+            if (chat_ime && sdl.SDL_StartTextInput) {
+                flog("[glfw] legacy chat/command key %d -> SDL_StartTextInput\n", sc);
+                sdl.SDL_StartTextInput(w->sdl);
             }
             break;
         }
