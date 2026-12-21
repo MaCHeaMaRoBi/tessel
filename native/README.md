@@ -34,6 +34,7 @@ and JNA).
 | `src/gl_shim.c` | Minimal `libGL.so.1` proc-address shim forwarding to `SDL_GL_GetProcAddress`; exports `glXGetProcAddress`/`glXGetProcAddressARB` aliases for LWJGL 3.2.x |
 | `src/orbis_contract.c` | Orbis JDK loader contract exports (`orbis_set_debug_log`, `orbis_configure_runtime_v2`, `orbis_run_initializers`) |
 | `src/orbis_tls.c` | External 16 KiB per-thread TLS block for PRXs (loader supplies none) |
+| `src/tessel_diag.h` | Shared optional-log gate (`/data/tessel/diagnostics.cfg`, `verbose_logs=1`); included by the SDL3, Vulkan, GL, GLFW, LWJGL glue, OpenAL, tinyfd and dyncall shims |
 | `src/profiles/default_offline.json` | Local offline profile defaults |
 | `patch_tls_relocs.py` | Patches `R_X86_64_DTPMOD64` relocations to `NONE` and rejects unsupported TLS relocations before `create-fself` (atomic rewrite) |
 
@@ -160,10 +161,17 @@ changes.
 - Verbose diagnostic logging in `sdl3_shim.c`/`vulkan_shim.c`/`gl_shim.c` and
   Mesa is gated by `/data/tessel/diagnostics.cfg` (`verbose_logs=1`, toggled from
   launcher Settings -> Diagnostic logging). Off by default; when off no new
-  `sdl.log`, `mesa.log`, `vk_shim.log` or `gl.log` output is written. Legacy
-  `glfw.log`, `dlopen.log`, `openal.log` and `jit.log` output is still written by
-  the legacy shim paths, and `crash.log` is opt-in via
-  `/data/tessel/crashlog_enable`.
+  `sdl.log`, `mesa.log`, `vk_shim.log` or `gl.log` output is written.
+- Round 2 routes the legacy `glfw.log`, `dlopen.log`, `openal.log` and `jit.log`
+  writers through the same gate in `src/tessel_diag.h` (parser semantics match
+  the existing SDL/Vulkan/GL shims: `verbose_logs=` followed by `1`/`on`/`true`/
+  `yes`, first 512 bytes read once per PRX; changes apply on next launch).
+  Legacy log files, `crash.log` and `jvm_stderr.log` use mode 0644; `crash.log`
+  remains opt-in via `/data/tessel/crashlog_enable`, and `jvm-native.log`
+  remains opt-in via `/data/tessel/jvm_native_debug`. **Pending PS4 hardware
+  confirmation**: the affected PRXs must be rebuilt/relinked and restaged under
+  `assets/` before packaging; the currently staged 1.08 assets predate this
+  gating change.
 - `wsi_orbis_scanout_present` calls `sceGnmSubmitDone()` once per frame by
   default (after the GPU-idle wait) because Sony's driver expects it from a
   GPU-using app; without it, closing from the PS menu can end in CE-34878-0.
@@ -200,3 +208,27 @@ changes.
 - `libvulkan.so.1` loader behavior is RADV's ICD entry plus the shim; LWJGL's
   `VK.getInstanceProcAddr` and SDL's Vulkan bridge share the already-loaded
   module.
+
+## File/stat ABI, temp and logging notes
+
+- Launcher-side `src/fs_util.h` encodes the PS4 `struct stat` ABI facts: never
+  read `st_size` (OpenOrbis layout reads `st_blocks`); measure regular files with
+  seek/tell. `st_mode` carries 2-byte type/permission bits in offset 8 followed
+  by 2-byte `st_nlink`, so mask with `tessel_stat_mode_bits()` (low 16 bits)
+  before `S_ISREG`/mode checks.
+- Atomic config/marker/stamp writes use `tessel_open_atomic_temp()`: unique
+  `<final>.tmp.<pid>.<seq>` names, `O_CREAT|O_EXCL|O_NOFOLLOW`, pre-write
+  `fchmod`, then caller `fsync`/`rename`/cleanup. Never reuse a fixed `.tmp`.
+- Download partials use `.part` files with validated `Content-Range` resume;
+  stale `.part`/`.tmp` files older than 24 h are swept from
+  versions/assets/libraries. `/data/tessel/tmp`, `tmp/jna`, `tmp/lwjgl` and
+  `tmp/netty` are created/tightened to mode 0700.
+- Legacy shim logging is off unless `/data/tessel/diagnostics.cfg` enables
+  `verbose_logs=1` via `src/tessel_diag.h`; launcher log writer uses
+  `O_NOFOLLOW`+`fchmod` 0644. `jvm_native_debug`/`crashlog_enable` remain
+  explicit opt-in files.
+- Host tests (`make test`) cover the shared diagnostics parser
+  (`tests/native_diag_test.cpp`), OpenAL host build, installer fsync/marker/
+  negative-cache fixtures, HTTP policy, auth refresh/backoff, relaunch decision
+  table, async worker cancellation/generation, and `fs_util.h` atomic temp/stat
+  helpers.

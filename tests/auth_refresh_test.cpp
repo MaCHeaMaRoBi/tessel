@@ -32,6 +32,15 @@ int main(void) {
     assert(auth_refresh_deadline_wall(5000, 1000, 0, 900) == 5000);
     assert(auth_refresh_deadline_wall(5000, 1000, 900, 900) == 5000);
     assert(auth_refresh_deadline_wall(5000, 1000, 1050, 900) == 5000);
+    // Exactly the margin remaining counts as due; one second more waits.
+    assert(auth_refresh_deadline_wall(5000, 1000, 1090, 900) == 5000);
+    assert(auth_refresh_deadline_wall(5000, 1000, 1091, 900) == 6000);
+
+    // Monotonic arithmetic saturates instead of wrapping around zero.
+    assert(auth_refresh_margin_ms(UINT64_MAX) == 300000);
+    assert(auth_refresh_deadline_ms(UINT64_MAX - 10, 3600) == UINT64_MAX);
+    assert(auth_refresh_deadline_wall(UINT64_MAX - 5, 1000, 1010, 5) ==
+           UINT64_MAX);
 
     AuthRefreshConfig cfg = auth_refresh_default_config();
     // Exponential backoff capped at 60 s.
@@ -173,6 +182,24 @@ int main(void) {
     assert(st.phase == AUTH_REFRESH_BACKOFF && st.attempt == 1);
     assert(st.deadline_ms == 1000 + 5000 + 5000);
     assert(1000 + 5000 + 5000 == 11000);
+    // A slow_down with a too-small interval is raised to the 2 s minimum
+    // before the extra delay is added, and repeated slow_down reaches FAILED.
+    st = due_state(1000);
+    assert(auth_refresh_begin(&st));
+    auth_refresh_on_failure(&st, 1000, AUTH_FAIL_SLOW_DOWN, 500, cfg);
+    assert(st.deadline_ms == 1000 + 2000 + 5000);
+    for (int i = st.attempt; i < cfg.max_attempts - 1; i++) {
+        uint64_t at = st.deadline_ms;
+        auth_refresh_tick(&st, at);
+        assert(auth_refresh_begin(&st));
+        auth_refresh_on_failure(&st, at, AUTH_FAIL_SLOW_DOWN, 5000, cfg);
+    }
+    assert(st.phase == AUTH_REFRESH_BACKOFF && st.attempt == cfg.max_attempts - 1);
+    uint64_t last = st.deadline_ms;
+    auth_refresh_tick(&st, last);
+    assert(auth_refresh_begin(&st));
+    auth_refresh_on_failure(&st, last, AUTH_FAIL_SLOW_DOWN, 5000, cfg);
+    assert(st.phase == AUTH_REFRESH_FAILED && !st.sign_in_required);
 
     // invalid_grant is the wipe/sign-in-required transition.
     st = due_state(3000);

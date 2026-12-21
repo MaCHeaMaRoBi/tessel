@@ -2,10 +2,15 @@
 
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <unistd.h>
 
 int main() {
-    const char *path = "/tmp/tessel_controls_test.cfg";
+    char root[] = "/tmp/tessel_controls_test_XXXXXX";
+    assert(mkdtemp(root) != NULL);
+    char path[512];
+    snprintf(path, sizeof(path), "%s/controls.cfg", root);
     remove(path);
     ControlSettings c;
     controls_load(path, &c); // missing file -> defaults
@@ -58,7 +63,8 @@ int main() {
     assert(!controls_save("", &r));
 
     // Whitespace/CRLF config parsing.
-    const char *ws_path = "/tmp/tessel_controls_test_ws.cfg";
+    char ws_path[512];
+    snprintf(ws_path, sizeof(ws_path), "%s/controls_ws.cfg", root);
     FILE *wf = std::fopen(ws_path, "wb");
     assert(wf);
     std::fputs("  look_sensitivity = high \r\ninvert_y = on\r\ndeadzone=small\r\n", wf);
@@ -69,7 +75,8 @@ int main() {
     remove(ws_path);
 
     // Saving clamps out-of-range values.
-    const char *clamp_path = "/tmp/tessel_controls_test_clamp.cfg";
+    char clamp_path[512];
+    snprintf(clamp_path, sizeof(clamp_path), "%s/controls_clamp.cfg", root);
     ControlSettings cl;
     controls_defaults(&cl);
     cl.look_sensitivity = 99;
@@ -80,6 +87,7 @@ int main() {
     assert(cr.look_sensitivity == 2 && cr.deadzone == 0);
     remove(clamp_path);
     remove(path);
+    rmdir(root);
     std::printf("controls self-check OK\n");
     return 0;
 }

@@ -35,15 +35,65 @@ Confirmed on hardware:
   The package `param.sfo` sets `ATTRIBUTE = 2` (Enter Button for the Common Dialog
   is Cross), so **Cross = Enter/select, Circle = Back/cancel, R2 = confirm**.
 
+### Round 2 hardening (in worktree; pending PS4 hardware confirmation)
+
+These changes are implemented and host-tested but are **not yet packaged,
+uploaded or hardware-verified**:
+
+- **Fresh-process relaunch**: after Minecraft returns (or fails), the launcher
+  requests `sceSystemServiceLoadExec("/app0/eboot.bin", NULL)` up to 3 times,
+  then falls back to clean `"exit"` (up to 5 tries) and finally `_exit(0)`. A
+  fresh process avoids the one-shot JVM's post-main shutdown watchdog window.
+- **Non-blocking background workers**: `src/async_job.{cpp,h}` provides one
+  joinable worker per job with a generation counter and cooperative
+  cancellation. Manifest loading, network test, `client.jar` download, install,
+  installed-version check, device-code sign-in and token refresh run off the UI
+  thread; workers are cancelled and joined before launch/teardown so stale
+  results cannot update the UI.
+- **Auth token refresh**: saved Microsoft refresh tokens are refreshed through
+  the Xbox Live/XSTS/Minecraft chain on a monotonic deadline (wall-clock expiry
+  persisted as `ms_expires_at`/`ms_expires_in`; handled across restart). Retry
+  uses exponential backoff (1–60 s, max 5 attempts); `slow_down` adds 5 s;
+  `invalid_grant` wipes in-memory tokens and removes `account.json`, while
+  transient failures preserve them. `account.json` is written via a unique
+  `O_EXCL|O_NOFOLLOW` 0600 temp
+  file with `fchmod`, `fsync`, `rename` and directory fsync.
+- **HTTP download security/resume**: `src/http_policy.{cpp,h}` enforces an exact
+  HTTPS Mojang host allowlist (`piston-meta/piston-data/launchermeta/launcher.
+  mojang.com`, `libraries.minecraft.net`, `resources.download.minecraft.net`,
+  port 443 only), no automatic redirects, validated headers, per-operation
+  libSceHttp timeouts (resolve 5 s, connect 10 s, send 15 s, receive 30 s),
+  a 256 MiB single-file cap (4 MiB JSON cap) and serialized requests.
+  Downloads use `.part` files with `Content-Range` validation, append resume,
+  416 restart and keep only resumable partials. Stale `.part`/legacy `.tmp`/
+  unique `.tmp.<pid>.<seq>` files older than 24 h are swept from
+  versions/assets/libraries on download/install start.
+- **PS4 file/stat ABI and atomic writes**: `src/fs_util.h` measures sizes by
+  seek/tell (never `st_size`), masks the low 16 bits of `st_mode` (the OpenOrbis
+  `struct stat` layout shifts fields on console) and creates unique atomic temp
+  files with `O_CREAT|O_EXCL|O_NOFOLLOW` and pre-write `fchmod`. Profiles,
+  controls, diagnostics, offline profile, `options.txt`, native/runtime stamps
+  and install markers use it. The `.tessel-installed` marker is fsynced before
+  rename with a best-effort parent-directory fsync, and failed legacy-layout
+  migrations are cached per session by root+version (cleared on marker
+  write/remove). `/data/tessel/tmp`, `tmp/jna`, `tmp/lwjgl`, `tmp/netty` are
+  created/tightened to mode 0700.
+- **Legacy log gating and log/temp permissions**: legacy shim logs
+  (`glfw.log`, `dlopen.log`, `openal.log`, `jit.log`) are now gated through the
+  shared `native/src/tessel_diag.h` parser (`/data/tessel/diagnostics.cfg`, off
+  by default; 512-byte read once per PRX). Log files are created with mode
+  0644; `crash.log` remains opt-in via `/data/tessel/crashlog_enable` and
+  `jvm_native_debug` remains opt-in. Rebuilding/relinking the affected native
+  PRXs is required before packaging this change.
+
 Known limitations:
 
 - Minecraft Java has no native gamepad input API. The SDL shim reads the PS4 pad
   and translates it to SDL mouse/keyboard events; the controls are controller-like
   but are not exposed to Minecraft as a native gamepad.
-- The main-menu Exit button shuts Minecraft down, but the launcher does not return
-  to its UI; it attempts clean system exit via
-  `sceSystemServiceLoadExec("exit", NULL)`, falls back to `_exit(0)` if that fails,
-  and otherwise keeps the process alive.
+- The round-2 fresh-process relaunch path (above) is implemented and host-tested;
+  PS4 hardware confirmation is pending. If relaunch is rejected it falls back to
+  clean `"exit"` and finally `_exit(0)` rather than idling indefinitely.
 - Online Play requires a Mojang-approved Entra client ID (see sign-in setup below).
 - Legacy versions: `version-compat` is merged into `main` (package/launcher
   **1.08**). LWJGL 3.2.2 clients (1.16.5-era) use the separate
@@ -58,25 +108,39 @@ Known limitations:
   redesign and loading screen is pending.
 - Verbose native diagnostic logging (`sdl.log`, `mesa.log`, `vk_shim.log`,
   `gl.log`) is off by default; enable **Settings → Diagnostic logging** when
-  troubleshooting (saved to `/data/tessel/diagnostics.cfg`). Legacy
-  `glfw.log`/`dlopen.log`/`openal.log`/`jit.log` output is still written by the
-  legacy shim paths.
+  troubleshooting (saved to `/data/tessel/diagnostics.cfg`). In round 2 the
+  legacy `glfw.log`/`dlopen.log`/`openal.log`/`jit.log` paths use the same gate
+  (pending PS4 hardware confirmation and native PRX rebuild/restage).
 
 ## Layout
 
 ### Launcher and Java/runtime glue (`src/`)
 
-- `src/main.cpp` — launcher main loop, input, Play/Play Offline, auth tick, install tick
+- `src/main.cpp` — launcher main loop, input, Play/Play Offline, async job polling,
+  auth/install/download workers and post-game relaunch handoff
 - `src/launcher_ui.h` — PS-style launcher renderer built on Scene2D rects + FreeType
 - `src/text_render.{cpp,h}` — alpha-blended FreeType text into the Scene2D frame buffer
+- `src/async_job.{cpp,h}` — single-worker job helper (generation, cancellation,
+  non-blocking poll/join) for background launcher work
+- `src/relaunch.{cpp,h}` — fresh-process relaunch decision table and
+  clean-exit/`_exit(0)` fallback (`/app0/eboot.bin`)
 - `src/auth.cpp` — Microsoft device-code sign-in → Xbox Live → XSTS → Minecraft;
-  account/offline profile handling
+  token refresh, account/offline profile handling
 - `src/auth_codec.cpp` — pure JSON/form helpers (host-testable)
-- `src/http.cpp` — libSceHttp/SSL wrapper (GET + POST, TLS verification on)
+- `src/auth_refresh.{cpp,h}` — pure monotonic refresh deadlines, retry backoff,
+  failure classification and wipe policy (host-testable)
+- `src/http.cpp` — libSceHttp/SSL wrapper (GET + POST, TLS verification on,
+  allowlist, timeouts, streamed size cap, `.part` resume)
+- `src/http_policy.{cpp,h}` — pure URL/host allowlist, header/range/resume/size
+  and temp-sweep policy helpers (host-testable)
+- `src/fs_util.h` — PS4 stat ABI helpers (seek-based size, masked mode) and
+  unique atomic temp-file creation
 - `src/mc_version.cpp` — pure version manifest / version JSON / asset index parsers
-- `src/mc_download.cpp` — version JSON + verified `client.jar` download
-- `src/mc_install.cpp` — per-frame install job (libraries, asset index, log config, assets),
-  atomic `.tessel-installed` completion marker and legacy-layout migration
+- `src/mc_download.cpp` — version JSON + verified `client.jar` download with
+  `.part` resume and stale-temp sweep
+- `src/mc_install.cpp` — worker-thread install job (libraries, asset index, log
+  config, assets), fsynced atomic `.tessel-installed` marker, session negative
+  migration cache and legacy-layout migration
 - `src/mc_launch.cpp` — account parser, classpath builders (including version-aware
   library selection), JVM/game args, PS4 performance `options.txt` profile (Fancy
   visuals kept)
@@ -124,6 +188,8 @@ Known limitations:
   LWJGL 3.2.2 tinyfd/dyncall support and opt-in crash logger
 - `native/src/orbis_contract.c`, `orbis_tls.c` — Orbis JDK PRX contract + external
   TLS block allocator
+- `native/src/tessel_diag.h` — shared `diagnostics.cfg` parser/gate used by the
+  SDL3, Vulkan, GL, GLFW, LWJGL, OpenAL, tinyfd and dyncall shims
 - `native/src/profiles/default_offline.json` — local offline profile defaults
 - `native/patch_tls_relocs.py` — patches PRX `R_X86_64_DTPMOD64` relocations to
   `NONE` and rejects unsupported TLS relocations before `create-fself`
@@ -132,12 +198,14 @@ Known limitations:
 ### Build, assets, tests, docs
 
 - `Makefile` — OpenOrbis launcher/package build → `IV0000-TESS00001_00-TESSEL0000000000.pkg`
-- `tests/auth_codec_test.cpp`, `tests/mc_version_test.cpp`,
-  `tests/mc_launch_test.cpp`, `tests/controls_test.cpp`,
-  `tests/diagnostics_test.cpp`, `tests/loading_screen_test.cpp`,
-  `tests/natives_sync_test.cpp`, `tests/profiles_test.cpp`,
-  `tests/runtime_sync_test.cpp`, `tests/text_render_utf8_test.cpp` — host
-  self-checks (`make test` also runs `tests/runtime_bundle_tool_test.py`)
+- Host self-checks run by `make test` (pure helpers, isolated temp fixtures):
+  `auth_codec_test.cpp`, `auth_refresh_test.cpp`, `mc_version_test.cpp`,
+  `mc_launch_test.cpp`, `controls_test.cpp`, `profiles_test.cpp`,
+  `install_marker_test.cpp`, `async_job_test.cpp`, `http_policy_test.cpp`,
+  `diagnostics_test.cpp`, `natives_sync_test.cpp`, `runtime_sync_test.cpp`,
+  `fs_util_test.cpp`, `native_diag_test.cpp`, `loading_screen_test.cpp`,
+  `relaunch_test.cpp`, `text_render_utf8_test.cpp`, `runtime_bundle_tool_test.py`,
+  plus `openal_fake.c` with `OPENAL_HOST_TEST`
 - `assets/font.ttf` — Gontserrat Regular (SIL OFL, see `assets/OFL.txt`)
 - `third_party/cJSON.*` — cJSON (MIT, see `third_party/cJSON.LICENSE`)
 - `LICENSE` — GPL-3.0-only project license
@@ -160,7 +228,7 @@ The existing development environment has:
 
 ```sh
 OO_PS4_TOOLCHAIN=$HOME/ps4/OpenOrbis/PS4Toolchain make
-make test          # host-side launcher/helper self-checks
+make test          # host-side launcher/helper self-checks (round 2 suite)
 ```
 
 Output package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` (bundles the staged native PRXs and runtime; size depends on the staged assets).
@@ -202,6 +270,13 @@ either from **Versions** or automatically when pressing **Play**/ **Play Offline
 for a version that is not installed yet. During development, native PRXs can
 also be updated directly via FTP without rebuilding the launcher package.
 
+**Round-2 status:** the round-2 launcher/native changes are in the worktree and
+pass `make test`, but no new package has been built, uploaded or released yet.
+The affected legacy-log-gating PRXs must be rebuilt/relinked and restaged under
+`assets/` before packaging; hardware confirmation is pending. The previously
+committed 26.3 low-memory JVM flags are also included in this worktree and await
+packaging/hardware confirmation for the preferred-Vulkan option change.
+
 ## Runtime data on the console
 
 - `/data/tessel/natives/` — native `.so` PRXs: `libvulkan.so.1`, `libSDL3.so`,
@@ -220,12 +295,18 @@ also be updated directly via FTP without rebuilding the launcher package.
 - `/data/tessel/versions/26.4.1/` — `client.jar`, version JSON and `.tessel-installed`
   completion marker (written after all required files verify; older installs migrate by size check)
 - `/data/tessel/libraries/`, `/data/tessel/assets/`, `/data/tessel/game/`,
-  `/data/tessel/tmp/`
+  `/data/tessel/tmp/` — `tmp/`, `tmp/jna/`, `tmp/lwjgl/`, `tmp/netty/` are
+  created/tightened to mode 0700; download temp files use `.part` and unique
+  `.tmp.<pid>.<seq>` names (stale ones older than 24 h are swept)
 - `/data/tessel/controls.cfg`, `/data/tessel/diagnostics.cfg`,
-  `/data/tessel/launch_profiles.cfg` — launcher settings and profiles
+  `/data/tessel/launch_profiles.cfg` — launcher settings and profiles, written
+  atomically via unique 0644 temp files
 - `/data/tessel/profiles/default_offline.json` — local offline profile
 - `/data/tessel/settings.cfg` — user's Entra public client ID (never in repo)
-- `/data/tessel/account.json` — saved account (mode 0600, never logged)
+- `/data/tessel/account.json` — saved account + refresh token (mode 0600, atomic
+  temp+fsync+rename, never logged)
+- `/data/tessel/versions/<id>/.tessel-installed` — fsynced atomic completion
+  marker; failed legacy-layout verification is cached per session
 
 ## Using the launcher / controls
 
@@ -265,8 +346,10 @@ the PS4 pad):
 - **Settings → Diagnostic logging** toggles verbose `vk_shim.log`, `mesa.log`,
   `sdl.log` and `gl.log` output. It is **Off** by default for normal play; enable
   it only when debugging. Changes apply the next time Minecraft launches and save
-  to `/data/tessel/diagnostics.cfg`. Legacy `glfw.log`/`dlopen.log`/`openal.log`/
-  `jit.log` output is still written by the legacy shim paths.
+  to `/data/tessel/diagnostics.cfg` atomically. In round 2 the legacy
+  `glfw.log`/`dlopen.log`/`openal.log`/`jit.log` shims also read this gate (off
+  by default) and log files use mode 0644; pending hardware confirmation and PRX
+  rebuild/restage.
 - The in-game software cursor is a smooth anti-aliased white arrow with a dark
   outline and soft shadow (replacing the earlier chunky pixel arrow).
 - Text fields use the **default PS4 system keyboard dialog**:
@@ -279,8 +362,11 @@ the PS4 pad):
 ## Logs on the console
 
 Verbose native diagnostic logs (`sdl.log`, `mesa.log`, `vk_shim.log`, `gl.log`)
-are off by default. Enable **Settings → Diagnostic logging** in the launcher,
-relaunch Minecraft, then fetch them:
+are off by default. In round 2 the legacy `glfw.log`, `dlopen.log`, `openal.log`
+and `jit.log` files use the same diagnostics gate and are also off by default
+(rebuild/restage the affected PRXs; hardware confirmation pending). Enable
+**Settings → Diagnostic logging** in the launcher, relaunch Minecraft, then
+fetch them:
 
 ```sh
 curl -sS -o launcher.log ftp://<PS4_IP>:2121/data/tessel/launcher.log
@@ -292,7 +378,8 @@ curl -sS -o java.log     ftp://<PS4_IP>:2121/data/tessel/java.log
 Other useful files: `/data/tessel/game/logs/latest.log` (Minecraft),
 `/data/tessel/vk_shim.log`, `/data/tessel/gl.log`, `/data/tessel/dlopen.log`,
 `/data/tessel/glfw.log`, `/data/tessel/openal.log`, `/data/tessel/jit.log`,
-`/data/tessel/gc.log`.
+`/data/tessel/gc.log` (new log files use mode 0644; legacy shim logs are gated
+by diagnostic logging in round 2).
 `/data/tessel/jvm-native.log` is opt-in: create `/data/tessel/jvm_native_debug`
 on the console before launching to enable verbose Orbis JDK native tracing.
 `[tessel]` launcher lines are also mirrored to klog. Tokens never appear in logs.
@@ -316,6 +403,12 @@ in a browser on your phone/PC. Create a public-client Azure app:
 The client ID belongs to your Azure app and is kept out of the repo. Online Play
 may require approval at <https://aka.ms/mce-reviewappid> if Minecraft Services
 returns 403 `Invalid app registration`.
+
+Round 2 refreshes saved Microsoft tokens on a monotonic deadline (including
+across restarts via persisted `ms_expires_at`/`ms_expires_in`) with bounded
+backoff and preserves the account on transient failures; `invalid_grant`
+clears the saved account and requires a fresh sign-in. This path is host-tested
+and pending PS4 hardware confirmation.
 
 ## Legal and disclaimer
 
@@ -343,3 +436,6 @@ and `THIRD_PARTY_NOTICES.md`.
 `main` is the active branch. It contains the native RenderPearl Vulkan stack,
 the merged `version-compat` legacy LWJGL 3.2.2 support, the loading screen
 work, and the rebuilt native PRX fixes for launcher/package version **1.08**.
+The round-2 hardening work (relaunch, async workers, auth refresh, HTTP policy,
+file/stat ABI and log gating) is staged in the current worktree pending hardware
+confirmation; it has not been packaged, uploaded or released yet.

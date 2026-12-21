@@ -134,7 +134,9 @@ pkg.gp4: eboot.bin sce_sys/about/right.sprx sce_sys/param.sfo sce_sys/icon0.png 
 $(CONTENT_ID).pkg: pkg.gp4
 	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core pkg_build $< .
 
-# Host-side self-check for the pure sign-in helpers (no PS4 needed).
+# Host-side self-checks for pure launcher/native helpers (no PS4 needed).
+# Includes round-2 auth refresh/HTTP policy/async/relaunch/fs_util/marker and
+# legacy log-gating parser coverage; all tests are serial and self-contained.
 test:
 	mkdir -p $(INTDIR)
 	clang -c -Wall -Wextra -Ithird_party -o $(INTDIR)/cJSON_host.o third_party/cJSON.c
@@ -179,8 +181,8 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_fs_util \
 		tests/fs_util_test.cpp
 	./$(INTDIR)/test_fs_util
-	clang++ -std=c++17 -Wall -Wextra -Inative/src -o $(INTDIR)/test_native_diag \
-		tests/native_diag_test.cpp
+	clang++ -std=c++17 -Wall -Wextra -Inative/src -Isrc -o $(INTDIR)/test_native_diag \
+		tests/native_diag_test.cpp src/diagnostics.cpp
 	./$(INTDIR)/test_native_diag
 	clang -std=c11 -Wall -Wextra -DOPENAL_HOST_TEST -o $(INTDIR)/test_openal \
 		native/src/openal_fake.c -lm

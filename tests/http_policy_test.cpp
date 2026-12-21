@@ -43,15 +43,24 @@ static void test_urls(void) {
         "https://evil-piston-meta.mojang.com/x"));
     assert(!http_url_mojang_allowed(
         "https://piston-meta.mojang.com./x"));
+    assert(!http_url_mojang_allowed(
+        "https://.piston-meta.mojang.com/x"));
+    assert(!http_url_mojang_allowed(
+        "https://piston-meta..mojang.com/x"));
+    assert(!http_url_mojang_allowed(
+        "https://piston_meta.mojang.com/x"));
     assert(!http_url_mojang_allowed("https://piston-meta.mojang.com%2e.evil/x"));
     assert(!http_url_mojang_allowed("https://127.0.0.1/x"));
     assert(!http_url_mojang_allowed("https://1.2.3.4/x"));
     assert(!http_url_mojang_allowed("https://[::1]/x"));
     assert(!http_url_mojang_allowed("https://piston-meta.mojang.com:0/x"));
     assert(!http_url_mojang_allowed("https://piston-meta.mojang.com:/x"));
+    assert(!http_url_mojang_allowed("https://piston-meta.mojang.com:65536/x"));
     assert(!http_url_mojang_allowed("https://piston-meta.mojang.com:99999/x"));
     assert(!http_url_mojang_allowed("https://piston-meta.mojang.com/a b"));
     assert(!http_url_mojang_allowed("https://piston-meta.mojang.com\\@evil/x"));
+    assert(http_url_mojang_allowed("https://piston-meta.mojang.com"));
+    assert(http_url_mojang_allowed("https://piston-meta.mojang.com?x=1"));
     assert(!http_url_parse("https://piston-meta.mojang.com/x", host, 8, &port));
     assert(!http_mojang_host_allowed("evil.com"));
     assert(!http_mojang_host_allowed(NULL));
@@ -70,6 +79,11 @@ static void test_content_range(void) {
     assert(!http_content_range_parse("items 0-9/10", &s, &e, &t));
     assert(!http_content_range_parse("bytes 0-/10", &s, &e, &t));
     assert(!http_content_range_parse("bytes 10-20/30x", &s, &e, &t));
+    assert(!http_content_range_parse("bytes 0-9/0", &s, &e, &t));
+    assert(!http_content_range_parse(
+        "bytes 0-18446744073709551615/18446744073709551615", &s, &e, &t));
+    assert(!http_content_range_parse(
+        "bytes 0-1/999999999999999999999999999", &s, &e, &t));
     assert(!http_content_range_parse(NULL, &s, &e, &t));
 }
 
