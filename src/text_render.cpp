@@ -253,6 +253,59 @@ void tessel_draw_text_blended(Scene2D *scene, const char *text, FT_Face face,
     }
 }
 
+bool tessel_blit_rgba_scaled(Scene2D *scene, const unsigned char *rgba,
+                             int src_w, int src_h,
+                             int dst_x, int dst_y, int dst_w, int dst_h) {
+    if (!scene || !rgba || src_w <= 0 || src_h <= 0 || dst_w <= 0 ||
+        dst_h <= 0 || !scene->frameBuffers || scene->frameBufferCount <= 0)
+        return false;
+    int active = scene->activeFrameBufferIdx;
+    if (active < 0) active = 0;
+    if (active >= scene->frameBufferCount) return false;
+    char *fb = scene->frameBuffers[active];
+    if (!fb) return false;
+    const int width = scene->width;
+    const int height = scene->height;
+    if (width <= 0 || height <= 0) return false;
+    uint32_t *px = (uint32_t *)fb;
+
+    int x0 = dst_x < 0 ? 0 : dst_x;
+    int y0 = dst_y < 0 ? 0 : dst_y;
+    int x1 = dst_x + dst_w;
+    int y1 = dst_y + dst_h;
+    if (x1 > width) x1 = width;
+    if (y1 > height) y1 = height;
+    if (x0 >= x1 || y0 >= y1) return false;
+    for (int y = y0; y < y1; y++) {
+        long long sy = (long long)(y - dst_y) * src_h / dst_h;
+        if (sy < 0) sy = 0;
+        if (sy >= src_h) sy = src_h - 1;
+        const unsigned char *srow = rgba + (size_t)sy * (size_t)src_w * 4u;
+        uint32_t *drow = px + (size_t)y * (size_t)width;
+        for (int x = x0; x < x1; x++) {
+            long long sx = (long long)(x - dst_x) * src_w / dst_w;
+            if (sx < 0) sx = 0;
+            if (sx >= src_w) sx = src_w - 1;
+            const unsigned char *sp = srow + (size_t)sx * 4u;
+            unsigned sr = sp[0], sg = sp[1], sb = sp[2], sa = sp[3];
+            if (sa >= 255u) {
+                drow[x] = 0x80000000u | (sr << 16) | (sg << 8) | sb;
+            } else if (sa > 0u) {
+                uint32_t d = drow[x];
+                unsigned dr = (d >> 16) & 0xffu;
+                unsigned dg = (d >> 8) & 0xffu;
+                unsigned db = d & 0xffu;
+                unsigned ia = 255u - sa;
+                dr = div255_u16(sr * sa + dr * ia + 127u);
+                dg = div255_u16(sg * sa + dg * ia + 127u);
+                db = div255_u16(sb * sa + db * ia + 127u);
+                drow[x] = 0x80000000u | (dr << 16) | (dg << 8) | db;
+            }
+        }
+    }
+    return true;
+}
+
 bool tessel_copy_active_framebuffer(Scene2D *scene, void *dst, size_t dst_cap,
                                     size_t *out_bytes) {
     if (out_bytes) *out_bytes = 0;

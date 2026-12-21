@@ -41,11 +41,20 @@ struct McLaunchSpec {
 };
 
 // Builds JVM options and net.minecraft.client.main.Main arguments.
+// ram_mb (512..1536) selects -Xmx; 0/invalid keeps the default 768M.
+// profile_jvm_args is a validated whitespace-separated option list inserted
+// after the base options and before launcher-required classpath/path options.
 void mc_launch_spec(const McAccount *acct, const char *version_id,
                     const char *asset_index, const char *classpath,
                     const char *game_dir, const char *assets_dir,
                     const char *natives_dir, const char *tmp_dir,
-                    McLaunchSpec *out, bool offline_mode);
+                    McLaunchSpec *out, bool offline_mode,
+                    int ram_mb = 0, const char *profile_jvm_args = NULL);
+
+// Validates and tokenizes per-profile extra JVM options (shared with
+// profiles config validation).
+bool mc_launch_parse_jvm_args(const char *args, std::vector<std::string> *out,
+                              char *err, size_t err_sz);
 
 // Applies the PS4 performance profile to options.txt while preserving all
 // Fancy visual toggles (AO, fancy clouds/leaves, fog, shadows, particles,

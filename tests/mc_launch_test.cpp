@@ -311,6 +311,71 @@ int main(void) {
     assert(strcmp(arg_val(spec.game_args, "--xuid"), "xuid-7") == 0);
     assert(spec.main_class == "net.minecraft.client.main.Main");
 
+    // Per-profile RAM and extra JVM options: -Xmx substitution, token
+    // validation/reserved-flag rejection, ordering before required options, and
+    // Fabric compatibility (mainClass/classpath/fabric args untouched).
+    {
+        std::vector<std::string> toks;
+        char perr[128] = "";
+        assert(mc_launch_parse_jvm_args("-XX:+UseSerialGC -Dfoo=bar", &toks, perr, sizeof(perr)));
+        assert(toks.size() == 2 && toks[0] == "-XX:+UseSerialGC" && toks[1] == "-Dfoo=bar");
+        assert(mc_launch_parse_jvm_args("", &toks, perr, sizeof(perr)) && toks.empty());
+        assert(mc_launch_parse_jvm_args("   ", &toks, perr, sizeof(perr)) && toks.empty());
+        assert(!mc_launch_parse_jvm_args("foo", &toks, perr, sizeof(perr)));
+        assert(!mc_launch_parse_jvm_args("-Xmx1024M", &toks, perr, sizeof(perr)));
+        assert(!mc_launch_parse_jvm_args("-Xms256M", &toks, perr, sizeof(perr)));
+        assert(!mc_launch_parse_jvm_args("-Djava.class.path=/x", &toks, perr, sizeof(perr)));
+        assert(!mc_launch_parse_jvm_args("-Djava.library.path=/x", &toks, perr, sizeof(perr)));
+        assert(!mc_launch_parse_jvm_args("-Dos.name=Linux", &toks, perr, sizeof(perr)));
+        assert(!mc_launch_parse_jvm_args("-cp", &toks, perr, sizeof(perr)));
+        assert(!mc_launch_parse_jvm_args("--patch-module=x", &toks, perr, sizeof(perr)));
+        assert(!mc_launch_parse_jvm_args("-Dfoo=bar|bad", &toks, perr, sizeof(perr)));
+        assert(!mc_launch_parse_jvm_args("-Dfoo=bar\n-Xmx1M", &toks, perr, sizeof(perr)));
+
+        McLaunchSpec pspec;
+        mc_launch_spec(&acct, "26.4", "36", "/cp", "/game", "/assets",
+                       "/natives", "/tmp", &pspec, false, 1024,
+                       "-XX:+UseSerialGC -Dfoo=bar");
+        assert(has_opt(pspec.jvm_opts, "-Xmx1024M"));
+        assert(!has_opt(pspec.jvm_opts, "-Xmx768M"));
+        assert(has_opt(pspec.jvm_opts, "-XX:+UseSerialGC"));
+        assert(has_opt(pspec.jvm_opts, "-Dfoo=bar"));
+        size_t idx_extra = 0, idx_cp = 9999;
+        for (size_t i = 0; i < pspec.jvm_opts.size(); i++) {
+            if (pspec.jvm_opts[i] == "-XX:+UseSerialGC") idx_extra = i;
+            if (pspec.jvm_opts[i] == "-Djava.class.path=/cp") idx_cp = i;
+        }
+        assert(idx_extra > 0 && idx_extra < idx_cp);
+        assert(pspec.main_class == "net.minecraft.client.main.Main");
+        assert(has_opt(pspec.jvm_opts, "-Djava.class.path=/cp"));
+
+        // Default/invalid RAM keeps 768M; invalid args are ignored safely.
+        McLaunchSpec dspec;
+        mc_launch_spec(&acct, "26.4", "36", "/cp", "/game", "/assets",
+                       "/natives", "/tmp", &dspec, false, 0, NULL);
+        assert(has_opt(dspec.jvm_opts, "-Xmx768M"));
+        mc_launch_spec(&acct, "26.4", "36", "/cp", "/game", "/assets",
+                       "/natives", "/tmp", &dspec, false, 200, "-Xmx2048M");
+        assert(has_opt(dspec.jvm_opts, "-Xmx768M"));
+        assert(!has_opt(dspec.jvm_opts, "-Xmx2048M"));
+        mc_launch_spec(&acct, "26.4", "36", "/cp", "/game", "/assets",
+                       "/natives", "/tmp", &dspec, false, 1536, "-XX:+UseSerialGC");
+        assert(has_opt(dspec.jvm_opts, "-Xmx1536M"));
+
+        // Fabric launch shape: profile args stay before required options, and
+        // the caller-appended Fabric mainClass/jvm args remain intact.
+        McLaunchSpec fspec;
+        mc_launch_spec(&acct, "26.4", "36", "/cp:/fabric/lib.jar", "/game",
+                       "/assets", "/natives", "/tmp", &fspec, false, 1024,
+                       "-XX:+UseSerialGC");
+        fspec.main_class = "net.fabricmc.loader.impl.launch.knot.KnotClient";
+        fspec.jvm_opts.push_back("-DFabricMcEmu=net.minecraft.client.main.Main");
+        assert(fspec.main_class == "net.fabricmc.loader.impl.launch.knot.KnotClient");
+        assert(has_opt(fspec.jvm_opts, "-Djava.class.path=/cp:/fabric/lib.jar"));
+        assert(has_opt(fspec.jvm_opts, "-DFabricMcEmu=net.minecraft.client.main.Main"));
+        assert(has_opt(fspec.jvm_opts, "-Xmx1024M"));
+    }
+
     // Performance options: Fancy visuals preserved, CPU-heavy distances capped,
     // preset switched to custom so Options.load doesn't reset them.
     {

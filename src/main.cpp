@@ -41,6 +41,8 @@
 #include "natives_sync.h"
 #include "runtime_sync.h"
 #include "fabric.h"
+#include "screenshots.h"
+#include "screenshot_image.h"
 #include "fs_util.h"
 
 extern "C" int32_t tessel_launch_web_browser(const char *uri, void *param)
@@ -150,6 +152,136 @@ static int find_manifest_version(const char *id, McVersion *out) {
 static const char PROFILE_CFG[] = "/data/tessel/launch_profiles.cfg";
 static ProfileStore g_profiles;
 
+// Screenshot viewer state: listing/display are UI-thread owned; the worker
+// decodes into g_shot_pending and the UI swaps it into g_shot_image after poll.
+static ScreenshotList g_shots;
+static ScreenshotImage g_shot_image;
+static ScreenshotImage g_shot_pending;
+static AsyncJob g_shot_job;
+static bool g_shot_job_ok = false;
+static char g_shot_job_err[160] = "";
+static char g_shot_job_name[SCREENSHOT_NAME_MAX] = "";
+static char g_shot_want[SCREENSHOT_NAME_MAX] = "";
+static char g_shot_game_dir[256] = "";
+static bool g_shot_loading = false;
+static char g_shot_msg[160] = "";
+
+static const int RAM_PRESETS[] = {512, 768, 1024, 1280, 1536};
+static const int RAM_PRESET_COUNT = (int)(sizeof(RAM_PRESETS) / sizeof(RAM_PRESETS[0]));
+
+static int next_ram_preset(int current) {
+    for (int i = 0; i < RAM_PRESET_COUNT; i++) {
+        if (RAM_PRESETS[i] == current) return RAM_PRESETS[(i + 1) % RAM_PRESET_COUNT];
+    }
+    for (int i = 0; i < RAM_PRESET_COUNT; i++)
+        if (RAM_PRESETS[i] > current) return RAM_PRESETS[i];
+    return RAM_PRESETS[0];
+}
+
+static void screenshot_clear_display(void) {
+    screenshot_image_clear(&g_shot_image);
+    g_shot_loading = false;
+    g_shot_msg[0] = '\0';
+}
+
+static void screenshot_start_want(void) {
+    if (!g_shot_want[0] || g_shot_image.rgba || g_shot_job.active()) return;
+    char path[600];
+    if (!screenshots_path(g_shot_game_dir, g_shot_want, path, sizeof(path))) {
+        snprintf(g_shot_msg, sizeof(g_shot_msg), "Invalid screenshot path");
+        g_shot_loading = false;
+        return;
+    }
+    screenshot_image_clear(&g_shot_pending);
+    g_shot_job_ok = false;
+    g_shot_job_err[0] = '\0';
+    snprintf(g_shot_job_name, sizeof(g_shot_job_name), "%s", g_shot_want);
+    g_shot_loading = true;
+    g_shot_msg[0] = '\0';
+    std::string spath(path);
+    if (!g_shot_job.start([spath](AsyncJob &job, uint64_t gen) {
+            (void)job;
+            (void)gen;
+            g_shot_job_ok = screenshot_image_load(
+                spath.c_str(), &g_shot_pending, g_shot_job_err,
+                sizeof(g_shot_job_err));
+        })) {
+        g_shot_loading = false;
+        snprintf(g_shot_msg, sizeof(g_shot_msg), "Could not start screenshot decoder");
+    }
+}
+
+static void screenshot_select(const char *name) {
+    if (!name || !name[0]) {
+        g_shot_want[0] = '\0';
+        screenshot_image_clear(&g_shot_pending);
+        screenshot_clear_display();
+        if (g_shot_job.active()) g_shot_job.cancel();
+        return;
+    }
+    if (strcmp(g_shot_want, name) == 0 && (g_shot_loading || g_shot_image.rgba ||
+                                           g_shot_msg[0]))
+        return;
+    g_shot_want[0] = '\0';
+    screenshot_clear_display();
+    snprintf(g_shot_want, sizeof(g_shot_want), "%s", name);
+    // A previous decode may still be running; its result will be discarded by
+    // poll_screenshot_job and this request started once the worker joins.
+    if (g_shot_job.active()) {
+        g_shot_job.cancel();
+        g_shot_loading = true;
+        return;
+    }
+    screenshot_start_want();
+}
+
+static void screenshot_leave_page(void) {
+    g_shot_want[0] = '\0';
+    screenshot_clear_display();
+    if (g_shot_job.active()) g_shot_job.cancel();
+}
+
+static void poll_screenshot_job(void) {
+    if (!g_shot_job.active()) return;
+    if (!g_shot_job.poll()) return;
+    bool matches = g_shot_want[0] &&
+                   strcmp(g_shot_want, g_shot_job_name) == 0;
+    if (matches) {
+        if (g_shot_job_ok) {
+            screenshot_image_clear(&g_shot_image);
+            g_shot_image = g_shot_pending;
+            memset(&g_shot_pending, 0, sizeof(g_shot_pending));
+            g_shot_loading = false;
+            g_shot_msg[0] = '\0';
+            logf("screenshots: loaded %s (%dx%d)", g_shot_job_name,
+                 g_shot_image.width, g_shot_image.height);
+        } else {
+            screenshot_image_clear(&g_shot_pending);
+            g_shot_loading = false;
+            snprintf(g_shot_msg, sizeof(g_shot_msg), "%s",
+                     g_shot_job_err[0] ? g_shot_job_err
+                                       : "Could not decode screenshot");
+            logf("screenshots: %s failed: %s", g_shot_job_name, g_shot_msg);
+        }
+    } else {
+        screenshot_image_clear(&g_shot_pending);
+        if (g_shot_want[0]) screenshot_start_want();
+    }
+}
+
+static void screenshot_open_profile(const LaunchProfile *p, int *sel_out) {
+    char gd[256] = "/data/tessel/game";
+    if (!p || !profiles_game_dir(p, gd, sizeof(gd)))
+        snprintf(gd, sizeof(gd), "/data/tessel/game");
+    screenshot_leave_page();
+    snprintf(g_shot_game_dir, sizeof(g_shot_game_dir), "%s", gd);
+    screenshots_list(gd, &g_shots);
+    logf("screenshots: profile=%s count=%d dir=%s/screenshots",
+         p ? p->name : "-", g_shots.count, gd);
+    *sel_out = 0;
+    if (g_shots.count > 0) screenshot_select(g_shots.names[0]);
+}
+
 static bool profiles_sync_and_save(void) {
     bool changed = profiles_sync_installed(&g_profiles, "/data/tessel/versions");
     if (changed) profiles_save(PROFILE_CFG, &g_profiles);
@@ -172,6 +304,20 @@ static const char *item_label(Page page, int i, char *buf, size_t sz) {
         } else {
             snprintf(buf, sz, "Back");
         }
+        return buf;
+    }
+    if (page == P_SCREENSHOTS) {
+        if (i >= 0 && i < g_shots.count) snprintf(buf, sz, "%s", g_shots.names[i]);
+        else snprintf(buf, sz, "Back");
+        return buf;
+    }
+    if (page == P_SCREENSHOT_VIEW) {
+        if (i >= 0 && i < g_shots.count) snprintf(buf, sz, "%s", g_shots.names[i]);
+        else snprintf(buf, sz, "Screenshot");
+        return buf;
+    }
+    if (i < 0 || i >= PAGE_NITEMS[page]) {
+        snprintf(buf, sz, "-");
         return buf;
     }
     return PAGE_ITEMS[page][i].label;
@@ -346,6 +492,53 @@ struct Input {
         if (nav == 0 && stick_fire) nav = dir;
     }
 };
+
+enum ImePurpose {
+    IME_NONE = 0,
+    IME_OFFLINE_RENAME,
+    IME_PROFILE_RENAME,
+    IME_PROFILE_JVM,
+};
+
+// Stop the pad polling thread and wait for buttons to be released before a
+// modal system IME dialog. Returns the last raw button mask for reset.
+static uint32_t input_stop_for_ime(Input *in) {
+    in->stop();
+    OrbisPadData pd;
+    memset(&pd, 0, sizeof(pd));
+    if (in->fd >= 0) {
+        for (int tries = 0; tries < 120; tries++) {
+            if (scePadReadState(in->fd, &pd) < 0) {
+                memset(&pd, 0, sizeof(pd));
+                break;
+            }
+            uint32_t mask = ORBIS_PAD_BUTTON_CROSS | ORBIS_PAD_BUTTON_CIRCLE |
+                            ORBIS_PAD_BUTTON_UP | ORBIS_PAD_BUTTON_DOWN;
+            if ((pd.buttons & mask) == 0) break;
+            sceKernelUsleep(10000);
+        }
+    }
+    return pd.buttons;
+}
+
+static void input_restart_after_dialog(Input *in, uint32_t prev_buttons) {
+    in->prev = prev_buttons;
+    in->qh = in->qn = 0;
+    in->nav = 0;
+    in->cross = in->circle = false;
+    in->stickDir = 0;
+    in->stickNextMs = 0;
+    in->stick_y.store(128);
+    in->start();
+}
+
+static void input_reset_after_dialog(Input *in) {
+    OrbisPadData pd;
+    memset(&pd, 0, sizeof(pd));
+    if (in->fd >= 0 && scePadReadState(in->fd, &pd) < 0)
+        memset(&pd, 0, sizeof(pd));
+    input_restart_after_dialog(in, pd.buttons);
+}
 
 static const char NET_TEST_URL[] =
     "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
@@ -527,7 +720,8 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
     if (!mc_options_apply_perf(opt_path, opt_err, sizeof(opt_err)))
         logf("options patch: %s", opt_err);
     mc_launch_spec(acct, version_id, asset_index, cp_str.c_str(),
-                   game_dir, assets_dir, natives_dir, tmp_dir, spec, offline);
+                   game_dir, assets_dir, natives_dir, tmp_dir, spec, offline,
+                   profile->ram_mb, profile->jvm_args);
     if (is_fabric) {
         spec->main_class = fabric_profile.main_class;
         for (int i = 0; i < fabric_profile.n_jvm_args; i++)
@@ -591,6 +785,11 @@ static void stop_all_background_jobs(void) {
     install_stop();
     mc_install_verify_stop();
     fabric_stop();
+    g_shot_job.stop();
+    screenshot_image_clear(&g_shot_pending);
+    screenshot_image_clear(&g_shot_image);
+    g_shot_want[0] = '\0';
+    g_shot_loading = false;
     auth_shutdown();
 }
 
@@ -1042,6 +1241,9 @@ int main(void) {
 
     Page page = P_HOME;
     int sel = 0;
+    int detail_idx = -1;
+    int shot_list_sel = 0;
+    ImePurpose ime_purpose = IME_NONE;
     char status[256] = "D-pad or left stick to move, Cross to select, Circle to go back.";
     bool auto_launch_pending = false;
     bool auto_launch_offline = false;
@@ -1063,6 +1265,7 @@ int main(void) {
             snprintf(status, sizeof(status), "%s", install_view.message);
             if (install_view.phase == INST_DONE) {
                 int old_profile_count = g_profiles.count;
+                profiles_clear_tombstone(&g_profiles, install_view.version_id);
                 bool added = profiles_sync_and_save();
                 if (page == P_PROFILES) {
                     // Keep the Back sentinel selected if installed profiles shifted its index.
@@ -1172,47 +1375,115 @@ int main(void) {
             }
         }
         poll_installed_check(&in, &face, &scene, &ui, status, sizeof(status));
+        poll_screenshot_job();
         bool ime_busy = ime.active();
         if (ime_busy) {
             if (ime.tick()) {
-                if (ime.accepted()) {
-                    char rerr[160] = "";
-                    if (auth_offline_rename(ime.result(), rerr, sizeof(rerr))) {
-                        auth_snapshot(&auth_view);
-                        snprintf(status, sizeof(status), "Offline account renamed to %s",
-                                 auth_view.offline_name);
+                if (ime_purpose == IME_OFFLINE_RENAME) {
+                    if (ime.accepted()) {
+                        char rerr[160] = "";
+                        if (auth_offline_rename(ime.result(), rerr, sizeof(rerr))) {
+                            auth_snapshot(&auth_view);
+                            snprintf(status, sizeof(status), "Offline account renamed to %s",
+                                     auth_view.offline_name);
+                        } else {
+                            snprintf(status, sizeof(status), "Rename failed: %s", rerr);
+                        }
                     } else {
-                        snprintf(status, sizeof(status), "Rename failed: %s", rerr);
+                        snprintf(status, sizeof(status), "Offline rename cancelled.");
                     }
-                } else {
-                    snprintf(status, sizeof(status), "Offline rename cancelled.");
+                    logf("ime: offline rename closed: %s", status);
+                } else if (ime_purpose == IME_PROFILE_RENAME) {
+                    if (!ime.accepted()) {
+                        snprintf(status, sizeof(status), "Profile rename cancelled.");
+                        logf("ime: profile rename cancelled");
+                    } else if (detail_idx >= 0 && detail_idx < g_profiles.count) {
+                        LaunchProfile old_p = g_profiles.items[detail_idx];
+                        ProfileStore next = g_profiles;
+                        char rerr[160] = "";
+                        if (strcmp(old_p.name, ime.result()) == 0) {
+                            snprintf(status, sizeof(status), "Profile name unchanged.");
+                        } else if (!profiles_rename(&next, detail_idx, ime.result(),
+                                                    rerr, sizeof(rerr))) {
+                            snprintf(status, sizeof(status), "Rename failed: %s", rerr);
+                        } else if (!profiles_move_game_dir("/data/tessel", &old_p,
+                                                           &next.items[detail_idx],
+                                                           rerr, sizeof(rerr))) {
+                            snprintf(status, sizeof(status), "Rename failed: %s", rerr);
+                        } else if (!profiles_save(PROFILE_CFG, &next)) {
+                            char berr[160] = "";
+                            profiles_move_game_dir("/data/tessel", &next.items[detail_idx],
+                                                   &old_p, berr, sizeof(berr));
+                            snprintf(status, sizeof(status),
+                                     "Rename failed: could not save launch_profiles.cfg");
+                        } else {
+                            g_profiles = next;
+                            snprintf(status, sizeof(status), "Profile renamed to %s",
+                                     g_profiles.items[detail_idx].name);
+                            logf("profile renamed: %s -> %s (profile %d)", old_p.name,
+                                 g_profiles.items[detail_idx].name, detail_idx);
+                        }
+                        logf("ime: profile rename closed: %s", status);
+                    } else {
+                        snprintf(status, sizeof(status), "Profile rename failed: profile missing");
+                    }
+                } else if (ime_purpose == IME_PROFILE_JVM) {
+                    if (!ime.accepted()) {
+                        snprintf(status, sizeof(status), "Extra JVM options unchanged.");
+                        logf("ime: profile jvm options cancelled");
+                    } else if (detail_idx >= 0 && detail_idx < g_profiles.count) {
+                        char rerr[160] = "";
+                        ProfileStore next = g_profiles;
+                        if (!profiles_set_jvm_args(&next, detail_idx, ime.result(),
+                                                   rerr, sizeof(rerr))) {
+                            snprintf(status, sizeof(status), "JVM options: %s", rerr);
+                        } else if (!profiles_save(PROFILE_CFG, &next)) {
+                            snprintf(status, sizeof(status),
+                                     "JVM options: failed to save launch_profiles.cfg");
+                        } else {
+                            g_profiles = next;
+                            const LaunchProfile &pp = g_profiles.items[detail_idx];
+                            if (pp.jvm_args[0])
+                                snprintf(status, sizeof(status), "JVM options: %s", pp.jvm_args);
+                            else
+                                snprintf(status, sizeof(status), "Extra JVM options cleared.");
+                            logf("profile jvm options: %s", pp.name);
+                        }
+                        logf("ime: profile jvm options closed: %s", status);
+                    } else {
+                        snprintf(status, sizeof(status), "JVM options failed: profile missing");
+                    }
                 }
-                logf("ime: offline rename closed: %s", status);
-                OrbisPadData pd;
-                memset(&pd, 0, sizeof(pd));
-                if (in.fd >= 0 && scePadReadState(in.fd, &pd) < 0)
-                    memset(&pd, 0, sizeof(pd));
-                in.prev = pd.buttons;
-                in.qh = in.qn = 0;
-                in.nav = 0;
-                in.cross = in.circle = false;
-                in.stickDir = 0;
-                in.stickNextMs = 0;
-                in.stick_y.store(128);
-                in.start();
+                ime_purpose = IME_NONE;
+                input_reset_after_dialog(&in);
             }
         } else {
         in.poll();
 
-        const int count = (page == P_VERSIONS)
-            ? (g_version_count > 0 ? g_version_count : 0) + 1
-            : (page == P_PROFILES) ? (g_profiles.count + 1)
-            : PAGE_NITEMS[page];
+        int count = PAGE_NITEMS[page];
+        if (page == P_VERSIONS)
+            count = (g_version_count > 0 ? g_version_count : 0) + 1;
+        else if (page == P_PROFILES)
+            count = g_profiles.count + 1;
+        else if (page == P_SCREENSHOTS)
+            count = g_shots.count + 1;
+        else if (page == P_SCREENSHOT_VIEW)
+            count = g_shots.count > 0 ? g_shots.count : 1;
         char label[128];
         if (in.nav != 0) {
             int nv = in.nav % count;
             sel = (sel + nv + count) % count;
             logf("select %s", item_label(page, sel, label, sizeof(label)));
+            if (page == P_SCREENSHOTS) {
+                shot_list_sel = sel;
+                if (sel >= 0 && sel < g_shots.count)
+                    screenshot_select(g_shots.names[sel]);
+                else
+                    screenshot_select(NULL);
+            } else if (page == P_SCREENSHOT_VIEW && g_shots.count > 0) {
+                if (sel >= 0 && sel < g_shots.count)
+                    screenshot_select(g_shots.names[sel]);
+            }
         }
         if (in.circle && page != P_HOME) {
             if (page == P_ACCOUNTS) auth_cancel();
@@ -1220,6 +1491,23 @@ int main(void) {
                 page = P_SETTINGS;
                 sel = 1;
                 logf("back to settings");
+            } else if (page == P_PROFILE_DETAIL) {
+                page = P_PROFILES;
+                sel = (detail_idx >= 0 && detail_idx < g_profiles.count) ? detail_idx : 0;
+                logf("back to profiles");
+            } else if (page == P_PROFILE_DELETE) {
+                page = P_PROFILE_DETAIL;
+                sel = 4;
+                logf("delete cancelled");
+            } else if (page == P_SCREENSHOTS) {
+                screenshot_leave_page();
+                page = P_PROFILE_DETAIL;
+                sel = 5;
+                logf("back to profile");
+            } else if (page == P_SCREENSHOT_VIEW) {
+                shot_list_sel = sel;
+                page = P_SCREENSHOTS;
+                logf("back to screenshots");
             } else {
                 page = P_HOME;
                 sel = 0;
@@ -1242,21 +1530,141 @@ int main(void) {
             }
             if (page == P_PROFILES) {
                 if (sel >= 0 && sel < g_profiles.count) {
-                    if (profiles_set_active(&g_profiles, sel) &&
-                        profiles_save(PROFILE_CFG, &g_profiles)) {
-                        const LaunchProfile *pp = &g_profiles.items[sel];
-                        logf("profile active: %s -> version %s", pp->name, pp->version);
-                        snprintf(status, sizeof(status),
-                                 "Active profile: %s (Minecraft %s)", pp->name, pp->version);
-                    } else {
-                        snprintf(status, sizeof(status),
-                                 "Failed to save launch_profiles.cfg");
-                    }
+                    detail_idx = sel;
+                    page = P_PROFILE_DETAIL;
+                    sel = 0;
+                    logf("profile options: %s", g_profiles.items[detail_idx].name);
+                    snprintf(status, sizeof(status), "Profile options: %s",
+                             g_profiles.items[detail_idx].name);
                 } else {
                     page = P_HOME;
                     sel = 0;
                     logf("back to home");
                 }
+                goto drawn;
+            }
+            if (page == P_PROFILE_DETAIL) {
+                if (detail_idx < 0 || detail_idx >= g_profiles.count) {
+                    page = P_PROFILES;
+                    sel = 0;
+                    goto drawn;
+                }
+                LaunchProfile &pp = g_profiles.items[detail_idx];
+                if (sel == 0) {
+                    ProfileStore next = g_profiles;
+                    if (profiles_set_active(&next, detail_idx) &&
+                        profiles_save(PROFILE_CFG, &next)) {
+                        g_profiles = next;
+                        logf("profile active: %s -> version %s", pp.name, pp.version);
+                        snprintf(status, sizeof(status),
+                                 "Active profile: %s (Minecraft %s)", pp.name, pp.version);
+                    } else {
+                        snprintf(status, sizeof(status),
+                                 "Failed to save launch_profiles.cfg");
+                    }
+                } else if (sel == 1) {
+                    int nv = next_ram_preset(pp.ram_mb);
+                    ProfileStore next = g_profiles;
+                    if (profiles_set_ram(&next, detail_idx, nv) &&
+                        profiles_save(PROFILE_CFG, &next)) {
+                        g_profiles = next;
+                        snprintf(status, sizeof(status), "Profile memory: %d MB", nv);
+                        logf("profile ram: %s -> %d MB", pp.name, nv);
+                    } else {
+                        snprintf(status, sizeof(status),
+                                 "Failed to save profile memory setting");
+                    }
+                } else if (sel == 2 || sel == 3) {
+                    bool is_rename = (sel == 3);
+                    uint32_t prev_buttons = input_stop_for_ime(&in);
+                    const char *cur = is_rename ? pp.name : pp.jvm_args;
+                    logf("ime: opening profile %s dialog (profile=%s)",
+                         is_rename ? "rename" : "jvm options", pp.name);
+                    char shown[128];
+                    snprintf(shown, sizeof(shown), "%s", cur);
+                    bool opened;
+                    if (is_rename) {
+                        opened = ime.open("Profile name",
+                                          "Profile name (same name on disk moves)", shown,
+                                          PROFILE_NAME_MAX - 1, uid);
+                    } else {
+                        opened = ime.open("Extra JVM options",
+                                          "Space-separated -XX options; empty = none", shown,
+                                          PROFILE_JVM_ARGS_MAX - 1, uid);
+                    }
+                    if (!opened) {
+                        snprintf(status, sizeof(status),
+                                 is_rename ? "Rename failed: could not open keyboard dialog"
+                                           : "JVM options failed: could not open keyboard dialog");
+                        input_restart_after_dialog(&in, prev_buttons);
+                    } else {
+                        ime_purpose = is_rename ? IME_PROFILE_RENAME : IME_PROFILE_JVM;
+                    }
+                } else if (sel == 4) {
+                    page = P_PROFILE_DELETE;
+                    sel = 0;
+                    logf("profile delete confirm: %s", pp.name);
+                } else if (sel == 5) {
+                    screenshot_open_profile(&pp, &sel);
+                    shot_list_sel = sel;
+                    page = P_SCREENSHOTS;
+                    snprintf(status, sizeof(status), "Screenshots: %d found",
+                             g_shots.count);
+                } else {
+                    page = P_PROFILES;
+                    sel = detail_idx;
+                }
+                goto drawn;
+            }
+            if (page == P_PROFILE_DELETE) {
+                if (detail_idx < 0 || detail_idx >= g_profiles.count) {
+                    page = P_PROFILES;
+                    sel = 0;
+                    goto drawn;
+                }
+                if (sel == 0) {
+                    char dname[PROFILE_NAME_MAX];
+                    snprintf(dname, sizeof(dname), "%s", g_profiles.items[detail_idx].name);
+                    ProfileStore next = g_profiles;
+                    if (!profiles_remove(&next, detail_idx)) {
+                        snprintf(status, sizeof(status),
+                                 "Cannot delete the last profile.");
+                    } else if (!profiles_save(PROFILE_CFG, &next)) {
+                        snprintf(status, sizeof(status),
+                                 "Delete failed: could not save launch_profiles.cfg");
+                    } else {
+                        g_profiles = next;
+                        int ai = g_profiles.active;
+                        if (ai < 0 || ai >= g_profiles.count) ai = 0;
+                        detail_idx = ai;
+                        page = P_PROFILES;
+                        sel = ai;
+                        logf("profile deleted: %s (game folder kept)", dname);
+                        snprintf(status, sizeof(status),
+                                 "Deleted profile %s; game folder kept", dname);
+                    }
+                } else {
+                    page = P_PROFILE_DETAIL;
+                    sel = 4;
+                }
+                goto drawn;
+            }
+            if (page == P_SCREENSHOTS) {
+                if (sel >= 0 && sel < g_shots.count) {
+                    shot_list_sel = sel;
+                    page = P_SCREENSHOT_VIEW;
+                    sel = shot_list_sel;
+                    logf("screenshot view: %s", g_shots.names[sel]);
+                } else {
+                    screenshot_leave_page();
+                    page = P_PROFILE_DETAIL;
+                    sel = 5;
+                }
+                goto drawn;
+            }
+            if (page == P_SCREENSHOT_VIEW) {
+                shot_list_sel = sel;
+                page = P_SCREENSHOTS;
                 goto drawn;
             }
             Action a = (page == P_VERSIONS) ? A_BACK : PAGE_ITEMS[page][sel].action;
@@ -1287,21 +1695,7 @@ int main(void) {
                 goto drawn;
             } else switch (a) {
                 case A_RENAME_OFFLINE: {
-                    in.stop();
-                    OrbisPadData pd;
-                    memset(&pd, 0, sizeof(pd));
-                    if (in.fd >= 0) {
-                        for (int tries = 0; tries < 120; tries++) {
-                            if (scePadReadState(in.fd, &pd) < 0) {
-                                memset(&pd, 0, sizeof(pd));
-                                break;
-                            }
-                            uint32_t mask = ORBIS_PAD_BUTTON_CROSS | ORBIS_PAD_BUTTON_CIRCLE |
-                                            ORBIS_PAD_BUTTON_UP | ORBIS_PAD_BUTTON_DOWN;
-                            if ((pd.buttons & mask) == 0) break;
-                            sceKernelUsleep(10000);
-                        }
-                    }
+                    uint32_t prev_buttons = input_stop_for_ime(&in);
                     auth_snapshot(&auth_view);
                     const char *cur = auth_view.offline_name[0]
                         ? auth_view.offline_name : "OfflinePlayer";
@@ -1310,12 +1704,9 @@ int main(void) {
                                   "1-16 letters, numbers or _", cur, 16, uid)) {
                         snprintf(status, sizeof(status),
                                  "Rename failed: could not open keyboard dialog");
-                        in.prev = pd.buttons;
-                        in.qh = in.qn = 0;
-                        in.stickDir = 0;
-                        in.stickNextMs = 0;
-                        in.stick_y.store(128);
-                        in.start();
+                        input_restart_after_dialog(&in, prev_buttons);
+                    } else {
+                        ime_purpose = IME_OFFLINE_RENAME;
                     }
                     break;
                 }
@@ -1428,6 +1819,18 @@ drawn:
         model.profiles = &g_profiles;
         model.diagnostics = &diagnostics;
         model.fabric = &fabric_view;
+        model.profile_index = detail_idx;
+        model.screenshots = &g_shots;
+        model.screenshot_index = sel;
+        model.screenshot_name =
+            (sel >= 0 && sel < g_shots.count &&
+             (page == P_SCREENSHOTS || page == P_SCREENSHOT_VIEW))
+                ? g_shots.names[sel] : "";
+        model.screenshot_rgba = g_shot_image.rgba;
+        model.screenshot_w = g_shot_image.width;
+        model.screenshot_h = g_shot_image.height;
+        model.screenshot_loading = g_shot_loading;
+        model.screenshot_msg = g_shot_msg;
         ui.draw_dynamic(model);
 
         scene->SubmitFlip(frameID);

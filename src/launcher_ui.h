@@ -22,6 +22,7 @@
 #include "profiles.h"
 #include "diagnostics.h"
 #include "fabric.h"
+#include "screenshots.h"
 
 #ifndef TESSEL_VERSION
 #define TESSEL_VERSION "1.09"
@@ -31,12 +32,19 @@
 // Shared menu model (used by main.cpp for navigation and logging).
 // ---------------------------------------------------------------------------
 
-enum Page { P_HOME, P_ACCOUNTS, P_VERSIONS, P_PROFILES, P_SETTINGS, P_CONTROLS, P_COUNT };
+enum Page {
+    P_HOME, P_ACCOUNTS, P_VERSIONS, P_PROFILES, P_PROFILE_DETAIL,
+    P_PROFILE_DELETE, P_SCREENSHOTS, P_SCREENSHOT_VIEW, P_SETTINGS, P_CONTROLS,
+    P_COUNT
+};
 
 enum Action {
     A_PLAY, A_OFFLINE, A_OPEN_PROFILES, A_OPEN_ACCOUNTS, A_OPEN_VERSIONS,
     A_OPEN_SETTINGS, A_OPEN_CONTROLS, A_BACK, A_SIGNIN, A_NETTEST, A_CONTROL_CYCLE,
-    A_RENAME_OFFLINE, A_DIAG_CYCLE, A_REPORT_BUG, A_INSTALL_FABRIC
+    A_RENAME_OFFLINE, A_DIAG_CYCLE, A_REPORT_BUG, A_INSTALL_FABRIC,
+    A_PROFILE_SET_ACTIVE, A_PROFILE_RAM_CYCLE, A_PROFILE_JVM_EDIT,
+    A_PROFILE_RENAME, A_PROFILE_DELETE, A_PROFILE_SCREENSHOTS,
+    A_DELETE_CONFIRM, A_SCREENSHOT_VIEW
 };
 
 static const char BUG_REPORT_URL[] =
@@ -63,6 +71,22 @@ static const Item VERSION_ITEMS[] = {
 static const Item PROFILE_ITEMS[] = {
     {"Back", A_BACK},
 };
+static const Item PROFILE_DETAIL_ITEMS[] = {
+    {"Set active profile", A_PROFILE_SET_ACTIVE},
+    {"Memory (RAM)", A_PROFILE_RAM_CYCLE},
+    {"Extra JVM options", A_PROFILE_JVM_EDIT},
+    {"Rename profile", A_PROFILE_RENAME},
+    {"Delete profile", A_PROFILE_DELETE},
+    {"Screenshots", A_PROFILE_SCREENSHOTS},
+    {"Back", A_BACK},
+};
+static const Item PROFILE_DELETE_ITEMS[] = {
+    {"Delete profile (keep game folder)", A_DELETE_CONFIRM},
+    {"Cancel", A_BACK},
+};
+static const Item SCREENSHOT_ITEMS[] = {
+    {"Back", A_BACK},
+};
 static const Item SETTING_ITEMS[] = {
     {"Test network (Mojang manifest)", A_NETTEST},
     {"Controls", A_OPEN_CONTROLS},
@@ -81,9 +105,16 @@ static const Item CONTROL_ITEMS[] = {
     {"Back", A_BACK},
 };
 
-static const Item *PAGE_ITEMS[P_COUNT] = {HOME_ITEMS, ACCOUNT_ITEMS, VERSION_ITEMS, PROFILE_ITEMS, SETTING_ITEMS, CONTROL_ITEMS};
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 6, 7};
-static const char *PAGE_TITLE[P_COUNT] = {"Home", "Accounts", "Versions", "Profiles", "Settings", "Controls"};
+static const Item *PAGE_ITEMS[P_COUNT] = {
+    HOME_ITEMS, ACCOUNT_ITEMS, VERSION_ITEMS, PROFILE_ITEMS,
+    PROFILE_DETAIL_ITEMS, PROFILE_DELETE_ITEMS, SCREENSHOT_ITEMS,
+    SCREENSHOT_ITEMS, SETTING_ITEMS, CONTROL_ITEMS
+};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 7, 2, 1, 1, 6, 7};
+static const char *PAGE_TITLE[P_COUNT] = {
+    "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
+    "Screenshots", "Screenshot", "Settings", "Controls"
+};
 
 struct UiModel {
     Page page;
@@ -100,6 +131,17 @@ struct UiModel {
     const ProfileStore *profiles;
     const DiagnosticsSettings *diagnostics;
     const FabricStatus *fabric;
+    // Selected profile for detail/delete/screenshots pages and screenshot
+    // viewer state (image pointer is owned by main.cpp).
+    int profile_index;
+    const ScreenshotList *screenshots;
+    int screenshot_index;
+    const char *screenshot_name;
+    const unsigned char *screenshot_rgba;
+    int screenshot_w;
+    int screenshot_h;
+    bool screenshot_loading;
+    const char *screenshot_msg;
 };
 
 // ---------------------------------------------------------------------------
@@ -688,6 +730,14 @@ private:
         case A_DIAG_CYCLE: return IC_SLIDERS;
         case A_REPORT_BUG: return IC_SIGNIN;
         case A_INSTALL_FABRIC: return IC_LAYERS;
+        case A_PROFILE_SET_ACTIVE: return IC_PLAY;
+        case A_PROFILE_RAM_CYCLE: return IC_SLIDERS;
+        case A_PROFILE_JVM_EDIT: return IC_SLIDERS;
+        case A_PROFILE_RENAME: return IC_USER;
+        case A_PROFILE_DELETE: return IC_BACK;
+        case A_PROFILE_SCREENSHOTS: return IC_LAYERS;
+        case A_DELETE_CONFIRM: return IC_BACK;
+        case A_SCREENSHOT_VIEW: return IC_PLAY;
         default: return IC_PLAY;
         }
     }
@@ -939,6 +989,83 @@ private:
         text_fit(info, LEFT_X + 4, 906, 18, dim(), LIST_W);
     }
 
+    void draw_profile_detail_list(const UiModel &m) {
+        const LaunchProfile *p = m.profiles && m.profile_index >= 0 &&
+                                 m.profile_index < m.profiles->count
+                                     ? &m.profiles->items[m.profile_index] : NULL;
+        int count = PAGE_NITEMS[P_PROFILE_DETAIL];
+        int y0 = 292, rh = 76, gap = 10;
+        for (int i = 0; i < count; i++) {
+            char dyn[200];
+            const char *lbl = PAGE_DETAIL_LABEL(i, p, dyn, sizeof(dyn));
+            draw_menu_row(LEFT_X, y0 + i * (rh + gap), LEFT_W, rh, lbl,
+                          icon_for_action(PROFILE_DETAIL_ITEMS[i].action),
+                          i == m.sel);
+        }
+    }
+
+    static const char *PAGE_DETAIL_LABEL(int i, const LaunchProfile *p,
+                                         char *buf, size_t sz) {
+        if (i == 1 && p) {
+            snprintf(buf, sz, "Memory (RAM): %d MB", p->ram_mb);
+            return buf;
+        }
+        if (i == 2 && p) {
+            snprintf(buf, sz, "Extra JVM options: %s",
+                     p->jvm_args[0] ? p->jvm_args : "none");
+            return buf;
+        }
+        return PROFILE_DETAIL_ITEMS[i].label;
+    }
+
+    void draw_screenshot_list(const UiModel &m) {
+        int sc = m.screenshots ? m.screenshots->count : 0;
+        if (sc < 0) sc = 0;
+        if (sc > MAX_SCREENSHOTS) sc = MAX_SCREENSHOTS;
+        int count = sc + 1;
+        int visible = visible_version_rows();
+        int first = 0;
+        if (count > visible) {
+            first = m.sel - visible / 2;
+            if (first < 0) first = 0;
+            if (first > count - visible) first = count - visible;
+        }
+        int y0 = 284, rh = 76, gap = 10;
+        for (int r = 0; r < visible && first + r < count; r++) {
+            int i = first + r;
+            int y = y0 + r * (rh + gap);
+            bool selected = (i == m.sel);
+            row_surface(LEFT_X, y, LIST_W, rh, selected);
+            int cy = y + rh / 2;
+            if (i < sc) {
+                icon(IC_LAYERS, LEFT_X + 26, cy - 14, 28,
+                     selected ? text() : c(150, 174, 212));
+                text_fit_vc(m.screenshots->names[i], LEFT_X + 26 + 28 + 20,
+                            cy, 21, selected ? text() : text_soft(),
+                            LIST_W - 26 - 28 - 20 - 18);
+            } else {
+                icon(IC_BACK, LEFT_X + 26, cy - 14, 28,
+                     selected ? text() : c(150, 174, 212));
+                text_vc("Back", LEFT_X + 26 + 28 + 20, cy, 24,
+                        selected ? text() : text_soft());
+            }
+        }
+        if (count > visible) {
+            int track_x = LEFT_X + LIST_W + 12;
+            int track_y = y0;
+            int track_h = visible * rh + (visible - 1) * gap;
+            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            int thumb_h = track_h * visible / count;
+            if (thumb_h < 52) thumb_h = 52;
+            int range = count - visible;
+            int thumb_y = track_y + (range > 0 ? (track_h - thumb_h) * first / range : 0);
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+        }
+        char info[96];
+        snprintf(info, sizeof(info), "%d screenshot%s", sc, sc == 1 ? "" : "s");
+        text(info, LEFT_X + 4, 906, 18, dim());
+    }
+
     void draw_left_column(const UiModel &m) {
         text(PAGE_TITLE[m.page], LEFT_X, 212, 46, text());
 
@@ -954,6 +1081,19 @@ private:
             const LaunchProfile *ap = profiles_active(m.profiles);
             if (ap) snprintf(sub, sizeof(sub), "Active profile: %s (Minecraft %s).", ap->name, ap->version);
             else snprintf(sub, sizeof(sub), "Choose what Play launches.");
+        } else if (m.page == P_PROFILE_DETAIL) {
+            const LaunchProfile *p = m.profiles && m.profile_index >= 0 &&
+                                     m.profile_index < m.profiles->count
+                                         ? &m.profiles->items[m.profile_index] : NULL;
+            if (p) snprintf(sub, sizeof(sub), "%s - Minecraft %s.", p->name, p->version);
+            else snprintf(sub, sizeof(sub), "Profile settings.");
+        } else if (m.page == P_PROFILE_DELETE) {
+            snprintf(sub, sizeof(sub), "Confirm profile removal.");
+        } else if (m.page == P_SCREENSHOTS) {
+            int sc = m.screenshots ? m.screenshots->count : 0;
+            snprintf(sub, sizeof(sub), "%d screenshots in this profile.", sc);
+        } else if (m.page == P_SCREENSHOT_VIEW) {
+            snprintf(sub, sizeof(sub), "Screenshot viewer.");
         } else snprintf(sub, sizeof(sub), "Network and launcher information.");
         text_fit(sub, LEFT_X, 252, 20, dim(), LEFT_W);
 
@@ -965,6 +1105,15 @@ private:
             draw_profile_list(m);
             return;
         }
+        if (m.page == P_PROFILE_DETAIL) {
+            draw_profile_detail_list(m);
+            return;
+        }
+        if (m.page == P_SCREENSHOTS) {
+            draw_screenshot_list(m);
+            return;
+        }
+        if (m.page == P_SCREENSHOT_VIEW) return;
 
         int count = PAGE_NITEMS[m.page];
         int y0 = 292, rh = 88, gap = 12;
@@ -1606,10 +1755,10 @@ private:
             } else {
                 panel(ix, PANEL_Y + 456, 1000, 92, 18, c(11, 23, 46), blue(), 2);
                 fill_circle(ix + 30, PANEL_Y + 502, 5, blue_hi());
-                text("Press Cross to make this the active profile.", ix + 52,
+                text("Press Cross to open this profile's options.", ix + 52,
                      PANEL_Y + 511, 21, text_soft());
                 glyph_cross(ix + 15, PANEL_Y + 624, 15, blue_hi());
-                text_vc("Cross  Set active profile", ix + 42, PANEL_Y + 624, 21,
+                text_vc("Cross  Open profile options", ix + 42, PANEL_Y + 624, 21,
                         c(126, 188, 255));
             }
         } else {
@@ -1623,7 +1772,7 @@ private:
                 text("Active profile", ix + 56, PANEL_Y + 202, 18, dim());
                 text_fit(line, ix + 56, PANEL_Y + 238, 26, text(), 900);
             }
-            text("Choose a profile on the left and press Cross to make it active.", ix,
+            text("Choose a profile on the left and press Cross to open its options.", ix,
                  PANEL_Y + 328, 22, dim());
             text("Play and Play Offline launch the active profile's version.", ix,
                  PANEL_Y + 360, 22, dim());
@@ -1633,6 +1782,209 @@ private:
                  PANEL_Y + 456, 20, dim());
             text("Profiles are saved in /data/tessel/launch_profiles.cfg.", ix,
                  PANEL_Y + 528, 20, dim());
+        }
+    }
+
+    void draw_profile_detail(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const ProfileStore *ps = m.profiles;
+        if (!ps || m.profile_index < 0 || m.profile_index >= ps->count) {
+            text("Profile unavailable", ix, PANEL_Y + 96, 42, text());
+            return;
+        }
+        const LaunchProfile &p = ps->items[m.profile_index];
+        bool is_active = (m.profile_index == ps->active);
+        text_fit(p.name, ix, PANEL_Y + 96, 42, text(), 1000);
+        if (is_active) {
+            fill_circle(ix + 8, PANEL_Y + 140, 6, green());
+            text("Active profile", ix + 26, PANEL_Y + 148, 21, green());
+        } else {
+            fill_circle(ix + 8, PANEL_Y + 140, 6, muted());
+            text("Inactive profile", ix + 26, PANEL_Y + 148, 21, dim());
+        }
+        rect(ix, PANEL_Y + 176, 1000, 1, c(34, 52, 84));
+
+        char gd[256];
+        if (!profiles_game_dir(&p, gd, sizeof(gd))) snprintf(gd, sizeof(gd), "/data/tessel/game");
+        text("Minecraft version", ix, PANEL_Y + 214, 18, dim());
+        text_fit(p.version, ix, PANEL_Y + 252, 28, text(), 300);
+        int c2 = ix + 360;
+        text("Loader", c2, PANEL_Y + 214, 18, dim());
+        char ldr[128];
+        if (profiles_is_fabric(&p))
+            snprintf(ldr, sizeof(ldr), "Fabric %s", p.fabric_loader);
+        else
+            snprintf(ldr, sizeof(ldr), "Vanilla");
+        text_fit(ldr, c2, PANEL_Y + 252, 28, text(), 640);
+        text("Game folder", ix, PANEL_Y + 294, 18, dim());
+        text_fit(gd, ix, PANEL_Y + 330, 22, text(), 1000);
+
+        if (profiles_is_fabric(&p)) {
+            char mods[320];
+            snprintf(mods, sizeof(mods), "%s/mods", gd);
+            text("Mods folder", ix, PANEL_Y + 368, 18, dim());
+            text_fit(mods, ix, PANEL_Y + 402, 20, text_soft(), 1000);
+        } else {
+            text("Saves, options.txt, screenshots and logs stay in this folder.", ix,
+                 PANEL_Y + 382, 20, dim());
+        }
+        rect(ix, PANEL_Y + 426, 1000, 1, c(34, 52, 84));
+
+        text("Memory (RAM)", ix, PANEL_Y + 464, 18, dim());
+        char ramtxt[64];
+        snprintf(ramtxt, sizeof(ramtxt), "%d MB%s", p.ram_mb,
+                 p.ram_mb == PROFILE_RAM_DEFAULT ? " (default)" : "");
+        text(ramtxt, ix, PANEL_Y + 502, 28, blue_hi());
+        int c3 = ix + 320;
+        text("Extra JVM options", c3, PANEL_Y + 464, 18, dim());
+        text_fit(p.jvm_args[0] ? p.jvm_args : "None", c3, PANEL_Y + 502, 24,
+                 text(), 660);
+
+        const char *hint = "Cross  Select option";
+        if (m.sel == 0) hint = is_active ? "Already active - Cross still selects"
+                                        : "Cross  Make this the active profile";
+        else if (m.sel == 1) hint = "Cross  Cycle RAM (512-1536 MB)";
+        else if (m.sel == 2) hint = "Cross  Edit extra JVM options (IME)";
+        else if (m.sel == 3) hint = "Cross  Rename profile (IME)";
+        else if (m.sel == 4) hint = "Cross  Delete profile (asks to confirm)";
+        else if (m.sel == 5) hint = "Cross  Open screenshots";
+        else if (m.sel == 6) hint = "Cross  Back to profiles";
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
+    }
+
+    void draw_profile_delete(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const ProfileStore *ps = m.profiles;
+        if (!ps || m.profile_index < 0 || m.profile_index >= ps->count) {
+            text("Profile unavailable", ix, PANEL_Y + 96, 42, text());
+            return;
+        }
+        const LaunchProfile &p = ps->items[m.profile_index];
+        text("Delete profile?", ix, PANEL_Y + 96, 42, text());
+        panel(ix, PANEL_Y + 150, 1000, 96, 18, c(36, 18, 26), c(120, 54, 66), 1);
+        fill_circle(ix + 30, PANEL_Y + 198, 6, red());
+        text_fit(p.name, ix + 54, PANEL_Y + 210, 30, text(), 900);
+        text("This removes the profile from launch_profiles.cfg.", ix,
+             PANEL_Y + 296, 24, dim());
+        text("Saves, worlds, mods and screenshots stay on disk in:", ix,
+             PANEL_Y + 338, 22, dim());
+        char gd[256];
+        if (!profiles_game_dir(&p, gd, sizeof(gd))) snprintf(gd, sizeof(gd), "/data/tessel/game");
+        text_fit(gd, ix, PANEL_Y + 384, 22, text_soft(), 1000);
+        text("A deleted installed-version profile will not be auto-added again.", ix,
+             PANEL_Y + 446, 20, dim());
+        const char *hint = m.sel == 0 ? "Cross  Delete profile (game folder kept)"
+                                      : "Cross  Cancel";
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
+    }
+
+    void draw_screenshots(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const ScreenshotList *sl = m.screenshots;
+        int sc = sl ? sl->count : 0;
+        if (sc < 0) sc = 0;
+        if (sc > MAX_SCREENSHOTS) sc = MAX_SCREENSHOTS;
+        if (sc == 0) {
+            text("Screenshots", ix, PANEL_Y + 96, 42, text());
+            text("No screenshots yet.", ix, PANEL_Y + 190, 30, text());
+            char gd[256];
+            const LaunchProfile *p = m.profiles && m.profile_index >= 0 &&
+                                     m.profile_index < m.profiles->count
+                                         ? &m.profiles->items[m.profile_index] : NULL;
+            if (!p || !profiles_game_dir(p, gd, sizeof(gd)))
+                snprintf(gd, sizeof(gd), "/data/tessel/game");
+            char dir[360];
+            snprintf(dir, sizeof(dir), "%s/screenshots", gd);
+            text("Use the in-game screenshot key to save a PNG here:", ix,
+                 PANEL_Y + 254, 22, dim());
+            panel(ix, PANEL_Y + 292, 1000, 72, 16, c(12, 24, 44), c(38, 62, 104), 1);
+            text_fit(dir, ix + 26, PANEL_Y + 336, 23, text_soft(), 948);
+            glyph_circle(ix + 15, PANEL_Y + 440, 15, red());
+            text_vc("Circle  Back", ix + 42, PANEL_Y + 440, 21, c(126, 188, 255));
+            return;
+        }
+        // Left column already shows the list; right panel displays selected
+        // preview with aspect-fit letterboxing.
+        if (m.sel < 0 || m.sel >= sc) {
+            text("Screenshots", ix, PANEL_Y + 96, 42, text());
+            const LaunchProfile *p = m.profiles && m.profile_index >= 0 &&
+                                     m.profile_index < m.profiles->count
+                                         ? &m.profiles->items[m.profile_index] : NULL;
+            char gd[256];
+            if (!p || !profiles_game_dir(p, gd, sizeof(gd)))
+                snprintf(gd, sizeof(gd), "/data/tessel/game");
+            char dir[360];
+            snprintf(dir, sizeof(dir), "%s/screenshots", gd);
+            text("%d screenshots available.", ix, PANEL_Y + 180, 24, dim());
+            text("Choose a screenshot on the left to preview it, or press Cross to view it fullscreen.",
+                 ix, PANEL_Y + 250, 21, dim());
+            panel(ix, PANEL_Y + 316, 1000, 72, 16, c(12, 24, 44), c(38, 62, 104), 1);
+            text_fit(dir, ix + 26, PANEL_Y + 360, 23, text_soft(), 948);
+            return;
+        }
+        const char *name = sl->names[m.sel];
+        int bx = ix, by = PANEL_Y + 70, bw = 1000, bh = 480;
+        panel(bx, by, bw, bh, 16, c(6, 12, 24), c(34, 52, 84), 1);
+        if (m.screenshot_loading) {
+            text_center("Loading screenshot...", bx + bw / 2, by + bh / 2 + 8, 26, text_soft());
+        } else if (m.screenshot_rgba && m.screenshot_w > 0 && m.screenshot_h > 0) {
+            int dx, dy, dw, dh;
+            screenshot_fit(m.screenshot_w, m.screenshot_h, bx + 8, by + 8,
+                           bw - 16, bh - 16, &dx, &dy, &dw, &dh);
+            if (dw > 0 && dh > 0) {
+                rect(dx - 2, dy - 2, dw + 4, dh + 4, c(34, 52, 84));
+                tessel_blit_rgba_scaled(s, m.screenshot_rgba,
+                                        m.screenshot_w, m.screenshot_h,
+                                        dx, dy, dw, dh);
+            }
+        } else {
+            text_center(m.screenshot_msg && m.screenshot_msg[0]
+                            ? m.screenshot_msg : "Preview unavailable",
+                        bx + bw / 2, by + bh / 2 + 8, 24, red());
+        }
+        text_fit(name, ix, PANEL_Y + 556, 20, text_soft(), 720);
+        char counttxt[64];
+        snprintf(counttxt, sizeof(counttxt), "%d of %d", m.sel + 1, sc);
+        text_right(counttxt, ix + 1000, PANEL_Y + 556, 18, dim());
+        if (m.screenshot_rgba && m.screenshot_w > 0 && m.screenshot_h > 0) {
+            char dims[64];
+            snprintf(dims, sizeof(dims), "%dx%d", m.screenshot_w, m.screenshot_h);
+            text(dims, ix, PANEL_Y + 592, 18, dim());
+        }
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
+        text_vc("Cross  View fullscreen", ix + 42, PANEL_Y + 656, 20, c(126, 188, 255));
+    }
+
+    void draw_screenshot_view(const UiModel &m) {
+        const ScreenshotList *sl = m.screenshots;
+        int sc = sl ? sl->count : 0;
+        if (sc < 0) sc = 0;
+        if (sc > MAX_SCREENSHOTS) sc = MAX_SCREENSHOTS;
+        draw_backdrop();
+        if (m.screenshot_rgba && m.screenshot_w > 0 && m.screenshot_h > 0) {
+            int dx, dy, dw, dh;
+            screenshot_fit(m.screenshot_w, m.screenshot_h, 0, 84, UI_W, FOOTER_Y - 96,
+                           &dx, &dy, &dw, &dh);
+            if (dw > 0 && dh > 0)
+                tessel_blit_rgba_scaled(s, m.screenshot_rgba,
+                                        m.screenshot_w, m.screenshot_h,
+                                        dx, dy, dw, dh);
+        } else {
+            const char *msg = m.screenshot_loading ? "Loading screenshot..."
+                                                  : (m.screenshot_msg && m.screenshot_msg[0]
+                                                         ? m.screenshot_msg : "Preview unavailable");
+            text_center(msg, UI_W / 2, UI_H / 2, 30, text_soft());
+        }
+        panel(LEFT_X, 20, FOOTER_W, 52, 16, surface_lo(), border(), 1);
+        text_fit(m.screenshot_name ? m.screenshot_name : "Screenshot",
+                 LEFT_X + 28, 54, 22, text(), 1250);
+        if (sc > 0 && m.screenshot_index >= 0 && m.screenshot_index < sc) {
+            char counttxt[64];
+            snprintf(counttxt, sizeof(counttxt), "%d of %d",
+                     m.screenshot_index + 1, sc);
+            text_right(counttxt, LEFT_X + FOOTER_W - 28, 54, 20, dim());
         }
     }
 
@@ -1681,7 +2033,8 @@ private:
         Hint hints[3];
         int nh = 0;
         hints[nh].label = "Navigate"; hints[nh].kind = 0; nh++;
-        hints[nh].label = "Select"; hints[nh].kind = 1; nh++;
+        hints[nh].label = (m.page == P_SCREENSHOT_VIEW) ? "List" : "Select";
+        hints[nh].kind = 1; nh++;
         if (m.page != P_HOME) { hints[nh].label = "Back"; hints[nh].kind = 2; nh++; }
 
         int right = LEFT_X + FOOTER_W - 36;
@@ -1730,6 +2083,9 @@ private:
         case P_ACCOUNTS: draw_accounts(m); break;
         case P_VERSIONS: draw_versions(m); break;
         case P_PROFILES: draw_profiles(m); break;
+        case P_PROFILE_DETAIL: draw_profile_detail(m); break;
+        case P_PROFILE_DELETE: draw_profile_delete(m); break;
+        case P_SCREENSHOTS: draw_screenshots(m); break;
         case P_SETTINGS: draw_settings(m); break;
         case P_CONTROLS: draw_controls(m); break;
         default: break;
@@ -1738,6 +2094,11 @@ private:
 };
 
 inline void LauncherUI::draw_dynamic(const UiModel &m) {
+    if (m.page == P_SCREENSHOT_VIEW) {
+        draw_screenshot_view(m);
+        draw_footer(m);
+        return;
+    }
     // The left column sits directly on the backdrop and changes per page, so
     // repaint its backdrop slice; the header pill and panels are opaque.
     draw_backdrop_region(LEFT_X - 16, 160, LEFT_W + 48, FOOTER_Y - 160);

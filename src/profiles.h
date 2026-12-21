@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stddef.h>
+#include "profile_jvm.h"
 
 // Launch profiles: each profile is a name tied to one Minecraft version.
 // Persisted to /data/tessel/launch_profiles.cfg and used by Play / Play Offline.
@@ -9,18 +10,29 @@
 #define PROFILE_VERSION_MAX 64
 #define PROFILE_LOADER_MAX 16
 #define PROFILE_FABRIC_LOADER_MAX 32
+#define PROFILE_RAM_MIN 512
+#define PROFILE_RAM_MAX 1536
+#define PROFILE_RAM_DEFAULT 768
+#define PROFILE_JVM_ARGS_MAX TESSEL_JVM_ARGS_MAX
+#define MAX_PROFILE_TOMBSTONES 64
 
 struct LaunchProfile {
     char name[PROFILE_NAME_MAX];
     char version[PROFILE_VERSION_MAX];
     char loader[PROFILE_LOADER_MAX];               // "vanilla" or "fabric"
     char fabric_loader[PROFILE_FABRIC_LOADER_MAX]; // Fabric Loader version
+    int ram_mb;                                    // 512..1536, default 768
+    char jvm_args[PROFILE_JVM_ARGS_MAX];           // validated extra JVM options
 };
 
 struct ProfileStore {
     LaunchProfile items[MAX_LAUNCH_PROFILES];
     int count;
     int active; // index into items, or -1 when empty
+    // Auto-sync tombstones: installed versions whose generated profile was
+    // explicitly deleted and should not silently reappear.
+    char tombstones[MAX_PROFILE_TOMBSTONES][PROFILE_VERSION_MAX];
+    int tombstone_count;
 };
 
 void profiles_defaults(ProfileStore *s);
@@ -50,3 +62,25 @@ bool profiles_sync_installed(ProfileStore *s, const char *versions_dir);
 // /data/tessel/game; other profiles get /data/tessel/games/<sanitized name>.
 bool profiles_game_dir(const LaunchProfile *p, char *out, size_t out_sz);
 bool profiles_valid_version(const char *version);
+bool profiles_valid_ram(int ram_mb);
+bool profiles_valid_jvm_args(const char *args);
+bool profiles_set_ram(ProfileStore *s, int index, int ram_mb);
+bool profiles_set_jvm_args(ProfileStore *s, int index, const char *args,
+                           char *err, size_t err_sz);
+
+// Rename/delete profile metadata. Renaming does not touch disk folders by
+// itself; callers validate/mutate a copy then use profiles_move_game_dir()
+// before saving. Deleting removes config only (never worlds/screenshots) and
+// records a tombstone when no remaining profile uses that version. The last
+// remaining profile cannot be removed.
+bool profiles_rename(ProfileStore *s, int index, const char *new_name,
+                     char *err, size_t err_sz);
+bool profiles_remove(ProfileStore *s, int index);
+bool profiles_is_tombstoned(const ProfileStore *s, const char *version);
+bool profiles_clear_tombstone(ProfileStore *s, const char *version);
+bool profiles_add_tombstone(ProfileStore *s, const char *version);
+// Root-aware game-dir helper (profiles_game_dir uses "/data/tessel").
+bool profiles_game_dir_in(const char *data_root, const LaunchProfile *p,
+                          char *out, size_t out_sz);
+bool profiles_move_game_dir(const char *data_root, const LaunchProfile *old_p,
+                            const LaunchProfile *new_p, char *err, size_t err_sz);

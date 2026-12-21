@@ -42,6 +42,7 @@ OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/http_p
               $(INTDIR)/text_render.o $(INTDIR)/controls.o $(INTDIR)/profiles.o \
               $(INTDIR)/diagnostics.o $(INTDIR)/launcher_ime.o $(INTDIR)/natives_sync.o \
               $(INTDIR)/runtime_sync.o $(INTDIR)/fabric_codec.o $(INTDIR)/fabric.o \
+              $(INTDIR)/screenshots.o $(INTDIR)/screenshot_image.o \
               $(INTDIR)/jvm_runner.o $(INTDIR)/mc_launch.o \
               $(INTDIR)/loading_screen.o $(INTDIR)/scene2d_dtor.o $(INTDIR)/relaunch.o
 NATIVE_NAMES := libSDL3.so libvulkan.so.1 liblwjgl.so liblwjgl_vma.so \
@@ -66,7 +67,7 @@ prepare:
 sce_sys/icon0.png: assets/icon0.png | prepare
 	cp $< $@
 
-$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_codec.h src/fs_util.h | prepare
+$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/loading_screen.o: src/loading_screen.cpp src/loading_screen.h src/log.h Makefile | prepare
@@ -78,7 +79,13 @@ $(INTDIR)/relaunch.o: src/relaunch.cpp src/relaunch.h src/log.h Makefile | prepa
 $(INTDIR)/controls.o: src/controls.cpp src/controls.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-$(INTDIR)/profiles.o: src/profiles.cpp src/profiles.h src/mc_version.h Makefile | prepare
+$(INTDIR)/profiles.o: src/profiles.cpp src/profiles.h src/profile_jvm.h src/fs_util.h src/mc_install.h src/mc_version.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/screenshots.o: src/screenshots.cpp src/screenshots.h src/fs_util.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/screenshot_image.o: src/screenshot_image.cpp src/screenshot_image.h src/screenshots.h src/fs_util.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/diagnostics.o: src/diagnostics.cpp src/diagnostics.h Makefile | prepare
@@ -103,6 +110,9 @@ $(NATIVE_FILES) $(RUNTIME_BUNDLE):
 	@test -f $@ || { echo "Missing $@ - stage the deployed PRXs / runtime bundle in assets/ before packaging"; exit 1; }
 
 $(INTDIR)/text_render.o: src/text_render.cpp src/text_render.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/mc_launch.o: src/mc_launch.cpp src/mc_launch.h src/profile_jvm.h src/profiles.h src/fs_util.h src/mc_version.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/%.o: src/%.cpp Makefile | prepare
@@ -162,6 +172,9 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_controls \
 		tests/controls_test.cpp src/controls.cpp
 	./$(INTDIR)/test_controls
+	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_screenshots \
+		tests/screenshots_test.cpp src/screenshots.cpp
+	./$(INTDIR)/test_screenshots
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_profiles \
 		tests/profiles_test.cpp src/profiles.cpp src/mc_install.cpp src/async_job.cpp \
 		src/mc_version.cpp src/http_policy.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o

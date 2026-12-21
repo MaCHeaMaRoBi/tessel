@@ -1,6 +1,7 @@
 #include "mc_launch.h"
 #include "fs_util.h"
 #include "mc_version.h"
+#include "profiles.h"
 #include "cJSON.h"
 
 #include <algorithm>
@@ -295,11 +296,17 @@ static void add_pair(std::vector<std::string> &args, const char *key, const char
     args.push_back(val ? val : "");
 }
 
+bool mc_launch_parse_jvm_args(const char *args, std::vector<std::string> *out,
+                              char *err, size_t err_sz) {
+    return tessel_jvm_args_parse(args, out, err, err_sz);
+}
+
 void mc_launch_spec(const McAccount *acct, const char *version_id,
                     const char *asset_index, const char *classpath,
                     const char *game_dir, const char *assets_dir,
                     const char *natives_dir, const char *tmp_dir,
-                    McLaunchSpec *out, bool offline_mode) {
+                    McLaunchSpec *out, bool offline_mode,
+                    int ram_mb, const char *profile_jvm_args) {
     if (!acct || !out) return;
     out->main_class = "net.minecraft.client.main.Main";
     out->jvm_opts.clear();
@@ -316,7 +323,9 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
     // creates native threads and JIT metadata during play (metaspace growth
     // and thread stacks failed with EAGAIN). 128m code cache leaves flexible
     // budget for metaspace and ~1 GiB direct headroom for the game.
-    o.push_back("-Xmx768M");
+    int heap_mb = (ram_mb >= PROFILE_RAM_MIN && ram_mb <= PROFILE_RAM_MAX)
+                   ? ram_mb : PROFILE_RAM_DEFAULT;
+    o.push_back(std::string("-Xmx") + std::to_string(heap_mb) + "M");
     o.push_back("-XX:CompressedClassSpaceSize=64m");
     o.push_back("-XX:ReservedCodeCacheSize=128m");
     // Raise the metadata threshold above the steady-state live metaspace
@@ -325,6 +334,13 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
     // Minecraft creates availableProcessors-1 = 5 background workers; leave
     // more of the 6 PS4 cores for the render and integrated-server threads.
     o.push_back("-Dmax.bg.threads=3");
+    // Per-profile extra options go here, before launcher-required classpath and
+    // native library path options so they cannot break launch plumbing.
+    if (profile_jvm_args && profile_jvm_args[0]) {
+        std::vector<std::string> extra;
+        if (mc_launch_parse_jvm_args(profile_jvm_args, &extra, NULL, 0))
+            for (size_t i = 0; i < extra.size(); i++) o.push_back(extra[i]);
+    }
     o.push_back(std::string("-Djava.class.path=") + (classpath ? classpath : ""));
     o.push_back(std::string("-Djava.library.path=") + (natives_dir ? natives_dir : ""));
     o.push_back(std::string("-Djna.boot.library.path=") + (natives_dir ? natives_dir : ""));

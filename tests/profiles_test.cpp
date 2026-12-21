@@ -10,6 +10,7 @@
 #include <cstring>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <string>
 
 // mc_install.cpp is linked for the install-marker helpers; its network/log
 // paths are unused by these tests.
@@ -265,6 +266,188 @@ int main(void) {
     ProfileStore r2;
     assert(profiles_load(fout, &r2));
     assert(r2.count == 2 && r2.active == 1 && profiles_is_fabric(&r2.items[1]));
+
+    // Per-profile RAM/JVM settings: validation, persistence, backward
+    // compatibility (old 2/4-field lines default to 768M/no extra args), and
+    // Fabric field preservation.
+    {
+        ProfileStore t;
+        profiles_load(cfg, &t);
+        t.count = 4;
+        assert(t.items[0].ram_mb == PROFILE_RAM_DEFAULT);
+        assert(t.items[0].jvm_args[0] == '\0');
+        assert(!profiles_valid_ram(PROFILE_RAM_MIN - 1));
+        assert(profiles_valid_ram(PROFILE_RAM_MIN));
+        assert(profiles_valid_ram(PROFILE_RAM_MAX));
+        assert(!profiles_valid_ram(PROFILE_RAM_MAX + 1));
+        assert(profiles_valid_jvm_args(""));
+        assert(profiles_valid_jvm_args("-XX:+UseSerialGC -Dfoo=bar"));
+        assert(!profiles_valid_jvm_args("foo"));
+        assert(!profiles_valid_jvm_args("-Xmx1024M"));
+        assert(!profiles_valid_jvm_args("-Xms64M"));
+        assert(!profiles_valid_jvm_args("-Djava.class.path=/x"));
+        assert(!profiles_valid_jvm_args("-Djava.library.path=/x"));
+        assert(!profiles_valid_jvm_args("-Dos.name=Linux"));
+        assert(!profiles_valid_jvm_args("-cp"));
+        assert(!profiles_valid_jvm_args("--patch-module=x"));
+        assert(!profiles_valid_jvm_args("-Dfoo=bar|bad"));
+        assert(!profiles_valid_jvm_args("-Dfoo=bar\n-Xmx1M"));
+        char toolong[PROFILE_JVM_ARGS_MAX + 8];
+        memset(toolong, 'a', sizeof(toolong) - 1);
+        toolong[0] = '-';
+        toolong[sizeof(toolong) - 1] = '\0';
+        assert(!profiles_valid_jvm_args(toolong));
+
+        assert(profiles_set_ram(&t, 1, 1024));
+        assert(!profiles_set_ram(&t, 1, 2048));
+        char rerr[160] = "";
+        assert(profiles_set_jvm_args(&t, 1, "-XX:+UseSerialGC -Dfoo=bar",
+                                     rerr, sizeof(rerr)));
+        assert(!profiles_set_jvm_args(&t, 1, "-Xmx2048M", rerr, sizeof(rerr)));
+        assert(strstr(rerr, "reserved") != NULL);
+        // Fabric profile keeps loader/fabric_loader when settings are added.
+        assert(profiles_set_ram(&t, 3, 1280));
+        assert(profiles_set_jvm_args(&t, 3, "-XX:+UseSerialGC", rerr, sizeof(rerr)));
+        assert(profiles_is_fabric(&t.items[3]));
+        assert(strcmp(t.items[3].fabric_loader, "0.20.2") == 0);
+        char scfg[256];
+        snprintf(scfg, sizeof(scfg), "%s/settings_profiles.cfg", ROOT);
+        assert(profiles_save(scfg, &t));
+        ProfileStore tr;
+        assert(profiles_load(scfg, &tr));
+        assert(tr.items[1].ram_mb == 1024);
+        assert(strcmp(tr.items[1].jvm_args, "-XX:+UseSerialGC -Dfoo=bar") == 0);
+        assert(tr.items[3].ram_mb == 1280);
+        assert(profiles_is_fabric(&tr.items[3]) &&
+               strcmp(tr.items[3].fabric_loader, "0.20.2") == 0);
+        assert(strcmp(tr.items[3].jvm_args, "-XX:+UseSerialGC") == 0);
+        // Fabric loader upsert/refresh preserves per-profile RAM/JVM settings.
+        bool fups = false;
+        assert(profiles_upsert_ex(&tr, "Fabric 26.4.1", "26.4.1", "fabric",
+                                  "0.20.3", &fups));
+        assert(!fups && tr.items[3].ram_mb == 1280);
+        assert(strcmp(tr.items[3].jvm_args, "-XX:+UseSerialGC") == 0);
+        assert(strcmp(tr.items[3].fabric_loader, "0.20.3") == 0);
+        // Legacy file with no settings lines still loads defaults.
+        ProfileStore oldp;
+        assert(profiles_load(cfg, &oldp));
+        assert(oldp.items[0].ram_mb == PROFILE_RAM_DEFAULT &&
+               oldp.items[0].jvm_args[0] == '\0');
+        // Settings lines may precede profile lines; invalid/orphan lines ignored.
+        char setcfg[256];
+        snprintf(setcfg, sizeof(setcfg), "%s/settings_order.cfg", ROOT);
+        write_file(setcfg,
+            "ram=one|9999\n"
+            "jvm_args=one|-Xmx2048M\n"
+            "active=one\n"
+            "profile=one|1.20.1\n"
+            "ram=one|1024\n"
+            "jvm_args=one|-XX:+UseSerialGC\n"
+            "ram=missing|512\n");
+        ProfileStore so;
+        assert(profiles_load(setcfg, &so));
+        assert(so.count == 1 && so.items[0].ram_mb == 1024);
+        assert(strcmp(so.items[0].jvm_args, "-XX:+UseSerialGC") == 0);
+
+        // Rename validation, active-name update and metadata preservation.
+        ProfileStore rn;
+        profiles_load(scfg, &rn);
+        rn.count = 4;
+        assert(profiles_set_active(&rn, 1));
+        assert(!profiles_rename(&rn, 1, "Fabric 26.4.1", rerr, sizeof(rerr)));
+        assert(!profiles_rename(&rn, 1, "bad/name", rerr, sizeof(rerr)));
+        assert(profiles_rename(&rn, 1, "Renamed", rerr, sizeof(rerr)));
+        assert(strcmp(rn.items[1].name, "Renamed") == 0);
+        assert(strcmp(rn.items[1].version, "1.16.5") == 0);
+        assert(rn.items[1].ram_mb == 1024);
+        assert(strcmp(rn.items[1].jvm_args, "-XX:+UseSerialGC -Dfoo=bar") == 0);
+        assert(profiles_rename(&rn, 3, "Fabric Renamed", rerr, sizeof(rerr)));
+        assert(profiles_is_fabric(&rn.items[3]) &&
+               strcmp(rn.items[3].fabric_loader, "0.20.2") == 0);
+
+        // Safe game-folder move on rename (temp data root).
+        char mroot[256];
+        snprintf(mroot, sizeof(mroot), "%s/move_root", ROOT);
+        mkdir_p(mroot);
+        char mgames[320], mold[384], mnew[384], mfile[448], msnap[448];
+        snprintf(mgames, sizeof(mgames), "%s/games", mroot);
+        mkdir_p(mgames);
+        LaunchProfile pold, pnew;
+        memset(&pold, 0, sizeof(pold));
+        memset(&pnew, 0, sizeof(pnew));
+        snprintf(pold.name, sizeof(pold.name), "Old Name");
+        snprintf(pnew.name, sizeof(pnew.name), "New Name");
+        snprintf(pold.version, sizeof(pold.version), "1.20.1");
+        snprintf(pnew.version, sizeof(pnew.version), "1.20.1");
+        assert(profiles_game_dir_in(mroot, &pold, mold, sizeof(mold)));
+        assert(profiles_game_dir_in(mroot, &pnew, mnew, sizeof(mnew)));
+        mkdir_p(mold);
+        mkdir_p((std::string(mold) + "/screenshots").c_str());
+        snprintf(mfile, sizeof(mfile), "%s/screenshots/world.png", mold);
+        write_file(mfile, "png-data");
+        assert(profiles_move_game_dir(mroot, &pold, &pnew, rerr, sizeof(rerr)));
+        snprintf(msnap, sizeof(msnap), "%s/screenshots/world.png", mnew);
+        FILE *mf = fopen(msnap, "rb");
+        assert(mf);
+        fclose(mf);
+        assert(access(mold, F_OK) != 0);
+        // Existing destination folder blocks a move instead of merging data.
+        mkdir_p(mold);
+        assert(!profiles_move_game_dir(mroot, &pold, &pnew, rerr, sizeof(rerr)));
+        assert(access(mold, F_OK) == 0);
+        // Default->named move creates the games parent directory.
+        char droot[256];
+        snprintf(droot, sizeof(droot), "%s/default_root", ROOT);
+        mkdir_p(droot);
+        mkdir_p((std::string(droot) + "/game").c_str());
+        LaunchProfile dold, dnew;
+        memset(&dold, 0, sizeof(dold));
+        memset(&dnew, 0, sizeof(dnew));
+        snprintf(dold.name, sizeof(dold.name), "%s", MC_VERSION_ID);
+        snprintf(dold.version, sizeof(dold.version), "%s", MC_VERSION_ID);
+        snprintf(dnew.name, sizeof(dnew.name), "RenamedDefault");
+        snprintf(dnew.version, sizeof(dnew.version), "%s", MC_VERSION_ID);
+        assert(profiles_move_game_dir(droot, &dold, &dnew, rerr, sizeof(rerr)));
+        char dnewdir[384];
+        assert(profiles_game_dir_in(droot, &dnew, dnewdir, sizeof(dnewdir)));
+        assert(access(dnewdir, F_OK) == 0);
+
+        // Delete: active fallback, last-profile protection, tombstone prevents
+        // auto re-add, and explicit upsert/clear re-enables auto sync.
+        ProfileStore del;
+        profiles_defaults(&del);
+        assert(profiles_add_ex(&del, "Fab", "1.16.5", "fabric", "0.20.2"));
+        assert(profiles_set_active(&del, 1));
+        assert(!profiles_remove(&del, 5));
+        assert(del.count == 2);
+        assert(profiles_remove(&del, 1));
+        assert(del.count == 1 && del.active == 0);
+        assert(profiles_is_tombstoned(&del, "1.16.5"));
+        char dcfg[256];
+        snprintf(dcfg, sizeof(dcfg), "%s/delete_profiles.cfg", ROOT);
+        assert(profiles_save(dcfg, &del));
+        ProfileStore dr;
+        assert(profiles_load(dcfg, &dr));
+        assert(profiles_is_tombstoned(&dr, "1.16.5"));
+        assert(!profiles_sync_installed(&dr, versions));
+        assert(profiles_find_version(&dr, "1.16.5") == -1);
+        bool ups = false;
+        assert(profiles_upsert_ex(&dr, "Fab", "1.16.5", "fabric", "0.20.2", &ups));
+        assert(ups && !profiles_is_tombstoned(&dr, "1.16.5"));
+        assert(dr.count == 2);
+        ProfileStore lone;
+        profiles_defaults(&lone);
+        assert(!profiles_remove(&lone, 0)); // never delete the last profile
+        // Removing a non-active profile keeps active selection valid.
+        ProfileStore del2;
+        profiles_defaults(&del2);
+        assert(profiles_add(&del2, "Two", "1.20.1"));
+        assert(profiles_set_active(&del2, 1));
+        assert(profiles_remove(&del2, 0));
+        assert(del2.count == 1 && del2.active == 0);
+        assert(strcmp(del2.items[0].name, "Two") == 0);
+        assert(!profiles_remove(&del2, 0));
+    }
 
     printf("profiles_test OK\n");
     return 0;

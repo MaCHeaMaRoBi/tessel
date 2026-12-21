@@ -76,6 +76,14 @@ inline uint32_t tessel_utf8_next(const char *s, size_t len, size_t &pos) {
 void tessel_draw_text_blended(Scene2D *scene, const char *text, FT_Face face,
                              int x, int baselineY, Color fg);
 
+// Blits an RGBA image (4 bytes/pixel) scaled with nearest-neighbor into the
+// active Scene2D frame buffer at dst_x/dst_y/dst_w/dst_h, clipped to the
+// screen. Alpha-less screenshots are opaque; any alpha < 255 is blended over
+// the existing pixel. Used by the launcher screenshot viewer.
+bool tessel_blit_rgba_scaled(Scene2D *scene, const unsigned char *rgba,
+                             int src_w, int src_h,
+                             int dst_x, int dst_y, int dst_w, int dst_h);
+
 // Copies the active Scene2D frame buffer (width * height * 4 bytes) into dst.
 // Used to hand the rendered loading screen to a small scan-out buffer before
 // Scene2D is torn down for the JVM launch.

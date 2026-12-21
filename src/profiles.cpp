@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <dirent.h>
 #include <string>
@@ -46,6 +47,14 @@ bool profiles_valid_version(const char *version) {
     return true;
 }
 
+bool profiles_valid_ram(int ram_mb) {
+    return ram_mb >= PROFILE_RAM_MIN && ram_mb <= PROFILE_RAM_MAX;
+}
+
+bool profiles_valid_jvm_args(const char *args) {
+    return tessel_jvm_args_parse(args, NULL, NULL, 0);
+}
+
 static bool valid_loader_pair(const char *loader, const char *fabric_loader) {
     if (!loader || !loader[0] || strcmp(loader, "vanilla") == 0) return true;
     if (strcmp(loader, "fabric") != 0) return false;
@@ -60,6 +69,7 @@ void profiles_defaults(ProfileStore *s) {
     snprintf(s->items[0].name, sizeof(s->items[0].name), "%s", MC_VERSION_ID);
     snprintf(s->items[0].version, sizeof(s->items[0].version), "%s", MC_VERSION_ID);
     snprintf(s->items[0].loader, sizeof(s->items[0].loader), "vanilla");
+    s->items[0].ram_mb = PROFILE_RAM_DEFAULT;
     s->count = 1;
     s->active = 0;
 }
@@ -95,8 +105,10 @@ bool profiles_add_ex(ProfileStore *s, const char *name, const char *version,
     if (strcmp(ld, "fabric") == 0)
         snprintf(p.fabric_loader, sizeof(p.fabric_loader), "%s",
                  fabric_loader ? fabric_loader : "");
+    p.ram_mb = PROFILE_RAM_DEFAULT;
     s->count++;
     if (s->active < 0 || s->active >= s->count) s->active = 0;
+    profiles_clear_tombstone(s, version);
     return true;
 }
 
@@ -124,6 +136,7 @@ bool profiles_upsert_ex(ProfileStore *s, const char *name, const char *version,
     if (strcmp(ld, "fabric") == 0)
         snprintf(p.fabric_loader, sizeof(p.fabric_loader), "%s",
                  fabric_loader ? fabric_loader : "");
+    profiles_clear_tombstone(s, version);
     return true;
 }
 
@@ -164,6 +177,9 @@ bool profiles_load(const char *path, ProfileStore *s) {
     char active_name[PROFILE_NAME_MAX] = "";
     char line[512];
     bool saw_profile = false;
+    struct Setting { char name[PROFILE_NAME_MAX]; char value[PROFILE_JVM_ARGS_MAX * 2]; };
+    std::vector<Setting> ram_lines;
+    std::vector<Setting> jvm_lines;
     while (fgets(line, sizeof(line), f)) {
         char *nl = strpbrk(line, "\r\n");
         if (nl) *nl = '\0';
@@ -208,7 +224,30 @@ bool profiles_load(const char *path, ProfileStore *s) {
             if (strcmp(loader, "fabric") == 0)
                 snprintf(p.fabric_loader, sizeof(p.fabric_loader), "%s",
                          fabric_loader);
+            p.ram_mb = PROFILE_RAM_DEFAULT;
             saw_profile = true;
+        } else if (strcmp(key, "noauto") == 0) {
+            if (profiles_valid_version(val)) {
+                bool dup = false;
+                for (int i = 0; i < parsed.tombstone_count; i++)
+                    if (strcmp(parsed.tombstones[i], val) == 0) dup = true;
+                if (!dup && parsed.tombstone_count < MAX_PROFILE_TOMBSTONES)
+                    snprintf(parsed.tombstones[parsed.tombstone_count++],
+                             PROFILE_VERSION_MAX, "%s", val);
+            }
+        } else if (strcmp(key, "ram") == 0 || strcmp(key, "jvm_args") == 0) {
+            char *bar = strchr(val, '|');
+            if (!bar) continue;
+            *bar = '\0';
+            char *name = trim_line(val);
+            char *setting = trim_line(bar + 1);
+            if (!valid_name(name)) continue;
+            Setting st;
+            memset(&st, 0, sizeof(st));
+            snprintf(st.name, sizeof(st.name), "%s", name);
+            snprintf(st.value, sizeof(st.value), "%s", setting);
+            if (strcmp(key, "ram") == 0) ram_lines.push_back(st);
+            else jvm_lines.push_back(st);
         }
     }
     fclose(f);
@@ -216,6 +255,23 @@ bool profiles_load(const char *path, ProfileStore *s) {
     if (!saw_profile) {
         profiles_defaults(s);
         return false;
+    }
+    // Apply keyed settings after all profile lines were parsed so line order
+    // does not matter; invalid values leave the profile defaults intact.
+    for (size_t i = 0; i < ram_lines.size(); i++) {
+        int pi = profiles_find_name(&parsed, ram_lines[i].name);
+        if (pi < 0) continue;
+        char *endp = NULL;
+        long v = strtol(ram_lines[i].value, &endp, 10);
+        if (endp && *endp == '\0' && v >= PROFILE_RAM_MIN && v <= PROFILE_RAM_MAX)
+            parsed.items[pi].ram_mb = (int)v;
+    }
+    for (size_t i = 0; i < jvm_lines.size(); i++) {
+        int pi = profiles_find_name(&parsed, jvm_lines[i].name);
+        if (pi < 0) continue;
+        if (profiles_valid_jvm_args(jvm_lines[i].value))
+            snprintf(parsed.items[pi].jvm_args, sizeof(parsed.items[pi].jvm_args),
+                     "%s", jvm_lines[i].value);
     }
     parsed.active = 0;
     if (active_name[0]) {
@@ -246,6 +302,17 @@ bool profiles_save(const char *path, const ProfileStore *s) {
                          p.name, p.version, p.fabric_loader) > 0;
         else
             ok = fprintf(f, "profile=%s|%s\n", p.name, p.version) > 0;
+    }
+    for (int i = 0; ok && i < s->count; i++) {
+        const LaunchProfile &p = s->items[i];
+        if (profiles_valid_ram(p.ram_mb) && p.ram_mb != PROFILE_RAM_DEFAULT)
+            ok = fprintf(f, "ram=%s|%d\n", p.name, p.ram_mb) > 0;
+        if (ok && p.jvm_args[0] && profiles_valid_jvm_args(p.jvm_args))
+            ok = fprintf(f, "jvm_args=%s|%s\n", p.name, p.jvm_args) > 0;
+    }
+    for (int i = 0; ok && i < s->tombstone_count; i++) {
+        if (profiles_valid_version(s->tombstones[i]))
+            ok = fprintf(f, "noauto=%s\n", s->tombstones[i]) > 0;
     }
     if (fflush(f) != 0) ok = false;
     if (fclose(f) != 0) ok = false;
@@ -306,6 +373,7 @@ bool profiles_sync_installed(ProfileStore *s, const char *versions_dir) {
         // verified/migrated on a worker (Play check or background verify).
         if (mc_install_marker_check(data_root, id) != MC_INSTALL_MARKER_VALID)
             continue;
+        if (profiles_is_tombstoned(s, id)) continue;
         if (profiles_find_version(s, id) >= 0) continue;
         if (!profiles_add(s, id, id)) continue;
         changed = true;
@@ -317,10 +385,17 @@ bool profiles_sync_installed(ProfileStore *s, const char *versions_dir) {
     return changed;
 }
 
-bool profiles_game_dir(const LaunchProfile *p, char *out, size_t out_sz) {
-    if (!p || !out || out_sz == 0) return false;
+bool profiles_game_dir_in(const char *data_root, const LaunchProfile *p,
+                          char *out, size_t out_sz) {
+    if (!data_root || !data_root[0] || !p || !out || out_sz == 0) return false;
+    char root[480];
+    size_t rn = strlen(data_root);
+    while (rn > 1 && data_root[rn - 1] == '/') rn--;
+    if (rn == 0 || rn >= sizeof(root)) return false;
+    memcpy(root, data_root, rn);
+    root[rn] = '\0';
     if (strcmp(p->version, MC_VERSION_ID) == 0 && strcmp(p->name, MC_VERSION_ID) == 0) {
-        int n = snprintf(out, out_sz, "/data/tessel/game");
+        int n = snprintf(out, out_sz, "%s/game", root);
         return n > 0 && (size_t)n < out_sz;
     }
     char safe[PROFILE_NAME_MAX];
@@ -334,6 +409,137 @@ bool profiles_game_dir(const LaunchProfile *p, char *out, size_t out_sz) {
     }
     if (n == 0) snprintf(safe, sizeof(safe), "profile");
     else safe[n] = '\0';
-    int w = snprintf(out, out_sz, "/data/tessel/games/%s", safe);
+    int w = snprintf(out, out_sz, "%s/games/%s", root, safe);
     return w > 0 && (size_t)w < out_sz;
+}
+
+bool profiles_game_dir(const LaunchProfile *p, char *out, size_t out_sz) {
+    return profiles_game_dir_in("/data/tessel", p, out, out_sz);
+}
+
+bool profiles_set_ram(ProfileStore *s, int index, int ram_mb) {
+    if (!s || index < 0 || index >= s->count || !profiles_valid_ram(ram_mb))
+        return false;
+    s->items[index].ram_mb = ram_mb;
+    return true;
+}
+
+bool profiles_set_jvm_args(ProfileStore *s, int index, const char *args,
+                           char *err, size_t err_sz) {
+    if (!s || index < 0 || index >= s->count) {
+        if (err && err_sz) snprintf(err, err_sz, "profile not found");
+        return false;
+    }
+    if (!args) args = "";
+    char clean[PROFILE_JVM_ARGS_MAX];
+    while (*args == ' ' || *args == '\t') args++;
+    size_t len = strlen(args);
+    while (len > 0 && (args[len - 1] == ' ' || args[len - 1] == '\t')) len--;
+    if (len >= sizeof(clean)) len = sizeof(clean) - 1;
+    memcpy(clean, args, len);
+    clean[len] = '\0';
+    if (!tessel_jvm_args_parse(clean, NULL, err, err_sz)) return false;
+    snprintf(s->items[index].jvm_args, sizeof(s->items[index].jvm_args), "%s", clean);
+    return true;
+}
+
+bool profiles_rename(ProfileStore *s, int index, const char *new_name,
+                     char *err, size_t err_sz) {
+    if (!s || index < 0 || index >= s->count) {
+        if (err && err_sz) snprintf(err, err_sz, "profile not found");
+        return false;
+    }
+    if (!valid_name(new_name)) {
+        if (err && err_sz) snprintf(err, err_sz, "invalid profile name");
+        return false;
+    }
+    if (strcmp(s->items[index].name, new_name) == 0) return true;
+    if (profiles_find_name(s, new_name) >= 0) {
+        if (err && err_sz) snprintf(err, err_sz, "profile name already exists");
+        return false;
+    }
+    snprintf(s->items[index].name, sizeof(s->items[index].name), "%s", new_name);
+    return true;
+}
+
+bool profiles_add_tombstone(ProfileStore *s, const char *version) {
+    if (!s || !profiles_valid_version(version)) return false;
+    if (profiles_is_tombstoned(s, version)) return true;
+    if (s->tombstone_count >= MAX_PROFILE_TOMBSTONES) return false;
+    snprintf(s->tombstones[s->tombstone_count++], PROFILE_VERSION_MAX, "%s",
+             version);
+    return true;
+}
+
+bool profiles_is_tombstoned(const ProfileStore *s, const char *version) {
+    if (!s || !version) return false;
+    for (int i = 0; i < s->tombstone_count; i++)
+        if (strcmp(s->tombstones[i], version) == 0) return true;
+    return false;
+}
+
+bool profiles_clear_tombstone(ProfileStore *s, const char *version) {
+    if (!s || !version) return false;
+    for (int i = 0; i < s->tombstone_count; i++) {
+        if (strcmp(s->tombstones[i], version) != 0) continue;
+        for (int j = i; j + 1 < s->tombstone_count; j++)
+            memcpy(s->tombstones[j], s->tombstones[j + 1], PROFILE_VERSION_MAX);
+        if (s->tombstone_count > 0) s->tombstone_count--;
+        memset(s->tombstones[s->tombstone_count], 0, PROFILE_VERSION_MAX);
+        return true;
+    }
+    return false;
+}
+
+bool profiles_remove(ProfileStore *s, int index) {
+    if (!s || index < 0 || index >= s->count || s->count <= 1) return false;
+    char version[PROFILE_VERSION_MAX];
+    snprintf(version, sizeof(version), "%s", s->items[index].version);
+    bool was_active = (s->active == index);
+    for (int i = index; i + 1 < s->count; i++) s->items[i] = s->items[i + 1];
+    s->count--;
+    memset(&s->items[s->count], 0, sizeof(s->items[s->count]));
+    if (was_active) s->active = index < s->count ? index : s->count - 1;
+    else if (s->active > index) s->active--;
+    if (s->active < 0) s->active = 0;
+    // If this was the last profile for the version, remember the deletion so
+    // profiles_sync_installed does not silently recreate it on next sync.
+    if (profiles_find_version(s, version) < 0)
+        profiles_add_tombstone(s, version);
+    return true;
+}
+
+bool profiles_move_game_dir(const char *data_root, const LaunchProfile *old_p,
+                            const LaunchProfile *new_p, char *err, size_t err_sz) {
+    char old_dir[512], new_dir[512];
+    if (!profiles_game_dir_in(data_root, old_p, old_dir, sizeof(old_dir)) ||
+        !profiles_game_dir_in(data_root, new_p, new_dir, sizeof(new_dir))) {
+        if (err && err_sz) snprintf(err, err_sz, "profile game folder path invalid");
+        return false;
+    }
+    if (strcmp(old_dir, new_dir) == 0) return true;
+    struct stat st;
+    if (stat(old_dir, &st) != 0) return true; // nothing to move yet
+    if (!S_ISDIR(st.st_mode)) {
+        if (err && err_sz) snprintf(err, err_sz, "profile game folder is not a directory");
+        return false;
+    }
+    if (stat(new_dir, &st) == 0) {
+        if (err && err_sz) snprintf(err, err_sz, "destination game folder already exists");
+        return false;
+    }
+    // Create the one-level parent (<root>/games) when moving between default
+    // and named profile folders.
+    char parent[512];
+    snprintf(parent, sizeof(parent), "%s", new_dir);
+    char *slash = strrchr(parent, '/');
+    if (slash && slash != parent) {
+        *slash = '\0';
+        if (stat(parent, &st) != 0) mkdir(parent, 0755);
+    }
+    if (rename(old_dir, new_dir) != 0) {
+        if (err && err_sz) snprintf(err, err_sz, "could not move profile game folder");
+        return false;
+    }
+    return true;
 }
