@@ -114,6 +114,7 @@ typedef struct {
     float gain;
     float pos[3];
     float vel[3];
+    float direction[3];
     float cone_inner;
     float cone_outer;
     float cone_outer_gain;
@@ -354,9 +355,77 @@ static float clamp01(float v) {
     return v;
 }
 
+static int32_t source_model(const Source *s) {
+    return (g_distance_model_enabled && s->distance_model >= 0)
+               ? s->distance_model : g_distance_model;
+}
+
+/* Cone attenuation: tx,ty,tz is the vector from source to listener. */
+static float source_cone_gain(const Source *s, float tx, float ty, float tz) {
+    float dx = s->direction[0], dy = s->direction[1], dz = s->direction[2];
+    float d2 = dx * dx + dy * dy + dz * dz;
+    float t2 = tx * tx + ty * ty + tz * tz;
+    if (!(d2 > 1.0e-12f) || !(t2 > 1.0e-12f)) return 1.0f;
+    if (!isfinite(d2) || !isfinite(t2)) return 1.0f;
+    float cosv = (dx * tx + dy * ty + dz * tz) / sqrtf(d2 * t2);
+    if (!(cosv > -1.0f)) cosv = -1.0f;
+    if (!(cosv < 1.0f)) cosv = 1.0f;
+    float angle = acosf(cosv) * (180.0f / 3.14159265358979323846f);
+    float inner = s->cone_inner;
+    float outer = s->cone_outer;
+    if (inner < 0.0f) inner = 0.0f;
+    if (inner > 360.0f) inner = 360.0f;
+    if (outer < 0.0f) outer = 0.0f;
+    if (outer > 360.0f) outer = 360.0f;
+    if (angle <= inner * 0.5f) return 1.0f;
+    if (angle >= outer * 0.5f) return clamp01(s->cone_outer_gain);
+    float denom = (outer - inner) * 0.5f;
+    if (!(denom > 0.0f)) return clamp01(s->cone_outer_gain);
+    float t = (angle - inner * 0.5f) / denom;
+    t = clamp01(t);
+    return clamp01(1.0f + (s->cone_outer_gain - 1.0f) * t);
+}
+
+/* Stereo balance for mono spatialized sources. Center (pan=0) is unity on
+ * both channels so unpositioned/AL_NONE/stereo playback is unchanged. */
+static void source_pan(const Source *s, float *pl, float *pr) {
+    *pl = 1.0f;
+    *pr = 1.0f;
+    if (source_model(s) == AL_NONE) return;
+    float dx, dy, dz, lateral;
+    if (s->relative) {
+        dx = s->pos[0]; dy = s->pos[1]; dz = s->pos[2];
+        lateral = dx; /* relative coords are listener-local; +X is right */
+    } else {
+        dx = s->pos[0] - g_listener_pos[0];
+        dy = s->pos[1] - g_listener_pos[1];
+        dz = s->pos[2] - g_listener_pos[2];
+        float fx = g_listener_orient[0], fy = g_listener_orient[1], fz = g_listener_orient[2];
+        float ux = g_listener_orient[3], uy = g_listener_orient[4], uz = g_listener_orient[5];
+        float rx = fy * uz - fz * uy;
+        float ry = fz * ux - fx * uz;
+        float rz = fx * uy - fy * ux;
+        float r2 = rx * rx + ry * ry + rz * rz;
+        if (!(r2 > 1.0e-12f) || !isfinite(r2)) {
+            rx = 1.0f; ry = 0.0f; rz = 0.0f;
+        } else {
+            float inv = 1.0f / sqrtf(r2);
+            rx *= inv; ry *= inv; rz *= inv;
+        }
+        lateral = dx * rx + dy * ry + dz * rz;
+    }
+    float d2 = dx * dx + dy * dy + dz * dz;
+    if (!(d2 > 1.0e-12f) || !isfinite(d2) || !isfinite(lateral)) return;
+    float pan = lateral / sqrtf(d2);
+    if (!isfinite(pan)) return;
+    if (pan > 1.0f) pan = 1.0f;
+    if (pan < -1.0f) pan = -1.0f;
+    if (pan > 0.0f) *pl = 1.0f - pan;
+    else if (pan < 0.0f) *pr = 1.0f + pan;
+}
+
 static float source_gain(const Source *s) {
-    int32_t model = (g_distance_model_enabled && s->distance_model >= 0)
-                        ? s->distance_model : g_distance_model;
+    int32_t model = source_model(s);
     float att = 1.0f;
     if (model != AL_NONE) {
         float dx, dy, dz;
@@ -402,6 +471,8 @@ static float source_gain(const Source *s) {
             break;
         }
         att = clamp01(att);
+        att *= source_cone_gain(s, -dx, -dy, -dz);
+        att = clamp01(att);
     }
     return att;
 }
@@ -419,6 +490,8 @@ static void mix_block(int16_t *out, int frames) {
         if (!s->in_use || s->state != AL_PLAYING) continue;
         float gain = s->gain * g_listener_gain * source_gain(s);
         if (!isfinite(gain)) gain = 0.0f;
+        float pan_l, pan_r;
+        source_pan(s, &pan_l, &pan_r);
         int emitted = 0;
         int transitions = 0;
         while (emitted < frames && s->state == AL_PLAYING && transitions < QUEUE_MAX + 4) {
@@ -433,6 +506,9 @@ static void mix_block(int16_t *out, int frames) {
                 s->state = AL_STOPPED;
                 break;
             }
+            int mono = (b->channels == 1);
+            float gl = gain * (mono ? pan_l : 1.0f);
+            float gr = gain * (mono ? pan_r : 1.0f);
             double step = (double)b->rate / (double)MIX_RATE * (double)s->pitch;
             if (!(step > 0.0) || !isfinite(step)) step = 1.0e-6;
             double cursor = s->cursor;
@@ -469,8 +545,8 @@ static void mix_block(int16_t *out, int frames) {
                     l1 = l0;
                     r1 = r0;
                 }
-                float sl = (l0 + (l1 - l0) * frac) * gain;
-                float sr = (r0 + (r1 - r0) * frac) * gain;
+                float sl = (l0 + (l1 - l0) * frac) * gl;
+                float sr = (r0 + (r1 - r0) * frac) * gr;
                 mix_l[emitted] += sl;
                 mix_r[emitted] += sr;
                 emitted++;
@@ -1109,6 +1185,12 @@ void alSource3f(int sid, int p, float x, float y, float z) {
         } else {
             al_error(AL_INVALID_VALUE);
         }
+    } else if (p == AL_DIRECTION) {
+        if (isfinite(x) && isfinite(y) && isfinite(z)) {
+            s->direction[0] = x; s->direction[1] = y; s->direction[2] = z;
+        } else {
+            al_error(AL_INVALID_VALUE);
+        }
     } else {
         al_error(AL_INVALID_ENUM);
     }
@@ -1132,14 +1214,30 @@ void alSourcefv(int sid, int p, const float *v) {
         } else {
             al_error(AL_INVALID_VALUE);
         }
+    } else if (p == AL_DIRECTION) {
+        if (isfinite(v[0]) && isfinite(v[1]) && isfinite(v[2])) {
+            s->direction[0] = v[0]; s->direction[1] = v[1]; s->direction[2] = v[2];
+        } else {
+            al_error(AL_INVALID_VALUE);
+        }
     } else if (p == AL_GAIN) {
         float g = v[0];
         if (isfinite(g) && g >= 0.0f) s->gain = g; else al_error(AL_INVALID_VALUE);
     } else if (p == AL_PITCH) {
         float g = v[0];
         if (isfinite(g) && g > 0.0f) s->pitch = g; else al_error(AL_INVALID_VALUE);
-    } else if (p == AL_DIRECTION) {
-        /* directional cones are not spatialised in this mixer */
+    } else if (p == AL_CONE_INNER_ANGLE) {
+        if (isfinite(v[0])) s->cone_inner = v[0]; else al_error(AL_INVALID_VALUE);
+    } else if (p == AL_CONE_OUTER_ANGLE) {
+        if (isfinite(v[0])) s->cone_outer = v[0]; else al_error(AL_INVALID_VALUE);
+    } else if (p == AL_CONE_OUTER_GAIN) {
+        if (isfinite(v[0]) && v[0] >= 0.0f) s->cone_outer_gain = v[0]; else al_error(AL_INVALID_VALUE);
+    } else if (p == AL_REFERENCE_DISTANCE) {
+        if (isfinite(v[0]) && v[0] >= 0.0f) s->ref_dist = v[0]; else al_error(AL_INVALID_VALUE);
+    } else if (p == AL_ROLLOFF_FACTOR) {
+        if (isfinite(v[0]) && v[0] >= 0.0f) s->rolloff = v[0]; else al_error(AL_INVALID_VALUE);
+    } else if (p == AL_MAX_DISTANCE) {
+        if (isfinite(v[0]) && v[0] >= 0.0f) s->max_dist = v[0]; else al_error(AL_INVALID_VALUE);
     } else {
         al_error(AL_INVALID_ENUM);
     }
@@ -1258,11 +1356,29 @@ void alGetSource3f(int sid, int p, float *x, float *y, float *z) {
     const float *src = NULL;
     if (p == AL_POSITION) src = s->pos;
     else if (p == AL_VELOCITY) src = s->vel;
+    else if (p == AL_DIRECTION) src = s->direction;
     else al_error(AL_INVALID_ENUM);
     if (src) {
         if (x) *x = src[0];
         if (y) *y = src[1];
         if (z) *z = src[2];
+    }
+    state_unlock();
+}
+
+void alGetSource3i(int sid, int p, int *x, int *y, int *z) {
+    state_lock();
+    if (!source_valid(sid)) { al_error(AL_INVALID_NAME); state_unlock(); return; }
+    Source *s = &g_sources[sid - 1];
+    const float *src = NULL;
+    if (p == AL_POSITION) src = s->pos;
+    else if (p == AL_VELOCITY) src = s->vel;
+    else if (p == AL_DIRECTION) src = s->direction;
+    else al_error(AL_INVALID_ENUM);
+    if (src) {
+        if (x) *x = (int)src[0];
+        if (y) *y = (int)src[1];
+        if (z) *z = (int)src[2];
     }
     state_unlock();
 }
@@ -1277,6 +1393,8 @@ void alGetSourcefv(int sid, int p, float *v) {
         v[0] = s->pos[0]; v[1] = s->pos[1]; v[2] = s->pos[2]; break;
     case AL_VELOCITY:
         v[0] = s->vel[0]; v[1] = s->vel[1]; v[2] = s->vel[2]; break;
+    case AL_DIRECTION:
+        v[0] = s->direction[0]; v[1] = s->direction[1]; v[2] = s->direction[2]; break;
     default:
         al_error(AL_INVALID_ENUM); break;
     }
@@ -1584,7 +1702,6 @@ long alGetInteger64vSOFT(void) { return 0; }
 long alGetPointerSOFT(void) { return 0; }
 long alGetPointervSOFT(void) { return 0; }
 long alGetSource3dSOFT(void) { return 0; }
-long alGetSource3i(void) { return 0; }
 long alGetSource3i64SOFT(void) { return 0; }
 long alGetSourcedSOFT(void) { return 0; }
 long alGetSourcedvSOFT(void) { return 0; }
@@ -1602,7 +1719,12 @@ long alSourcedSOFT(void) { return 0; }
 long alSourcedvSOFT(void) { return 0; }
 long alSourcei64vSOFT(void) { return 0; }
 long alSourceQueueBufferLayersSOFT(void) { return 0; }
-long alSpeedOfSound(void) { return 0; }
+void alSpeedOfSound(float f) {
+    if (!isfinite(f) || f <= 0.0f) { state_lock(); al_error(AL_INVALID_VALUE); state_unlock(); return; }
+    state_lock();
+    g_doppler_velocity = f;
+    state_unlock();
+}
 long alUnmapBufferSOFT(void) { return 0; }
 
 long alSource3dSOFT(void) { return 0; }
@@ -1995,26 +2117,26 @@ int main(void) {
         int model = 0;
         alGetSourcei(src, AL_DISTANCE_MODEL, &model);
         assert(model == AL_LINEAR_DISTANCE);
-        alSource3f(src, AL_POSITION, 5.0f, 0.0f, 0.0f);
+        alSource3f(src, AL_POSITION, 0.0f, 0.0f, -5.0f);
         alSourcePlay(src);
         mix_block(out, 2);
         assert(near_i(out[0], 8192, 1));
         assert(out[0] == out[1]);
         alSourceStop(src);
-        alSource3f(src, AL_POSITION, 20.0f, 0.0f, 0.0f);
+        alSource3f(src, AL_POSITION, 0.0f, 0.0f, -20.0f);
         alSourcePlay(src);
         mix_block(out, 2);
         assert(out[0] == 0);
         alSourceStop(src);
         alSourcei(src, AL_SOURCE_RELATIVE, 0);
-        alListener3f(AL_POSITION, 3.0f, 0.0f, 0.0f);
-        alSource3f(src, AL_POSITION, 5.0f, 0.0f, 0.0f);
+        alListener3f(AL_POSITION, 0.0f, 0.0f, 3.0f);
+        alSource3f(src, AL_POSITION, 0.0f, 0.0f, 5.0f);
         alSourcePlay(src);
         mix_block(out, 2);
         assert(near_i(out[0], 13107, 2));
         float lx = 0, ly = 0, lz = 0;
         alGetListener3f(AL_POSITION, &lx, &ly, &lz);
-        assert(lx == 3.0f && ly == 0.0f && lz == 0.0f);
+        assert(lx == 0.0f && ly == 0.0f && lz == 3.0f);
         alSourceStop(src);
         alListener3f(AL_POSITION, 0.0f, 0.0f, 0.0f);
         alDeleteSources(1, &src);
@@ -2035,12 +2157,12 @@ int main(void) {
         alSourcef(src, AL_REFERENCE_DISTANCE, 1.0f);
         alSourcef(src, AL_ROLLOFF_FACTOR, 1.0f);
         alSourcef(src, AL_MAX_DISTANCE, 10.0f);
-        alSource3f(src, AL_POSITION, 2.0f, 0.0f, 0.0f);
+        alSource3f(src, AL_POSITION, 0.0f, 0.0f, -2.0f);
         alSourcePlay(src);
-        mix_block(out, 2);
+        mix_block(out, 4);
         assert(near_i(out[0], 8192, 2));
         alSourceStop(src);
-        alSource3f(src, AL_POSITION, 20.0f, 0.0f, 0.0f);
+        alSource3f(src, AL_POSITION, 0.0f, 0.0f, -20.0f);
         alSourcePlay(src);
         mix_block(out, 2);
         assert(near_i(out[0], 1638, 2));
@@ -2206,6 +2328,12 @@ int main(void) {
         alGetListener3f(AL_POSITION, &lx, &ly, &lz);
         assert(lx == 4.0f && ly == 5.0f && lz == 6.0f);
         alListener3f(AL_POSITION, 0.0f, 0.0f, 0.0f);
+        float bad_o[6] = { 0.0f, 0.0f, -1.0f, 0.0f, 1.0f, NAN };
+        alListenerfv(AL_ORIENTATION, bad_o);
+        assert(alGetError() == AL_INVALID_VALUE);
+        float good_o[6] = { 0.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f };
+        alListenerfv(AL_ORIENTATION, good_o);
+        assert(alGetError() == AL_NO_ERROR);
 
         int16_t pcm[4] = { 20000, -20000, 20000, -20000 };
         int buf = make_buffer(AL_FORMAT_MONO16, pcm, sizeof pcm, 48000);
@@ -2388,6 +2516,241 @@ int main(void) {
         for (int i = 0; i < 8; i++)
             assert(out[i * 2] >= 1000 && out[i * 2] <= 2000);
         alSourceStop(src);
+        alDeleteSources(1, &src);
+        alDeleteBuffers(1, &buf);
+        assert(alGetError() == AL_NO_ERROR);
+    }
+
+    /* 3D panning: right/left/center/behind, rotated listener, relative
+     * vs absolute, zero/degenerate fallbacks and AL_NONE neutrality. */
+    {
+        int16_t pcm[256];
+        for (int i = 0; i < 256; i++) pcm[i] = 16384;
+        int buf = make_buffer(AL_FORMAT_MONO16, pcm, sizeof pcm, 48000);
+        int src = 0;
+        alGenSources(1, &src);
+        alSourcei(src, AL_BUFFER, buf);
+        alSourcei(src, AL_DISTANCE_MODEL, AL_LINEAR_DISTANCE);
+        alSourcef(src, AL_REFERENCE_DISTANCE, 0.0f);
+        alSourcef(src, AL_ROLLOFF_FACTOR, 1.0f);
+        alSourcef(src, AL_MAX_DISTANCE, 10.0f);
+        alListener3f(AL_POSITION, 0.0f, 0.0f, 0.0f);
+        float orient[6] = { 0.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f };
+        alListenerfv(AL_ORIENTATION, orient);
+        assert(alGetError() == AL_NO_ERROR);
+
+        /* Unpositioned default source: attenuation 1, exact center. */
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(out[0] == 16384 && out[1] == 16384);
+        alSourceStop(src);
+
+        /* +X is right with default listener orientation. */
+        alSource3f(src, AL_POSITION, 2.0f, 0.0f, 0.0f);
+        alSourcePlay(src);
+        mix_block(out, 4);
+        assert(near_i(out[0], 0, 1) && near_i(out[1], 13107, 2));
+        assert(near_i(out[2], 0, 1) && near_i(out[3], 13107, 2));
+        alSourceStop(src);
+        alSource3f(src, AL_POSITION, -2.0f, 0.0f, 0.0f);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(near_i(out[0], 13107, 2) && near_i(out[1], 0, 1));
+        alSourceStop(src);
+
+        /* Ahead and behind are centered (not panned). */
+        alSource3f(src, AL_POSITION, 0.0f, 0.0f, -2.0f);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(near_i(out[0], 13107, 2) && near_i(out[1], 13107, 2));
+        alSourceStop(src);
+        alSource3f(src, AL_POSITION, 0.0f, 0.0f, 2.0f);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(near_i(out[0], 13107, 2) && near_i(out[1], 13107, 2));
+        alSourceStop(src);
+
+        /* Listener facing +X: right vector becomes +Z. */
+        float orient_px[6] = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
+        alListenerfv(AL_ORIENTATION, orient_px);
+        alListener3f(AL_POSITION, 10.0f, 0.0f, 0.0f);
+        alSource3f(src, AL_POSITION, 10.0f, 0.0f, 2.0f);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(near_i(out[0], 0, 1) && near_i(out[1], 13107, 2));
+        alSourceStop(src);
+        alSource3f(src, AL_POSITION, 10.0f, 0.0f, -2.0f);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(near_i(out[0], 13107, 2) && near_i(out[1], 0, 1));
+        alSourceStop(src);
+        alSource3f(src, AL_POSITION, 12.0f, 0.0f, 0.0f);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(near_i(out[0], 13107, 2) && near_i(out[1], 13107, 2));
+        alSourceStop(src);
+
+        /* Relative sources use listener-local axes: +X right, -Z ahead. */
+        alSourcei(src, AL_SOURCE_RELATIVE, 1);
+        alSource3f(src, AL_POSITION, 2.0f, 0.0f, 0.0f);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(near_i(out[0], 0, 1) && near_i(out[1], 13107, 2));
+        alSourceStop(src);
+        alSource3f(src, AL_POSITION, -2.0f, 0.0f, 0.0f);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(near_i(out[0], 13107, 2) && near_i(out[1], 0, 1));
+        alSourceStop(src);
+        alSource3f(src, AL_POSITION, 0.0f, 0.0f, -2.0f);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(near_i(out[0], 13107, 2) && near_i(out[1], 13107, 2));
+        alSourceStop(src);
+
+        /* Coincident source/listener (zero vector): center, full gain. */
+        alSource3f(src, AL_POSITION, 0.0f, 0.0f, 0.0f);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(out[0] == 16384 && out[1] == 16384);
+        alSourceStop(src);
+
+        /* Zero orientation vectors fall back safely (no NaN, default +X right). */
+        alSourcei(src, AL_SOURCE_RELATIVE, 0);
+        float zero_o[6] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+        alListenerfv(AL_ORIENTATION, zero_o);
+        alSource3f(src, AL_POSITION, 12.0f, 0.0f, 0.0f);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(near_i(out[0], 0, 1) && near_i(out[1], 13107, 2));
+        alSourceStop(src);
+
+        alListenerfv(AL_ORIENTATION, orient);
+        alListener3f(AL_POSITION, 0.0f, 0.0f, 0.0f);
+        /* AL_NONE bypasses both panning and attenuation (exact center). */
+        alSourcei(src, AL_DISTANCE_MODEL, AL_NONE);
+        alSource3f(src, AL_POSITION, 2.0f, 0.0f, 0.0f);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(out[0] == 16384 && out[1] == 16384);
+        alSourceStop(src);
+        alDeleteSources(1, &src);
+        alDeleteBuffers(1, &buf);
+        assert(alGetError() == AL_NO_ERROR);
+    }
+
+    /* Stereo buffers stay un-panned (channel separation and attenuation). */
+    {
+        int16_t pcm[8] = { 1000, -1000, 1000, -1000, 1000, -1000, 1000, -1000 };
+        int buf = make_buffer(AL_FORMAT_STEREO16, pcm, sizeof pcm, 48000);
+        int src = 0;
+        alGenSources(1, &src);
+        alSourcei(src, AL_BUFFER, buf);
+        alSourcei(src, AL_DISTANCE_MODEL, AL_LINEAR_DISTANCE);
+        alSourcef(src, AL_REFERENCE_DISTANCE, 0.0f);
+        alSourcef(src, AL_ROLLOFF_FACTOR, 1.0f);
+        alSourcef(src, AL_MAX_DISTANCE, 10.0f);
+        alSource3f(src, AL_POSITION, 2.0f, 0.0f, 0.0f);
+        alSourcePlay(src);
+        mix_block(out, 4);
+        assert(near_i(out[0], 800, 1) && near_i(out[1], -800, 1));
+        assert(near_i(out[2], 800, 1) && near_i(out[3], -800, 1));
+        alSourceStop(src);
+        alDeleteSources(1, &src);
+        alDeleteBuffers(1, &buf);
+        assert(alGetError() == AL_NO_ERROR);
+    }
+
+    /* AL_DIRECTION, cone attenuation, scalar alSourcefv, alGetSource3i,
+     * alSpeedOfSound. */
+    {
+        int16_t pcm[256];
+        for (int i = 0; i < 256; i++) pcm[i] = 10000;
+        int buf = make_buffer(AL_FORMAT_MONO16, pcm, sizeof pcm, 48000);
+        int src = 0;
+        alGenSources(1, &src);
+        alSourcei(src, AL_BUFFER, buf);
+        alSourcei(src, AL_SOURCE_RELATIVE, 1);
+        alSourcei(src, AL_DISTANCE_MODEL, AL_LINEAR_DISTANCE);
+        alSourcef(src, AL_REFERENCE_DISTANCE, 0.0f);
+        alSourcef(src, AL_ROLLOFF_FACTOR, 1.0f);
+        alSourcef(src, AL_MAX_DISTANCE, 10.0f);
+        alSourcef(src, AL_CONE_INNER_ANGLE, 90.0f);
+        alSourcef(src, AL_CONE_OUTER_ANGLE, 180.0f);
+        alSourcef(src, AL_CONE_OUTER_GAIN, 0.25f);
+        alSource3f(src, AL_POSITION, 0.0f, 0.0f, -2.0f);
+        float dir[3] = { 0.0f, 0.0f, 1.0f }; /* faces listener at origin */
+        alSourcefv(src, AL_DIRECTION, dir);
+        assert(alGetError() == AL_NO_ERROR);
+        float gx = 0.0f, gy = 0.0f, gz = 0.0f;
+        alGetSource3f(src, AL_DIRECTION, &gx, &gy, &gz);
+        assert(gx == 0.0f && gy == 0.0f && gz == 1.0f);
+        int ix = 0, iy = 0, iz = 0;
+        alGetSource3i(src, AL_POSITION, &ix, &iy, &iz);
+        assert(ix == 0 && iy == 0 && iz == -2);
+        alGetSource3i(src, AL_DIRECTION, &ix, &iy, &iz);
+        assert(ix == 0 && iy == 0 && iz == 1);
+        alSource3f(src, AL_VELOCITY, 1.0f, 2.0f, 3.0f);
+        alGetSource3i(src, AL_VELOCITY, &ix, &iy, &iz);
+        assert(ix == 1 && iy == 2 && iz == 3);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(near_i(out[0], 8000, 2) && near_i(out[1], 8000, 2));
+        alSourceStop(src);
+        /* Facing away: 0.8 distance * 0.25 cone = 0.2 gain. */
+        alSource3f(src, AL_DIRECTION, 0.0f, 0.0f, -1.0f);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(near_i(out[0], 2000, 2) && near_i(out[1], 2000, 2));
+        alSourceStop(src);
+        /* Zero direction disables the cone. */
+        alSource3f(src, AL_DIRECTION, 0.0f, 0.0f, 0.0f);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(near_i(out[0], 8000, 2) && near_i(out[1], 8000, 2));
+        alSourceStop(src);
+
+        float sv = 0.5f;
+        alSourcefv(src, AL_GAIN, &sv);
+        float got = 0.0f;
+        alGetSourcef(src, AL_GAIN, &got);
+        assert(got == 0.5f);
+        sv = 1.5f;
+        alSourcefv(src, AL_PITCH, &sv);
+        alGetSourcef(src, AL_PITCH, &got);
+        assert(got == 1.5f);
+        sv = 0.75f;
+        alSourcefv(src, AL_ROLLOFF_FACTOR, &sv);
+        alGetSourcef(src, AL_ROLLOFF_FACTOR, &got);
+        assert(got == 0.75f);
+        sv = NAN;
+        alSourcefv(src, AL_GAIN, &sv);
+        assert(alGetError() == AL_INVALID_VALUE);
+        alSourcefv(src, 0x1234, &sv);
+        assert(alGetError() == AL_INVALID_ENUM);
+        int badid = 99999;
+        alGetSource3i(badid, AL_POSITION, &ix, &iy, &iz);
+        assert(alGetError() == AL_INVALID_NAME);
+        alGetSource3i(src, 0x1234, &ix, &iy, &iz);
+        assert(alGetError() == AL_INVALID_ENUM);
+
+        alSpeedOfSound(100.0f);
+        assert(alGetError() == AL_NO_ERROR);
+        assert(alGetFloat(0xC003) == 100.0f);
+        int iv = 0;
+        alGetInteger(0xC003);
+        alGetIntegerv(0xC003, &iv);
+        assert(iv == 100);
+        alSpeedOfSound(0.0f);
+        assert(alGetError() == AL_INVALID_VALUE);
+        alSpeedOfSound(NAN);
+        assert(alGetError() == AL_INVALID_VALUE);
+        alSpeedOfSound(-3.0f);
+        assert(alGetError() == AL_INVALID_VALUE);
+        assert(alGetFloat(0xC003) == 100.0f);
+        alSpeedOfSound(343.3f);
+        assert(alGetError() == AL_NO_ERROR);
+
         alDeleteSources(1, &src);
         alDeleteBuffers(1, &buf);
         assert(alGetError() == AL_NO_ERROR);
