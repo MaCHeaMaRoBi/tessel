@@ -43,6 +43,22 @@ struct WorkerCtx {
     uint64_t gen;
 };
 
+const char *stage_message(WorldJobOp op, int stage) {
+    if (stage == WORLD_STAGE_SAFETY_BACKUP) return "Creating safety backup...";
+    if (op == WORLD_OP_BACKUP) {
+        if (stage == WORLD_STAGE_MEASURE) return "Measuring world...";
+        return "Backing up world...";
+    }
+    if (op == WORLD_OP_RESTORE) {
+        if (stage == WORLD_STAGE_VERIFY) return "Verifying backup...";
+        if (stage == WORLD_STAGE_COPY) return "Restoring legacy backup...";
+        if (stage == WORLD_STAGE_SWAP) return "Restoring backup...";
+    }
+    if (op == WORLD_OP_DELETE && stage == WORLD_STAGE_DELETE)
+        return "Deleting world...";
+    return NULL;
+}
+
 void worker_progress(void *p, const WorldProgress *prog) {
     WorkerCtx *ctx = (WorkerCtx *)p;
     if (!ctx || !prog || !ctx->job->current(ctx->gen)) return;
@@ -52,6 +68,9 @@ void worker_progress(void *p, const WorldProgress *prog) {
     g_pub.total_bytes = prog->total_bytes;
     g_pub.done_files = prog->done_files;
     g_pub.total_files = prog->total_files;
+    g_pub.stage = prog->stage;
+    const char *msg = stage_message(g_pub.op, prog->stage);
+    if (msg) snprintf(g_pub.message, sizeof(g_pub.message), "%s", msg);
 }
 
 bool worker_cancelled(void *p) {
@@ -160,62 +179,94 @@ void run_backup(AsyncJob &job, uint64_t gen, const std::string &game_dir,
 }
 
 void run_restore(AsyncJob &job, uint64_t gen, const std::string &game_dir,
-                 const std::string &world_folder, const std::string &backup_root,
-                 const std::string &backup_id) {
+                 const std::string &world_folder, const std::string &profile,
+                 const std::string &backup_root, const std::string &backup_id) {
     WorldJobStatus st = make_status(WORLD_OP_RESTORE, world_folder.c_str(),
-                                    backup_id.c_str(), "Restoring backup...");
+                                    backup_id.c_str(), "Verifying backup...");
     WorkerCtx ctx = {&job, gen};
     char err[192] = "";
+    char safety_id[WORLD_BACKUP_ID_MAX] = "";
+    bool legacy = false;
     bool ok = worlds_backup_restore(
-        game_dir.c_str(), world_folder.c_str(), backup_root.c_str(),
-        backup_id.c_str(), tessel_disk_free_bytes, err, sizeof(err),
-        worker_progress, &ctx, worker_cancelled, &ctx);
+        game_dir.c_str(), world_folder.c_str(), profile.c_str(),
+        backup_root.c_str(), backup_id.c_str(), (long long)time(NULL),
+        tessel_disk_free_bytes, safety_id, sizeof(safety_id), &legacy,
+        err, sizeof(err), worker_progress, &ctx, worker_cancelled, &ctx);
     if (!job.current(gen)) {
         st.phase = WORLD_JOB_CANCELLED;
-        snprintf(st.message, sizeof(st.message), "Restore cancelled");
+        if (safety_id[0])
+            snprintf(st.message, sizeof(st.message),
+                     "Restore cancelled; safety backup %s kept", safety_id);
+        else
+            snprintf(st.message, sizeof(st.message), "Restore cancelled");
         finish_publish(st, WORLD_OP_RESTORE);
         return;
     }
     if (ok) {
         st.phase = WORLD_JOB_DONE;
-        snprintf(st.message, sizeof(st.message),
-                 "Restored world from backup %s", backup_id.c_str());
+        if (legacy && safety_id[0])
+            snprintf(st.message, sizeof(st.message),
+                     "Restored legacy backup %s (unverified; safety backup %s)",
+                     backup_id.c_str(), safety_id);
+        else if (legacy)
+            snprintf(st.message, sizeof(st.message),
+                     "Restored legacy backup %s (unverified)", backup_id.c_str());
+        else if (safety_id[0])
+            snprintf(st.message, sizeof(st.message),
+                     "Restored world from backup %s (safety backup %s)",
+                     backup_id.c_str(), safety_id);
+        else
+            snprintf(st.message, sizeof(st.message),
+                     "Restored world from backup %s", backup_id.c_str());
     } else {
         st.phase = WORLD_JOB_ERROR;
         snprintf(st.message, sizeof(st.message), "Restore failed: %s",
                  err[0] ? err : "unknown error");
     }
     finish_publish(st, WORLD_OP_RESTORE);
-    logf("worlds: restore world=%s backup=%s ok=%d %s", world_folder.c_str(),
-         backup_id.c_str(), ok ? 1 : 0, err);
+    logf("worlds: restore world=%s backup=%s ok=%d legacy=%d safety=%s %s",
+         world_folder.c_str(), backup_id.c_str(), ok ? 1 : 0, legacy ? 1 : 0,
+         safety_id, err);
 }
 
 void run_delete(AsyncJob &job, uint64_t gen, const std::string &game_dir,
-                const std::string &world_folder) {
+                const std::string &world_folder, const std::string &profile,
+                const std::string &backup_root) {
     WorldJobStatus st = make_status(WORLD_OP_DELETE, world_folder.c_str(), NULL,
-                                    "Deleting world...");
+                                    "Creating safety backup...");
     WorkerCtx ctx = {&job, gen};
     char err[192] = "";
-    bool ok = worlds_delete(game_dir.c_str(), world_folder.c_str(), err,
-                            sizeof(err), worker_progress, &ctx,
-                            worker_cancelled, &ctx);
+    char safety_id[WORLD_BACKUP_ID_MAX] = "";
+    bool ok = worlds_delete(
+        game_dir.c_str(), world_folder.c_str(), profile.c_str(),
+        backup_root.c_str(), (long long)time(NULL), tessel_disk_free_bytes,
+        safety_id, sizeof(safety_id), err, sizeof(err), worker_progress, &ctx,
+        worker_cancelled, &ctx);
     if (!job.current(gen)) {
         st.phase = WORLD_JOB_CANCELLED;
-        snprintf(st.message, sizeof(st.message), "Delete cancelled");
+        if (safety_id[0])
+            snprintf(st.message, sizeof(st.message),
+                     "Delete cancelled; safety backup %s kept", safety_id);
+        else
+            snprintf(st.message, sizeof(st.message), "Delete cancelled");
         finish_publish(st, WORLD_OP_DELETE);
         return;
     }
     if (ok) {
         st.phase = WORLD_JOB_DONE;
-        snprintf(st.message, sizeof(st.message), "World deleted");
+        if (safety_id[0])
+            snprintf(st.message, sizeof(st.message),
+                     "World deleted (safety backup %s)", safety_id);
+        else
+            snprintf(st.message, sizeof(st.message), "World deleted");
     } else {
         st.phase = WORLD_JOB_ERROR;
         snprintf(st.message, sizeof(st.message), "Delete failed: %s",
                  err[0] ? err : "unknown error");
     }
     finish_publish(st, WORLD_OP_DELETE);
-    logf("worlds: delete world=%s ok=%d %s", world_folder.c_str(), ok ? 1 : 0,
-         err);
+    logf("worlds: delete world=%s ok=%d safety=%s %s", world_folder.c_str(),
+         ok ? 1 : 0, safety_id, err);
 }
 
 int start_job(const WorldJobStatus &initial, AsyncJob::Task task) {
@@ -276,26 +327,32 @@ int world_manager_backup(const char *game_dir, const char *world_folder,
 }
 
 int world_manager_restore(const char *game_dir, const char *world_folder,
-                          const char *backup_root, const char *backup_id) {
+                          const char *profile_name, const char *backup_root,
+                          const char *backup_id) {
     if (!game_dir || !game_dir[0] || !worlds_valid_folder_name(world_folder) ||
         !backup_root || !backup_root[0] || !worlds_valid_backup_id(backup_id))
         return -1;
     std::string gd(game_dir), wf(world_folder), br(backup_root), bi(backup_id);
+    std::string prof(profile_name ? profile_name : "");
     WorldJobStatus st = make_status(WORLD_OP_RESTORE, world_folder, backup_id,
-                                    "Restoring backup...");
-    return start_job(st, [gd, wf, br, bi](AsyncJob &job, uint64_t gen) {
-        run_restore(job, gen, gd, wf, br, bi);
+                                    "Verifying backup...");
+    return start_job(st, [gd, wf, prof, br, bi](AsyncJob &job, uint64_t gen) {
+        run_restore(job, gen, gd, wf, prof, br, bi);
     });
 }
 
-int world_manager_delete(const char *game_dir, const char *world_folder) {
-    if (!game_dir || !game_dir[0] || !worlds_valid_folder_name(world_folder))
+int world_manager_delete(const char *game_dir, const char *world_folder,
+                         const char *profile_name, const char *backup_root) {
+    if (!game_dir || !game_dir[0] || !worlds_valid_folder_name(world_folder) ||
+        !backup_root || !backup_root[0])
         return -1;
     std::string gd(game_dir), wf(world_folder);
+    std::string prof(profile_name ? profile_name : "");
+    std::string br(backup_root);
     WorldJobStatus st = make_status(WORLD_OP_DELETE, world_folder, NULL,
-                                    "Deleting world...");
-    return start_job(st, [gd, wf](AsyncJob &job, uint64_t gen) {
-        run_delete(job, gen, gd, wf);
+                                    "Creating safety backup...");
+    return start_job(st, [gd, wf, prof, br](AsyncJob &job, uint64_t gen) {
+        run_delete(job, gen, gd, wf, prof, br);
     });
 }
 

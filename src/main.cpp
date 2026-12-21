@@ -2306,11 +2306,12 @@ int main(void) {
                 if (sel == 0) {
                     if (world_manager_restore(g_world_game_dir,
                                               g_world_selected_folder,
+                                              g_world_profile_name,
                                               "/data/tessel/backups",
                                               g_world_selected_backup) == 0) {
                         g_world_job_active = true;
                         world_manager_snapshot(&g_world_view);
-                        snprintf(status, sizeof(status), "Restoring backup...");
+                        snprintf(status, sizeof(status), "Verifying backup...");
                         logf("worlds: restore start world=%s backup=%s",
                              g_world_selected_folder, g_world_selected_backup);
                     } else {
@@ -2328,10 +2329,13 @@ int main(void) {
             if (page == P_WORLD_DELETE) {
                 if (sel == 0) {
                     if (world_manager_delete(g_world_game_dir,
-                                             g_world_selected_folder) == 0) {
+                                             g_world_selected_folder,
+                                             g_world_profile_name,
+                                             "/data/tessel/backups") == 0) {
                         g_world_job_active = true;
                         world_manager_snapshot(&g_world_view);
-                        snprintf(status, sizeof(status), "Deleting world...");
+                        snprintf(status, sizeof(status),
+                                 "Creating safety backup...");
                         logf("worlds: delete start world=%s",
                              g_world_selected_folder);
                     } else {

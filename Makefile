@@ -226,11 +226,11 @@ test:
 		tests/world_level_test.cpp src/world_level.cpp
 	./$(INTDIR)/test_world_level
 	clang++ -std=c++17 -Wall -Wextra -DTESSEL_HOST_TEST -Isrc -o $(INTDIR)/test_worlds \
-		tests/worlds_test.cpp src/worlds.cpp src/world_level.cpp src/disk_space.cpp
+		tests/worlds_test.cpp src/worlds.cpp src/world_level.cpp src/disk_space.cpp src/sha1.cpp
 	./$(INTDIR)/test_worlds
 	clang++ -std=c++17 -Wall -Wextra -DTESSEL_HOST_TEST -Isrc -pthread -o $(INTDIR)/test_world_manager \
 		tests/world_manager_test.cpp src/world_manager.cpp src/worlds.cpp src/world_level.cpp \
-		src/disk_space.cpp src/async_job.cpp
+		src/disk_space.cpp src/async_job.cpp src/sha1.cpp
 	./$(INTDIR)/test_world_manager
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_profiles \
 		tests/profiles_test.cpp src/profiles.cpp src/fabric_codec.cpp src/mc_install.cpp src/async_job.cpp \

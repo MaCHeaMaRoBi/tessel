@@ -1318,8 +1318,11 @@ private:
                     worlds_format_utc_datetime(b.created_unix, when, sizeof(when));
                 else
                     snprintf(when, sizeof(when), "Unknown");
-                char cline[96];
-                snprintf(cline, sizeof(cline), "Created: %s UTC", when);
+                char cline[112];
+                if (b.legacy)
+                    snprintf(cline, sizeof(cline), "Created: %s UTC - legacy", when);
+                else
+                    snprintf(cline, sizeof(cline), "Created: %s UTC", when);
                 text_fit(cline, LEFT_X + 26, y + 60, 15,
                          selected ? c(224, 238, 255) : dim(), LIST_W - 26 - 26);
                 char szbuf[32];
@@ -2850,9 +2853,15 @@ private:
         if (!m.world_job) return;
         const WorldJobStatus *ws = m.world_job;
         const char *title = "Working...";
-        if (ws->op == WORLD_OP_SCAN_WORLDS) title = "Scanning worlds";
+        if (ws->stage == WORLD_STAGE_SAFETY_BACKUP)
+            title = "Creating safety backup";
+        else if (ws->op == WORLD_OP_SCAN_WORLDS) title = "Scanning worlds";
         else if (ws->op == WORLD_OP_SCAN_BACKUPS) title = "Loading backups";
         else if (ws->op == WORLD_OP_BACKUP) title = "Backing up world";
+        else if (ws->op == WORLD_OP_RESTORE && ws->stage == WORLD_STAGE_VERIFY)
+            title = "Verifying backup";
+        else if (ws->op == WORLD_OP_RESTORE && ws->stage == WORLD_STAGE_COPY)
+            title = "Restoring legacy backup";
         else if (ws->op == WORLD_OP_RESTORE) title = "Restoring backup";
         else if (ws->op == WORLD_OP_DELETE) title = "Deleting world";
         Color sc = blue_hi();
@@ -3014,6 +3023,18 @@ private:
         text(sz, ix, PANEL_Y + 382, 28, text());
         text("World folder", ix + 480, PANEL_Y + 344, 18, dim());
         text_fit(b->world_folder, ix + 480, PANEL_Y + 382, 24, text_soft(), 480);
+        if (b->legacy)
+            text("Integrity: Legacy backup (no file hashes)",
+                 ix, PANEL_Y + 430, 20, amber());
+        else
+            text("Integrity: SHA-1 manifest (verified on restore)",
+                 ix, PANEL_Y + 430, 20, green());
+        if (b->origin == WORLD_BACKUP_ORIGIN_SAFETY_RESTORE)
+            text("Automatic safety backup before restore", ix,
+                 PANEL_Y + 466, 19, dim());
+        else if (b->origin == WORLD_BACKUP_ORIGIN_SAFETY_DELETE)
+            text("Automatic safety backup before delete", ix,
+                 PANEL_Y + 466, 19, dim());
         glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
         text_vc("Cross  Restore this backup (asks to confirm)", ix + 42,
                 PANEL_Y + 656, 21, c(126, 188, 255));
@@ -3033,9 +3054,12 @@ private:
         snprintf(folder, sizeof(folder), "%s",
                  (m.world_folder && m.world_folder[0]) ? m.world_folder : "-");
         text_fit(folder, ix, PANEL_Y + 342, 24, text_soft(), 1000);
-        text("Backup files stay under /data/tessel/backups.", ix,
-             PANEL_Y + 404, 20, dim());
-        if (b && b->created_unix > 0) {
+        text("A safety backup is created first; backups stay in /data/tessel/backups.",
+             ix, PANEL_Y + 404, 20, dim());
+        if (b && b->legacy) {
+            text("Legacy backup: file hashes are unavailable; restore is unverified.",
+                 ix, PANEL_Y + 438, 20, amber());
+        } else if (b && b->created_unix > 0) {
             char when[64] = "";
             worlds_format_utc_datetime(b->created_unix, when, sizeof(when));
             char line[160];
@@ -3066,7 +3090,7 @@ private:
              ix, PANEL_Y + 296, 24, dim());
         text_fit((m.world_folder && m.world_folder[0]) ? m.world_folder : "-",
                  ix, PANEL_Y + 342, 24, text_soft(), 1000);
-        text("Backups in /data/tessel/backups are still kept.", ix,
+        text("A safety backup is created first; backups are still kept.", ix,
              PANEL_Y + 404, 20, dim());
         if (m.world_busy && m.world_job && m.world_job->op == WORLD_OP_DELETE) {
             draw_world_progress_box(m, ix, PANEL_Y + 476, 1000, 142);

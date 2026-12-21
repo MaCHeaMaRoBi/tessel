@@ -1,5 +1,6 @@
 #include "worlds.h"
 #include "fs_util.h"
+#include "sha1.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -27,15 +28,13 @@ void set_err(char *err, size_t err_sz, const char *fmt, ...) {
     va_end(ap);
 }
 
-bool lstat_mode(const char *path, struct stat *st, unsigned short *mode) {
-    (void)st;
+bool lstat_mode(const char *path, unsigned short *mode) {
     return tessel_lstat_mode(path, mode);
 }
 
 bool real_dir(const char *path) {
-    struct stat st;
     unsigned short mode = 0;
-    return lstat_mode(path, &st, &mode) && S_ISDIR((mode_t)mode);
+    return lstat_mode(path, &mode) && S_ISDIR((mode_t)mode);
 }
 
 bool join2(char *out, size_t out_sz, const char *a, const char *b) {
@@ -54,6 +53,13 @@ bool add_metric(long long *total, long long add) {
     return true;
 }
 
+long long metric_plus(long long a, long long b) {
+    if (a < 0) a = 0;
+    if (b < 0) b = 0;
+    if (a > LLONG_MAX - b) return LLONG_MAX;
+    return a + b;
+}
+
 // Measures regular files under root without following symlinks. Sizes use
 // tessel_file_size (seek/tell) because PS4 struct stat st_size is unreliable.
 void measure_tree(const char *root, long long *bytes, long long *files, int depth) {
@@ -63,16 +69,17 @@ void measure_tree(const char *root, long long *bytes, long long *files, int dept
     struct dirent *e;
     while ((e = readdir(d)) != NULL) {
         if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
-        char full[1024];
-        if (!join2(full, sizeof(full), root, e->d_name)) continue;
-        struct stat st;
+        std::string full(root);
+        full += '/';
+        full += e->d_name;
+        if (full.size() >= 1024) continue;
         unsigned short mode = 0;
-        if (!lstat_mode(full, &st, &mode)) continue;
+        if (!lstat_mode(full.c_str(), &mode)) continue;
         if (S_ISDIR((mode_t)mode)) {
-            measure_tree(full, bytes, files, depth + 1);
+            measure_tree(full.c_str(), bytes, files, depth + 1);
         } else if (S_ISREG((mode_t)mode)) {
             long long sz = 0;
-            if (tessel_file_size(full, &sz) && sz >= 0) add_metric(bytes, sz);
+            if (tessel_file_size(full.c_str(), &sz) && sz >= 0) add_metric(bytes, sz);
             add_metric(files, 1);
         }
     }
@@ -81,27 +88,24 @@ void measure_tree(const char *root, long long *bytes, long long *files, int dept
 
 // Recursively remove a path we own (staging/old folders) without following
 // symlinks. Best-effort cleanup helper.
-bool remove_tree(const char *path, int depth) {
-    if (!path || depth > 32) return false;
-    struct stat st;
+bool remove_tree(const std::string &path, int depth) {
+    if (depth > 32) return false;
     unsigned short mode = 0;
-    if (!lstat_mode(path, &st, &mode)) return errno == ENOENT;
-    if (!S_ISDIR((mode_t)mode)) return unlink(path) == 0;
-    DIR *d = opendir(path);
+    if (!lstat_mode(path.c_str(), &mode)) return errno == ENOENT;
+    if (!S_ISDIR((mode_t)mode)) return unlink(path.c_str()) == 0;
+    DIR *d = opendir(path.c_str());
     if (!d) return false;
     bool ok = true;
     struct dirent *e;
     while ((e = readdir(d)) != NULL) {
         if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
-        char full[1024];
-        if (!join2(full, sizeof(full), path, e->d_name)) {
-            ok = false;
-            continue;
-        }
-        if (!remove_tree(full, depth + 1)) ok = false;
+        std::string full(path);
+        full += '/';
+        full += e->d_name;
+        if (full.size() >= 1024 || !remove_tree(full, depth + 1)) ok = false;
     }
     closedir(d);
-    if (rmdir(path) != 0) ok = false;
+    if (rmdir(path.c_str()) != 0) ok = false;
     return ok;
 }
 
@@ -134,9 +138,8 @@ bool write_all_fd(int fd, const char *data, size_t len) {
 
 bool read_file_small(const char *path, char *out, size_t cap, size_t *out_len) {
     if (!path || !out || cap == 0) return false;
-    struct stat st;
     unsigned short mode = 0;
-    if (!lstat_mode(path, &st, &mode) || !S_ISREG((mode_t)mode)) return false;
+    if (!lstat_mode(path, &mode) || !S_ISREG((mode_t)mode)) return false;
     long long sz = 0;
     if (!tessel_file_size(path, &sz) || sz <= 0 ||
         (unsigned long long)sz >= (unsigned long long)cap)
@@ -144,6 +147,9 @@ bool read_file_small(const char *path, char *out, size_t cap, size_t *out_len) {
     int flags = O_RDONLY;
 #ifdef O_NOFOLLOW
     flags |= O_NOFOLLOW;
+#endif
+#ifdef O_NONBLOCK
+    flags |= O_NONBLOCK;
 #endif
     int fd = open(path, flags);
     if (fd < 0) return false;
@@ -170,170 +176,14 @@ bool read_file_small(const char *path, char *out, size_t cap, size_t *out_len) {
 }
 
 bool ensure_real_dir(const char *path) {
+    if (!path || !path[0]) return false;
     if (mkdir(path, 0755) != 0 && errno != EEXIST) return false;
     chmod(path, 0755);
     return real_dir(path);
 }
 
-bool copy_file_no_follow(const char *src, const char *dst,
-                         WorldProgress *prog, WorldProgressFn progress,
-                         void *progress_ctx, WorldCancelFn cancelled,
-                         void *cancel_ctx, char *err, size_t err_sz) {
-    if (cancelled && cancelled(cancel_ctx)) {
-        set_err(err, err_sz, "cancelled");
-        return false;
-    }
-    int sflags = O_RDONLY;
-#ifdef O_NOFOLLOW
-    sflags |= O_NOFOLLOW;
-#endif
-    int sfd = open(src, sflags);
-    if (sfd < 0) {
-        set_err(err, err_sz, "could not open source file");
-        return false;
-    }
-    int dflags = O_WRONLY | O_CREAT | O_EXCL;
-#ifdef O_NOFOLLOW
-    dflags |= O_NOFOLLOW;
-#endif
-    int dfd = open(dst, dflags, 0644);
-    if (dfd < 0) {
-        close(sfd);
-        set_err(err, err_sz, "could not create backup file");
-        return false;
-    }
-    if (fchmod(dfd, 0644) != 0) {
-        close(sfd);
-        close(dfd);
-        unlink(dst);
-        set_err(err, err_sz, "could not set backup file mode");
-        return false;
-    }
-    // This runs on an AsyncJob worker whose PS4 stack is ~64 KiB; a 64 KiB
-    // local buffer here overflowed the stack and crashed the launcher on the
-    // first copied file. Keep the copy buffer on the heap.
-    const size_t copy_buf_bytes = 64 * 1024;
-    unsigned char *buf = (unsigned char *)malloc(copy_buf_bytes);
-    if (!buf) {
-        close(sfd);
-        close(dfd);
-        unlink(dst);
-        set_err(err, err_sz, "out of memory while copying world");
-        return false;
-    }
-    bool ok = true;
-    for (;;) {
-        ssize_t r = read(sfd, buf, copy_buf_bytes);
-        if (r < 0) {
-            if (errno == EINTR) continue;
-            ok = false;
-            set_err(err, err_sz, "read failed while copying world");
-            break;
-        }
-        if (r == 0) break;
-        if (cancelled && cancelled(cancel_ctx)) {
-            ok = false;
-            set_err(err, err_sz, "cancelled");
-            break;
-        }
-        size_t off = 0;
-        while (off < (size_t)r) {
-            ssize_t w = write(dfd, buf + off, (size_t)r - off);
-            if (w < 0) {
-                if (errno == EINTR) continue;
-                ok = false;
-                set_err(err, err_sz, "write failed while copying world");
-                break;
-            }
-            if (w == 0) {
-                ok = false;
-                set_err(err, err_sz, "short write while copying world");
-                break;
-            }
-            off += (size_t)w;
-        }
-        if (!ok) break;
-        prog->done_bytes += r;
-        if (progress) progress(progress_ctx, prog);
-        if (cancelled && cancelled(cancel_ctx)) {
-            ok = false;
-            set_err(err, err_sz, "cancelled");
-            break;
-        }
-    }
-    if (ok && fsync(dfd) != 0) {
-        ok = false;
-        set_err(err, err_sz, "fsync failed while copying world");
-    }
-    if (close(dfd) != 0) {
-        if (ok) set_err(err, err_sz, "close failed while copying world");
-        ok = false;
-    }
-    if (close(sfd) != 0) {
-        if (ok) set_err(err, err_sz, "close failed on source file");
-        ok = false;
-    }
-    free(buf);
-    if (!ok) unlink(dst);
-    if (ok) {
-        prog->done_files++;
-        if (progress) progress(progress_ctx, prog);
-    }
-    return ok;
-}
-
-bool copy_tree(const char *src, const char *dst, WorldProgress *prog,
-               WorldProgressFn progress, void *progress_ctx,
-               WorldCancelFn cancelled, void *cancel_ctx,
-               char *err, size_t err_sz, int depth) {
-    if (!src || !dst || depth > 32) {
-        set_err(err, err_sz, "world folder is too deep");
-        return false;
-    }
-    if (cancelled && cancelled(cancel_ctx)) {
-        set_err(err, err_sz, "cancelled");
-        return false;
-    }
-    if (!ensure_real_dir(dst)) {
-        set_err(err, err_sz, "could not create destination folder");
-        return false;
-    }
-    DIR *d = opendir(src);
-    if (!d) {
-        set_err(err, err_sz, "could not open source folder");
-        return false;
-    }
-    bool ok = true;
-    struct dirent *e;
-    while ((e = readdir(d)) != NULL) {
-        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
-        char sp[1024], dp[1024];
-        if (!join2(sp, sizeof(sp), src, e->d_name) ||
-            !join2(dp, sizeof(dp), dst, e->d_name)) {
-            set_err(err, err_sz, "world path is too long");
-            ok = false;
-            break;
-        }
-        struct stat st;
-        unsigned short mode = 0;
-        if (!lstat_mode(sp, &st, &mode)) continue;
-        if (S_ISDIR((mode_t)mode)) {
-            if (!copy_tree(sp, dp, prog, progress, progress_ctx, cancelled,
-                           cancel_ctx, err, err_sz, depth + 1)) {
-                ok = false;
-                break;
-            }
-        } else if (S_ISREG((mode_t)mode)) {
-            if (!copy_file_no_follow(sp, dp, prog, progress, progress_ctx,
-                                     cancelled, cancel_ctx, err, err_sz)) {
-                ok = false;
-                break;
-            }
-        }
-        // Symlinks and special files are intentionally skipped, never followed.
-    }
-    closedir(d);
-    return ok;
+bool ensure_real_dir_str(const std::string &path) {
+    return ensure_real_dir(path.c_str());
 }
 
 bool is_unreserved(unsigned char c) {
@@ -346,6 +196,351 @@ int hex_val(char c) {
     if (c >= 'a' && c <= 'f') return c - 'a' + 10;
     if (c >= 'A' && c <= 'F') return c - 'A' + 10;
     return -1;
+}
+
+bool is_hex40(const std::string &s) {
+    if (s.size() != 40) return false;
+    for (size_t i = 0; i < 40; i++)
+        if (hex_val(s[i]) < 0) return false;
+    return true;
+}
+
+bool parse_hex20(const char *hex, unsigned char out[20]) {
+    if (!hex || strlen(hex) < 40) return false;
+    for (int i = 0; i < 20; i++) {
+        int hi = hex_val(hex[i * 2]);
+        int lo = hex_val(hex[i * 2 + 1]);
+        if (hi < 0 || lo < 0) return false;
+        out[i] = (unsigned char)((hi << 4) | lo);
+    }
+    return true;
+}
+
+void digest_hex(const uint8_t digest[20], char out[41]) {
+    static const char hex[] = "0123456789abcdef";
+    for (int i = 0; i < 20; i++) {
+        out[i * 2] = hex[digest[i] >> 4];
+        out[i * 2 + 1] = hex[digest[i] & 15];
+    }
+    out[40] = '\0';
+}
+
+bool valid_rel_path(const char *p) {
+    if (!p || !p[0]) return false;
+    size_t n = strlen(p);
+    if (n >= WORLD_BACKUP_REL_PATH_MAX) return false;
+    if (p[0] == '/' || p[n - 1] == '/') return false;
+    size_t comp_start = 0;
+    for (size_t i = 0; i <= n; i++) {
+        unsigned char c = (unsigned char)p[i];
+        if (i < n && (c < 0x20 || c == 0x7f || c == '\\')) return false;
+        if (i == n || c == '/') {
+            size_t clen = i - comp_start;
+            if (clen == 0) return false;
+            if (clen == 1 && p[comp_start] == '.') return false;
+            if (clen == 2 && p[comp_start] == '.' && p[comp_start + 1] == '.')
+                return false;
+            comp_start = i + 1;
+        }
+    }
+    return true;
+}
+
+bool encode_rel_key(const std::string &raw, std::string *key) {
+    if (!key || !valid_rel_path(raw.c_str())) return false;
+    size_t cap = raw.size() * 3 + 1;
+    std::vector<char> buf(cap);
+    worlds_manifest_encode(raw.c_str(), buf.data(), buf.size());
+    size_t n = strlen(buf.data());
+    if (n == 0 || n >= WORLD_BACKUP_LINE_MAX) return false;
+    key->assign(buf.data(), n);
+    return true;
+}
+
+struct ManifestInfo {
+    char world[WORLD_FOLDER_MAX];
+    char display[WORLD_LEVEL_NAME_MAX];
+    char profile[WORLD_BACKUP_PROFILE_MAX];
+    long long created;
+    long long bytes;
+    long long files;
+    int manifest_version;
+    bool has_hashes;
+    int origin;
+    char tree_sha1[41];
+};
+
+bool parse_manifest_file(const char *backup_dir, ManifestInfo *out) {
+    if (!backup_dir || !out) return false;
+    memset(out, 0, sizeof(*out));
+    char path[1024];
+    if (!join2(path, sizeof(path), backup_dir, "manifest.txt")) return false;
+    std::vector<char> buf(WORLD_BACKUP_MANIFEST_MAX);
+    size_t len = 0;
+    if (!read_file_small(path, buf.data(), buf.size(), &len)) return false;
+    bool have_version = false, have_world = false, have_created = false;
+    bool have_bytes = false, have_files = false, have_tree = false;
+    bool seen_display = false, seen_profile = false, seen_origin = false;
+    long long created = 0, bytes = 0, files = 0;
+    int version = 0;
+    int origin = WORLD_BACKUP_ORIGIN_MANUAL;
+    char tree[41] = "";
+    char *save = NULL;
+    for (char *line = strtok_r(buf.data(), "\n", &save); line;
+         line = strtok_r(NULL, "\n", &save)) {
+        size_t n = strlen(line);
+        while (n > 0 && line[n - 1] == '\r') line[--n] = '\0';
+        char *eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq = '\0';
+        const char *key = line;
+        const char *val = eq + 1;
+        if (strcmp(key, "version") == 0) {
+            if (have_version) return false;
+            if (strcmp(val, "1") == 0) version = 1;
+            else if (strcmp(val, "2") == 0) version = 2;
+            else return false;
+            have_version = true;
+        } else if (strcmp(key, "world") == 0) {
+            if (have_world) return false;
+            if (!worlds_manifest_decode(val, out->world, sizeof(out->world)) ||
+                !worlds_valid_folder_name(out->world))
+                return false;
+            have_world = true;
+        } else if (strcmp(key, "display") == 0) {
+            if (seen_display) return false;
+            if (!worlds_manifest_decode(val, out->display, sizeof(out->display)))
+                return false;
+            seen_display = true;
+        } else if (strcmp(key, "profile") == 0) {
+            if (seen_profile) return false;
+            if (!worlds_manifest_decode(val, out->profile, sizeof(out->profile)))
+                return false;
+            seen_profile = true;
+        } else if (strcmp(key, "created") == 0) {
+            if (have_created) return false;
+            char *end = NULL;
+            created = strtoll(val, &end, 10);
+            if (!end || *end != '\0' || created < 0) return false;
+            have_created = true;
+        } else if (strcmp(key, "bytes") == 0) {
+            if (have_bytes) return false;
+            char *end = NULL;
+            bytes = strtoll(val, &end, 10);
+            if (!end || *end != '\0' || bytes < 0) return false;
+            have_bytes = true;
+        } else if (strcmp(key, "files") == 0) {
+            if (have_files) return false;
+            char *end = NULL;
+            files = strtoll(val, &end, 10);
+            if (!end || *end != '\0' || files < 0) return false;
+            have_files = true;
+        } else if (strcmp(key, "tree_sha1") == 0) {
+            if (have_tree) return false;
+            std::string ts(val);
+            if (!is_hex40(ts)) return false;
+            snprintf(tree, sizeof(tree), "%s", val);
+            have_tree = true;
+        } else if (strcmp(key, "origin") == 0) {
+            if (seen_origin) return false;
+            if (strcmp(val, "manual") == 0)
+                origin = WORLD_BACKUP_ORIGIN_MANUAL;
+            else if (strcmp(val, "safety-restore") == 0)
+                origin = WORLD_BACKUP_ORIGIN_SAFETY_RESTORE;
+            else if (strcmp(val, "safety-delete") == 0)
+                origin = WORLD_BACKUP_ORIGIN_SAFETY_DELETE;
+            else
+                return false;
+            seen_origin = true;
+        }
+    }
+    if (!have_version || !have_world || !have_created || !have_bytes) return false;
+    if (version == 2) {
+        if (!have_tree || !have_files || files > WORLD_BACKUP_MAX_FILES) return false;
+    }
+    out->created = created;
+    out->bytes = bytes;
+    out->files = have_files ? files : 0;
+    out->manifest_version = version;
+    out->has_hashes = version >= 2;
+    out->origin = origin;
+    snprintf(out->tree_sha1, sizeof(out->tree_sha1), "%s", tree);
+    return true;
+}
+
+bool sidecar_quick_valid(const char *backup_dir) {
+    char path[1024];
+    if (!join2(path, sizeof(path), backup_dir, WORLD_BACKUP_FILES_NAME)) return false;
+    unsigned short mode = 0;
+    if (!lstat_mode(path, &mode) || !S_ISREG((mode_t)mode)) return false;
+    long long sz = 0;
+    if (!tessel_file_size(path, &sz) || sz <= 0 ||
+        (unsigned long long)sz > WORLD_BACKUP_SIDECAR_MAX)
+        return false;
+    const size_t hlen = strlen(WORLD_BACKUP_FILES_HEADER) + 1;
+    if ((unsigned long long)sz < hlen) return false;
+    int flags = O_RDONLY;
+#ifdef O_NOFOLLOW
+    flags |= O_NOFOLLOW;
+#endif
+#ifdef O_NONBLOCK
+    flags |= O_NONBLOCK;
+#endif
+    int fd = open(path, flags);
+    if (fd < 0) return false;
+    std::vector<char> buf(hlen);
+    size_t got = 0;
+    bool ok = true;
+    while (got < hlen) {
+        ssize_t r = read(fd, buf.data() + got, hlen - got);
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            ok = false;
+            break;
+        }
+        if (r == 0) {
+            ok = false;
+            break;
+        }
+        got += (size_t)r;
+    }
+    if (close(fd) != 0) ok = false;
+    if (!ok) return false;
+    const char *want = WORLD_BACKUP_FILES_HEADER "\n";
+    return memcmp(buf.data(), want, hlen) == 0;
+}
+
+struct ManifestEntry {
+    std::string key; // canonical URL-encoded relative path
+    unsigned char digest[20];
+    long long size;
+};
+
+bool parse_sidecar(const char *backup_dir, const ManifestInfo &info,
+                   std::vector<ManifestEntry> *entries,
+                   char *err, size_t err_sz) {
+    entries->clear();
+    char path[1024];
+    if (!join2(path, sizeof(path), backup_dir, WORLD_BACKUP_FILES_NAME)) {
+        set_err(err, err_sz, "backup hash manifest is missing or invalid");
+        return false;
+    }
+    unsigned short mode = 0;
+    if (!lstat_mode(path, &mode) || !S_ISREG((mode_t)mode)) {
+        set_err(err, err_sz, "backup hash manifest is missing or invalid");
+        return false;
+    }
+    long long fsz = 0;
+    if (!tessel_file_size(path, &fsz) || fsz <= 0 ||
+        (unsigned long long)fsz > WORLD_BACKUP_SIDECAR_MAX) {
+        set_err(err, err_sz, "backup hash manifest is missing or invalid");
+        return false;
+    }
+    int flags = O_RDONLY;
+#ifdef O_NOFOLLOW
+    flags |= O_NOFOLLOW;
+#endif
+#ifdef O_NONBLOCK
+    flags |= O_NONBLOCK;
+#endif
+    int fd = open(path, flags);
+    if (fd < 0) {
+        set_err(err, err_sz, "backup hash manifest is missing or invalid");
+        return false;
+    }
+    Sha1 sh;
+    sha1_init(&sh);
+    std::vector<char> chunk(8192);
+    std::string line;
+    line.reserve(256);
+    bool saw_header = false;
+    bool ok = true;
+    long long total_bytes = 0;
+    auto corrupt = [&]() {
+        ok = false;
+    };
+    auto handle_line = [&]() -> bool {
+        if (line.empty()) return false;
+        for (char c : line)
+            if (c == '\r' || c == '\0') return false;
+        if (!saw_header) {
+            if (line != WORLD_BACKUP_FILES_HEADER) return false;
+            saw_header = true;
+            line.clear();
+            return true;
+        }
+        if (line.size() > WORLD_BACKUP_LINE_MAX || line.size() < 44)
+            return false;
+        if (!is_hex40(line.substr(0, 40))) return false;
+        if (line[40] != ' ') return false;
+        size_t sp2 = line.find(' ', 41);
+        if (sp2 == std::string::npos || sp2 == 41 || sp2 + 1 >= line.size())
+            return false;
+        std::string size_tok = line.substr(41, sp2 - 41);
+        long long sz = 0;
+        for (char c : size_tok) {
+            if (c < '0' || c > '9') return false;
+            int d = c - '0';
+            if (sz > (LLONG_MAX - d) / 10) return false;
+            sz = sz * 10 + d;
+        }
+        std::string key = line.substr(sp2 + 1);
+        if (key.size() >= WORLD_BACKUP_LINE_MAX) return false;
+        std::vector<char> dec(key.size() + 1);
+        if (!worlds_manifest_decode(key.c_str(), dec.data(), dec.size()))
+            return false;
+        if (!valid_rel_path(dec.data())) return false;
+        std::string canon;
+        if (!encode_rel_key(dec.data(), &canon) || canon != key) return false;
+        ManifestEntry ent;
+        ent.key = key;
+        ent.size = sz;
+        if (!parse_hex20(line.c_str(), ent.digest)) return false;
+        if (!entries->empty() && !(entries->back().key < ent.key)) return false;
+        if ((long long)entries->size() >= WORLD_BACKUP_MAX_FILES) return false;
+        if (!add_metric(&total_bytes, sz)) return false;
+        entries->push_back(std::move(ent));
+        line.clear();
+        return true;
+    };
+    while (ok) {
+        ssize_t r = read(fd, chunk.data(), chunk.size());
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            corrupt();
+            break;
+        }
+        if (r == 0) break;
+        sha1_update(&sh, chunk.data(), (size_t)r);
+        for (ssize_t i = 0; i < r && ok; i++) {
+            char c = chunk[(size_t)i];
+            if (c == '\n') {
+                if (!handle_line()) corrupt();
+            } else {
+                if (line.size() >= WORLD_BACKUP_LINE_MAX) {
+                    corrupt();
+                    break;
+                }
+                line.push_back(c);
+            }
+        }
+    }
+    if (close(fd) != 0) ok = false;
+    if (ok && !line.empty()) ok = false; // final newline required
+    if (ok && !saw_header) ok = false;
+    if (ok) {
+        uint8_t digest[20];
+        sha1_final(&sh, digest);
+        if (!sha1_hex_equal(info.tree_sha1, digest)) ok = false;
+        if ((long long)entries->size() != info.files) ok = false;
+        if (total_bytes != info.bytes) ok = false;
+    }
+    if (!ok) {
+        entries->clear();
+        set_err(err, err_sz, "backup hash manifest is corrupt");
+        return false;
+    }
+    return true;
 }
 
 void civil_from_days(long long z, long long *y, unsigned *m, unsigned *d) {
@@ -376,93 +571,620 @@ void split_unix_time(long long unix_seconds, long long *year, unsigned *month,
     *second = (unsigned)(rem % 60);
 }
 
-struct ManifestInfo {
-    char world[WORLD_FOLDER_MAX];
-    char display[WORLD_LEVEL_NAME_MAX];
-    char profile[WORLD_BACKUP_PROFILE_MAX];
-    long long created;
-    long long bytes;
-    long long files;
-};
-
-bool parse_manifest_file(const char *backup_dir, ManifestInfo *out) {
-    if (!backup_dir || !out) return false;
-    memset(out, 0, sizeof(*out));
-    char path[1024];
-    if (!join2(path, sizeof(path), backup_dir, "manifest.txt")) return false;
-    char buf[WORLD_BACKUP_MANIFEST_MAX];
-    size_t len = 0;
-    if (!read_file_small(path, buf, sizeof(buf), &len)) return false;
-    bool have_version = false, have_world = false, have_created = false;
-    bool have_bytes = false;
-    long long created = 0, bytes = 0;
-    char *save = NULL;
-    for (char *line = strtok_r(buf, "\n", &save); line;
-         line = strtok_r(NULL, "\n", &save)) {
-        size_t n = strlen(line);
-        while (n > 0 && line[n - 1] == '\r') line[--n] = '\0';
-        char *eq = strchr(line, '=');
-        if (!eq) continue;
-        *eq = '\0';
-        const char *key = line;
-        const char *val = eq + 1;
-        if (strcmp(key, "version") == 0) {
-            if (strcmp(val, "1") == 0) have_version = true;
-        } else if (strcmp(key, "world") == 0) {
-            if (!worlds_manifest_decode(val, out->world, sizeof(out->world)) ||
-                !worlds_valid_folder_name(out->world))
-                return false;
-            have_world = true;
-        } else if (strcmp(key, "display") == 0) {
-            if (!worlds_manifest_decode(val, out->display, sizeof(out->display)))
-                return false;
-        } else if (strcmp(key, "profile") == 0) {
-            if (!worlds_manifest_decode(val, out->profile, sizeof(out->profile)))
-                return false;
-        } else if (strcmp(key, "created") == 0) {
-            char *end = NULL;
-            created = strtoll(val, &end, 10);
-            if (!end || *end != '\0' || created < 0) return false;
-            have_created = true;
-        } else if (strcmp(key, "bytes") == 0) {
-            char *end = NULL;
-            bytes = strtoll(val, &end, 10);
-            if (!end || *end != '\0' || bytes < 0) return false;
-            have_bytes = true;
-        }
+bool choice_id_path(const char *backup_root, long long now_unix, int suffix,
+                    std::string *id_out, std::string *dir_out) {
+    char base[32];
+    if (!worlds_format_utc_timestamp(now_unix, base, sizeof(base))) return false;
+    char id[WORLD_BACKUP_ID_MAX];
+    int n;
+    if (suffix <= 0) n = snprintf(id, sizeof(id), "%s", base);
+    else n = snprintf(id, sizeof(id), "%s-%02d", base, suffix);
+    if (n <= 0 || (size_t)n >= sizeof(id)) return false;
+    if (!worlds_valid_backup_id(id)) return false;
+    if (id_out) id_out->assign(id, (size_t)n);
+    if (dir_out) {
+        dir_out->assign(backup_root);
+        dir_out->push_back('/');
+        dir_out->append(id, (size_t)n);
     }
-    if (!have_version || !have_world || !have_created || !have_bytes) return false;
-    out->created = created;
-    out->bytes = bytes;
     return true;
 }
 
-bool choice_id_path(const char *backup_root, long long now_unix, int suffix,
-                    char *id, size_t id_sz, char *dir, size_t dir_sz) {
-    char base[32];
-    if (!worlds_format_utc_timestamp(now_unix, base, sizeof(base))) return false;
-    int n;
-    if (suffix <= 0) n = snprintf(id, id_sz, "%s", base);
-    else n = snprintf(id, id_sz, "%s-%02d", base, suffix);
-    if (n <= 0 || (size_t)n >= id_sz) return false;
-    if (!worlds_valid_backup_id(id)) return false;
-    return join2(dir, dir_sz, backup_root, id);
-}
-
-bool staging_path(const char *parent, const char *tag, char *out, size_t out_sz,
+bool staging_path(const char *parent, const char *tag, std::string *out,
                   unsigned *seq) {
     for (int tries = 0; tries < 64; tries++) {
         unsigned n = __atomic_add_fetch(seq, 1u, __ATOMIC_RELAXED);
-        int w = snprintf(out, out_sz, "%s/.tessel-%s-%ld-%u", parent, tag,
+        char tail[96];
+        int w = snprintf(tail, sizeof(tail), "/.tessel-%s-%ld-%u", tag,
                          (long)getpid(), n);
-        if (w <= 0 || (size_t)w >= out_sz) return false;
-        if (mkdir(out, 0755) == 0) {
-            chmod(out, 0755);
+        if (w <= 0 || (size_t)w >= sizeof(tail)) return false;
+        std::string candidate(parent);
+        candidate += tail;
+        if (mkdir(candidate.c_str(), 0755) == 0) {
+            chmod(candidate.c_str(), 0755);
+            if (out) *out = candidate;
             return true;
         }
         if (errno != EEXIST) return false;
     }
     return false;
+}
+
+const char *origin_name(int origin) {
+    if (origin == WORLD_BACKUP_ORIGIN_SAFETY_RESTORE) return "safety-restore";
+    if (origin == WORLD_BACKUP_ORIGIN_SAFETY_DELETE) return "safety-delete";
+    return "manual";
+}
+
+void set_progress_stage(WorldProgress *prog, WorldProgressFn progress,
+                        void *progress_ctx, int stage) {
+    if (!prog) return;
+    prog->stage = stage;
+    if (progress) progress(progress_ctx, prog);
+}
+
+bool write_exclusive_file(const char *path, const char *data, size_t len,
+                          const char *errmsg, char *err, size_t err_sz) {
+    int flags = O_WRONLY | O_CREAT | O_EXCL;
+#ifdef O_NOFOLLOW
+    flags |= O_NOFOLLOW;
+#endif
+    int fd = open(path, flags, 0644);
+    if (fd < 0) {
+        set_err(err, err_sz, "%s", errmsg);
+        return false;
+    }
+    bool ok = fchmod(fd, 0644) == 0 && write_all_fd(fd, data, len) &&
+              fsync(fd) == 0;
+    if (close(fd) != 0) ok = false;
+    if (!ok) {
+        unlink(path);
+        set_err(err, err_sz, "%s", errmsg);
+    }
+    return ok;
+}
+
+bool write_sidecar(const char *backup_dir, std::vector<ManifestEntry> *entries,
+                   char tree_hex[41], char *err, size_t err_sz) {
+    char path[1024];
+    if (!join2(path, sizeof(path), backup_dir, WORLD_BACKUP_FILES_NAME)) {
+        set_err(err, err_sz, "backup hash manifest path too long");
+        return false;
+    }
+    std::sort(entries->begin(), entries->end(),
+              [](const ManifestEntry &a, const ManifestEntry &b) {
+                  return a.key < b.key;
+              });
+    for (size_t i = 0; i < entries->size(); i++) {
+        if (i > 0 && !(entries->at(i - 1).key < entries->at(i).key)) {
+            set_err(err, err_sz, "backup hash manifest has duplicate paths");
+            return false;
+        }
+    }
+    int flags = O_WRONLY | O_CREAT | O_EXCL;
+#ifdef O_NOFOLLOW
+    flags |= O_NOFOLLOW;
+#endif
+    int fd = open(path, flags, 0644);
+    if (fd < 0) {
+        set_err(err, err_sz, "could not write backup hash manifest");
+        return false;
+    }
+    Sha1 sh;
+    sha1_init(&sh);
+    bool ok = fchmod(fd, 0644) == 0;
+    const char *header = WORLD_BACKUP_FILES_HEADER "\n";
+    size_t hlen = strlen(header);
+    if (ok) {
+        ok = write_all_fd(fd, header, hlen);
+        if (ok) sha1_update(&sh, header, hlen);
+    }
+    for (size_t i = 0; ok && i < entries->size(); i++) {
+        char hex[41];
+        digest_hex(entries->at(i).digest, hex);
+        char sbuf[32];
+        int sn = snprintf(sbuf, sizeof(sbuf), "%lld", entries->at(i).size);
+        if (sn <= 0 || (size_t)sn >= sizeof(sbuf)) {
+            ok = false;
+            break;
+        }
+        std::string line;
+        line.reserve(40 + 1 + (size_t)sn + 1 + entries->at(i).key.size() + 1);
+        line.append(hex, 40);
+        line.push_back(' ');
+        line.append(sbuf, (size_t)sn);
+        line.push_back(' ');
+        line += entries->at(i).key;
+        line.push_back('\n');
+        if (line.size() > WORLD_BACKUP_LINE_MAX ||
+            !write_all_fd(fd, line.data(), line.size())) {
+            ok = false;
+            break;
+        }
+        sha1_update(&sh, line.data(), line.size());
+    }
+    if (ok && fsync(fd) != 0) ok = false;
+    if (close(fd) != 0) ok = false;
+    if (!ok) {
+        unlink(path);
+        set_err(err, err_sz, "could not persist backup hash manifest");
+        return false;
+    }
+    uint8_t digest[20];
+    sha1_final(&sh, digest);
+    digest_hex(digest, tree_hex);
+    return true;
+}
+
+struct CopyCtx {
+    WorldProgress *prog;
+    WorldProgressFn progress;
+    void *progress_ctx;
+    WorldCancelFn cancelled;
+    void *cancel_ctx;
+    unsigned char *copy_buf;
+    size_t copy_buf_bytes;
+    bool collect_hashes;
+    bool reject_nonregular;
+    std::vector<ManifestEntry> *entries;
+};
+
+bool copy_file_no_follow(const std::string &src, const std::string &dst,
+                         const std::string &rel, CopyCtx *ctx,
+                         char *err, size_t err_sz) {
+    if (ctx->cancelled && ctx->cancelled(ctx->cancel_ctx)) {
+        set_err(err, err_sz, "cancelled");
+        return false;
+    }
+    int sflags = O_RDONLY;
+#ifdef O_NOFOLLOW
+    sflags |= O_NOFOLLOW;
+#endif
+#ifdef O_NONBLOCK
+    sflags |= O_NONBLOCK;
+#endif
+    int sfd = open(src.c_str(), sflags);
+    if (sfd < 0) {
+        set_err(err, err_sz, "could not open source file");
+        return false;
+    }
+    int dflags = O_WRONLY | O_CREAT | O_EXCL;
+#ifdef O_NOFOLLOW
+    dflags |= O_NOFOLLOW;
+#endif
+    int dfd = open(dst.c_str(), dflags, 0644);
+    if (dfd < 0) {
+        close(sfd);
+        set_err(err, err_sz, "could not create backup file");
+        return false;
+    }
+    if (fchmod(dfd, 0644) != 0) {
+        close(sfd);
+        close(dfd);
+        unlink(dst.c_str());
+        set_err(err, err_sz, "could not set backup file mode");
+        return false;
+    }
+    Sha1 sh;
+    if (ctx->collect_hashes) sha1_init(&sh);
+    long long total = 0;
+    bool ok = true;
+    for (;;) {
+        if (ctx->cancelled && ctx->cancelled(ctx->cancel_ctx)) {
+            ok = false;
+            set_err(err, err_sz, "cancelled");
+            break;
+        }
+        ssize_t r = read(sfd, ctx->copy_buf, ctx->copy_buf_bytes);
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            ok = false;
+            set_err(err, err_sz, "read failed while copying world");
+            break;
+        }
+        if (r == 0) break;
+        if (ctx->cancelled && ctx->cancelled(ctx->cancel_ctx)) {
+            ok = false;
+            set_err(err, err_sz, "cancelled");
+            break;
+        }
+        size_t off = 0;
+        while (off < (size_t)r) {
+            ssize_t w = write(dfd, ctx->copy_buf + off, (size_t)r - off);
+            if (w < 0) {
+                if (errno == EINTR) continue;
+                ok = false;
+                set_err(err, err_sz, "write failed while copying world");
+                break;
+            }
+            if (w == 0) {
+                ok = false;
+                set_err(err, err_sz, "short write while copying world");
+                break;
+            }
+            off += (size_t)w;
+        }
+        if (!ok) break;
+        if (ctx->collect_hashes) sha1_update(&sh, ctx->copy_buf, (size_t)r);
+        total += r;
+        ctx->prog->done_bytes += r;
+        if (ctx->progress) ctx->progress(ctx->progress_ctx, ctx->prog);
+        if (ctx->cancelled && ctx->cancelled(ctx->cancel_ctx)) {
+            ok = false;
+            set_err(err, err_sz, "cancelled");
+            break;
+        }
+    }
+    if (ok && fsync(dfd) != 0) {
+        ok = false;
+        set_err(err, err_sz, "fsync failed while copying world");
+    }
+    if (close(dfd) != 0) {
+        if (ok) set_err(err, err_sz, "close failed while copying world");
+        ok = false;
+    }
+    if (close(sfd) != 0) {
+        if (ok) set_err(err, err_sz, "close failed on source file");
+        ok = false;
+    }
+    if (!ok) {
+        unlink(dst.c_str());
+        return false;
+    }
+    if (ctx->collect_hashes) {
+        std::string key;
+        if (!encode_rel_key(rel, &key)) {
+            unlink(dst.c_str());
+            set_err(err, err_sz, "world contains an unsupported file name");
+            return false;
+        }
+        if ((long long)ctx->entries->size() >= WORLD_BACKUP_MAX_FILES) {
+            unlink(dst.c_str());
+            set_err(err, err_sz, "world has too many files for a backup");
+            return false;
+        }
+        ManifestEntry ent;
+        ent.key = key;
+        ent.size = total;
+        sha1_final(&sh, ent.digest);
+        ctx->entries->push_back(std::move(ent));
+    }
+    ctx->prog->done_files++;
+    if (ctx->progress) ctx->progress(ctx->progress_ctx, ctx->prog);
+    return true;
+}
+
+bool copy_tree(const std::string &src, const std::string &dst,
+               const std::string &rel, CopyCtx *ctx,
+               char *err, size_t err_sz, int depth) {
+    if (depth > 32) {
+        set_err(err, err_sz, "world folder is too deep");
+        return false;
+    }
+    if (ctx->cancelled && ctx->cancelled(ctx->cancel_ctx)) {
+        set_err(err, err_sz, "cancelled");
+        return false;
+    }
+    if (!ensure_real_dir_str(dst)) {
+        set_err(err, err_sz, "could not create destination folder");
+        return false;
+    }
+    DIR *d = opendir(src.c_str());
+    if (!d) {
+        set_err(err, err_sz, "could not open source folder");
+        return false;
+    }
+    bool ok = true;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
+        std::string sp(src);
+        sp += '/';
+        sp += e->d_name;
+        std::string dp(dst);
+        dp += '/';
+        dp += e->d_name;
+        if (sp.size() >= 1024 || dp.size() >= 1024) {
+            set_err(err, err_sz, "world path is too long");
+            ok = false;
+            break;
+        }
+        std::string child_rel = rel;
+        if (!child_rel.empty()) child_rel += '/';
+        child_rel += e->d_name;
+        unsigned short mode = 0;
+        if (!lstat_mode(sp.c_str(), &mode)) {
+            set_err(err, err_sz, "could not inspect world file");
+            ok = false;
+            break;
+        }
+        if (S_ISDIR((mode_t)mode)) {
+            if (!copy_tree(sp, dp, child_rel, ctx, err, err_sz, depth + 1)) {
+                ok = false;
+                break;
+            }
+        } else if (S_ISREG((mode_t)mode)) {
+            if (!copy_file_no_follow(sp, dp, child_rel, ctx, err, err_sz)) {
+                ok = false;
+                break;
+            }
+        } else if (ctx->reject_nonregular) {
+            set_err(err, err_sz, "backup contains a symlink or non-regular file");
+            ok = false;
+            break;
+        }
+        // Symlinks and special files are intentionally skipped on backup,
+        // never followed.
+    }
+    closedir(d);
+    return ok;
+}
+
+bool compare_manifest_entries(const std::vector<ManifestEntry> &got,
+                              const std::vector<ManifestEntry> &expected,
+                              char *err, size_t err_sz) {
+    if (got.size() != expected.size()) {
+        set_err(err, err_sz, "backup verification failed: file count mismatch");
+        return false;
+    }
+    for (size_t i = 0; i < expected.size(); i++) {
+        if (got[i].key != expected[i].key) {
+            set_err(err, err_sz, "backup verification failed: file list mismatch");
+            return false;
+        }
+        if (got[i].size != expected[i].size) {
+            set_err(err, err_sz, "backup verification failed: size mismatch");
+            return false;
+        }
+        if (memcmp(got[i].digest, expected[i].digest, 20) != 0) {
+            set_err(err, err_sz, "backup verification failed: checksum mismatch");
+            return false;
+        }
+    }
+    return true;
+}
+
+bool create_backup_internal(const char *game_dir, const char *world_folder,
+                            const char *profile_name, const char *backup_root,
+                            long long now_unix, int origin,
+                            WorldFreeSpaceFn space_fn,
+                            char *backup_id_out, size_t id_sz,
+                            char *err, size_t err_sz,
+                            WorldProgressFn progress, void *progress_ctx,
+                            WorldCancelFn cancelled, void *cancel_ctx) {
+    if (backup_id_out && id_sz) backup_id_out[0] = '\0';
+    if (!game_dir || !game_dir[0] || !backup_root || !backup_root[0] ||
+        !worlds_valid_folder_name(world_folder) || !backup_id_out || id_sz == 0) {
+        set_err(err, err_sz, "invalid world or backup path");
+        return false;
+    }
+    if (now_unix < 0) now_unix = 0;
+    char saves[1024], world_path[1024];
+    if (!worlds_saves_dir(game_dir, saves, sizeof(saves)) ||
+        !worlds_world_dir(game_dir, world_folder, world_path, sizeof(world_path)) ||
+        !real_dir(saves) || !real_dir(world_path)) {
+        set_err(err, err_sz, "world folder is missing or not a directory");
+        return false;
+    }
+    if (!ensure_real_dir(backup_root)) {
+        set_err(err, err_sz, "could not create backup folder");
+        return false;
+    }
+    long long total_bytes = 0, total_files = 0;
+    measure_tree(world_path, &total_bytes, &total_files, 0);
+    long long free_b = -1;
+    WorldFreeSpaceResult sr =
+        worlds_backup_preflight(backup_root, total_bytes, space_fn, &free_b);
+    if (sr == WORLD_SPACE_INSUFFICIENT) {
+        long long need_disp = metric_plus(total_bytes, WORLD_BACKUP_RESERVE_BYTES);
+        set_err(err, err_sz,
+                "not enough free space: need %lld MB, free %lld MB",
+                need_disp / (1024 * 1024), free_b / (1024 * 1024));
+        return false;
+    }
+    WorldProgress prog;
+    memset(&prog, 0, sizeof(prog));
+    prog.total_bytes = total_bytes;
+    prog.total_files = total_files;
+    int measure_stage = origin == WORLD_BACKUP_ORIGIN_MANUAL
+                            ? WORLD_STAGE_MEASURE
+                            : WORLD_STAGE_SAFETY_BACKUP;
+    set_progress_stage(&prog, progress, progress_ctx, measure_stage);
+    if (cancelled && cancelled(cancel_ctx)) {
+        set_err(err, err_sz, "cancelled");
+        return false;
+    }
+
+    static unsigned seq = 0;
+    std::string staging;
+    if (!staging_path(backup_root, "backup", &staging, &seq)) {
+        set_err(err, err_sz, "could not create backup staging folder");
+        return false;
+    }
+    std::string staging_world = staging + "/world";
+    unsigned char *copy_buf = (unsigned char *)malloc(64 * 1024);
+    if (!copy_buf) {
+        remove_tree(staging, 0);
+        set_err(err, err_sz, "out of memory while copying world");
+        return false;
+    }
+    std::vector<ManifestEntry> entries;
+    CopyCtx ctx;
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.prog = &prog;
+    ctx.progress = progress;
+    ctx.progress_ctx = progress_ctx;
+    ctx.cancelled = cancelled;
+    ctx.cancel_ctx = cancel_ctx;
+    ctx.copy_buf = copy_buf;
+    ctx.copy_buf_bytes = 64 * 1024;
+    ctx.collect_hashes = true;
+    ctx.reject_nonregular = false;
+    ctx.entries = &entries;
+    bool ok = true;
+    int copy_stage = origin == WORLD_BACKUP_ORIGIN_MANUAL
+                         ? WORLD_STAGE_COPY
+                         : WORLD_STAGE_SAFETY_BACKUP;
+    prog.done_bytes = 0;
+    prog.done_files = 0;
+    set_progress_stage(&prog, progress, progress_ctx, copy_stage);
+    if (ok) ok = copy_tree(world_path, staging_world, "", &ctx, err, err_sz, 0);
+    free(copy_buf);
+    if (ok) {
+        char tree_hex[41] = "";
+        if (!write_sidecar(staging.c_str(), &entries, tree_hex, err, err_sz)) {
+            ok = false;
+        } else {
+            char manifest_path[1024];
+            if (!join2(manifest_path, sizeof(manifest_path), staging.c_str(),
+                       "manifest.txt")) {
+                set_err(err, err_sz, "backup manifest path too long");
+                ok = false;
+            } else {
+                char eworld[WORLD_FOLDER_MAX * 3 + 8];
+                char edisplay[WORLD_NAME_MAX * 3 + 8];
+                char eprofile[WORLD_BACKUP_PROFILE_MAX * 3 + 8];
+                char display[WORLD_NAME_MAX] = "";
+                WorldLevelMeta meta;
+                if (world_level_read(world_path, &meta) && meta.has_name)
+                    snprintf(display, sizeof(display), "%s", meta.name);
+                else
+                    snprintf(display, sizeof(display), "%s", world_folder);
+                worlds_manifest_encode(world_folder, eworld, sizeof(eworld));
+                worlds_manifest_encode(display, edisplay, sizeof(edisplay));
+                worlds_manifest_encode(profile_name ? profile_name : "", eprofile,
+                                       sizeof(eprofile));
+                long long actual_bytes = 0;
+                for (size_t i = 0; i < entries.size(); i++)
+                    add_metric(&actual_bytes, entries[i].size);
+                long long actual_files = (long long)entries.size();
+                std::vector<char> manifest(WORLD_BACKUP_MANIFEST_MAX);
+                int mn = snprintf(
+                    manifest.data(), manifest.size(),
+                    "version=2\nworld=%s\ndisplay=%s\nprofile=%s\ncreated=%lld\n"
+                    "bytes=%lld\nfiles=%lld\ntree_sha1=%s\norigin=%s\n",
+                    eworld, edisplay, eprofile, now_unix, actual_bytes,
+                    actual_files, tree_hex, origin_name(origin));
+                if (mn <= 0 || (size_t)mn >= manifest.size()) {
+                    set_err(err, err_sz, "backup manifest too large");
+                    ok = false;
+                } else if (!write_exclusive_file(
+                               manifest_path, manifest.data(), (size_t)mn,
+                               "could not persist backup manifest", err, err_sz)) {
+                    ok = false;
+                } else {
+                    fsync_dir_best(staging.c_str());
+                }
+            }
+        }
+    }
+    if (!ok) {
+        remove_tree(staging, 0);
+        return false;
+    }
+    if (cancelled && cancelled(cancel_ctx)) {
+        remove_tree(staging, 0);
+        set_err(err, err_sz, "cancelled");
+        return false;
+    }
+    // Claim a unique timestamped final directory (atomic rename on same fs).
+    bool moved = false;
+    std::string final_id, final_dir;
+    for (int suffix = 0; suffix <= 99 && !moved; suffix++) {
+        std::string id, dir;
+        if (!choice_id_path(backup_root, now_unix, suffix, &id, &dir))
+            continue;
+        unsigned short mode = 0;
+        if (tessel_lstat_mode(dir.c_str(), &mode)) continue;
+        if (rename(staging.c_str(), dir.c_str()) == 0) {
+            final_id = id;
+            final_dir = dir;
+            moved = true;
+            break;
+        }
+        if (errno != EEXIST && errno != ENOTEMPTY) break;
+    }
+    if (!moved) {
+        remove_tree(staging, 0);
+        set_err(err, err_sz, "could not finalize backup folder");
+        return false;
+    }
+    snprintf(backup_id_out, id_sz, "%s", final_id.c_str());
+    fsync_dir_best(backup_root);
+    return true;
+}
+
+WorldFreeSpaceResult restore_preflight(const char *saves,
+                                       const char *backup_root,
+                                       long long need_bytes,
+                                       WorldFreeSpaceFn space_fn,
+                                       long long *free_out) {
+    if (free_out) *free_out = -1;
+    if (!saves || !saves[0] || !backup_root || !backup_root[0] ||
+        need_bytes < 0 || !space_fn)
+        return WORLD_SPACE_UNKNOWN;
+    long long fa = 0, fb = 0;
+    if (!space_fn(saves, &fa) || fa < 0) return WORLD_SPACE_UNKNOWN;
+    if (!space_fn(backup_root, &fb) || fb < 0) return WORLD_SPACE_UNKNOWN;
+    long long free_b = fa < fb ? fa : fb;
+    if (free_out) *free_out = free_b;
+    long long need = metric_plus(need_bytes, WORLD_BACKUP_RESERVE_BYTES);
+    if (need == LLONG_MAX || free_b < need) return WORLD_SPACE_INSUFFICIENT;
+    return WORLD_SPACE_OK;
+}
+
+bool delete_tree_rec(const std::string &path, WorldProgress *prog,
+                     WorldProgressFn progress, void *progress_ctx,
+                     WorldCancelFn cancelled, void *cancel_ctx,
+                     char *err, size_t err_sz, int depth) {
+    if (depth > 32) {
+        set_err(err, err_sz, "world folder is too deep");
+        return false;
+    }
+    if (cancelled && cancelled(cancel_ctx)) {
+        set_err(err, err_sz, "cancelled");
+        return false;
+    }
+    unsigned short mode = 0;
+    if (!lstat_mode(path.c_str(), &mode)) return errno == ENOENT;
+    if (!S_ISDIR((mode_t)mode)) {
+        long long fsz = 0;
+        if (S_ISREG((mode_t)mode) && tessel_file_size(path.c_str(), &fsz) &&
+            fsz > 0)
+            add_metric(&prog->done_bytes, fsz);
+        if (unlink(path.c_str()) != 0 && errno != ENOENT) {
+            set_err(err, err_sz, "could not delete world file");
+            return false;
+        }
+        prog->done_files++;
+        if (progress) progress(progress_ctx, prog);
+        return true;
+    }
+    DIR *d = opendir(path.c_str());
+    if (!d) {
+        set_err(err, err_sz, "could not open world folder");
+        return false;
+    }
+    bool ok = true;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
+        std::string full(path);
+        full += '/';
+        full += e->d_name;
+        if (full.size() >= 1024 ||
+            !delete_tree_rec(full, prog, progress, progress_ctx, cancelled,
+                             cancel_ctx, err, err_sz, depth + 1)) {
+            ok = false;
+            break;
+        }
+    }
+    closedir(d);
+    if (ok && rmdir(path.c_str()) != 0) {
+        set_err(err, err_sz, "could not delete world folder");
+        ok = false;
+    }
+    return ok;
 }
 
 } // namespace
@@ -553,8 +1275,12 @@ bool worlds_manifest_decode(const char *in, char *out, size_t out_sz) {
     for (size_t i = 0; in[i]; i++) {
         unsigned char c = (unsigned char)in[i];
         if (c == '%') {
+            if (!in[i + 1] || !in[i + 2]) {
+                out[0] = '\0';
+                return false;
+            }
             int hi = hex_val(in[i + 1]);
-            int lo = hi >= 0 ? hex_val(in[i + 2]) : -1;
+            int lo = hex_val(in[i + 2]);
             if (hi < 0 || lo < 0) {
                 out[0] = '\0';
                 return false;
@@ -614,23 +1340,24 @@ int worlds_list(const char *game_dir, WorldList *out) {
     struct dirent *e;
     while ((e = readdir(d)) != NULL) {
         if (!worlds_valid_folder_name(e->d_name)) continue;
-        char full[1024];
-        if (!join2(full, sizeof(full), saves, e->d_name)) continue;
-        struct stat st;
+        std::string full(saves);
+        full += '/';
+        full += e->d_name;
+        if (full.size() >= 1024) continue;
         unsigned short mode = 0;
-        if (!lstat_mode(full, &st, &mode) || !S_ISDIR((mode_t)mode)) continue;
+        if (!lstat_mode(full.c_str(), &mode) || !S_ISDIR((mode_t)mode)) continue;
         WorldEntry ent;
         memset(&ent, 0, sizeof(ent));
         snprintf(ent.folder, sizeof(ent.folder), "%s", e->d_name);
         WorldLevelMeta meta;
-        bool meta_ok = world_level_read(full, &meta);
+        bool meta_ok = world_level_read(full.c_str(), &meta);
         if (meta_ok && meta.has_name)
             snprintf(ent.display_name, sizeof(ent.display_name), "%s", meta.name);
         else
             snprintf(ent.display_name, sizeof(ent.display_name), "%s", e->d_name);
         if (meta_ok && meta.has_last_played)
             ent.last_played_ms = meta.last_played_ms;
-        measure_tree(full, &ent.size_bytes, &ent.file_count, 0);
+        measure_tree(full.c_str(), &ent.size_bytes, &ent.file_count, 0);
         found.push_back(ent);
         if (found.size() >= 1024) break;
     }
@@ -677,6 +1404,7 @@ int worlds_list_backups(const char *backup_root, const char *world_folder,
         if (!real_dir(payload)) continue;
         ManifestInfo info;
         if (!parse_manifest_file(dir, &info)) continue;
+        if (info.manifest_version >= 2 && !sidecar_quick_valid(dir)) continue;
         if (strcmp(info.world, world_folder) != 0) continue;
         WorldBackup b;
         memset(&b, 0, sizeof(b));
@@ -686,6 +1414,10 @@ int worlds_list_backups(const char *backup_root, const char *world_folder,
         snprintf(b.display_name, sizeof(b.display_name), "%s", info.display);
         b.created_unix = info.created;
         b.size_bytes = info.bytes;
+        b.manifest_version = info.manifest_version;
+        b.has_hashes = info.has_hashes;
+        b.legacy = !info.has_hashes;
+        b.origin = info.origin;
         found.push_back(b);
     }
     closedir(d);
@@ -709,11 +1441,9 @@ WorldFreeSpaceResult worlds_backup_preflight(const char *backup_root,
     long long free_b = 0;
     if (!space_fn(backup_root, &free_b) || free_b < 0) return WORLD_SPACE_UNKNOWN;
     if (free_out) *free_out = free_b;
-    long long reserve = WORLD_BACKUP_RESERVE_BYTES;
-    long long need = need_bytes;
-    if (need > LLONG_MAX - reserve) need = LLONG_MAX;
-    else need += reserve;
-    return free_b >= need ? WORLD_SPACE_OK : WORLD_SPACE_INSUFFICIENT;
+    long long need = metric_plus(need_bytes, WORLD_BACKUP_RESERVE_BYTES);
+    if (need == LLONG_MAX || free_b < need) return WORLD_SPACE_INSUFFICIENT;
+    return WORLD_SPACE_OK;
 }
 
 bool worlds_backup_create(const char *game_dir, const char *world_folder,
@@ -723,145 +1453,23 @@ bool worlds_backup_create(const char *game_dir, const char *world_folder,
                           char *err, size_t err_sz,
                           WorldProgressFn progress, void *progress_ctx,
                           WorldCancelFn cancelled, void *cancel_ctx) {
-    if (backup_id_out && id_sz) backup_id_out[0] = '\0';
-    if (!game_dir || !game_dir[0] || !backup_root || !backup_root[0] ||
-        !worlds_valid_folder_name(world_folder) || !backup_id_out || id_sz == 0) {
-        set_err(err, err_sz, "invalid world or backup path");
-        return false;
-    }
-    if (now_unix < 0) now_unix = 0;
-    char saves[1024], world_path[1024];
-    if (!worlds_saves_dir(game_dir, saves, sizeof(saves)) ||
-        !worlds_world_dir(game_dir, world_folder, world_path, sizeof(world_path)) ||
-        !real_dir(saves) || !real_dir(world_path)) {
-        set_err(err, err_sz, "world folder is missing or not a directory");
-        return false;
-    }
-    if (!ensure_real_dir(backup_root)) {
-        set_err(err, err_sz, "could not create backup folder");
-        return false;
-    }
-    long long total_bytes = 0, total_files = 0;
-    measure_tree(world_path, &total_bytes, &total_files, 0);
-    long long free_b = -1;
-    WorldFreeSpaceResult sr =
-        worlds_backup_preflight(backup_root, total_bytes, space_fn, &free_b);
-    if (sr == WORLD_SPACE_INSUFFICIENT) {
-        long long need_disp = total_bytes > LLONG_MAX - WORLD_BACKUP_RESERVE_BYTES
-                                  ? LLONG_MAX
-                                  : total_bytes + WORLD_BACKUP_RESERVE_BYTES;
-        set_err(err, err_sz,
-                "not enough free space: need %lld MB, free %lld MB",
-                need_disp / (1024 * 1024), free_b / (1024 * 1024));
-        return false;
-    }
-    WorldProgress prog;
-    memset(&prog, 0, sizeof(prog));
-    prog.total_bytes = total_bytes;
-    prog.total_files = total_files;
-    if (progress) progress(progress_ctx, &prog);
-    if (cancelled && cancelled(cancel_ctx)) {
-        set_err(err, err_sz, "cancelled");
-        return false;
-    }
-
-    static unsigned seq = 0;
-    char staging[1024];
-    if (!staging_path(backup_root, "backup", staging, sizeof(staging), &seq)) {
-        set_err(err, err_sz, "could not create backup staging folder");
-        return false;
-    }
-    char staging_world[1024];
-    bool ok = join2(staging_world, sizeof(staging_world), staging, "world");
-    if (!ok) set_err(err, err_sz, "backup staging path too long");
-    if (ok)
-        ok = copy_tree(world_path, staging_world, &prog, progress, progress_ctx,
-                       cancelled, cancel_ctx, err, err_sz, 0);
-    if (ok) {
-        char manifest_path[1024];
-        if (!join2(manifest_path, sizeof(manifest_path), staging, "manifest.txt")) {
-            set_err(err, err_sz, "backup manifest path too long");
-            ok = false;
-        } else {
-            char eworld[WORLD_FOLDER_MAX * 3 + 8];
-            char edisplay[WORLD_NAME_MAX * 3 + 8];
-            char eprofile[WORLD_BACKUP_PROFILE_MAX * 3 + 8];
-            char display[WORLD_NAME_MAX] = "";
-            WorldLevelMeta meta;
-            if (world_level_read(world_path, &meta) && meta.has_name)
-                snprintf(display, sizeof(display), "%s", meta.name);
-            else
-                snprintf(display, sizeof(display), "%s", world_folder);
-            worlds_manifest_encode(world_folder, eworld, sizeof(eworld));
-            worlds_manifest_encode(display, edisplay, sizeof(edisplay));
-            worlds_manifest_encode(profile_name ? profile_name : "", eprofile,
-                                   sizeof(eprofile));
-            char manifest[2048];
-            int mn = snprintf(
-                manifest, sizeof(manifest),
-                "version=1\nworld=%s\ndisplay=%s\nprofile=%s\ncreated=%lld\n"
-                "bytes=%lld\nfiles=%lld\n",
-                eworld, edisplay, eprofile, now_unix, total_bytes, total_files);
-            if (mn <= 0 || (size_t)mn >= sizeof(manifest)) {
-                set_err(err, err_sz, "backup manifest too large");
-                ok = false;
-            } else {
-                int mflags = O_WRONLY | O_CREAT | O_EXCL;
-#ifdef O_NOFOLLOW
-                mflags |= O_NOFOLLOW;
-#endif
-                int fd = open(manifest_path, mflags, 0644);
-                if (fd < 0) {
-                    set_err(err, err_sz, "could not write backup manifest");
-                    ok = false;
-                } else {
-                    bool wrote = fchmod(fd, 0644) == 0 &&
-                                 write_all_fd(fd, manifest, (size_t)mn) &&
-                                 fsync(fd) == 0;
-                    if (close(fd) != 0) wrote = false;
-                    if (!wrote) {
-                        set_err(err, err_sz, "could not persist backup manifest");
-                        ok = false;
-                    }
-                }
-            }
-        }
-    }
-    if (!ok) {
-        remove_tree(staging, 0);
-        return false;
-    }
-    // Claim a unique timestamped final directory (atomic rename on same fs).
-    bool moved = false;
-    for (int suffix = 0; suffix <= 99 && !moved; suffix++) {
-        char id[WORLD_BACKUP_ID_MAX], final_dir[1024];
-        if (!choice_id_path(backup_root, now_unix, suffix, id, sizeof(id),
-                            final_dir, sizeof(final_dir)))
-            continue;
-        unsigned short mode = 0;
-        if (tessel_lstat_mode(final_dir, &mode)) continue;
-        if (rename(staging, final_dir) == 0) {
-            snprintf(backup_id_out, id_sz, "%s", id);
-            moved = true;
-            break;
-        }
-        if (errno != EEXIST && errno != ENOTEMPTY) break;
-    }
-    if (!moved) {
-        remove_tree(staging, 0);
-        set_err(err, err_sz, "could not finalize backup folder");
-        return false;
-    }
-    fsync_dir_best(backup_root);
-    return true;
+    return create_backup_internal(
+        game_dir, world_folder, profile_name, backup_root, now_unix,
+        WORLD_BACKUP_ORIGIN_MANUAL, space_fn, backup_id_out, id_sz, err, err_sz,
+        progress, progress_ctx, cancelled, cancel_ctx);
 }
 
 bool worlds_backup_restore(const char *game_dir, const char *world_folder,
+                           const char *profile_name,
                            const char *backup_root, const char *backup_id,
-                           WorldFreeSpaceFn space_fn,
+                           long long now_unix, WorldFreeSpaceFn space_fn,
+                           char *safety_backup_id_out, size_t safety_id_sz,
+                           bool *legacy_unverified_out,
                            char *err, size_t err_sz,
                            WorldProgressFn progress, void *progress_ctx,
                            WorldCancelFn cancelled, void *cancel_ctx) {
+    if (safety_backup_id_out && safety_id_sz) safety_backup_id_out[0] = '\0';
+    if (legacy_unverified_out) *legacy_unverified_out = false;
     if (!game_dir || !game_dir[0] || !backup_root || !backup_root[0] ||
         !worlds_valid_folder_name(world_folder) ||
         !worlds_valid_backup_id(backup_id)) {
@@ -875,8 +1483,11 @@ bool worlds_backup_restore(const char *game_dir, const char *world_folder,
         return false;
     }
     ManifestInfo info;
-    if (!parse_manifest_file(backup_dir, &info) ||
-        strcmp(info.world, world_folder) != 0) {
+    if (!parse_manifest_file(backup_dir, &info)) {
+        set_err(err, err_sz, "backup manifest is missing or corrupt");
+        return false;
+    }
+    if (strcmp(info.world, world_folder) != 0) {
         set_err(err, err_sz, "backup does not match this world");
         return false;
     }
@@ -884,6 +1495,12 @@ bool worlds_backup_restore(const char *game_dir, const char *world_folder,
     if (!join2(payload, sizeof(payload), backup_dir, "world") || !real_dir(payload)) {
         set_err(err, err_sz, "backup payload missing");
         return false;
+    }
+    bool legacy = info.manifest_version < 2 || !info.has_hashes;
+    std::vector<ManifestEntry> expected_entries;
+    if (!legacy) {
+        if (!parse_sidecar(backup_dir, info, &expected_entries, err, err_sz))
+            return false;
     }
     if (!real_dir(game_dir)) {
         set_err(err, err_sz, "profile game folder is missing");
@@ -906,77 +1523,154 @@ bool worlds_backup_restore(const char *game_dir, const char *world_folder,
         return false;
     }
     unsigned short tmode = 0;
+    bool existed = false;
     if (tessel_lstat_mode(target, &tmode)) {
         if (!S_ISDIR((mode_t)tmode)) {
             set_err(err, err_sz, "existing world path is not a directory");
             return false;
         }
+        existed = true;
     } else if (errno != ENOENT) {
         set_err(err, err_sz, "could not inspect world folder");
         return false;
     }
-    long long total_bytes = 0, total_files = 0;
-    measure_tree(payload, &total_bytes, &total_files, 0);
+    long long payload_bytes = 0, payload_files = 0;
+    measure_tree(payload, &payload_bytes, &payload_files, 0);
+    long long target_bytes = 0, target_files = 0;
+    if (existed) measure_tree(target, &target_bytes, &target_files, 0);
+    long long need_bytes = metric_plus(payload_bytes, existed ? target_bytes : 0);
     long long free_b = -1;
     WorldFreeSpaceResult sr =
-        worlds_backup_preflight(saves, total_bytes, space_fn, &free_b);
+        restore_preflight(saves, backup_root, need_bytes, space_fn, &free_b);
     if (sr == WORLD_SPACE_INSUFFICIENT) {
+        long long need_disp = metric_plus(need_bytes, WORLD_BACKUP_RESERVE_BYTES);
         set_err(err, err_sz,
-                "not enough free space to restore: need %lld MB, free %lld MB",
-                (total_bytes + WORLD_BACKUP_RESERVE_BYTES) / (1024 * 1024),
-                free_b / (1024 * 1024));
+                "not enough free space to restore (including safety backup): "
+                "need %lld MB, free %lld MB",
+                need_disp / (1024 * 1024), free_b / (1024 * 1024));
         return false;
     }
     WorldProgress prog;
     memset(&prog, 0, sizeof(prog));
-    prog.total_bytes = total_bytes;
-    prog.total_files = total_files;
-    if (progress) progress(progress_ctx, &prog);
+    prog.total_bytes = payload_bytes;
+    prog.total_files = payload_files;
+    set_progress_stage(&prog, progress, progress_ctx,
+                       legacy ? WORLD_STAGE_COPY : WORLD_STAGE_VERIFY);
+    if (cancelled && cancelled(cancel_ctx)) {
+        set_err(err, err_sz, "cancelled");
+        return false;
+    }
     static unsigned seq = 0;
-    char staging[1024];
-    if (!staging_path(saves, "restore", staging, sizeof(staging), &seq)) {
+    std::string staging;
+    if (!staging_path(saves, "restore", &staging, &seq)) {
         set_err(err, err_sz, "could not create restore staging folder");
         return false;
     }
-    if (!copy_tree(payload, staging, &prog, progress, progress_ctx, cancelled,
-                   cancel_ctx, err, err_sz, 0)) {
+    unsigned char *copy_buf = (unsigned char *)malloc(64 * 1024);
+    if (!copy_buf) {
+        remove_tree(staging, 0);
+        set_err(err, err_sz, "out of memory while copying world");
+        return false;
+    }
+    std::vector<ManifestEntry> got_entries;
+    CopyCtx ctx;
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.prog = &prog;
+    ctx.progress = progress;
+    ctx.progress_ctx = progress_ctx;
+    ctx.cancelled = cancelled;
+    ctx.cancel_ctx = cancel_ctx;
+    ctx.copy_buf = copy_buf;
+    ctx.copy_buf_bytes = 64 * 1024;
+    ctx.collect_hashes = !legacy;
+    ctx.reject_nonregular = true;
+    ctx.entries = &got_entries;
+    bool ok = copy_tree(payload, staging, "", &ctx, err, err_sz, 0);
+    free(copy_buf);
+    if (ok && !legacy) {
+        std::sort(got_entries.begin(), got_entries.end(),
+                  [](const ManifestEntry &a, const ManifestEntry &b) {
+                      return a.key < b.key;
+                  });
+        if (!compare_manifest_entries(got_entries, expected_entries, err, err_sz))
+            ok = false;
+    }
+    if (!ok) {
         remove_tree(staging, 0);
         return false;
     }
-    unsigned short exist_mode = 0;
-    bool existed = tessel_lstat_mode(target, &exist_mode);
-    char old[1024];
-    old[0] = '\0';
+    if (cancelled && cancelled(cancel_ctx)) {
+        remove_tree(staging, 0);
+        set_err(err, err_sz, "cancelled");
+        return false;
+    }
+    char safety_id[WORLD_BACKUP_ID_MAX] = "";
     if (existed) {
-        if (!staging_path(saves, "old", old, sizeof(old), &seq)) {
+        char berr[192] = "";
+        char bid[WORLD_BACKUP_ID_MAX] = "";
+        bool bok = create_backup_internal(
+            game_dir, world_folder, profile_name, backup_root, now_unix,
+            WORLD_BACKUP_ORIGIN_SAFETY_RESTORE, space_fn, bid, sizeof(bid),
+            berr, sizeof(berr), progress, progress_ctx, cancelled, cancel_ctx);
+        if (!bok) {
+            remove_tree(staging, 0);
+            if (strcmp(berr, "cancelled") == 0)
+                set_err(err, err_sz, "cancelled");
+            else
+                set_err(err, err_sz, "safety backup failed: %s",
+                        berr[0] ? berr : "unknown error");
+            return false;
+        }
+        snprintf(safety_id, sizeof(safety_id), "%s", bid);
+        if (safety_backup_id_out && safety_id_sz)
+            snprintf(safety_backup_id_out, safety_id_sz, "%s", safety_id);
+    }
+    if (cancelled && cancelled(cancel_ctx)) {
+        remove_tree(staging, 0);
+        set_err(err, err_sz, "cancelled");
+        return false;
+    }
+    // Critical swap section: check cancellation once, then complete the swap
+    // without interruption. Existing data is restored on rename failure.
+    set_progress_stage(&prog, progress, progress_ctx, WORLD_STAGE_SWAP);
+    std::string old;
+    bool existed_swap = existed;
+    if (existed_swap) {
+        if (!staging_path(saves, "old", &old, &seq)) {
             set_err(err, err_sz, "could not create restore rollback folder");
             remove_tree(staging, 0);
             return false;
         }
         // staging_path creates a directory; rmdir it so rename can claim it.
-        rmdir(old);
-        if (rename(target, old) != 0) {
+        rmdir(old.c_str());
+        if (rename(target, old.c_str()) != 0) {
             set_err(err, err_sz, "could not move existing world aside");
             remove_tree(staging, 0);
             return false;
         }
     }
-    if (rename(staging, target) != 0) {
+    if (rename(staging.c_str(), target) != 0) {
         set_err(err, err_sz, "could not move restored world into place");
-        if (existed) rename(old, target);
+        if (existed_swap) rename(old.c_str(), target);
         remove_tree(staging, 0);
         return false;
     }
-    if (existed) remove_tree(old, 0);
+    if (existed_swap) remove_tree(old, 0);
     fsync_dir_best(saves);
+    if (legacy_unverified_out) *legacy_unverified_out = legacy;
     return true;
 }
 
 bool worlds_delete(const char *game_dir, const char *world_folder,
+                   const char *profile_name, const char *backup_root,
+                   long long now_unix, WorldFreeSpaceFn space_fn,
+                   char *safety_backup_id_out, size_t safety_id_sz,
                    char *err, size_t err_sz,
                    WorldProgressFn progress, void *progress_ctx,
                    WorldCancelFn cancelled, void *cancel_ctx) {
-    if (!game_dir || !game_dir[0] || !worlds_valid_folder_name(world_folder)) {
+    if (safety_backup_id_out && safety_id_sz) safety_backup_id_out[0] = '\0';
+    if (!game_dir || !game_dir[0] || !backup_root || !backup_root[0] ||
+        !worlds_valid_folder_name(world_folder)) {
         set_err(err, err_sz, "invalid world path");
         return false;
     }
@@ -987,65 +1681,55 @@ bool worlds_delete(const char *game_dir, const char *world_folder,
         set_err(err, err_sz, "world folder is missing or not a directory");
         return false;
     }
+    if (!ensure_real_dir(backup_root)) {
+        set_err(err, err_sz, "could not create backup folder");
+        return false;
+    }
     long long total_bytes = 0, total_files = 0;
     measure_tree(target, &total_bytes, &total_files, 0);
+    long long free_b = -1;
+    WorldFreeSpaceResult sr =
+        worlds_backup_preflight(backup_root, total_bytes, space_fn, &free_b);
+    if (sr == WORLD_SPACE_INSUFFICIENT) {
+        long long need_disp = metric_plus(total_bytes, WORLD_BACKUP_RESERVE_BYTES);
+        set_err(err, err_sz,
+                "not enough free space for safety backup: need %lld MB, "
+                "free %lld MB",
+                need_disp / (1024 * 1024), free_b / (1024 * 1024));
+        return false;
+    }
     WorldProgress prog;
     memset(&prog, 0, sizeof(prog));
     prog.total_bytes = total_bytes;
     prog.total_files = total_files;
-    if (progress) progress(progress_ctx, &prog);
-
-    struct DelCtx {
-        WorldProgress *prog;
-        WorldProgressFn progress;
-        void *ctx;
-        WorldCancelFn cancelled;
-        void *cancel_ctx;
-    } dc = {&prog, progress, progress_ctx, cancelled, cancel_ctx};
-
-    std::function<bool(const char *, int)> remove_rec =
-        [&](const char *path, int depth) -> bool {
-            if (depth > 32) return false;
-            if (dc.cancelled && dc.cancelled(dc.cancel_ctx)) {
-                set_err(err, err_sz, "cancelled");
-                return false;
-            }
-            struct stat st;
-            unsigned short mode = 0;
-            if (!lstat_mode(path, &st, &mode)) return errno == ENOENT;
-            if (!S_ISDIR((mode_t)mode)) {
-                long long fsz = 0;
-                if (S_ISREG((mode_t)mode) && tessel_file_size(path, &fsz) && fsz > 0)
-                    add_metric(&dc.prog->done_bytes, fsz);
-                if (unlink(path) != 0 && errno != ENOENT) return false;
-                if (dc.prog) {
-                    dc.prog->done_files++;
-                    if (dc.progress) dc.progress(dc.ctx, dc.prog);
-                }
-                return true;
-            }
-            DIR *d = opendir(path);
-            if (!d) return false;
-            bool ok = true;
-            struct dirent *e;
-            while ((e = readdir(d)) != NULL) {
-                if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
-                    continue;
-                char full[1024];
-                if (!join2(full, sizeof(full), path, e->d_name)) {
-                    ok = false;
-                    continue;
-                }
-                if (!remove_rec(full, depth + 1)) {
-                    ok = false;
-                    break;
-                }
-            }
-            closedir(d);
-            if (ok && rmdir(path) != 0) ok = false;
-            return ok;
-        };
-    if (!remove_rec(target, 0)) {
+    char safety_id[WORLD_BACKUP_ID_MAX] = "";
+    char berr[192] = "";
+    char bid[WORLD_BACKUP_ID_MAX] = "";
+    bool bok = create_backup_internal(
+        game_dir, world_folder, profile_name, backup_root, now_unix,
+        WORLD_BACKUP_ORIGIN_SAFETY_DELETE, space_fn, bid, sizeof(bid),
+        berr, sizeof(berr), progress, progress_ctx, cancelled, cancel_ctx);
+    if (!bok) {
+        if (strcmp(berr, "cancelled") == 0)
+            set_err(err, err_sz, "cancelled");
+        else
+            set_err(err, err_sz, "safety backup failed: %s",
+                    berr[0] ? berr : "unknown error");
+        return false;
+    }
+    snprintf(safety_id, sizeof(safety_id), "%s", bid);
+    if (safety_backup_id_out && safety_id_sz)
+        snprintf(safety_backup_id_out, safety_id_sz, "%s", safety_id);
+    if (cancelled && cancelled(cancel_ctx)) {
+        set_err(err, err_sz, "cancelled");
+        return false;
+    }
+    memset(&prog, 0, sizeof(prog));
+    prog.total_bytes = total_bytes;
+    prog.total_files = total_files;
+    set_progress_stage(&prog, progress, progress_ctx, WORLD_STAGE_DELETE);
+    if (!delete_tree_rec(target, &prog, progress, progress_ctx, cancelled,
+                         cancel_ctx, err, err_sz, 0)) {
         if (!err || !err[0]) set_err(err, err_sz, "could not delete world folder");
         return false;
     }

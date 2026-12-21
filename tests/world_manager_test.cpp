@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -31,6 +32,17 @@ static void write_file(const char *path, const char *data) {
     assert(f);
     if (*data) assert(fwrite(data, 1, strlen(data), f) == strlen(data));
     fclose(f);
+}
+
+static std::string read_file(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return "";
+    std::string s;
+    char buf[256];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) s.append(buf, n);
+    fclose(f);
+    return s;
 }
 
 static void wait_event(void) {
@@ -79,7 +91,7 @@ int main(void) {
     WorldBackupList bl;
     assert(!world_manager_result_backups(&bl));
 
-    // Backup through the manager (host free-space stub is available).
+    // Backup through the manager produces a v2 manifest + files.sha1 sidecar.
     assert(world_manager_backup(game, "World1", "Profile", backups) == 0);
     wait_event();
     world_manager_snapshot(&st);
@@ -88,42 +100,162 @@ int main(void) {
     assert(strstr(st.message, "Backup created") != NULL);
     char saved_id[WORLD_BACKUP_ID_MAX];
     snprintf(saved_id, sizeof(saved_id), "%s", st.backup_id);
+    std::string saved_dir = std::string(backups) + "/" + saved_id;
+    assert(read_file((saved_dir + "/manifest.txt").c_str()).find("version=2") !=
+           std::string::npos);
+    assert(read_file((saved_dir + "/files.sha1").c_str()).find(
+               "tessel-world-files=1\n") == 0);
 
-    // Scan backups result.
+    // Scan backups result includes v2 metadata.
     assert(world_manager_scan_backups(backups, "World1") == 0);
     wait_event();
     assert(world_manager_result_backups(&bl));
     assert(bl.count == 1 && strcmp(bl.items[0].id, saved_id) == 0);
+    assert(bl.items[0].manifest_version == 2 && bl.items[0].has_hashes &&
+           !bl.items[0].legacy);
 
     // Invalid arguments are rejected before starting a job.
     assert(world_manager_scan_worlds(NULL) == -1);
     assert(world_manager_backup(game, "../bad", "P", backups) == -1);
-    assert(world_manager_restore(game, "World1", backups, "../bad") == -1);
-    assert(world_manager_delete(game, "") == -1);
+    assert(world_manager_restore(game, "World1", "P", backups, "../bad") == -1);
+    assert(world_manager_delete(game, "", "P", backups) == -1);
 
-    // Delete then restore via manager; world content round-trips.
-    assert(world_manager_delete(game, "World1") == 0);
+    // Delete via manager creates a safety backup first, then removes the world.
+    assert(world_manager_delete(game, "World1", "Profile", backups) == 0);
     wait_event();
     world_manager_snapshot(&st);
     assert(st.op == WORLD_OP_DELETE && st.phase == WORLD_JOB_DONE);
     assert(access(world, F_OK) != 0);
-    assert(world_manager_restore(game, "World1", backups, saved_id) == 0);
+    assert(strstr(st.message, "World deleted") != NULL);
+    assert(strstr(st.message, "safety backup") != NULL);
+    // Original manual backup plus automatic safety backup remain.
+    assert(world_manager_scan_backups(backups, "World1") == 0);
+    wait_event();
+    assert(world_manager_result_backups(&bl));
+    assert(bl.count == 2);
+    bool saw_safety_delete = false;
+    for (int i = 0; i < bl.count; i++) {
+        if (bl.items[i].origin == WORLD_BACKUP_ORIGIN_SAFETY_DELETE) {
+            saw_safety_delete = true;
+            std::string sd = std::string(backups) + "/" + bl.items[i].id;
+            assert(read_file((sd + "/world/data.bin").c_str()) == "payload");
+            assert(read_file((sd + "/manifest.txt").c_str()).find(
+                       "origin=safety-delete\n") != std::string::npos);
+        }
+    }
+    assert(saw_safety_delete);
+
+    // Restore via manager when target is absent: no safety backup needed.
+    assert(world_manager_restore(game, "World1", "Profile", backups, saved_id) == 0);
     wait_event();
     world_manager_snapshot(&st);
     assert(st.op == WORLD_OP_RESTORE && st.phase == WORLD_JOB_DONE);
-    FILE *f = fopen(file, "rb");
-    assert(f);
-    char buf[32] = "";
-    assert(fread(buf, 1, sizeof(buf) - 1, f) > 0);
-    fclose(f);
-    assert(strcmp(buf, "payload") == 0);
+    assert(strstr(st.message, "Restored world from backup") != NULL);
+    assert(strstr(st.message, "safety backup") == NULL);
+    assert(read_file(file) == "payload");
+    assert(world_manager_scan_backups(backups, "World1") == 0);
+    wait_event();
+    assert(world_manager_result_backups(&bl));
+    assert(bl.count == 2); // still manual + prior safety-delete
+
+    // Restore again with existing world: creates safety backup and reports it.
+    write_file(file, "changed");
+    assert(world_manager_restore(game, "World1", "Profile", backups, saved_id) == 0);
+    wait_event();
+    world_manager_snapshot(&st);
+    assert(st.op == WORLD_OP_RESTORE && st.phase == WORLD_JOB_DONE);
+    assert(strstr(st.message, "safety backup") != NULL);
+    assert(read_file(file) == "payload");
+    assert(world_manager_scan_backups(backups, "World1") == 0);
+    wait_event();
+    assert(world_manager_result_backups(&bl));
+    assert(bl.count == 3);
+    bool saw_safety_restore = false;
+    for (int i = 0; i < bl.count; i++) {
+        if (bl.items[i].origin == WORLD_BACKUP_ORIGIN_SAFETY_RESTORE) {
+            saw_safety_restore = true;
+            std::string sd = std::string(backups) + "/" + bl.items[i].id;
+            assert(read_file((sd + "/world/data.bin").c_str()) == "changed");
+        }
+    }
+    assert(saw_safety_restore);
+
+    // Corrupt backup fails before touching world or creating a safety backup.
+    char corrupt_id[WORLD_BACKUP_ID_MAX] = "";
+    {
+        char e[192] = "";
+        assert(worlds_backup_create(game, "World1", "Profile", backups,
+                                    1800000000LL, NULL, corrupt_id,
+                                    sizeof(corrupt_id), e, sizeof(e), NULL, NULL,
+                                    NULL, NULL));
+        std::string cp = std::string(backups) + "/" + corrupt_id + "/world/data.bin";
+        write_file(cp.c_str(), "PAYLOAD"); // same size, changed content
+    }
+    {
+        int before = 0;
+        assert(world_manager_scan_backups(backups, "World1") == 0);
+        wait_event();
+        assert(world_manager_result_backups(&bl));
+        before = bl.count;
+        assert(world_manager_restore(game, "World1", "Profile", backups,
+                                     corrupt_id) == 0);
+        wait_event();
+        world_manager_snapshot(&st);
+        assert(st.phase == WORLD_JOB_ERROR);
+        assert(strstr(st.message, "Restore failed") != NULL);
+        assert(read_file(file) == "payload");
+        assert(world_manager_scan_backups(backups, "World1") == 0);
+        wait_event();
+        assert(world_manager_result_backups(&bl));
+        assert(bl.count == before);
+    }
+
+    // Legacy v1 backup restores via manager with explicit unverified warning
+    // and creates a safety backup.
+    char legacy_id[] = "20231114-230000";
+    char legacy_dir[800], legacy_world[700];
+    snprintf(legacy_dir, sizeof(legacy_dir), "%s/%s", backups, legacy_id);
+    snprintf(legacy_world, sizeof(legacy_world), "%s/Legacy", saves);
+    mkdir_p(legacy_world);
+    write_file((std::string(legacy_world) + "/old.txt").c_str(), "old");
+    mkdir_p((std::string(legacy_dir) + "/world").c_str());
+    write_file((std::string(legacy_dir) + "/world/data.bin").c_str(), "legacy");
+    write_file((std::string(legacy_dir) + "/manifest.txt").c_str(),
+               "version=1\nworld=Legacy\ncreated=1700000000\nbytes=6\nfiles=1\n");
+    assert(world_manager_restore(game, "Legacy", "Profile", backups, legacy_id) == 0);
+    wait_event();
+    world_manager_snapshot(&st);
+    assert(st.op == WORLD_OP_RESTORE && st.phase == WORLD_JOB_DONE);
+    assert(strstr(st.message, "legacy") != NULL);
+    assert(strstr(st.message, "unverified") != NULL);
+    assert(strstr(st.message, "safety backup") != NULL);
+    assert(read_file((std::string(legacy_world) + "/data.bin").c_str()) == "legacy");
+    assert(world_manager_scan_backups(backups, "Legacy") == 0);
+    wait_event();
+    assert(world_manager_result_backups(&bl));
+    bool saw_legacy = false, saw_legacy_safety = false;
+    for (int i = 0; i < bl.count; i++) {
+        if (strcmp(bl.items[i].id, legacy_id) == 0 && bl.items[i].legacy)
+            saw_legacy = true;
+        if (bl.items[i].origin == WORLD_BACKUP_ORIGIN_SAFETY_RESTORE)
+            saw_legacy_safety = true;
+    }
+    assert(saw_legacy && saw_legacy_safety);
 
     // Error path: manager runs a restore of a missing backup and reports error.
-    assert(world_manager_restore(game, "World1", backups, "20231114-000000") == 0);
+    assert(world_manager_restore(game, "World1", "Profile", backups,
+                                 "20231114-000000") == 0);
     wait_event();
     world_manager_snapshot(&st);
     assert(st.phase == WORLD_JOB_ERROR);
     assert(strstr(st.message, "Restore failed") != NULL);
+
+    // Delete error path: missing world reports delete failure.
+    assert(world_manager_delete(game, "NoSuchWorld", "Profile", backups) == 0);
+    wait_event();
+    world_manager_snapshot(&st);
+    assert(st.op == WORLD_OP_DELETE && st.phase == WORLD_JOB_ERROR);
+    assert(strstr(st.message, "Delete failed") != NULL);
 
     // Stop cancels/joins an in-flight scan and returns to idle.
     check_no_job();

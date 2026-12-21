@@ -33,6 +33,7 @@ struct WorldJobStatus {
     char world_folder[WORLD_FOLDER_MAX];
     char backup_id[WORLD_BACKUP_ID_MAX];
     char message[256];
+    int stage;
 };
 
 int world_manager_scan_worlds(const char *game_dir);
@@ -40,8 +41,10 @@ int world_manager_scan_backups(const char *backup_root, const char *world_folder
 int world_manager_backup(const char *game_dir, const char *world_folder,
                          const char *profile_name, const char *backup_root);
 int world_manager_restore(const char *game_dir, const char *world_folder,
-                          const char *backup_root, const char *backup_id);
-int world_manager_delete(const char *game_dir, const char *world_folder);
+                          const char *profile_name, const char *backup_root,
+                          const char *backup_id);
+int world_manager_delete(const char *game_dir, const char *world_folder,
+                         const char *profile_name, const char *backup_root);
 
 // Returns 1 while busy, 2 once on completion/cancel (event), 0 idle.
 int world_manager_tick(void);
