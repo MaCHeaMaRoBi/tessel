@@ -79,7 +79,7 @@ $(INTDIR)/relaunch.o: src/relaunch.cpp src/relaunch.h src/log.h Makefile | prepa
 $(INTDIR)/controls.o: src/controls.cpp src/controls.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-$(INTDIR)/profiles.o: src/profiles.cpp src/profiles.h src/profile_jvm.h src/fs_util.h src/mc_install.h src/mc_version.h Makefile | prepare
+$(INTDIR)/profiles.o: src/profiles.cpp src/profiles.h src/profile_jvm.h src/fabric_codec.h src/fs_util.h src/mc_install.h src/mc_version.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/screenshots.o: src/screenshots.cpp src/screenshots.h src/fs_util.h Makefile | prepare
@@ -166,6 +166,9 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_mc_version \
 		tests/mc_version_test.cpp src/mc_version.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_mc_version
+	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_version_sweep \
+		tests/version_sweep_test.cpp src/mc_version.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
+	./$(INTDIR)/test_version_sweep
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_mc_launch \
 		tests/mc_launch_test.cpp src/mc_launch.cpp src/mc_version.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_mc_launch
@@ -176,12 +179,12 @@ test:
 		tests/screenshots_test.cpp src/screenshots.cpp
 	./$(INTDIR)/test_screenshots
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_profiles \
-		tests/profiles_test.cpp src/profiles.cpp src/mc_install.cpp src/async_job.cpp \
+		tests/profiles_test.cpp src/profiles.cpp src/fabric_codec.cpp src/mc_install.cpp src/async_job.cpp \
 		src/mc_version.cpp src/http_policy.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_profiles
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_install_marker \
 		tests/install_marker_test.cpp src/mc_install.cpp src/async_job.cpp src/mc_version.cpp \
-		src/http_policy.cpp src/sha1.cpp src/profiles.cpp $(INTDIR)/cJSON_host.o
+		src/http_policy.cpp src/sha1.cpp src/profiles.cpp src/fabric_codec.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_install_marker
 	clang++ -std=c++17 -Wall -Wextra -Isrc -pthread -o $(INTDIR)/test_async_job \
 		tests/async_job_test.cpp src/async_job.cpp

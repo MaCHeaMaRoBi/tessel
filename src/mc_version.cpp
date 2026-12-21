@@ -203,6 +203,58 @@ bool version_lwjgl_version(const char *json, char *out, size_t sz) {
     return ok;
 }
 
+static bool has_library_prefix(const cJSON *root, const char *prefix, bool require_rules_allow) {
+    const cJSON *libs = cJSON_GetObjectItemCaseSensitive(root, "libraries");
+    if (!cJSON_IsArray(libs)) return false;
+    size_t plen = strlen(prefix);
+    const cJSON *it = NULL;
+    cJSON_ArrayForEach(it, libs) {
+        const cJSON *name = cJSON_GetObjectItemCaseSensitive(it, "name");
+        if (!cJSON_IsString(name) || !name->valuestring) continue;
+        if (strncmp(name->valuestring, prefix, plen) != 0) continue;
+        if (require_rules_allow &&
+            !rules_allow(cJSON_GetObjectItemCaseSensitive(it, "rules")))
+            continue;
+        return true;
+    }
+    return false;
+}
+
+McNativePlan version_native_plan(const char *json) {
+    if (!json) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+    cJSON *root = cJSON_Parse(json);
+    if (!root) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+    char lwjgl[64] = "";
+    bool have_lwjgl = version_lwjgl_version(json, lwjgl, sizeof(lwjgl));
+    McNativePlan plan;
+    if (!have_lwjgl) {
+        plan = has_library_prefix(root, "org.lwjgl.lwjgl:lwjgl:", true)
+                   ? MC_NATIVE_UNSUPPORTED_LWJGL2
+                   : MC_NATIVE_UNSUPPORTED_UNKNOWN;
+    } else if (strcmp(lwjgl, "3.2.2") == 0) {
+        plan = MC_NATIVE_LEGACY_322;
+    } else if (strncmp(lwjgl, "3.4.", 4) == 0 &&
+               has_library_prefix(root, "org.lwjgl:lwjgl-sdl:", true)) {
+        plan = MC_NATIVE_MODERN_SDL;
+    } else if (has_library_prefix(root, "org.lwjgl:lwjgl-glfw:", true)) {
+        plan = MC_NATIVE_UNSUPPORTED_GLFW;
+    } else {
+        plan = MC_NATIVE_UNSUPPORTED_UNKNOWN;
+    }
+    cJSON_Delete(root);
+    return plan;
+}
+
+const char *mc_native_plan_name(McNativePlan plan) {
+    switch (plan) {
+        case MC_NATIVE_LEGACY_322: return "legacy-3.2.2";
+        case MC_NATIVE_MODERN_SDL: return "modern-sdl";
+        case MC_NATIVE_UNSUPPORTED_LWJGL2: return "unsupported-lwjgl2";
+        case MC_NATIVE_UNSUPPORTED_GLFW: return "unsupported-glfw";
+        default: return "unsupported-unknown";
+    }
+}
+
 bool version_plan_parse(const char *json, McLibrary *libs, int max_libs, int *nlibs,
                         McAssetIndex *ai, McLogConfig *log, bool *has_log) {
     if (nlibs) *nlibs = 0;

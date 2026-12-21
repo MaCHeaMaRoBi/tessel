@@ -589,10 +589,9 @@ static void poll_net_test(char *status, size_t status_sz) {
     logf("net test rc=%d %s", g_net_rc, g_net_result);
 }
 
-// Reads assetIndex.id or LWJGL version from
-// /data/tessel/versions/<id>/<id>.json.
-static bool read_version_json_field(const char *version_id, bool want_lwjgl,
-                                    char *out, size_t sz) {
+// Reads the raw version JSON from /data/tessel/versions/<id>/<id>.json.
+static bool read_version_json_text(const char *version_id, std::string *out) {
+    out->clear();
     char path[384];
     snprintf(path, sizeof(path), "/data/tessel/versions/%s/%s.json", version_id, version_id);
     FILE *f = fopen(path, "rb");
@@ -604,35 +603,49 @@ static bool read_version_json_field(const char *version_id, bool want_lwjgl,
         fclose(f);
         return false;
     }
-    char *buf = (char *)malloc((size_t)n + 1);
-    if (!buf) {
-        fclose(f);
+    out->resize((size_t)n);
+    size_t got = fread(&(*out)[0], 1, (size_t)n, f);
+    fclose(f);
+    if (got != (size_t)n) {
+        out->clear();
         return false;
     }
-    size_t got = fread(buf, 1, (size_t)n, f);
-    fclose(f);
-    buf[got] = '\0';
-    bool ok = want_lwjgl ? version_lwjgl_version(buf, out, sz)
-                         : version_asset_index_id(buf, out, sz);
-    free(buf);
-    return ok;
+    return true;
+}
+
+// Reads assetIndex.id or LWJGL version from
+// /data/tessel/versions/<id>/<id>.json.
+static bool read_version_json_field(const char *version_id, bool want_lwjgl,
+                                    char *out, size_t sz) {
+    std::string text;
+    if (!read_version_json_text(version_id, &text)) return false;
+    return want_lwjgl ? version_lwjgl_version(text.c_str(), out, sz)
+                      : version_asset_index_id(text.c_str(), out, sz);
 }
 
 static bool read_asset_index(const char *version_id, char *out, size_t sz) {
     return read_version_json_field(version_id, false, out, sz);
 }
 
-static bool read_lwjgl_version(const char *version_id, char *out, size_t sz) {
-    return read_version_json_field(version_id, true, out, sz);
-}
-
-// Picks the native library directory for a version. Modern 26.x uses the main
-// package set; legacy LWJGL 3.2.2 clients (1.14-1.16.5 era) use their own
-// compatible PRX set synced by natives_sync_bundle().
+// Picks the native library directory for a version. Modern SDL3-based LWJGL
+// 3.4.x 26.x clients use the main package set; legacy LWJGL 3.2.2 clients
+// (1.14.3-1.18.2 era) use their own compatible PRX set synced by
+// natives_sync_bundle(). Other LWJGL families (GLFW-based 3.x without
+// libglfw.so, LWJGL 2) are logged clearly but keep the historical main-set
+// fallback so unsupported versions report rather than silently mislabel.
 static const char *select_natives_dir(const char *version_id) {
+    std::string json;
+    if (!read_version_json_text(version_id, &json))
+        return "/data/tessel/natives";
+    McNativePlan plan = version_native_plan(json.c_str());
+    if (plan == MC_NATIVE_LEGACY_322)
+        return "/data/tessel/natives-lwjgl/3.2.2";
     char lwjgl[64] = "";
-    if (read_lwjgl_version(version_id, lwjgl, sizeof(lwjgl))) {
-        if (strcmp(lwjgl, "3.2.2") == 0) return "/data/tessel/natives-lwjgl/3.2.2";
+    bool have_lwjgl = version_lwjgl_version(json.c_str(), lwjgl, sizeof(lwjgl));
+    if (plan != MC_NATIVE_MODERN_SDL) {
+        logf("play: %s native plan %s (lwjgl %s) uses main native set fallback",
+             version_id, mc_native_plan_name(plan), have_lwjgl ? lwjgl : "none");
+    } else if (have_lwjgl) {
         logf("play: lwjgl %s for %s uses main native set", lwjgl, version_id);
     }
     return "/data/tessel/natives";

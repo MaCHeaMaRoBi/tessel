@@ -1,4 +1,5 @@
 #include "profiles.h"
+#include "fabric_codec.h"
 #include "fs_util.h"
 #include "mc_install.h"
 #include "mc_version.h"
@@ -37,11 +38,18 @@ bool profiles_valid_version(const char *version) {
     if (!version || !version[0]) return false;
     size_t n = strlen(version);
     if (n >= PROFILE_VERSION_MAX) return false;
-    if (version[0] == '.') return false;
+    if (version[0] == '.' || version[0] == ' ' || version[n - 1] == ' ')
+        return false;
     for (size_t i = 0; i < n; i++) {
         char c = version[i];
+        // Match the manifest identifier charset accepted by mc_id_valid:
+        // real Mojang snapshots include spaces ("1.14 Pre-Release 1",
+        // "3D Shareware v1.34") and '+' can appear in test/odd IDs. Reject
+        // ".." so the value stays safe as a path component.
+        if (c == '.' && i + 1 < n && version[i + 1] == '.') return false;
         bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-                  (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+                  (c >= '0' && c <= '9') || c == '.' || c == '_' ||
+                  c == '-' || c == '+' || c == ' ';
         if (!ok) return false;
     }
     return true;
@@ -58,9 +66,8 @@ bool profiles_valid_jvm_args(const char *args) {
 static bool valid_loader_pair(const char *loader, const char *fabric_loader) {
     if (!loader || !loader[0] || strcmp(loader, "vanilla") == 0) return true;
     if (strcmp(loader, "fabric") != 0) return false;
-    return fabric_loader && fabric_loader[0] &&
-           strlen(fabric_loader) < PROFILE_FABRIC_LOADER_MAX &&
-           profiles_valid_version(fabric_loader);
+    return fabric_loader &&
+           fabric_loader_version_valid(fabric_loader, PROFILE_FABRIC_LOADER_MAX);
 }
 
 void profiles_defaults(ProfileStore *s) {

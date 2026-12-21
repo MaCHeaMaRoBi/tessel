@@ -192,9 +192,17 @@ int main(void) {
     assert(!profiles_valid_version(NULL));
     assert(!profiles_valid_version(""));
     assert(!profiles_valid_version(".hidden"));
-    assert(!profiles_valid_version("bad version"));
     assert(!profiles_valid_version("bad/version"));
     assert(!profiles_valid_version("bad|version"));
+    assert(!profiles_valid_version("bad..version"));
+    assert(!profiles_valid_version(" leading"));
+    assert(!profiles_valid_version("trailing "));
+    assert(!profiles_valid_version("bad\tversion"));
+    assert(!profiles_valid_version("bad\\version"));
+    // Real manifest IDs contain internal spaces and odd IDs may contain '+'.
+    assert(profiles_valid_version("3D Shareware v1.34"));
+    assert(profiles_valid_version("1.14 Pre-Release 1"));
+    assert(profiles_valid_version("1.20.1 Pre-Release+1"));
     char v63[65], v64[66];
     memset(v63, 'a', 63); v63[63] = '\0';
     memset(v64, 'a', 64); v64[64] = '\0';
@@ -216,6 +224,54 @@ int main(void) {
     }
     assert(cap.count == MAX_LAUNCH_PROFILES);
     assert(!profiles_add(&cap, "overflow", "1.20.1"));
+
+    // Real manifest version IDs with spaces work end-to-end in profiles, and
+    // Fabric loader versions with '+' (accepted by fabric_codec) persist.
+    {
+        ProfileStore sp;
+        profiles_defaults(&sp);
+        assert(profiles_add(&sp, "3D Shareware v1.34", "3D Shareware v1.34"));
+        assert(strcmp(sp.items[1].version, "3D Shareware v1.34") == 0);
+        assert(profiles_game_dir(&sp.items[1], gd, sizeof(gd)));
+        assert(strcmp(gd, "/data/tessel/games/3D_Shareware_v1.34") == 0);
+        assert(profiles_add_ex(&sp, "Fabric Plus", "1.16.5", "fabric",
+                               "0.16.0+build.1"));
+        assert(profiles_is_fabric(&sp.items[2]));
+        assert(strcmp(sp.items[2].fabric_loader, "0.16.0+build.1") == 0);
+        assert(!profiles_add_ex(&sp, "Bad Loader Space", "1.16.5", "fabric",
+                                "0.20 1"));
+        assert(!profiles_add_ex(&sp, "Bad Loader Bar", "1.16.5", "fabric",
+                                "0.20.1|1"));
+        char spcfg[256];
+        snprintf(spcfg, sizeof(spcfg), "%s/space_profiles.cfg", ROOT);
+        assert(profiles_save(spcfg, &sp));
+        ProfileStore sr;
+        assert(profiles_load(spcfg, &sr));
+        assert(sr.count == 3 && sr.active == 0);
+        assert(strcmp(sr.items[1].version, "3D Shareware v1.34") == 0);
+        assert(profiles_is_fabric(&sr.items[2]) &&
+               strcmp(sr.items[2].fabric_loader, "0.16.0+build.1") == 0);
+
+        // Auto-sync picks up an installed real space-ID version and does not
+        // drop it during the validation pass.
+        const char *root2 = "/tmp/tessel_profiles_test/sync_space";
+        char r2cmd[256];
+        snprintf(r2cmd, sizeof(r2cmd), "rm -rf %s", root2);
+        assert(system(r2cmd) == 0);
+        char r2dir[384], r2file[512], r2versions[384];
+        snprintf(r2dir, sizeof(r2dir), "%s/versions/3D Shareware v1.34", root2);
+        snprintf(r2versions, sizeof(r2versions), "%s/versions", root2);
+        mkdir_p(r2dir);
+        snprintf(r2file, sizeof(r2file), "%s/3D Shareware v1.34.json", r2dir);
+        write_file(r2file, "{}");
+        snprintf(r2file, sizeof(r2file), "%s/client.jar", r2dir);
+        write_file(r2file, "x");
+        assert(mc_install_marker_write(root2, "3D Shareware v1.34"));
+        ProfileStore ss;
+        profiles_defaults(&ss);
+        assert(profiles_sync_installed(&ss, r2versions));
+        assert(profiles_find_version(&ss, "3D Shareware v1.34") >= 0);
+    }
 
     // Config with no profile lines falls back to defaults.
     const char *emptycfg = "/tmp/tessel_profiles_test/empty_profiles.cfg";

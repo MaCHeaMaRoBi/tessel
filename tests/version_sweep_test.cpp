@@ -1,0 +1,237 @@
+// Host-side version compatibility sweep over curated real Mojang metadata
+// fixtures (tests/fixtures/version_sweep, metadata only, no game jars).
+// Pins manifest/version JSON parsing, LWJGL/native-plan classification and
+// asset-index selection across old releases, snapshots, pre-releases and the
+// newest versions. Offline and deterministic; no network access.
+
+#include "mc_version.h"
+#include "sha1.h"
+
+#include <cassert>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
+static const char *FIXTURE_ROOT = "tests/fixtures/version_sweep";
+
+static bool read_file(const std::string &path, std::string *out) {
+    out->clear();
+    FILE *f = fopen(path.c_str(), "rb");
+    if (!f) return false;
+    if (fseek(f, 0, SEEK_END) != 0) {
+        fclose(f);
+        return false;
+    }
+    long n = ftell(f);
+    if (n <= 0 || n > 4 * 1024 * 1024 || fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        return false;
+    }
+    out->resize((size_t)n);
+    size_t got = fread(&(*out)[0], 1, (size_t)n, f);
+    fclose(f);
+    if (got != (size_t)n) {
+        out->clear();
+        return false;
+    }
+    return true;
+}
+
+static std::string sha1_hex(const std::string &data) {
+    Sha1 ctx;
+    uint8_t digest[20];
+    sha1_init(&ctx);
+    sha1_update(&ctx, data.data(), data.size());
+    sha1_final(&ctx, digest);
+    static const char hx[] = "0123456789abcdef";
+    std::string out(40, '0');
+    for (int i = 0; i < 20; i++) {
+        out[(size_t)i * 2] = hx[digest[i] >> 4];
+        out[(size_t)i * 2 + 1] = hx[digest[i] & 15];
+    }
+    return out;
+}
+
+static const McVersion *find_version(const std::vector<McVersion> &entries,
+                                     const char *id) {
+    for (size_t i = 0; i < entries.size(); i++)
+        if (strcmp(entries[i].id, id) == 0) return &entries[i];
+    return NULL;
+}
+
+struct VersionCase {
+    const char *id;
+    const char *lwjgl;   // "" => LWJGL 2 / no LWJGL 3 entry
+    McNativePlan plan;
+    const char *asset_index;
+    int libs;
+    int duplicates;
+    int linux_native_artifacts;
+    bool has_log;
+};
+
+// Expected values were verified against the live Mojang manifest/version JSON
+// snapshot used to build the fixtures. Duplicate counts document the real
+// 1.13-1.18 base-artifact repetition alongside classifier entries; Linux
+// native artifacts are the 1.19+ "-natives-linux" jars included in the plan.
+static const VersionCase CASES[] = {
+    {"26.4.1", "3.4.3-mojang", MC_NATIVE_MODERN_SDL, "36", 67, 0, 11, true},
+    {"26.4-pre-3", "3.4.3-mojang", MC_NATIVE_MODERN_SDL, "36", 67, 0, 11, true},
+    {"26.4-pre-1", "3.4.3", MC_NATIVE_MODERN_SDL, "36", 67, 0, 11, true},
+    {"26.3", "3.4.3", MC_NATIVE_MODERN_SDL, "34", 66, 0, 11, true},
+    {"26.3-snapshot-4", "3.4.1", MC_NATIVE_MODERN_SDL, "33", 68, 0, 12, true},
+    {"26.2", "3.4.1", MC_NATIVE_UNSUPPORTED_GLFW, "32", 68, 0, 12, true},
+    {"26.1", "3.4.1", MC_NATIVE_UNSUPPORTED_GLFW, "30", 61, 0, 9, true},
+    {"25w43a", "3.3.6", MC_NATIVE_UNSUPPORTED_GLFW, "28", 63, 0, 9, true},
+    {"1.21.4", "3.3.3", MC_NATIVE_UNSUPPORTED_GLFW, "19", 70, 0, 9, true},
+    {"1.20.1", "3.3.1", MC_NATIVE_UNSUPPORTED_GLFW, "5", 52, 0, 7, true},
+    {"1.19.4", "3.3.1", MC_NATIVE_UNSUPPORTED_GLFW, "3", 52, 0, 7, true},
+    {"1.16.5", "3.2.2", MC_NATIVE_LEGACY_322, "1.16", 41, 8, 0, true},
+    {"1.14.4", "3.2.2", MC_NATIVE_LEGACY_322, "1.14", 39, 7, 0, true},
+    {"1.14", "3.2.1", MC_NATIVE_UNSUPPORTED_GLFW, "1.14", 40, 7, 0, true},
+    {"1.14 Pre-Release 1", "3.2.1", MC_NATIVE_UNSUPPORTED_GLFW, "1.14", 40, 7, 0, true},
+    {"1.13.2", "3.1.6", MC_NATIVE_UNSUPPORTED_GLFW, "1.13.1", 43, 7, 0, true},
+    {"1.12.2", "", MC_NATIVE_UNSUPPORTED_LWJGL2, "1.12", 33, 1, 0, true},
+    {"1.7.10", "", MC_NATIVE_UNSUPPORTED_LWJGL2, "1.7.10", 29, 0, 0, true},
+    {"1.6.4", "", MC_NATIVE_UNSUPPORTED_LWJGL2, "legacy", 16, 0, 0, false},
+    {"1.5.2", "", MC_NATIVE_UNSUPPORTED_LWJGL2, "pre-1.6", 7, 0, 0, false},
+    {"rd-132211", "", MC_NATIVE_UNSUPPORTED_LWJGL2, "pre-1.6", 7, 0, 0, false},
+};
+
+static const char *SPACE_IDS[] = {
+    "1.14.2 Pre-Release 4", "1.14.2 Pre-Release 3", "1.14.2 Pre-Release 2",
+    "1.14.2 Pre-Release 1", "1.14.1 Pre-Release 2", "1.14.1 Pre-Release 1",
+    "1.14 Pre-Release 5", "1.14 Pre-Release 4", "1.14 Pre-Release 3",
+    "1.14 Pre-Release 2", "1.14 Pre-Release 1", "3D Shareware v1.34",
+};
+
+int main(void) {
+    // Real manifest excerpt: all selected fixture versions plus every real
+    // manifest ID containing a space (12 entries). Metadata only.
+    std::string manifest_path = std::string(FIXTURE_ROOT) + "/manifest_v2_excerpt.json";
+    std::string manifest;
+    assert(read_file(manifest_path, &manifest));
+
+    std::vector<McVersion> entries(128);
+    int n = 0;
+    assert(manifest_parse(manifest.c_str(), entries.data(), (int)entries.size(), &n));
+    assert(n == 57);
+    entries.resize((size_t)n);
+    assert(strcmp(entries[0].id, "26.4.1") == 0);
+    assert(strcmp(entries[n - 1].id, "rd-132211") == 0);
+    for (int i = 0; i < n; i++) {
+        assert(mc_id_valid(entries[i].id, 64));
+        assert(strlen(entries[i].sha1) == 40);
+        assert(entries[i].type[0] != '\0');
+        assert(strlen(entries[i].url) > 8);
+    }
+    for (size_t i = 0; i < sizeof(SPACE_IDS) / sizeof(SPACE_IDS[0]); i++) {
+        const McVersion *v = find_version(entries, SPACE_IDS[i]);
+        assert(v != NULL);
+        assert(mc_id_valid(v->id, 64));
+    }
+    assert(find_version(entries, "26.4.1") != NULL);
+    assert(find_version(entries, "rd-132211") != NULL);
+    assert(find_version(entries, "1.14.3") != NULL);
+    assert(find_version(entries, "3D Shareware v1.34") != NULL);
+    assert(strcmp(find_version(entries, "3D Shareware v1.34")->type, "snapshot") == 0);
+
+    // Every version JSON fixture must be a real, unmodified manifest entry:
+    // its raw bytes hash to the manifest SHA-1, and all parsers accept it
+    // with the expected LWJGL/native-plan/asset-index classification.
+    for (size_t c = 0; c < sizeof(CASES) / sizeof(CASES[0]); c++) {
+        const VersionCase &vc = CASES[c];
+        std::string path = std::string(FIXTURE_ROOT) + "/versions/" + vc.id + ".json";
+        std::string json;
+        if (!read_file(path, &json)) {
+            fprintf(stderr, "missing fixture: %s\n", path.c_str());
+            return 1;
+        }
+        const McVersion *mv = find_version(entries, vc.id);
+        assert(mv != NULL);
+        assert(sha1_hex(json) == mv->sha1);
+
+        McClientFile client;
+        assert(version_client_parse(json.c_str(), &client));
+        assert(strlen(client.sha1) == 40 && client.size > 0);
+        assert(strstr(client.url, "https://") == client.url);
+
+        char lwjgl[64] = "";
+        bool have_lwjgl = version_lwjgl_version(json.c_str(), lwjgl, sizeof(lwjgl));
+        assert(have_lwjgl == (vc.lwjgl[0] != '\0'));
+        if (have_lwjgl) assert(strcmp(lwjgl, vc.lwjgl) == 0);
+
+        McNativePlan plan = version_native_plan(json.c_str());
+        assert(plan == vc.plan);
+        assert(mc_native_plan_name(plan) != NULL && mc_native_plan_name(plan)[0] != '\0');
+
+        char ai_id[64] = "";
+        assert(version_asset_index_id(json.c_str(), ai_id, sizeof(ai_id)));
+        assert(strcmp(ai_id, vc.asset_index) == 0);
+
+        std::vector<McLibrary> libs(512);
+        int nlibs = 0;
+        McAssetIndex ai;
+        McLogConfig log;
+        bool has_log = false;
+        assert(version_plan_parse(json.c_str(), libs.data(), (int)libs.size(),
+                                  &nlibs, &ai, &log, &has_log));
+        assert(nlibs == vc.libs);
+        assert(strcmp(ai.id, vc.asset_index) == 0);
+        assert(strlen(ai.sha1) == 40 && ai.size > 0);
+        assert(strstr(ai.url, "https://") == ai.url);
+        assert(has_log == vc.has_log);
+        if (has_log) assert(log.id[0] != '\0' && strlen(log.sha1) == 40);
+
+        // The install path caps MAX_LIBS at 256; all real fixtures fit.
+        std::vector<McLibrary> libs256(256);
+        int n256 = 0;
+        McAssetIndex ai2;
+        McLogConfig log2;
+        bool has_log2 = false;
+        assert(version_plan_parse(json.c_str(), libs256.data(), 256, &n256,
+                                  &ai2, &log2, &has_log2));
+        assert(n256 == nlibs);
+
+        int duplicates = 0;
+        int linux_natives = 0;
+        for (int i = 0; i < nlibs; i++) {
+            for (int k = 0; k < i; k++) {
+                if (strcmp(libs[i].path, libs[k].path) == 0) {
+                    duplicates++;
+                    break;
+                }
+            }
+            if (strstr(libs[i].path, "-natives-linux") != NULL)
+                linux_natives++;
+        }
+        assert(duplicates == vc.duplicates);
+        assert(linux_natives == vc.linux_native_artifacts);
+    }
+
+    // Conservative native-plan edge cases: malformed/empty JSON never claims
+    // a supported plan; an unknown LWJGL 3 version without SDL/GLFW modules is
+    // unsupported rather than silently mapped to the modern set.
+    assert(version_native_plan(NULL) == MC_NATIVE_UNSUPPORTED_UNKNOWN);
+    assert(version_native_plan("not json") == MC_NATIVE_UNSUPPORTED_UNKNOWN);
+    assert(version_native_plan("{\"libraries\":[]}") == MC_NATIVE_UNSUPPORTED_UNKNOWN);
+    assert(version_native_plan(
+               "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.3.3\"}]}") ==
+           MC_NATIVE_UNSUPPORTED_UNKNOWN);
+    assert(version_native_plan(
+               "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
+               "{\"name\":\"org.lwjgl:lwjgl-sdl:3.4.1\"}]}") ==
+           MC_NATIVE_MODERN_SDL);
+    assert(version_native_plan(
+               "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
+               "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"}]}") ==
+           MC_NATIVE_UNSUPPORTED_GLFW);
+    assert(version_native_plan(
+               "{\"libraries\":[{\"name\":\"org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209\"}]}") ==
+           MC_NATIVE_UNSUPPORTED_LWJGL2);
+
+    puts("version_sweep_test OK");
+    return 0;
+}
