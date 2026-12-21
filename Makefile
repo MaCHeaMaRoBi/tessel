@@ -268,7 +268,7 @@ test:
 	./$(INTDIR)/test_diagnostics
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_natives_sync \
 		tests/natives_sync_test.cpp src/natives_sync.cpp src/mc_version.cpp \
-		$(INTDIR)/cJSON_host.o
+		src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_natives_sync
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_runtime_sync \
 		tests/runtime_sync_test.cpp src/runtime_sync.cpp

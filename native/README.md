@@ -144,7 +144,10 @@ sets: each is copied only when all of its unique probe assets are present in
 `/app0/assets/`, an absent optional set is skipped cleanly, and a partially
 staged set fails loudly. Modern SDL3 and legacy 3.2.2 remain required.
 `natives_set_ready()` verifies every destination file for the selected plan; the
-launcher refuses to launch/download `client.jar` if the set is incomplete.
+launcher refuses to launch/download `client.jar` if the set is incomplete. When
+the package version stamp already matches, the small optional experimental sets
+are content-verified (SHA-1) and any mismatched mapped file is repaired, so a
+same-version rebuilt PRX hotfix still replaces a stale installed copy.
 
 | Plan/family | Minecraft range | Destination directory | Source assets → destination names |
 | --- | --- | --- | --- |

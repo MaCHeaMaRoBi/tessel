@@ -265,6 +265,14 @@ int main(void) {
 
     // Same version + all mapped files (including optional sets) present: skip.
     assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
+    // A stale optional PRX with the same size but different content (e.g. a
+    // hotfixed 3.1.6 core in a rebuilt package with the same version stamp)
+    // is detected and repaired.
+    snprintf(p, sizeof(p), "%s-lwjgl/3.1.6/liblwjgl.so", fdst);
+    write_file(p, "liblwjgl316.sX");
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
+    assert(file_is(p, "liblwjgl316.so"));
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
     // Deleting an optional mapped file triggers repair of that set only; local
     // edits to modern and legacy 3.2.2 files are never touched.
     char modern_edit[520], legacy_edit[520];

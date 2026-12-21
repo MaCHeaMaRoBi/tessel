@@ -1,5 +1,6 @@
 #include "natives_sync.h"
 #include "fs_util.h"
+#include "sha1.h"
 
 #include <cerrno>
 #include <cstdio>
@@ -229,6 +230,33 @@ static bool dest_file_present(const char *dir, const char *name) {
     return tessel_is_regular(path);
 }
 
+static bool file_sha1_digest(const char *path, unsigned char out[20]) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    Sha1 sh;
+    sha1_init(&sh);
+    unsigned char buf[8192];
+    size_t n = 0;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) sha1_update(&sh, buf, n);
+    bool ok = ferror(f) == 0;
+    fclose(f);
+    if (!ok) return false;
+    sha1_final(&sh, out);
+    return true;
+}
+
+// Optional experimental native sets are small; compare their content so a
+// hotfix PRX with the same package version (for example a rebuilt 3.1.6 core)
+// still replaces a stale installed copy when the package is reinstalled.
+static bool same_file_content(const char *src, const char *dst) {
+    long long ss = 0, ds = 0;
+    if (!tessel_file_size(src, &ss) || !tessel_file_size(dst, &ds)) return false;
+    if (ss != ds) return false;
+    unsigned char a[20], b[20];
+    if (!file_sha1_digest(src, a) || !file_sha1_digest(dst, b)) return false;
+    return memcmp(a, b, 20) == 0;
+}
+
 // Determines whether an optional set is present (all probe assets exist),
 // absent (no probe assets exist), or partial (some probe assets exist).
 // Active sets must have every mapped source asset present.
@@ -335,6 +363,20 @@ int natives_sync_bundle(const char *src_dir, const char *dst_dir,
                 if (!dest_file_present(set_dir, set->files[k].dst)) {
                     need = true;
                     break;
+                }
+                if (!set->required) {
+                    char src[512], dst[512];
+                    if (snprintf(src, sizeof(src), "%s/%s", src_dir,
+                                 set->files[k].src) >= (int)sizeof(src) ||
+                        snprintf(dst, sizeof(dst), "%s/%s", set_dir,
+                                 set->files[k].dst) >= (int)sizeof(dst)) {
+                        set_err(err, err_sz, "native path too long");
+                        return -1;
+                    }
+                    if (!same_file_content(src, dst)) {
+                        need = true;
+                        break;
+                    }
                 }
             }
         }

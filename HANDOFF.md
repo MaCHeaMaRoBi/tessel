@@ -538,7 +538,9 @@ package hash**. v1.11 remains the latest released, hardware-confirmed package.
   `"vulkan"` for modern SDL/legacy 3.2.2. `natives_sync.cpp` maps each set to
   its destination directory; experimental sets are additive optional (skipped
   if their unique probe assets are absent; partial staging fails loudly) while
-  modern/legacy remain required. Tests: `mc_version_test.cpp` (classification,
+  modern/legacy remain required. When the native version stamp already matches,
+  optional experimental sets are content-verified (SHA-1) and repaired if a
+  rebuilt package ships a same-version PRX hotfix. Tests: `mc_version_test.cpp` (classification,
   directories, status text, ambiguous rules), `version_sweep_test.cpp`
   (fixtures extended with real unmodified `1.20.4` and `26.3-snapshot-1` JSONs
   — now 57 manifest entries, 23 version JSONs — plus edge cases),
