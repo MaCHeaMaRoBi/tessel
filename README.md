@@ -194,7 +194,9 @@ on first launch (and creates `/data/tessel/jvm_extra.txt` if missing). Launcher
 `/data/tessel/natives-lwjgl/3.2.2/`. The 1.08 package bundles the rebuilt native
 PRXs in `assets/` (SDL3, Vulkan, LWJGL and legacy set, GL, OpenAL, JNA); the
 version bump makes the launcher sync them into `/data/tessel/natives/` and the
-legacy directory. Minecraft
+legacy directory. The 1.08 package also includes the 1.16.5 GLFW IME bridge
+(chat/command key opens the PS4 keyboard) and the Triangle/Options controller
+edge-latch fix for reliable menu transitions. Minecraft
 game files are never bundled: they are downloaded from Mojang's official servers,
 either from **Versions** or automatically when pressing **Play**/ **Play Offline**
 for a version that is not installed yet. During development, native PRXs can

@@ -54,6 +54,9 @@ fixes; hardware-confirmed:
   allocator/free-list reuse, and `ffi_stub` version fix.
 - Vulkan `libvulkan.so.1`: loader shim and diagnostic gating.
 - JNA `libjnidispatch.so`: `errno`-backed last-error handling and ABI assertions.
+- Legacy GLFW path: 1.16.5 chat/command keys open the SDL IME, and
+  Triangle/Options screen transitions keep their pad edges latched until release
+  so menus do not repeatedly toggle while the button is held.
 
 Shared `orbis_contract.c` atomic initializer/thread-lock state and `orbis_tls.c`
 zeroed TLS blocks were rebuilt into the affected PRXs (including the legacy
@@ -214,14 +217,14 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
 - Bundled `assets/` native PRXs for 1.08 (staged locally, gitignored; the package
   syncs them to `/data/tessel/natives/` and the legacy directory on first launch
   or version change):
-  - `assets/libSDL3.so` = `35d4891eaf1652a6bd7fbb8701d1887a586b13572c72304f7325a3a568de6491`
+  - `assets/libSDL3.so` = `07c541df598f987277ebf6ab9a84338c6b770f585f547371f84f404e58d487f8`
   - `assets/libvulkan.so.1` = `a81cd2129f9aa725f56b225c2ce7f13ad63b8ee6e6bab71d6fc1d861cf35173d`
   - `assets/liblwjgl.so` = `df2b78f826b3930da26e7319d487e479ad528193e881cd9820aab44c22721788`
   - `assets/libopenal.so` = `1ae5625e572e4d9110e7ec1706eea6fd2f7c478ac54c4821a9a0f6ef98020e41`
   - `assets/libGL.so.1` = `07447cabaa4ab7f5a9b87ea0bb45ea0df44b63f699df1f1f15fd3e8fa64f37bc`
   - `assets/libjnidispatch.so` = `38a5de51b716b81b4ac92a0b88e8f1343b92619582bb32b291f951e8ace95f24`
   - legacy: `liblwjgl322.so` = `f97acfc4cd962a50cbfee09a22ecab1960e22dbcef1dae950570188b4c12c60b`,
-    `libglfw322.so` = `2eb2ddb37e523abf6be965203574b48a094cfe9c9964bfde9565795c9703ee60`,
+    `libglfw322.so` = `aa4c8a1a479b856c2ee4e310d4439c69795a5333595a20e191cb63260e858c2a`,
     `liblwjgl_opengl322.so` = `aaab2a1f725df16ae83cf8e5af09062cf234bcc370ed5e57020841e44052eda3`,
     `liblwjgl_stb322.so` = `826173606092e1260b1365f91b5d53a33000694432f4727a00b5544530043bb1`,
     `liblwjgl_tinyfd322.so` = `f9338aa0ebee22315fcc4e6bda1c14b9fa15acc18cd102ac172eb630a172d988`
