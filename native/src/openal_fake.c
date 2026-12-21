@@ -78,12 +78,46 @@
 #define ALC_EXTENSIONS 4102
 #define ALC_MONO_SOURCES 4112
 #define ALC_ALL_DEVICES_SPECIFIER 4115
+#define ALC_HRTF_SOFT 0x1992
+#define ALC_HRTF_STATUS_SOFT 0x1993
+#define ALC_NUM_HRTF_SPECIFIERS_SOFT 0x1994
+#define ALC_HRTF_SPECIFIER_SOFT 0x1995
+#define ALC_HRTF_ID_SOFT 0x1996
+#define ALC_OUTPUT_LIMITER_SOFT 0x199A
+#define ALC_HRTF_DISABLED_SOFT 0x0000
+#define ALC_HRTF_ENABLED_SOFT 0x0001
+#define ALC_DONT_CARE_SOFT 0x0002
 
 #define MAX_SOURCES 256
 #define MAX_BUFFERS 16384
 #define QUEUE_MAX 64
 #define MIX_RATE 48000
 #define MIX_FRAMES 512
+
+/* Lightweight spherical-head HRTF. 64-frame ring covers the max ITD
+ * (~0.67 ms / 32 frames at 48 kHz) plus interpolation and smoothing. */
+#define HRTF_DELAY_SIZE 64
+#define HRTF_DELAY_MASK (HRTF_DELAY_SIZE - 1)
+#define HRTF_MAX_ITD_FRAMES (0.000667f * (float)MIX_RATE)
+#define HRTF_SPECIFIER_NAME "Tessel Stereo HRTF"
+#define HRTF_SPECIFIER_COUNT 1
+
+typedef struct {
+    float delay_l, delay_r; /* target ITD delays in frames */
+    float gain_l, gain_r;   /* contralateral ILD */
+    float lp_l, lp_r;       /* one-pole low-pass coefficients */
+} HrtfParams;
+
+typedef struct {
+    float buf_l[HRTF_DELAY_SIZE];
+    float buf_r[HRTF_DELAY_SIZE];
+    uint32_t pos;
+    float lp_state_l, lp_state_r;
+    float delay_l, delay_r;
+    float gain_l, gain_r;
+    float lp_l, lp_r;
+    int primed;
+} HrtfState;
 
 #define O_WRONLY 1
 #define O_APPEND 0x8
@@ -127,6 +161,7 @@ typedef struct {
     int32_t q_head;
     int32_t q_total;
     int32_t q_processed;
+    HrtfState hrtf;         /* per-source binaural filter state */
 } Source;
 
 static Buffer g_buffers[MAX_BUFFERS];
@@ -147,6 +182,9 @@ static float g_listener_gain = 1.0f;
 
 static void *g_context;
 static int g_backend_started;
+static int g_hrtf_enabled;
+static int g_hrtf_id;
+static int g_output_limiter = 1;
 #ifndef OPENAL_HOST_TEST
 static int32_t g_audio_port = -1;
 #endif
@@ -221,6 +259,10 @@ static void state_unlock(void) {}
 
 static void al_error(int32_t err) {
     if (g_al_error == AL_NO_ERROR) g_al_error = err;
+}
+
+static void alc_error(int32_t err) {
+    if (g_alc_error == AL_NO_ERROR) g_alc_error = err;
 }
 
 /* ---- buffer helpers ---- */
@@ -425,6 +467,143 @@ static void source_pan(const Source *s, float *pl, float *pr) {
     else if (pan < 0.0f) *pr = 1.0f + pan;
 }
 
+/* ---- lightweight software HRTF ---- */
+static void hrtf_state_reset(Source *s) {
+    memset(&s->hrtf, 0, sizeof s->hrtf);
+}
+
+static void hrtf_reset_all(void) {
+    for (int i = 0; i < MAX_SOURCES; i++) hrtf_state_reset(&g_sources[i]);
+}
+
+/* Compute ITD/ILD/filter targets from the source direction in the listener
+ * frame (+X right, +Y up, -Z forward). Elevation is part of the 3D unit
+ * vector, with a mild downward/rear spectral darkening for front/back cue. */
+static void hrtf_source_params(const Source *s, HrtfParams *p) {
+    p->delay_l = 0.0f; p->delay_r = 0.0f;
+    p->gain_l = 1.0f; p->gain_r = 1.0f;
+    p->lp_l = 1.0f; p->lp_r = 1.0f;
+    if (source_model(s) == AL_NONE) return;
+
+    float lateral, vertical, forward;
+    if (s->relative) {
+        float dx = s->pos[0], dy = s->pos[1], dz = s->pos[2];
+        float d2 = dx * dx + dy * dy + dz * dz;
+        if (!(d2 > 1.0e-12f) || !isfinite(d2)) return;
+        float inv = 1.0f / sqrtf(d2);
+        lateral = dx * inv;
+        vertical = dy * inv;
+        forward = -dz * inv;
+    } else {
+        float dx = s->pos[0] - g_listener_pos[0];
+        float dy = s->pos[1] - g_listener_pos[1];
+        float dz = s->pos[2] - g_listener_pos[2];
+        float d2 = dx * dx + dy * dy + dz * dz;
+        if (!(d2 > 1.0e-12f) || !isfinite(d2)) return;
+        float inv_d = 1.0f / sqrtf(d2);
+
+        float fx = g_listener_orient[0], fy = g_listener_orient[1], fz = g_listener_orient[2];
+        float fl2 = fx * fx + fy * fy + fz * fz;
+        if (!(fl2 > 1.0e-12f) || !isfinite(fl2)) {
+            fx = 0.0f; fy = 0.0f; fz = -1.0f;
+        } else {
+            float fi = 1.0f / sqrtf(fl2);
+            fx *= fi; fy *= fi; fz *= fi;
+        }
+        float ux = g_listener_orient[3], uy = g_listener_orient[4], uz = g_listener_orient[5];
+        float rx = fy * uz - fz * uy;
+        float ry = fz * ux - fx * uz;
+        float rz = fx * uy - fy * ux;
+        float r2 = rx * rx + ry * ry + rz * rz;
+        if (!(r2 > 1.0e-12f) || !isfinite(r2)) {
+            rx = 1.0f; ry = 0.0f; rz = 0.0f;
+        } else {
+            float ri = 1.0f / sqrtf(r2);
+            rx *= ri; ry *= ri; rz *= ri;
+        }
+        /* Effective up = right x forward, guaranteed orthogonal. */
+        ux = ry * fz - rz * fy;
+        uy = rz * fx - rx * fz;
+        uz = rx * fy - ry * fx;
+
+        lateral = (dx * rx + dy * ry + dz * rz) * inv_d;
+        vertical = (dx * ux + dy * uy + dz * uz) * inv_d;
+        forward = (dx * fx + dy * fy + dz * fz) * inv_d;
+    }
+    if (lateral > 1.0f) lateral = 1.0f;
+    if (lateral < -1.0f) lateral = -1.0f;
+    if (vertical > 1.0f) vertical = 1.0f;
+    if (vertical < -1.0f) vertical = -1.0f;
+    if (forward > 1.0f) forward = 1.0f;
+    if (forward < -1.0f) forward = -1.0f;
+    if (!isfinite(lateral) || !isfinite(vertical) || !isfinite(forward)) return;
+
+    float itd = HRTF_MAX_ITD_FRAMES * lateral;
+    if (itd > HRTF_MAX_ITD_FRAMES) itd = HRTF_MAX_ITD_FRAMES;
+    if (itd < -HRTF_MAX_ITD_FRAMES) itd = -HRTF_MAX_ITD_FRAMES;
+    if (itd > 0.0f) p->delay_l = itd;      /* source on right: left ear later */
+    else if (itd < 0.0f) p->delay_r = -itd;
+
+    float shadow_l = lateral > 0.0f ? lateral : 0.0f;
+    float shadow_r = lateral < 0.0f ? -lateral : 0.0f;
+    float rear = forward < 0.0f ? -forward : 0.0f;
+    float below = vertical < 0.0f ? -vertical : 0.0f;
+    float extra = 0.45f * rear + 0.15f * below;
+    if (extra > 0.7f) extra = 0.7f;
+
+    p->gain_l = 1.0f - 0.45f * shadow_l;
+    p->gain_r = 1.0f - 0.45f * shadow_r;
+    float amt_l = shadow_l + extra * (1.0f - shadow_l);
+    float amt_r = shadow_r + extra * (1.0f - shadow_r);
+    if (amt_l > 0.95f) amt_l = 0.95f;
+    if (amt_r > 0.95f) amt_r = 0.95f;
+    p->lp_l = 1.0f - 0.85f * amt_l;
+    p->lp_r = 1.0f - 0.85f * amt_r;
+}
+
+static float hrtf_delay_read(const float *buf, uint32_t pos, float delay) {
+    if (!(delay > 0.0f) || !isfinite(delay)) delay = 0.0f;
+    if (delay > (float)(HRTF_DELAY_SIZE - 2)) delay = (float)(HRTF_DELAY_SIZE - 2);
+    uint32_t i = (uint32_t)delay;
+    float frac = delay - (float)i;
+    float a = buf[(pos - i) & HRTF_DELAY_MASK];
+    float b = buf[(pos - i - 1u) & HRTF_DELAY_MASK];
+    return a + (b - a) * frac;
+}
+
+static void hrtf_process_sample(HrtfState *h, const HrtfParams *p, float x,
+                                float *out_l, float *out_r) {
+    if (!isfinite(x)) x = 0.0f;
+    if (!h->primed) {
+        h->delay_l = p->delay_l; h->delay_r = p->delay_r;
+        h->gain_l = p->gain_l; h->gain_r = p->gain_r;
+        h->lp_l = p->lp_l; h->lp_r = p->lp_r;
+        h->primed = 1;
+    } else {
+        const float a = 0.02f;
+        h->delay_l += (p->delay_l - h->delay_l) * a;
+        h->delay_r += (p->delay_r - h->delay_r) * a;
+        h->gain_l += (p->gain_l - h->gain_l) * a;
+        h->gain_r += (p->gain_r - h->gain_r) * a;
+        h->lp_l += (p->lp_l - h->lp_l) * a;
+        h->lp_r += (p->lp_r - h->lp_r) * a;
+    }
+    uint32_t pos = h->pos;
+    h->buf_l[pos] = x;
+    h->buf_r[pos] = x;
+    float dl = hrtf_delay_read(h->buf_l, pos, h->delay_l);
+    float dr = hrtf_delay_read(h->buf_r, pos, h->delay_r);
+    h->lp_state_l += h->lp_l * (dl - h->lp_state_l);
+    h->lp_state_r += h->lp_r * (dr - h->lp_state_r);
+    if (!isfinite(h->lp_state_l)) h->lp_state_l = 0.0f;
+    if (!isfinite(h->lp_state_r)) h->lp_state_r = 0.0f;
+    float yl = h->lp_state_l * h->gain_l;
+    float yr = h->lp_state_r * h->gain_r;
+    *out_l = isfinite(yl) ? yl : 0.0f;
+    *out_r = isfinite(yr) ? yr : 0.0f;
+    h->pos = (pos + 1u) & HRTF_DELAY_MASK;
+}
+
 static float source_gain(const Source *s) {
     int32_t model = source_model(s);
     float att = 1.0f;
@@ -493,6 +672,8 @@ static void mix_block(int16_t *out, int frames) {
         if (!isfinite(gain)) gain = 0.0f;
         float pan_l, pan_r;
         source_pan(s, &pan_l, &pan_r);
+        HrtfParams hrtf_p;
+        int hrtf_ready = 0;
         int emitted = 0;
         int transitions = 0;
         while (emitted < frames && s->state == AL_PLAYING && transitions < QUEUE_MAX + 4) {
@@ -508,8 +689,16 @@ static void mix_block(int16_t *out, int frames) {
                 break;
             }
             int mono = (b->channels == 1);
-            float gl = gain * (mono ? pan_l : 1.0f);
-            float gr = gain * (mono ? pan_r : 1.0f);
+            int use_hrtf = 0;
+            if (mono && g_hrtf_enabled && source_model(s) != AL_NONE) {
+                if (!hrtf_ready) {
+                    hrtf_source_params(s, &hrtf_p);
+                    hrtf_ready = 1;
+                }
+                use_hrtf = 1;
+            }
+            float gl = gain * (mono ? (use_hrtf ? 1.0f : pan_l) : 1.0f);
+            float gr = gain * (mono ? (use_hrtf ? 1.0f : pan_r) : 1.0f);
             double step = (double)b->rate / (double)MIX_RATE * (double)s->pitch;
             if (!(step > 0.0) || !isfinite(step)) step = 1.0e-6;
             double cursor = s->cursor;
@@ -546,10 +735,18 @@ static void mix_block(int16_t *out, int frames) {
                     l1 = l0;
                     r1 = r0;
                 }
-                float sl = (l0 + (l1 - l0) * frac) * gl;
-                float sr = (r0 + (r1 - r0) * frac) * gr;
-                mix_l[emitted] += sl;
-                mix_r[emitted] += sr;
+                if (use_hrtf) {
+                    float m = l0 + (l1 - l0) * frac;
+                    float hl, hr;
+                    hrtf_process_sample(&s->hrtf, &hrtf_p, m * gain, &hl, &hr);
+                    mix_l[emitted] += hl;
+                    mix_r[emitted] += hr;
+                } else {
+                    float sl = (l0 + (l1 - l0) * frac) * gl;
+                    float sr = (r0 + (r1 - r0) * frac) * gr;
+                    mix_l[emitted] += sl;
+                    mix_r[emitted] += sr;
+                }
                 emitted++;
                 cursor += step;
             }
@@ -669,9 +866,50 @@ int alcCloseDevice(void *dev) {
     return AL_TRUE;
 }
 
+/* Parse an ALC context attribute list (key/value pairs terminated by 0).
+ * HRTF stays disabled unless ALC_HRTF_SOFT is explicitly AL_TRUE. */
+static void alc_apply_context_attrs(const int *attrs) {
+    int hrtf = 0;
+    int hrtf_id = 0;
+    int limiter = 1;
+    if (attrs) {
+        for (int i = 0; i < 64; i += 2) {
+            int key = attrs[i];
+            if (key == 0) break;
+            int val = attrs[i + 1];
+            switch (key) {
+            case ALC_HRTF_SOFT:
+                if (val == AL_TRUE) hrtf = 1;
+                else if (val == AL_FALSE) hrtf = 0;
+                else alc_error(AL_INVALID_VALUE);
+                break;
+            case ALC_HRTF_ID_SOFT:
+                if (val == ALC_DONT_CARE_SOFT) {
+                    hrtf_id = 0;
+                } else if (val >= 0 && val < HRTF_SPECIFIER_COUNT) {
+                    hrtf_id = val;
+                } else {
+                    alc_error(AL_INVALID_VALUE);
+                }
+                break;
+            case ALC_OUTPUT_LIMITER_SOFT:
+                limiter = val ? 1 : 0;
+                break;
+            default:
+                break;
+            }
+        }
+    }
+    g_hrtf_id = hrtf_id;
+    g_hrtf_enabled = hrtf;
+    g_output_limiter = limiter;
+    hrtf_reset_all();
+}
+
 void *alcCreateContext(void *dev, const int *attrs) {
-    (void)dev; (void)attrs;
+    (void)dev;
     state_lock();
+    alc_apply_context_attrs(attrs);
     g_context = (void *)&g_context;
     state_unlock();
     return g_context;
@@ -706,8 +944,9 @@ void *alcGetContextsDevice(void *ctx) {
 }
 
 int alcIsExtensionPresent(void *dev, const char *name) {
-    (void)dev; (void)name;
-    return AL_FALSE;
+    (void)dev;
+    if (!name) return AL_FALSE;
+    return strcmp(name, "ALC_SOFT_HRTF") == 0 ? AL_TRUE : AL_FALSE;
 }
 
 void *alcGetProcAddress(void *dev, const char *name) {
@@ -738,7 +977,7 @@ const char *alcGetString(void *dev, int param) {
     (void)dev;
     switch (param) {
     case ALC_EXTENSIONS:
-        return "";
+        return "ALC_SOFT_HRTF";
     case ALC_DEFAULT_DEVICE_SPECIFIER:
     case ALC_DEVICE_SPECIFIER:
     case 4114: /* ALC_DEFAULT_ALL_DEVICES_SPECIFIER */
@@ -747,6 +986,30 @@ const char *alcGetString(void *dev, int param) {
     default:
         return NULL;
     }
+}
+
+const char *alcGetStringiSOFT(void *dev, int param, int index) {
+    (void)dev;
+    if (param == ALC_HRTF_SPECIFIER_SOFT) {
+        if (index >= 0 && index < HRTF_SPECIFIER_COUNT)
+            return HRTF_SPECIFIER_NAME;
+        state_lock();
+        alc_error(AL_INVALID_VALUE);
+        state_unlock();
+        return NULL;
+    }
+    state_lock();
+    alc_error(AL_INVALID_ENUM);
+    state_unlock();
+    return NULL;
+}
+
+int alcResetDeviceSOFT(void *dev, const int *attrs) {
+    (void)dev;
+    state_lock();
+    alc_apply_context_attrs(attrs);
+    state_unlock();
+    return AL_TRUE;
 }
 
 static int32_t alc_query_int(int param) {
@@ -758,6 +1021,16 @@ static int32_t alc_query_int(int param) {
     case 4113: /* ALC_STEREO_SOURCES */
     case 787:  /* ALC_CONNECTED */
         return 1;
+    case ALC_NUM_HRTF_SPECIFIERS_SOFT:
+        return HRTF_SPECIFIER_COUNT;
+    case ALC_HRTF_SOFT:
+        return g_hrtf_enabled ? AL_TRUE : AL_FALSE;
+    case ALC_HRTF_STATUS_SOFT:
+        return g_hrtf_enabled ? ALC_HRTF_ENABLED_SOFT : ALC_HRTF_DISABLED_SOFT;
+    case ALC_HRTF_ID_SOFT:
+        return g_hrtf_id;
+    case ALC_OUTPUT_LIMITER_SOFT:
+        return g_output_limiter ? AL_TRUE : AL_FALSE;
     default:
         return 0;
     }
@@ -771,7 +1044,9 @@ void alcGetIntegerv(void *dev, int param, int size, int *values) {
         if (size > 1) values[1] = 32;
         return;
     }
+    state_lock();
     values[0] = alc_query_int(param);
+    state_unlock();
 }
 
 /* ---- AL global state ---- */
@@ -1091,6 +1366,7 @@ static void source_play_id(int32_t id) {
     Source *s = &g_sources[id - 1];
     if (s->state == AL_PLAYING) return;
     if (s->state == AL_PAUSED) { s->state = AL_PLAYING; return; }
+    hrtf_state_reset(s);
     if (s->static_buffer) {
         Buffer *b = buffer_get(s->static_buffer);
         if (!b || !b->pcm || b->frames == 0) {
@@ -1116,6 +1392,7 @@ static void source_stop_id(int32_t id) {
     s->state = AL_STOPPED;
     s->cursor = 0.0;
     if (!s->static_buffer) s->q_processed = s->q_total;
+    hrtf_state_reset(s);
 }
 
 static void source_pause_id(int32_t id) {
@@ -1130,6 +1407,7 @@ static void source_rewind_id(int32_t id) {
     s->state = AL_INITIAL;
     s->cursor = 0.0;
     if (!s->static_buffer) s->q_processed = 0;
+    hrtf_state_reset(s);
 }
 
 static void source_delete_id(int32_t id) {
@@ -1277,6 +1555,7 @@ void alSourcei(int sid, int p, int v) {
                 s->static_buffer = 0;
                 s->cursor = 0.0;
                 s->state = AL_STOPPED;
+                hrtf_state_reset(s);
             }
         } else {
             Buffer *b = buffer_get_live(v);
@@ -1287,6 +1566,7 @@ void alSourcei(int sid, int p, int v) {
             s->static_buffer = v;
             s->cursor = 0.0;
             s->state = AL_STOPPED;
+            hrtf_state_reset(s);
         }
         break;
     }
@@ -1678,12 +1958,10 @@ long alcCaptureStop(void) { return 0; }
 long alcDevicePauseSOFT(void) { return 0; }
 long alcDeviceResumeSOFT(void) { return 0; }
 long alcGetInteger64vSOFT(void) { return 0; }
-long alcGetStringiSOFT(void) { return 0; }
 long alcGetThreadContext(void) { return 0; }
 long alcIsRenderFormatSupportedSOFT(void) { return 0; }
 long alcLoopbackOpenDeviceSOFT(void) { return 0; }
 long alcRenderSamplesSOFT(void) { return 0; }
-long alcResetDeviceSOFT(void) { return 0; }
 long alcSetThreadContext(void) { return 0; }
 long alDeferUpdatesSOFT(void) { return 0; }
 long alDeleteAuxiliaryEffectSlots(void) { return 0; }
@@ -1949,6 +2227,22 @@ static int near_i(int a, int b, int tol) {
     return (a >= b - tol) && (a <= b + tol);
 }
 
+static int first_nonzero(const int16_t *buf, int frames, int ch) {
+    for (int i = 0; i < frames; i++)
+        if (buf[i * 2 + ch] != 0) return i;
+    return -1;
+}
+
+static int max_abs_ch(const int16_t *buf, int frames, int ch) {
+    int m = 0;
+    for (int i = 0; i < frames; i++) {
+        int v = buf[i * 2 + ch];
+        if (v < 0) v = -v;
+        if (v > m) m = v;
+    }
+    return m;
+}
+
 static int32_t make_buffer(int fmt, const void *data, int size, int rate) {
     int id = 0;
     alGenBuffers(1, &id);
@@ -1963,7 +2257,8 @@ int main(void) {
     assert(dev != NULL);
     assert(alcIsExtensionPresent(dev, "ALC_ENUMERATE_ALL_EXT") == AL_FALSE);
     assert(alcIsExtensionPresent(dev, "ALC_SOFT_system_events") == AL_FALSE);
-    assert(strcmp(alcGetString(dev, ALC_EXTENSIONS), "") == 0);
+    assert(alcIsExtensionPresent(dev, "ALC_SOFT_HRTF") == AL_TRUE);
+    assert(strstr(alcGetString(dev, ALC_EXTENSIONS), "ALC_SOFT_HRTF") != NULL);
     assert(strcmp(alcGetString(dev, ALC_DEFAULT_DEVICE_SPECIFIER), "PS4 Audio") == 0);
     assert(strcmp(alcGetString(dev, ALC_DEVICE_SPECIFIER), "PS4 Audio") == 0);
     assert(strcmp(alcGetString(dev, 4114), "PS4 Audio") == 0);
@@ -1978,8 +2273,18 @@ int main(void) {
     alcGetIntegerv(dev, ALC_ALL_ATTRIBUTES, 2, v);
     assert(v[0] == ALC_MONO_SOURCES && v[1] == 32);
     v[0] = -1;
-    alcGetIntegerv(dev, 6548, 1, v);
-    assert(v[0] == 0);
+    alcGetIntegerv(dev, ALC_NUM_HRTF_SPECIFIERS_SOFT, 1, v);
+    assert(v[0] == HRTF_SPECIFIER_COUNT);
+    const char *hrtf_name = alcGetStringiSOFT(dev, ALC_HRTF_SPECIFIER_SOFT, 0);
+    assert(hrtf_name != NULL && strcmp(hrtf_name, HRTF_SPECIFIER_NAME) == 0);
+    assert(alcGetStringiSOFT(dev, ALC_HRTF_SPECIFIER_SOFT, 1) == NULL);
+    assert(alcGetError(dev) == AL_INVALID_VALUE);
+    assert(alcGetStringiSOFT(dev, 0x1234, 0) == NULL);
+    assert(alcGetError(dev) == AL_INVALID_ENUM);
+    alcGetIntegerv(dev, ALC_HRTF_SOFT, 1, v);
+    assert(v[0] == AL_FALSE);
+    alcGetIntegerv(dev, ALC_HRTF_STATUS_SOFT, 1, v);
+    assert(v[0] == ALC_HRTF_DISABLED_SOFT);
     assert(alcGetError(dev) == AL_NO_ERROR);
 
     void *ctx = alcCreateContext(dev, NULL);
@@ -2789,6 +3094,192 @@ int main(void) {
         assert(alGetError() == AL_INVALID_VALUE);
         assert(alGetError() == AL_NO_ERROR);
         alDeleteSources(1, &src);
+    }
+
+    /* HRTF extension context attributes, specifier query and binaural
+     * rendering (ITD/ILD/head shadow/front-back), across mix blocks. */
+    {
+        int hv[8] = {0};
+        alcDestroyContext(ctx);
+        assert(alcGetCurrentContext() == NULL);
+        int attrs_on[] = {
+            ALC_HRTF_SOFT, AL_TRUE,
+            ALC_HRTF_ID_SOFT, 0,
+            ALC_OUTPUT_LIMITER_SOFT, 1,
+            0
+        };
+        void *hctx = alcCreateContext(dev, attrs_on);
+        assert(hctx != NULL);
+        assert(alcMakeContextCurrent(hctx) == AL_TRUE);
+        assert(alcGetError(dev) == AL_NO_ERROR);
+        alcGetIntegerv(dev, ALC_HRTF_SOFT, 1, hv);
+        assert(hv[0] == AL_TRUE);
+        alcGetIntegerv(dev, ALC_HRTF_STATUS_SOFT, 1, hv);
+        assert(hv[0] == ALC_HRTF_ENABLED_SOFT);
+        alcGetIntegerv(dev, ALC_OUTPUT_LIMITER_SOFT, 1, hv);
+        assert(hv[0] == AL_TRUE);
+
+        int16_t pcm[1024];
+        memset(pcm, 0, sizeof pcm);
+        pcm[0] = 16384;
+        int buf = make_buffer(AL_FORMAT_MONO16, pcm, sizeof pcm, 48000);
+        int src = 0;
+        alGenSources(1, &src);
+        alSourcei(src, AL_BUFFER, buf);
+        alSourcei(src, AL_DISTANCE_MODEL, AL_INVERSE_DISTANCE_CLAMPED);
+        alSourcef(src, AL_REFERENCE_DISTANCE, 2.0f);
+        alSourcef(src, AL_ROLLOFF_FACTOR, 1.0f);
+        alSourcef(src, AL_MAX_DISTANCE, 100.0f);
+        alSourcef(src, AL_GAIN, 1.0f);
+        alListenerf(AL_GAIN, 1.0f);
+        alListener3f(AL_POSITION, 0.0f, 0.0f, 0.0f);
+        float orient[6] = { 0.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f };
+        alListenerfv(AL_ORIENTATION, orient);
+        assert(alGetError() == AL_NO_ERROR);
+
+        /* Right source: right ear immediate and loud; left ear delayed and
+         * shadowed. */
+        alSource3f(src, AL_POSITION, 2.0f, 0.0f, 0.0f);
+        alSourcePlay(src);
+        mix_block(out, 128);
+        int right_first = first_nonzero(out, 128, 1);
+        int left_first = first_nonzero(out, 128, 0);
+        assert(right_first == 0);
+        assert(near_i(left_first, 32, 1));
+        assert(out[1] == 16384);
+        assert(max_abs_ch(out, 128, 1) > max_abs_ch(out, 128, 0) * 4);
+        alSourceStop(src);
+
+        /* Left source mirrors the cues. */
+        alSource3f(src, AL_POSITION, -2.0f, 0.0f, 0.0f);
+        alSourcePlay(src);
+        mix_block(out, 128);
+        left_first = first_nonzero(out, 128, 0);
+        right_first = first_nonzero(out, 128, 1);
+        assert(left_first == 0);
+        assert(near_i(right_first, 32, 1));
+        assert(out[0] == 16384);
+        assert(max_abs_ch(out, 128, 0) > max_abs_ch(out, 128, 1) * 4);
+        alSourceStop(src);
+
+        /* Front and center stay centered/neutral; behind is darker. */
+        alSource3f(src, AL_POSITION, 0.0f, 0.0f, -2.0f);
+        alSourcePlay(src);
+        mix_block(out, 128);
+        assert(out[0] == 16384 && out[1] == 16384);
+        assert(first_nonzero(out, 128, 0) == 0);
+        assert(first_nonzero(out, 128, 1) == 0);
+        assert(out[2] == 0 && out[3] == 0);
+        int front_peak = max_abs_ch(out, 128, 0);
+        alSourceStop(src);
+
+        alSource3f(src, AL_POSITION, 0.0f, 0.0f, 2.0f);
+        alSourcePlay(src);
+        mix_block(out, 128);
+        int behind_l = max_abs_ch(out, 128, 0);
+        int behind_r = max_abs_ch(out, 128, 1);
+        assert(first_nonzero(out, 128, 0) == 0);
+        assert(first_nonzero(out, 128, 1) == 0);
+        assert(behind_l > 8000 && behind_l < front_peak * 3 / 4);
+        assert(near_i(behind_l, behind_r, 2));
+        alSourceStop(src);
+
+        /* Delay/filter state persists across a 512-frame block boundary. */
+        memset(pcm, 0, sizeof pcm);
+        pcm[500] = 16384;
+        int buf2 = make_buffer(AL_FORMAT_MONO16, pcm, sizeof pcm, 48000);
+        alSourcei(src, AL_BUFFER, buf2);
+        alSource3f(src, AL_POSITION, 2.0f, 0.0f, 0.0f);
+        alSourcePlay(src);
+        mix_block(out, 512);
+        assert(first_nonzero(out, 512, 1) == 500);
+        assert(first_nonzero(out, 512, 0) == -1);
+        int16_t next_out[64 * 2];
+        mix_block(next_out, 64);
+        assert(near_i(first_nonzero(next_out, 64, 0), 20, 1));
+        assert(first_nonzero(next_out, 64, 1) == -1);
+        alSourceStop(src);
+
+        /* Stop/play resets delay/filter state (no stale impulse tail). */
+        alSourcei(src, AL_BUFFER, buf);
+        alSource3f(src, AL_POSITION, 2.0f, 0.0f, 0.0f);
+        alSourcePlay(src);
+        int16_t run_a[16 * 2];
+        mix_block(run_a, 16);
+        assert(first_nonzero(run_a, 16, 1) == 0);
+        assert(first_nonzero(run_a, 16, 0) == -1);
+        alSourceStop(src);
+        alSourcePlay(src);
+        int16_t run_b[16 * 2];
+        mix_block(run_b, 16);
+        assert(first_nonzero(run_b, 16, 1) == 0);
+        assert(run_b[1] == 16384);
+        assert(first_nonzero(run_b, 16, 0) == -1);
+        alSourceStop(src);
+
+        /* Stereo buffers are unchanged by HRTF. */
+        int16_t stereo_pcm[8] = { 1000, -1000, 1000, -1000, 1000, -1000, 1000, -1000 };
+        int sbuf = make_buffer(AL_FORMAT_STEREO16, stereo_pcm, sizeof stereo_pcm, 48000);
+        alSourcei(src, AL_BUFFER, sbuf);
+        alSource3f(src, AL_POSITION, 2.0f, 0.0f, 0.0f);
+        alSourcePlay(src);
+        mix_block(out, 4);
+        assert(near_i(out[0], 1000, 1) && near_i(out[1], -1000, 1));
+        assert(near_i(out[2], 1000, 1) && near_i(out[3], -1000, 1));
+        alSourceStop(src);
+
+        /* AL_NONE bypasses HRTF like the panning path. */
+        alSourcei(src, AL_BUFFER, buf);
+        alSourcei(src, AL_DISTANCE_MODEL, AL_NONE);
+        alSource3f(src, AL_POSITION, 2.0f, 0.0f, 0.0f);
+        alSourcePlay(src);
+        mix_block(out, 2);
+        assert(out[0] == 16384 && out[1] == 16384);
+        alSourceStop(src);
+
+        /* Looped alternating signal stays bounded/stable across blocks. */
+        int16_t alt[64];
+        for (int i = 0; i < 64; i++) alt[i] = (i & 1) ? -8000 : 8000;
+        int abuf = make_buffer(AL_FORMAT_MONO16, alt, sizeof alt, 48000);
+        alSourcei(src, AL_BUFFER, abuf);
+        alSourcei(src, AL_LOOPING, 1);
+        alSourcei(src, AL_DISTANCE_MODEL, AL_INVERSE_DISTANCE_CLAMPED);
+        alSource3f(src, AL_POSITION, 2.0f, 0.0f, 0.0f);
+        alSourcePlay(src);
+        int16_t blk1[512 * 2];
+        int16_t blk2[512 * 2];
+        int16_t blk3[512 * 2];
+        mix_block(blk1, 512);
+        mix_block(blk2, 512);
+        mix_block(blk3, 512);
+        int b1r = max_abs_ch(blk1, 512, 1);
+        int b1l = max_abs_ch(blk1, 512, 0);
+        int b2r = max_abs_ch(blk2, 512, 1);
+        int b2l = max_abs_ch(blk2, 512, 0);
+        int b3r = max_abs_ch(blk3, 512, 1);
+        int b3l = max_abs_ch(blk3, 512, 0);
+        assert(b1r > 7000 && b2r > 7000 && b3r > 7000);
+        assert(b1l > 0 && b1l < b1r / 4);
+        assert(b2l > 0 && b2l < b2r / 4);
+        assert(b3l > 0 && b3l < b3r / 4);
+        assert(near_i(b1r, b2r, 16) && near_i(b2r, b3r, 16));
+        assert(near_i(b2l, b3l, 16));
+        alSourceStop(src);
+        alSourcei(src, AL_LOOPING, 0);
+
+        alDeleteSources(1, &src);
+        int bufs[3] = { buf, buf2, sbuf };
+        alDeleteBuffers(3, bufs);
+        alDeleteBuffers(1, &abuf);
+        assert(alGetError() == AL_NO_ERROR);
+
+        int attrs_off[] = { ALC_HRTF_SOFT, AL_FALSE, 0 };
+        assert(alcResetDeviceSOFT(dev, attrs_off) == AL_TRUE);
+        alcGetIntegerv(dev, ALC_HRTF_SOFT, 1, hv);
+        assert(hv[0] == AL_FALSE);
+        alcGetIntegerv(dev, ALC_HRTF_STATUS_SOFT, 1, hv);
+        assert(hv[0] == ALC_HRTF_DISABLED_SOFT);
+        assert(alcGetError(dev) == AL_NO_ERROR);
     }
 
     /* sceAudioOutOutput returns the accepted sample count (e.g. 512) on
