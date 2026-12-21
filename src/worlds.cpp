@@ -28,10 +28,8 @@ void set_err(char *err, size_t err_sz, const char *fmt, ...) {
 }
 
 bool lstat_mode(const char *path, struct stat *st, unsigned short *mode) {
-    if (!path || !st || !mode) return false;
-    if (lstat(path, st) != 0) return false;
-    *mode = tessel_stat_mode_bits(st);
-    return true;
+    (void)st;
+    return tessel_lstat_mode(path, mode);
 }
 
 bool real_dir(const char *path) {
@@ -828,8 +826,8 @@ bool worlds_backup_create(const char *game_dir, const char *world_folder,
         if (!choice_id_path(backup_root, now_unix, suffix, id, sizeof(id),
                             final_dir, sizeof(final_dir)))
             continue;
-        struct stat st;
-        if (lstat(final_dir, &st) == 0) continue;
+        unsigned short mode = 0;
+        if (tessel_lstat_mode(final_dir, &mode)) continue;
         if (rename(staging, final_dir) == 0) {
             snprintf(backup_id_out, id_sz, "%s", id);
             moved = true;
@@ -885,19 +883,19 @@ bool worlds_backup_restore(const char *game_dir, const char *world_folder,
         set_err(err, err_sz, "world path invalid");
         return false;
     }
-    struct stat st;
-    if (lstat(saves, &st) != 0) {
-        if (!ensure_real_dir(saves)) {
+    unsigned short smode = 0;
+    if (!tessel_lstat_mode(saves, &smode)) {
+        if (errno != ENOENT || !ensure_real_dir(saves)) {
             set_err(err, err_sz, "could not create saves folder");
             return false;
         }
-    } else if (!real_dir(saves)) {
+    } else if (!S_ISDIR((mode_t)smode)) {
         set_err(err, err_sz, "saves path is not a directory");
         return false;
     }
-    if (lstat(target, &st) == 0) {
-        unsigned short mode = tessel_stat_mode_bits(&st);
-        if (!S_ISDIR((mode_t)mode)) {
+    unsigned short tmode = 0;
+    if (tessel_lstat_mode(target, &tmode)) {
+        if (!S_ISDIR((mode_t)tmode)) {
             set_err(err, err_sz, "existing world path is not a directory");
             return false;
         }
@@ -933,7 +931,8 @@ bool worlds_backup_restore(const char *game_dir, const char *world_folder,
         remove_tree(staging, 0);
         return false;
     }
-    bool existed = (lstat(target, &st) == 0);
+    unsigned short exist_mode = 0;
+    bool existed = tessel_lstat_mode(target, &exist_mode);
     char old[1024];
     old[0] = '\0';
     if (existed) {

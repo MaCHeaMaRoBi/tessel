@@ -521,12 +521,12 @@ bool settings_backup_read(const char *path, TesselSettingsBackup *out,
         set_error(err, err_sz, "invalid backup path");
         return false;
     }
-    struct stat st;
-    if (lstat(path, &st) != 0) {
+    unsigned short mode = 0;
+    if (!tessel_lstat_mode(path, &mode)) {
         set_error(err, err_sz, "backup file not found");
         return false;
     }
-    if (!S_ISREG((mode_t)tessel_stat_mode_bits(&st))) {
+    if (!S_ISREG((mode_t)mode)) {
         set_error(err, err_sz, "backup file is not a regular file");
         return false;
     }
@@ -572,13 +572,13 @@ static bool snapshot_file(const char *path, RawFileSnapshot *snap, char *err,
                           size_t err_sz) {
     snap->existed = false;
     snap->bytes.clear();
-    struct stat st;
-    if (lstat(path, &st) != 0) {
+    unsigned short mode = 0;
+    if (!tessel_lstat_mode(path, &mode)) {
         if (errno == ENOENT) return true;
         set_error(err, err_sz, "could not inspect existing settings file");
         return false;
     }
-    if (!S_ISREG((mode_t)tessel_stat_mode_bits(&st))) {
+    if (!S_ISREG((mode_t)mode)) {
         set_error(err, err_sz, "existing settings path is not a regular file");
         return false;
     }

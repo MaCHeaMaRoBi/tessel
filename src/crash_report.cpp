@@ -117,15 +117,15 @@ bool crash_valid_report_name(const char *name) {
 }
 
 static bool is_dir_nofollow(const char *path) {
-    struct stat st;
-    if (lstat(path, &st) != 0) return false;
-    return S_ISDIR((mode_t)tessel_stat_mode_bits(&st));
+    unsigned short mode = 0;
+    if (!tessel_lstat_mode(path, &mode)) return false;
+    return S_ISDIR((mode_t)mode);
 }
 
 static bool is_regular_nofollow(const char *path) {
-    struct stat st;
-    if (lstat(path, &st) != 0) return false;
-    return S_ISREG((mode_t)tessel_stat_mode_bits(&st));
+    unsigned short mode = 0;
+    if (!tessel_lstat_mode(path, &mode)) return false;
+    return S_ISREG((mode_t)mode);
 }
 
 bool crash_newest_report(const char *game_dir, char *name, size_t name_sz,

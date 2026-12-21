@@ -36,6 +36,41 @@ static inline bool tessel_stat_mode(const char *path, unsigned short *out) {
     return true;
 }
 
+// OpenOrbis libc's lstat() forwards to a stub fstatat() that always fails
+// with ENOSYS on PS4. Emulate lstat classification (without following final
+// symlinks) using open(O_NOFOLLOW) for symlink detection and stat() for the
+// mode bits, which is the kernel path that works on console.
+static inline bool tessel_lstat_mode(const char *path, unsigned short *out) {
+    if (!path || !path[0] || !out) {
+        errno = EINVAL;
+        return false;
+    }
+    int flags = O_RDONLY | O_NONBLOCK;
+#ifdef O_NOFOLLOW
+    flags |= O_NOFOLLOW;
+#endif
+#ifdef O_CLOEXEC
+    flags |= O_CLOEXEC;
+#endif
+    int fd = open(path, flags);
+    if (fd >= 0) {
+        close(fd);
+    } else if (errno == ELOOP ||
+#ifdef EMLINK
+               errno == EMLINK ||
+#endif
+               false) {
+        *out = S_IFLNK;
+        return true;
+    } else if (errno == ENOENT) {
+        return false;
+    }
+    struct stat st;
+    if (stat(path, &st) != 0) return false;
+    *out = tessel_stat_mode_bits(&st);
+    return true;
+}
+
 static inline bool tessel_is_regular(const char *path) {
     unsigned short mode = 0;
     return tessel_stat_mode(path, &mode) && S_ISREG((mode_t)mode);

@@ -170,9 +170,9 @@ static void load_settings(void) {
 }
 
 static void ensure_account_mode(void) {
-    struct stat st;
-    if (lstat(ACCOUNT_PATH, &st) != 0 || !S_ISREG(st.st_mode)) return;
-    if ((tessel_stat_mode_bits(&st) & 07777) != 0600 && chmod(ACCOUNT_PATH, 0600) == 0)
+    unsigned short mode = 0;
+    if (!tessel_lstat_mode(ACCOUNT_PATH, &mode) || !S_ISREG((mode_t)mode)) return;
+    if ((mode & 07777) != 0600 && chmod(ACCOUNT_PATH, 0600) == 0)
         logf("saved account permissions tightened to 0600");
 }
 
@@ -187,8 +187,8 @@ static bool json_copy_str(const cJSON *root, const char *key, char *out, size_t 
 }
 
 static void load_account(void) {
-    struct stat st;
-    if (lstat(ACCOUNT_PATH, &st) == 0 && !S_ISREG(st.st_mode)) {
+    unsigned short mode = 0;
+    if (tessel_lstat_mode(ACCOUNT_PATH, &mode) && !S_ISREG((mode_t)mode)) {
         logf("saved account unreadable (not regular)");
         return;
     }

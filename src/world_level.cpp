@@ -507,9 +507,8 @@ bool world_level_read(const char *world_dir, WorldLevelMeta *out) {
     char path[1024];
     int n = snprintf(path, sizeof(path), "%s/level.dat", world_dir);
     if (n <= 0 || (size_t)n >= sizeof(path)) return false;
-    struct stat st;
-    if (lstat(path, &st) != 0) return false;
-    unsigned short mode = tessel_stat_mode_bits(&st);
+    unsigned short mode = 0;
+    if (!tessel_lstat_mode(path, &mode)) return false;
     if (!S_ISREG((mode_t)mode)) return false;
     long long sz = 0;
     if (!tessel_file_size(path, &sz) || sz <= 0 ||

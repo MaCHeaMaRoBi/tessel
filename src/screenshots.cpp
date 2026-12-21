@@ -61,11 +61,11 @@ int screenshots_list(const char *game_dir, ScreenshotList *out) {
         if (snprintf(full, sizeof(full), "%s/%s", dir, e->d_name) >=
             (int)sizeof(full))
             continue;
-        // lstat + low-16-bit mode mask (PS4 ABI): accept regular files only,
-        // reject symlinks/directories/devices disguised with .png names.
-        struct stat st;
-        if (lstat(full, &st) != 0) continue;
-        if (!S_ISREG((mode_t)tessel_stat_mode_bits(&st))) continue;
+        // OpenOrbis lstat() is stubbed; tessel_lstat_mode avoids following
+        // symlinks and masks the PS4 low-16-bit mode. Accept regular files only.
+        unsigned short mode = 0;
+        if (!tessel_lstat_mode(full, &mode)) continue;
+        if (!S_ISREG((mode_t)mode)) continue;
         if (found.size() < 1024) found.push_back(e->d_name);
     }
     closedir(d);

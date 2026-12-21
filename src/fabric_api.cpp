@@ -199,10 +199,9 @@ static int scan_other_api_jar(const char *mods_dir, const char *dest_name,
 
 static bool is_existing_regular(const char *path, bool *exists) {
     *exists = false;
-    struct stat st;
-    if (lstat(path, &st) != 0) return errno == ENOENT;
+    unsigned short mode = 0;
+    if (!tessel_lstat_mode(path, &mode)) return errno == ENOENT;
     *exists = true;
-    unsigned short mode = tessel_stat_mode_bits(&st);
     return S_ISREG((mode_t)mode);
 }
 

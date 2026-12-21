@@ -147,7 +147,10 @@ addition to the fresh-process relaunch used by 26.4.1/26.3.
   temp policy.
 - **PS4 stat ABI / atomic temp / fsync / cache**: `src/fs_util.h` provides
   seek/tell `tessel_file_size`, low-16-bit `tessel_stat_mode[_bits]` (PS4
-  kernel mode word can include `st_nlink` in high bits), and
+  kernel mode word can include `st_nlink` in high bits), `tessel_lstat_mode`
+  (OpenOrbis `lstat()` forwards to a stub `fstatat()` returning `ENOSYS`, so
+  non-following classification uses `open(O_NOFOLLOW|O_NONBLOCK)` for symlink
+  detection plus `stat()`), and
   `tessel_open_atomic_temp` (unique `.tmp.<pid>.<seq>`, `O_CREAT|O_EXCL|
   O_NOFOLLOW`, pre-write `fchmod`). It is used for account/offline/settings/
   controls/diagnostics/profiles/natives/runtime/marker writes; `mc_install`
@@ -781,7 +784,9 @@ runtime bundle) must still be present when the 1.11 package is built.
   `native_diag_test.cpp`, `install_marker_test.cpp` and the existing suite.
 - PS4 file ABI (from OpenOrbis/PS4 investigation): do not use `st_size` (reads
   `st_blocks`); mask `st_mode` low 16 bits before `S_ISREG`/permissions (high
-  bits can contain `st_nlink`). Use `fs_util.h`; sizes via seek/tell. Atomic
+  bits can contain `st_nlink`); do not call OpenOrbis `lstat()` (stubbed
+  `fstatat()` returns `ENOSYS`)—use `tessel_lstat_mode`. Use `fs_util.h`; sizes
+  via seek/tell. Atomic
   writes use unique `.tmp.<pid>.<seq>` temp names with `O_EXCL|O_NOFOLLOW`,
   pre-write `fchmod`, fsync where persistence matters, then rename.
 - HTTP details: exact host allowlist above plus official Fabric hosts

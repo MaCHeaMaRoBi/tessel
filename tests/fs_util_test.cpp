@@ -72,6 +72,30 @@ int main(void) {
     assert(!tessel_is_regular(path));
     assert(!tessel_is_dir(path));
 
+    // Non-following mode helper: missing, file, dir, and symlinks (including
+    // dangling links) are classified without following the final symlink.
+    unsigned short lmode = 0;
+    snprintf(path, sizeof(path), "%s/missing-link-target", root);
+    errno = 0;
+    assert(!tessel_lstat_mode(path, &lmode));
+    snprintf(path, sizeof(path), "%s/small.bin", root);
+    assert(tessel_lstat_mode(path, &lmode) && S_ISREG((mode_t)lmode));
+    snprintf(path, sizeof(path), "%s/dir", root);
+    assert(tessel_lstat_mode(path, &lmode) && S_ISDIR((mode_t)lmode));
+    char link_file[512], link_dir[512], link_bad[512];
+    snprintf(link_file, sizeof(link_file), "%s/link-file", root);
+    snprintf(link_dir, sizeof(link_dir), "%s/link-dir", root);
+    snprintf(link_bad, sizeof(link_bad), "%s/link-bad", root);
+    snprintf(path, sizeof(path), "%s/small.bin", root);
+    assert(symlink(path, link_file) == 0);
+    assert(tessel_lstat_mode(link_file, &lmode) && S_ISLNK((mode_t)lmode));
+    snprintf(path, sizeof(path), "%s/dir", root);
+    assert(symlink(path, link_dir) == 0);
+    assert(tessel_lstat_mode(link_dir, &lmode) && S_ISLNK((mode_t)lmode));
+    snprintf(path, sizeof(path), "%s/no-such-target", root);
+    assert(symlink(path, link_bad) == 0);
+    assert(tessel_lstat_mode(link_bad, &lmode) && S_ISLNK((mode_t)lmode));
+
     // Synthesized PS4 stat mode word: upper 16 bits may contain nlink garbage
     // from the kernel's 2-byte st_mode; only the low 16 bits are meaningful.
     struct stat fake;
@@ -157,6 +181,7 @@ int main(void) {
     snprintf(path, sizeof(path), "%s/small.bin", root); unlink(path);
     snprintf(path, sizeof(path), "%s/large.bin", root); unlink(path);
     snprintf(path, sizeof(path), "%s/exec.bin", root); unlink(path);
+    unlink(link_file); unlink(link_dir); unlink(link_bad);
     snprintf(path, sizeof(path), "%s/fifo", root); unlink(path);
     snprintf(path, sizeof(path), "%s/dir", root); rmdir(path);
     rmdir(root);

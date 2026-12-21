@@ -49,7 +49,7 @@ bool resource_packs_path(const char *game_dir, const char *name, char *out,
     return n > 0 && (size_t)n < out_sz;
 }
 
-// Validates one direct child of <game_dir>/resourcepacks using lstat and the
+// Validates one direct child of <game_dir>/resourcepacks without following
 // PS4-safe low-16-bit mode mask. Accepts a directory with a regular (non
 // symlink) pack.mcmeta, or a regular lowercase .zip file.
 static bool valid_pack_child(const char *game_dir, const char *name,
@@ -59,17 +59,15 @@ static bool valid_pack_child(const char *game_dir, const char *name,
         return false;
     char full[1024];
     if (!resource_packs_path(game_dir, name, full, sizeof(full))) return false;
-    struct stat st;
-    if (lstat(full, &st) != 0) return false;
-    unsigned short mode = tessel_stat_mode_bits(&st);
+    unsigned short mode = 0;
+    if (!tessel_lstat_mode(full, &mode)) return false;
     if (S_ISLNK((mode_t)mode)) return false;
     if (S_ISDIR((mode_t)mode)) {
         char meta[1200];
         int n = snprintf(meta, sizeof(meta), "%s/pack.mcmeta", full);
         if (n <= 0 || (size_t)n >= sizeof(meta)) return false;
-        struct stat mst;
-        if (lstat(meta, &mst) != 0) return false;
-        unsigned short mmode = tessel_stat_mode_bits(&mst);
+        unsigned short mmode = 0;
+        if (!tessel_lstat_mode(meta, &mmode)) return false;
         if (!S_ISREG((mode_t)mmode)) return false;
         if (is_zip_out) *is_zip_out = false;
         return true;
@@ -195,13 +193,12 @@ static bool read_options_raw(const char *path, bool *exists, std::string *data,
                              char *err, size_t err_sz) {
     *exists = false;
     data->clear();
-    struct stat st;
-    if (lstat(path, &st) != 0) {
+    unsigned short mode = 0;
+    if (!tessel_lstat_mode(path, &mode)) {
         if (errno == ENOENT) return true;
         set_err(err, err_sz, "options.txt unreadable");
         return false;
     }
-    unsigned short mode = tessel_stat_mode_bits(&st);
     if (S_ISLNK((mode_t)mode) || !S_ISREG((mode_t)mode)) {
         set_err(err, err_sz, "options.txt is not a regular file");
         return false;

@@ -145,10 +145,10 @@ static void scan_jars(const std::string &dir, int depth, std::vector<std::string
         std::string full = dir + "/" + e->d_name;
         unsigned char type = e->d_type;
         if (type == DT_UNKNOWN) {
-            struct stat st;
-            if (lstat(full.c_str(), &st) != 0) continue;
-            if (S_ISDIR(st.st_mode)) type = DT_DIR;
-            else if (S_ISREG(st.st_mode)) type = DT_REG;
+            unsigned short mode = 0;
+            if (!tessel_lstat_mode(full.c_str(), &mode)) continue;
+            if (S_ISDIR((mode_t)mode)) type = DT_DIR;
+            else if (S_ISREG((mode_t)mode)) type = DT_REG;
         }
         if (type == DT_DIR) {
             scan_jars(full, depth + 1, jars);
