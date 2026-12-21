@@ -277,7 +277,7 @@ also be updated directly via FTP without rebuilding the launcher package.
 **1.09 release:** the round-2 launcher/native changes pass `make test` and are
 released as **v1.09**. The release package is
 `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
-`30c3d5ef6d7ab242e35bf35a657e528ade713629772109295eb27bc5a36d7dc9`; it bundles
+`abd3bf2916b6a82387f9bae8dccda4f2a9f515c7302d100255c065d9a4a034ba`; it bundles
 the rebuilt native PRXs from `assets/` (SDL3, Vulkan, GL, modern/legacy LWJGL,
 OpenAL, GLFW, tinyfd) and the Orbis OpenJDK runtime. See the GitHub release
 notes for the 1.09 summary.

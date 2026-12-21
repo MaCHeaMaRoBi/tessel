@@ -74,7 +74,7 @@ GLFW/OpenGL/STB/TinyFD relinks). The affected PRXs are staged in `assets/`
 
 Implemented, host-tested, built and released as **v1.09**; merged into `main`.
 Release package: `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` (SHA-256
-`30c3d5ef6d7ab242e35bf35a657e528ade713629772109295eb27bc5a36d7dc9`). It bundles
+`abd3bf2916b6a82387f9bae8dccda4f2a9f515c7302d100255c065d9a4a034ba`). It bundles
 the rebuilt native PRXs in `assets/`. 1.16.5's `Minecraft.stop()` calls
 `System.exit(0)`, so 1.09 includes the JVM shutdown-hook relaunch path below in
 addition to the fresh-process relaunch used by 26.4.1/26.3.
@@ -328,7 +328,7 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
   (`enabled=` alias, last-line-wins, truthy prefix) is documented above; the
   launcher only writes `verbose_logs=0/1`.
 - **1.09 release package**: version 1.09, SHA-256
-  `30c3d5ef6d7ab242e35bf35a657e528ade713629772109295eb27bc5a36d7dc9`, at
+  `abd3bf2916b6a82387f9bae8dccda4f2a9f515c7302d100255c065d9a4a034ba`, at
   `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` and attached to GitHub
   release `v1.09`. It bundles the rebuilt/restaged native PRXs (SDL3, Vulkan,
   GL, modern/legacy LWJGL, OpenAL, GLFW, tinyfd), the Orbis OpenJDK runtime and
