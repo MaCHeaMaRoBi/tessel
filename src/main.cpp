@@ -47,6 +47,8 @@
 #include "screenshot_image.h"
 #include "resource_packs.h"
 #include "crash_report.h"
+#include "worlds.h"
+#include "world_manager.h"
 #include "fs_util.h"
 
 extern "C" int32_t tessel_launch_web_browser(const char *uri, void *param)
@@ -183,6 +185,17 @@ static char g_shot_game_dir[256] = "";
 static bool g_shot_loading = false;
 static char g_shot_msg[160] = "";
 
+// World manager UI state. Listing/selection are UI-thread owned; the worker
+// publishes results/status through world_manager.cpp.
+static WorldList g_worlds;
+static WorldBackupList g_world_backups;
+static char g_world_game_dir[256] = "";
+static char g_world_profile_name[PROFILE_NAME_MAX] = "";
+static char g_world_selected_folder[WORLD_FOLDER_MAX] = "";
+static char g_world_selected_backup[WORLD_BACKUP_ID_MAX] = "";
+static bool g_world_job_active = false;
+static WorldJobStatus g_world_view;
+
 static const int RAM_PRESETS[] = {512, 768, 1024, 1280, 1536};
 static const int RAM_PRESET_COUNT = (int)(sizeof(RAM_PRESETS) / sizeof(RAM_PRESETS[0]));
 
@@ -311,6 +324,119 @@ static void resource_packs_open_profile(const LaunchProfile *p, int *sel_out) {
     *sel_out = 0;
 }
 
+static int world_find_folder_index(const char *folder) {
+    if (!folder || !folder[0]) return -1;
+    for (int i = 0; i < g_worlds.count; i++) {
+        if (strcmp(g_worlds.items[i].folder, folder) == 0) return i;
+    }
+    return -1;
+}
+
+static int world_find_backup_index(const char *id) {
+    if (!id || !id[0]) return -1;
+    for (int i = 0; i < g_world_backups.count; i++) {
+        if (strcmp(g_world_backups.items[i].id, id) == 0) return i;
+    }
+    return -1;
+}
+
+static void world_open_profile(const LaunchProfile *p, int *sel_out) {
+    char gd[256] = "/data/tessel/game";
+    if (!p || !profiles_game_dir(p, gd, sizeof(gd)))
+        snprintf(gd, sizeof(gd), "/data/tessel/game");
+    snprintf(g_world_game_dir, sizeof(g_world_game_dir), "%s", gd);
+    snprintf(g_world_profile_name, sizeof(g_world_profile_name), "%s",
+             p ? p->name : "");
+    g_worlds.count = 0;
+    g_world_backups.count = 0;
+    g_world_selected_folder[0] = '\0';
+    g_world_selected_backup[0] = '\0';
+    if (sel_out) *sel_out = 0;
+    if (world_manager_scan_worlds(g_world_game_dir) == 0) {
+        g_world_job_active = true;
+        world_manager_snapshot(&g_world_view);
+        logf("worlds: scan start profile=%s dir=%s", g_world_profile_name,
+             g_world_game_dir);
+    } else {
+        g_world_job_active = false;
+        logf("worlds: could not start scan dir=%s", g_world_game_dir);
+    }
+}
+
+static bool world_start_rescan(void) {
+    if (!g_world_game_dir[0]) return false;
+    if (world_manager_scan_worlds(g_world_game_dir) == 0) {
+        g_world_job_active = true;
+        world_manager_snapshot(&g_world_view);
+        return true;
+    }
+    g_world_job_active = false;
+    return false;
+}
+
+static void poll_world_job(char *status, size_t status_sz, Page *page, int *sel) {
+    if (!g_world_job_active) return;
+    int t = world_manager_tick();
+    world_manager_snapshot(&g_world_view);
+    if (t == 0) return;
+    if (t == 1) {
+        if (g_world_view.message[0])
+            snprintf(status, status_sz, "%s", g_world_view.message);
+        return;
+    }
+    g_world_job_active = false;
+    world_manager_snapshot(&g_world_view);
+    WorldJobOp op = g_world_view.op;
+    WorldJobPhase phase = g_world_view.phase;
+    logf("worlds: op=%d phase=%d msg=%s", (int)op, (int)phase,
+         g_world_view.message);
+    if (phase == WORLD_JOB_DONE) {
+        if (op == WORLD_OP_SCAN_WORLDS) {
+            world_manager_result_worlds(&g_worlds);
+            if (*page == P_WORLDS && (*sel < 0 || *sel > g_worlds.count))
+                *sel = g_worlds.count > 0 ? g_worlds.count - 1 : 0;
+            snprintf(status, status_sz, "%d worlds found", g_worlds.count);
+        } else if (op == WORLD_OP_SCAN_BACKUPS) {
+            world_manager_result_backups(&g_world_backups);
+            if (*page == P_WORLD_BACKUPS &&
+                (*sel < 0 || *sel > g_world_backups.count))
+                *sel = g_world_backups.count > 0 ? g_world_backups.count - 1 : 0;
+            snprintf(status, status_sz, "%d backups found",
+                     g_world_backups.count);
+        } else if (op == WORLD_OP_BACKUP) {
+            snprintf(status, status_sz, "%s",
+                     g_world_view.message[0] ? g_world_view.message
+                                             : "Backup created");
+        } else if (op == WORLD_OP_RESTORE) {
+            snprintf(status, status_sz, "%s",
+                     g_world_view.message[0] ? g_world_view.message
+                                             : "World restored");
+            if (*page == P_WORLD_RESTORE) {
+                *page = P_WORLDS;
+                *sel = 0;
+            }
+            world_start_rescan();
+        } else if (op == WORLD_OP_DELETE) {
+            snprintf(status, status_sz, "%s",
+                     g_world_view.message[0] ? g_world_view.message
+                                             : "World deleted");
+            if (*page == P_WORLD_DELETE || *page == P_WORLD_DETAIL) {
+                *page = P_WORLDS;
+                *sel = 0;
+            }
+            world_start_rescan();
+        }
+    } else if (phase == WORLD_JOB_CANCELLED) {
+        snprintf(status, status_sz, "%s",
+                 g_world_view.message[0] ? g_world_view.message
+                                         : "Cancelled.");
+    } else {
+        snprintf(status, status_sz, "%s",
+                 g_world_view.message[0] ? g_world_view.message
+                                         : "World operation failed");
+    }
+}
+
 static bool profiles_sync_and_save(void) {
     bool changed = profiles_sync_installed(&g_profiles, "/data/tessel/versions");
     if (changed) profiles_save(PROFILE_CFG, &g_profiles);
@@ -351,6 +477,20 @@ static const char *item_label(Page page, int i, char *buf, size_t sz) {
     if (page == P_SCREENSHOT_VIEW) {
         if (i >= 0 && i < g_shots.count) snprintf(buf, sz, "%s", g_shots.names[i]);
         else snprintf(buf, sz, "Screenshot");
+        return buf;
+    }
+    if (page == P_WORLDS) {
+        if (i >= 0 && i < g_worlds.count)
+            snprintf(buf, sz, "%s", g_worlds.items[i].display_name);
+        else
+            snprintf(buf, sz, "Back");
+        return buf;
+    }
+    if (page == P_WORLD_BACKUPS) {
+        if (i >= 0 && i < g_world_backups.count)
+            snprintf(buf, sz, "%s", g_world_backups.items[i].id);
+        else
+            snprintf(buf, sz, "Back");
         return buf;
     }
     if (i < 0 || i >= PAGE_NITEMS[page]) {
@@ -841,6 +981,9 @@ static void stop_all_background_jobs(void) {
     screenshot_image_clear(&g_shot_image);
     g_shot_want[0] = '\0';
     g_shot_loading = false;
+    world_manager_stop();
+    g_world_job_active = false;
+    world_manager_snapshot(&g_world_view);
     auth_shutdown();
 }
 
@@ -1581,6 +1724,12 @@ int main(void) {
         }
         poll_installed_check(&in, &face, &scene, &ui, status, sizeof(status));
         poll_screenshot_job();
+        poll_world_job(status, sizeof(status), &page, &sel);
+        world_manager_snapshot(&g_world_view);
+        if (page == P_WORLDS && (sel < 0 || sel > g_worlds.count))
+            sel = g_worlds.count > 0 ? g_worlds.count - 1 : 0;
+        if (page == P_WORLD_BACKUPS && (sel < 0 || sel > g_world_backups.count))
+            sel = g_world_backups.count > 0 ? g_world_backups.count - 1 : 0;
         bool ime_busy = ime.active();
         if (ime_busy) {
             if (ime.tick()) {
@@ -1665,11 +1814,28 @@ int main(void) {
         } else {
         in.poll();
 
+        if (g_world_job_active) {
+            if (in.circle &&
+                (g_world_view.op == WORLD_OP_SCAN_WORLDS ||
+                 g_world_view.op == WORLD_OP_SCAN_BACKUPS ||
+                 g_world_view.op == WORLD_OP_BACKUP ||
+                 g_world_view.op == WORLD_OP_RESTORE)) {
+                world_manager_cancel();
+                snprintf(status, sizeof(status), "Cancelling...");
+            }
+            goto drawn;
+        }
+
+        {
         int count = PAGE_NITEMS[page];
         if (page == P_VERSIONS)
             count = (g_version_count > 0 ? g_version_count : 0) + 1;
         else if (page == P_PROFILES)
             count = g_profiles.count + 1;
+        else if (page == P_WORLDS)
+            count = g_worlds.count + 1;
+        else if (page == P_WORLD_BACKUPS)
+            count = g_world_backups.count + 1;
         else if (page == P_SCREENSHOTS)
             count = g_shots.count + 1;
         else if (page == P_RESOURCE_PACKS)
@@ -1721,24 +1887,54 @@ int main(void) {
                 logf("delete cancelled");
             } else if (page == P_PROFILE_FABRIC_API) {
                 page = P_PROFILE_DETAIL;
-                sel = 6;
+                sel = 7;
                 if (!fabric_api_busy()) {
                     snprintf(status, sizeof(status), "Fabric API install cancelled.");
                     logf("fabric api cancelled");
                 }
-            } else if (page == P_SCREENSHOTS) {
-                screenshot_leave_page();
+            } else if (page == P_WORLDS) {
                 page = P_PROFILE_DETAIL;
                 sel = 5;
                 logf("back to profile");
+            } else if (page == P_WORLD_DETAIL) {
+                page = P_WORLDS;
+                int wi = world_find_folder_index(g_world_selected_folder);
+                sel = wi >= 0 ? wi : 0;
+                logf("back to worlds");
+            } else if (page == P_WORLD_BACKUPS) {
+                page = P_WORLD_DETAIL;
+                sel = 1;
+                logf("back to world");
+            } else if (page == P_WORLD_RESTORE) {
+                page = P_WORLD_BACKUPS;
+                int bi = world_find_backup_index(g_world_selected_backup);
+                sel = bi >= 0 ? bi : 0;
+                logf("restore cancelled");
+            } else if (page == P_WORLD_DELETE) {
+                page = P_WORLD_DETAIL;
+                sel = 2;
+                logf("delete cancelled");
+            } else if (page == P_SCREENSHOTS) {
+                screenshot_leave_page();
+                page = P_PROFILE_DETAIL;
+                sel = 6;
+                logf("back to profile");
             } else if (page == P_RESOURCE_PACKS) {
                 page = P_PROFILE_DETAIL;
-                sel = 7;
+                sel = 8;
                 logf("back to profile");
             } else if (page == P_SCREENSHOT_VIEW) {
                 shot_list_sel = sel;
                 page = P_SCREENSHOTS;
                 logf("back to screenshots");
+            } else if (page == P_SETTINGS_BACKUP) {
+                page = P_SETTINGS;
+                sel = 6;
+                logf("back to settings");
+            } else if (page == P_SETTINGS_IMPORT_CONFIRM) {
+                page = P_SETTINGS_BACKUP;
+                sel = 1;
+                logf("back to settings backup");
             } else {
                 page = P_HOME;
                 sel = 0;
@@ -1840,12 +2036,23 @@ int main(void) {
                     sel = 0;
                     logf("profile delete confirm: %s", pp.name);
                 } else if (sel == 5) {
+                    int wsel = 0;
+                    world_open_profile(&pp, &wsel);
+                    page = P_WORLDS;
+                    sel = 0;
+                    if (g_world_job_active)
+                        snprintf(status, sizeof(status), "Scanning worlds...");
+                    else
+                        snprintf(status, sizeof(status),
+                                 "Could not start world scan");
+                    logf("worlds: open profile %s", pp.name);
+                } else if (sel == 6) {
                     screenshot_open_profile(&pp, &sel);
                     shot_list_sel = sel;
                     page = P_SCREENSHOTS;
                     snprintf(status, sizeof(status), "Screenshots: %d found",
                              g_shots.count);
-                } else if (sel == 6) {
+                } else if (sel == 7) {
                     if (!profiles_is_fabric(&pp)) {
                         snprintf(status, sizeof(status),
                                  "Fabric API requires a Fabric profile.");
@@ -1858,7 +2065,7 @@ int main(void) {
                         snprintf(status, sizeof(status),
                                  "Install Fabric API for %s?", pp.name);
                     }
-                } else if (sel == 7) {
+                } else if (sel == 8) {
                     resource_packs_open_profile(&pp, &sel);
                     page = P_RESOURCE_PACKS;
                     snprintf(status, sizeof(status), "Resource packs: %d found",
@@ -1896,7 +2103,7 @@ int main(void) {
                     }
                 } else {
                     page = P_PROFILE_DETAIL;
-                    sel = 6;
+                    sel = 7;
                     logf("fabric api cancelled");
                     snprintf(status, sizeof(status), "Fabric API install cancelled.");
                 }
@@ -1935,6 +2142,129 @@ int main(void) {
                 }
                 goto drawn;
             }
+            if (page == P_WORLDS) {
+                if (sel >= 0 && sel < g_worlds.count) {
+                    char wname[WORLD_NAME_MAX];
+                    snprintf(wname, sizeof(wname), "%s",
+                             g_worlds.items[sel].display_name);
+                    snprintf(g_world_selected_folder,
+                             sizeof(g_world_selected_folder), "%s",
+                             g_worlds.items[sel].folder);
+                    g_world_selected_backup[0] = '\0';
+                    page = P_WORLD_DETAIL;
+                    sel = 0;
+                    logf("world options: %s", g_world_selected_folder);
+                    snprintf(status, sizeof(status), "World options: %s", wname);
+                } else {
+                    page = P_PROFILE_DETAIL;
+                    sel = 5;
+                }
+                goto drawn;
+            }
+            if (page == P_WORLD_DETAIL) {
+                int wi = world_find_folder_index(g_world_selected_folder);
+                if (wi < 0) {
+                    page = P_WORLDS;
+                    sel = 0;
+                    goto drawn;
+                }
+                if (sel == 0) {
+                    if (world_manager_backup(g_world_game_dir,
+                                             g_world_selected_folder,
+                                             g_world_profile_name,
+                                             "/data/tessel/backups") == 0) {
+                        g_world_job_active = true;
+                        world_manager_snapshot(&g_world_view);
+                        snprintf(status, sizeof(status), "Backing up world...");
+                        logf("worlds: backup start world=%s",
+                             g_world_selected_folder);
+                    } else {
+                        snprintf(status, sizeof(status),
+                                 "Could not start backup");
+                    }
+                } else if (sel == 1) {
+                    if (world_manager_scan_backups("/data/tessel/backups",
+                                                   g_world_selected_folder) == 0) {
+                        g_world_job_active = true;
+                        world_manager_snapshot(&g_world_view);
+                        g_world_backups.count = 0;
+                        page = P_WORLD_BACKUPS;
+                        sel = 0;
+                        snprintf(status, sizeof(status), "Loading backups...");
+                        logf("worlds: backups scan start world=%s",
+                             g_world_selected_folder);
+                    } else {
+                        snprintf(status, sizeof(status),
+                                 "Could not start backup list");
+                    }
+                } else if (sel == 2) {
+                    page = P_WORLD_DELETE;
+                    sel = 0;
+                    logf("world delete confirm: %s", g_world_selected_folder);
+                } else {
+                    page = P_WORLDS;
+                    sel = wi;
+                }
+                goto drawn;
+            }
+            if (page == P_WORLD_BACKUPS) {
+                if (sel >= 0 && sel < g_world_backups.count) {
+                    snprintf(g_world_selected_backup,
+                             sizeof(g_world_selected_backup), "%s",
+                             g_world_backups.items[sel].id);
+                    page = P_WORLD_RESTORE;
+                    sel = 0;
+                    logf("world restore confirm: %s backup=%s",
+                         g_world_selected_folder, g_world_selected_backup);
+                } else {
+                    page = P_WORLD_DETAIL;
+                    sel = 1;
+                }
+                goto drawn;
+            }
+            if (page == P_WORLD_RESTORE) {
+                if (sel == 0) {
+                    if (world_manager_restore(g_world_game_dir,
+                                              g_world_selected_folder,
+                                              "/data/tessel/backups",
+                                              g_world_selected_backup) == 0) {
+                        g_world_job_active = true;
+                        world_manager_snapshot(&g_world_view);
+                        snprintf(status, sizeof(status), "Restoring backup...");
+                        logf("worlds: restore start world=%s backup=%s",
+                             g_world_selected_folder, g_world_selected_backup);
+                    } else {
+                        snprintf(status, sizeof(status),
+                                 "Restore failed: could not start");
+                    }
+                } else {
+                    page = P_WORLD_BACKUPS;
+                    int bi = world_find_backup_index(g_world_selected_backup);
+                    sel = bi >= 0 ? bi : 0;
+                    logf("restore cancelled");
+                }
+                goto drawn;
+            }
+            if (page == P_WORLD_DELETE) {
+                if (sel == 0) {
+                    if (world_manager_delete(g_world_game_dir,
+                                             g_world_selected_folder) == 0) {
+                        g_world_job_active = true;
+                        world_manager_snapshot(&g_world_view);
+                        snprintf(status, sizeof(status), "Deleting world...");
+                        logf("worlds: delete start world=%s",
+                             g_world_selected_folder);
+                    } else {
+                        snprintf(status, sizeof(status),
+                                 "Delete failed: could not start");
+                    }
+                } else {
+                    page = P_WORLD_DETAIL;
+                    sel = 2;
+                    logf("delete cancelled");
+                }
+                goto drawn;
+            }
             if (page == P_SCREENSHOTS) {
                 if (sel >= 0 && sel < g_shots.count) {
                     shot_list_sel = sel;
@@ -1944,7 +2274,7 @@ int main(void) {
                 } else {
                     screenshot_leave_page();
                     page = P_PROFILE_DETAIL;
-                    sel = 5;
+                    sel = 6;
                 }
                 goto drawn;
             }
@@ -1990,7 +2320,7 @@ int main(void) {
                     }
                 } else {
                     page = P_PROFILE_DETAIL;
-                    sel = 7;
+                    sel = 8;
                 }
                 goto drawn;
             }
@@ -2204,6 +2534,7 @@ int main(void) {
             }
         }
         }
+        }
 
 drawn:
         if (g_crash_open_requested) {
@@ -2266,6 +2597,12 @@ drawn:
         model.screenshot_msg = g_shot_msg;
         model.crash = &g_crash_view;
         model.crash_scroll = crash_scroll;
+        model.worlds = &g_worlds;
+        model.backups = &g_world_backups;
+        model.world_folder = g_world_selected_folder;
+        model.backup_id = g_world_selected_backup;
+        model.world_job = &g_world_view;
+        model.world_busy = g_world_job_active || world_manager_busy();
         ui.draw_dynamic(model);
 
         scene->SubmitFlip(frameID);

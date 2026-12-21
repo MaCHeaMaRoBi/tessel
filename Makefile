@@ -45,6 +45,8 @@ OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/http_p
               $(INTDIR)/fabric_api.o \
               $(INTDIR)/screenshots.o $(INTDIR)/screenshot_image.o \
               $(INTDIR)/resource_packs.o \
+              $(INTDIR)/disk_space.o $(INTDIR)/world_level.o $(INTDIR)/worlds.o \
+              $(INTDIR)/world_manager.o \
               $(INTDIR)/jvm_runner.o $(INTDIR)/mc_launch.o \
               $(INTDIR)/loading_screen.o $(INTDIR)/scene2d_dtor.o $(INTDIR)/relaunch.o \
               $(INTDIR)/crash_report.o
@@ -70,7 +72,7 @@ prepare:
 sce_sys/icon0.png: assets/icon0.png | prepare
 	cp $< $@
 
-$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h src/crash_report.h | prepare
+$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h src/crash_report.h src/worlds.h src/world_manager.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/loading_screen.o: src/loading_screen.cpp src/loading_screen.h src/log.h Makefile | prepare
@@ -95,6 +97,18 @@ $(INTDIR)/screenshot_image.o: src/screenshot_image.cpp src/screenshot_image.h sr
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/resource_packs.o: src/resource_packs.cpp src/resource_packs.h src/fs_util.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/disk_space.o: src/disk_space.cpp src/disk_space.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/world_level.o: src/world_level.cpp src/world_level.h src/fs_util.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/worlds.o: src/worlds.cpp src/worlds.h src/world_level.h src/fs_util.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/world_manager.o: src/world_manager.cpp src/world_manager.h src/worlds.h src/world_level.h src/async_job.h src/disk_space.h src/log.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/diagnostics.o: src/diagnostics.cpp src/diagnostics.h Makefile | prepare
@@ -199,6 +213,16 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_crash_report \
 		tests/crash_report_test.cpp src/crash_report.cpp
 	./$(INTDIR)/test_crash_report
+	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_world_level \
+		tests/world_level_test.cpp src/world_level.cpp
+	./$(INTDIR)/test_world_level
+	clang++ -std=c++17 -Wall -Wextra -DTESSEL_HOST_TEST -Isrc -o $(INTDIR)/test_worlds \
+		tests/worlds_test.cpp src/worlds.cpp src/world_level.cpp src/disk_space.cpp
+	./$(INTDIR)/test_worlds
+	clang++ -std=c++17 -Wall -Wextra -DTESSEL_HOST_TEST -Isrc -pthread -o $(INTDIR)/test_world_manager \
+		tests/world_manager_test.cpp src/world_manager.cpp src/worlds.cpp src/world_level.cpp \
+		src/disk_space.cpp src/async_job.cpp
+	./$(INTDIR)/test_world_manager
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_profiles \
 		tests/profiles_test.cpp src/profiles.cpp src/fabric_codec.cpp src/mc_install.cpp src/async_job.cpp \
 		src/mc_version.cpp src/http_policy.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o

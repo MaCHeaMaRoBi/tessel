@@ -26,6 +26,8 @@
 #include "screenshots.h"
 #include "resource_packs.h"
 #include "crash_report.h"
+#include "worlds.h"
+#include "world_manager.h"
 
 #ifndef TESSEL_VERSION
 #define TESSEL_VERSION "1.10"
@@ -39,7 +41,8 @@ enum Page {
     P_HOME, P_ACCOUNTS, P_VERSIONS, P_PROFILES, P_PROFILE_DETAIL,
     P_PROFILE_DELETE, P_PROFILE_FABRIC_API, P_SCREENSHOTS, P_SCREENSHOT_VIEW,
     P_SETTINGS, P_CONTROLS, P_SETTINGS_BACKUP, P_SETTINGS_IMPORT_CONFIRM,
-    P_RESOURCE_PACKS, P_CRASH_REPORT, P_COUNT
+    P_RESOURCE_PACKS, P_CRASH_REPORT, P_WORLDS, P_WORLD_DETAIL,
+    P_WORLD_BACKUPS, P_WORLD_RESTORE, P_WORLD_DELETE, P_COUNT
 };
 
 enum Action {
@@ -51,7 +54,9 @@ enum Action {
     A_PROFILE_INSTALL_FABRIC_API, A_DELETE_CONFIRM, A_FABRIC_API_CONFIRM,
     A_SCREENSHOT_VIEW, A_OPEN_SETTINGS_BACKUP, A_EXPORT_SETTINGS,
     A_IMPORT_SETTINGS, A_IMPORT_CONFIRM, A_PROFILE_RESOURCE_PACKS,
-    A_OPEN_CRASH_REPORT
+    A_OPEN_CRASH_REPORT, A_PROFILE_WORLDS, A_WORLD_BACKUP,
+    A_WORLD_RESTORE_LIST, A_WORLD_RESTORE_CONFIRM, A_WORLD_DELETE,
+    A_WORLD_DELETE_CONFIRM
 };
 
 static const char BUG_REPORT_URL[] =
@@ -84,6 +89,7 @@ static const Item PROFILE_DETAIL_ITEMS[] = {
     {"Extra JVM options", A_PROFILE_JVM_EDIT},
     {"Rename profile", A_PROFILE_RENAME},
     {"Delete profile", A_PROFILE_DELETE},
+    {"Worlds", A_PROFILE_WORLDS},
     {"Screenshots", A_PROFILE_SCREENSHOTS},
     {"Install Fabric API", A_PROFILE_INSTALL_FABRIC_API},
     {"Resource packs", A_PROFILE_RESOURCE_PACKS},
@@ -95,6 +101,23 @@ static const Item PROFILE_DELETE_ITEMS[] = {
 };
 static const Item PROFILE_FABRIC_API_ITEMS[] = {
     {"Install Fabric API", A_FABRIC_API_CONFIRM},
+    {"Cancel", A_BACK},
+};
+static const Item WORLD_LIST_ITEMS[] = {
+    {"Back", A_BACK},
+};
+static const Item WORLD_DETAIL_ITEMS[] = {
+    {"Back up world", A_WORLD_BACKUP},
+    {"Restore from backup", A_WORLD_RESTORE_LIST},
+    {"Delete world", A_WORLD_DELETE},
+    {"Back", A_BACK},
+};
+static const Item WORLD_RESTORE_ITEMS[] = {
+    {"Restore backup (replaces world)", A_WORLD_RESTORE_CONFIRM},
+    {"Cancel", A_BACK},
+};
+static const Item WORLD_DELETE_ITEMS[] = {
+    {"Delete world permanently", A_WORLD_DELETE_CONFIRM},
     {"Cancel", A_BACK},
 };
 static const Item SCREENSHOT_ITEMS[] = {
@@ -140,13 +163,15 @@ static const Item *PAGE_ITEMS[P_COUNT] = {
     PROFILE_DETAIL_ITEMS, PROFILE_DELETE_ITEMS, PROFILE_FABRIC_API_ITEMS,
     SCREENSHOT_ITEMS, SCREENSHOT_ITEMS, SETTING_ITEMS, CONTROL_ITEMS,
     SETTINGS_BACKUP_ITEMS, SETTINGS_IMPORT_CONFIRM_ITEMS, RESOURCE_PACK_ITEMS,
-    CRASH_ITEMS
+    CRASH_ITEMS, WORLD_LIST_ITEMS, WORLD_DETAIL_ITEMS, WORLD_LIST_ITEMS,
+    WORLD_RESTORE_ITEMS, WORLD_DELETE_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 9, 2, 2, 1, 1, 8, 7, 3, 2, 1, 1};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 10, 2, 2, 1, 1, 8, 7, 3, 2, 1, 1, 1, 4, 1, 2, 2};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
     "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls",
-    "Back up settings", "Import settings", "Resource packs", "Crash report"
+    "Back up settings", "Import settings", "Resource packs", "Crash report",
+    "Worlds", "World", "Backups", "Restore world", "Delete world"
 };
 
 struct UiModel {
@@ -180,6 +205,13 @@ struct UiModel {
     // Crash/log viewer state (owned by main.cpp).
     const CrashReportView *crash;
     int crash_scroll;
+    // World manager state (owned by main.cpp/world_manager.cpp).
+    const WorldList *worlds;
+    const WorldBackupList *backups;
+    const char *world_folder;
+    const char *backup_id;
+    const WorldJobStatus *world_job;
+    bool world_busy;
 };
 
 // ---------------------------------------------------------------------------
@@ -820,6 +852,12 @@ private:
         case A_PROFILE_SCREENSHOTS: return IC_LAYERS;
         case A_PROFILE_INSTALL_FABRIC_API: return IC_LAYERS;
         case A_PROFILE_RESOURCE_PACKS: return IC_LAYERS;
+        case A_PROFILE_WORLDS: return IC_LAYERS;
+        case A_WORLD_BACKUP: return IC_LAYERS;
+        case A_WORLD_RESTORE_LIST: return IC_LAYERS;
+        case A_WORLD_RESTORE_CONFIRM: return IC_PLAY;
+        case A_WORLD_DELETE: return IC_BACK;
+        case A_WORLD_DELETE_CONFIRM: return IC_BACK;
         case A_DELETE_CONFIRM: return IC_BACK;
         case A_FABRIC_API_CONFIRM: return IC_LAYERS;
         case A_SCREENSHOT_VIEW: return IC_PLAY;
@@ -1092,16 +1130,191 @@ private:
                                  m.profile_index < m.profiles->count
                                      ? &m.profiles->items[m.profile_index] : NULL;
         int count = PAGE_NITEMS[P_PROFILE_DETAIL];
+        int visible = visible_version_rows();
+        int first = 0;
+        if (count > visible) {
+            first = m.sel - visible / 2;
+            if (first < 0) first = 0;
+            if (first > count - visible) first = count - visible;
+        }
         int y0 = 292, rh = 76, gap = 10;
-        if (count > 8) { rh = 56; gap = 4; }
-        else if (count > 7) { rh = 66; gap = 8; }
-        for (int i = 0; i < count; i++) {
+        for (int r = 0; r < visible && first + r < count; r++) {
+            int i = first + r;
             char dyn[200];
             const char *lbl = PAGE_DETAIL_LABEL(i, p, dyn, sizeof(dyn));
-            draw_menu_row(LEFT_X, y0 + i * (rh + gap), LEFT_W, rh, lbl,
+            draw_menu_row(LEFT_X, y0 + r * (rh + gap), LEFT_W, rh, lbl,
                           icon_for_action(PROFILE_DETAIL_ITEMS[i].action),
                           i == m.sel);
         }
+        if (count > visible) {
+            int track_x = LEFT_X + LEFT_W + 12;
+            int track_y = y0;
+            int track_h = visible * rh + (visible - 1) * gap;
+            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            int thumb_h = track_h * visible / count;
+            if (thumb_h < 52) thumb_h = 52;
+            int range = count - visible;
+            int thumb_y = track_y + (range > 0 ? (track_h - thumb_h) * first / range : 0);
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+        }
+    }
+
+    static void format_size(long long bytes, char *out, size_t sz) {
+        if (!out || sz == 0) return;
+        if (bytes < 0) bytes = 0;
+        if (bytes >= 1024LL * 1024LL * 1024LL)
+            snprintf(out, sz, "%.2f GB", (double)bytes / (1024.0 * 1024.0 * 1024.0));
+        else if (bytes >= 1024LL * 1024LL)
+            snprintf(out, sz, "%.1f MB", (double)bytes / (1024.0 * 1024.0));
+        else if (bytes >= 1024LL)
+            snprintf(out, sz, "%.1f KB", (double)bytes / 1024.0);
+        else
+            snprintf(out, sz, "%lld B", bytes);
+    }
+
+    static void format_last_played(long long ms, char *out, size_t sz) {
+        if (!out || sz == 0) return;
+        if (ms <= 0) {
+            snprintf(out, sz, "Unknown");
+            return;
+        }
+        worlds_format_utc_datetime(ms / 1000, out, sz);
+    }
+
+    static const WorldEntry *find_world_entry(const UiModel &m, const char *folder) {
+        if (!m.worlds || !folder || !folder[0]) return NULL;
+        for (int i = 0; i < m.worlds->count && i < MAX_WORLDS; i++) {
+            if (strcmp(m.worlds->items[i].folder, folder) == 0)
+                return &m.worlds->items[i];
+        }
+        return NULL;
+    }
+
+    static const WorldBackup *find_backup_entry(const UiModel &m, const char *id) {
+        if (!m.backups || !id || !id[0]) return NULL;
+        for (int i = 0; i < m.backups->count && i < MAX_WORLD_BACKUPS; i++) {
+            if (strcmp(m.backups->items[i].id, id) == 0)
+                return &m.backups->items[i];
+        }
+        return NULL;
+    }
+
+    void draw_world_list(const UiModel &m) {
+        int wc = m.worlds ? m.worlds->count : 0;
+        if (wc < 0) wc = 0;
+        if (wc > MAX_WORLDS) wc = MAX_WORLDS;
+        int count = wc + 1;
+        int visible = visible_version_rows();
+        int first = 0;
+        if (count > visible) {
+            first = m.sel - visible / 2;
+            if (first < 0) first = 0;
+            if (first > count - visible) first = count - visible;
+        }
+        int y0 = 284, rh = 76, gap = 10;
+        for (int r = 0; r < visible && first + r < count; r++) {
+            int i = first + r;
+            int y = y0 + r * (rh + gap);
+            bool selected = (i == m.sel);
+            row_surface(LEFT_X, y, LIST_W, rh, selected);
+            int cy = y + rh / 2;
+            if (i < wc) {
+                const WorldEntry &w = m.worlds->items[i];
+                text_fit(w.display_name, LEFT_X + 26, y + 33, 21,
+                         selected ? text() : text_soft(), LIST_W - 26 - 120);
+                char played[64], pline[96];
+                format_last_played(w.last_played_ms, played, sizeof(played));
+                snprintf(pline, sizeof(pline), "Last played: %s", played);
+                text_fit(pline, LEFT_X + 26, y + 60, 15,
+                         selected ? c(224, 238, 255) : dim(), LIST_W - 26 - 26);
+                char szbuf[32];
+                format_size(w.size_bytes, szbuf, sizeof(szbuf));
+                text_fit_right(szbuf, LEFT_X + LIST_W - 22, y + 33, 17,
+                               dim(), 96);
+            } else {
+                icon(IC_BACK, LEFT_X + 26, cy - 14, 28, selected ? text() : c(150, 174, 212));
+                text_vc("Back", LEFT_X + 26 + 28 + 20, cy, 24,
+                        selected ? text() : text_soft());
+            }
+        }
+        if (count > visible) {
+            int track_x = LEFT_X + LIST_W + 12;
+            int track_y = y0;
+            int track_h = visible * rh + (visible - 1) * gap;
+            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            int thumb_h = track_h * visible / count;
+            if (thumb_h < 52) thumb_h = 52;
+            int range = count - visible;
+            int thumb_y = track_y + (range > 0 ? (track_h - thumb_h) * first / range : 0);
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+        }
+        char info[96];
+        if (m.world_busy && m.world_job && m.world_job->op == WORLD_OP_SCAN_WORLDS)
+            snprintf(info, sizeof(info), "Scanning worlds...");
+        else
+            snprintf(info, sizeof(info), "%d world%s", wc, wc == 1 ? "" : "s");
+        text_fit(info, LEFT_X + 4, 906, 18, dim(), LIST_W);
+    }
+
+    void draw_world_backup_list(const UiModel &m) {
+        int bc = m.backups ? m.backups->count : 0;
+        if (bc < 0) bc = 0;
+        if (bc > MAX_WORLD_BACKUPS) bc = MAX_WORLD_BACKUPS;
+        int count = bc + 1;
+        int visible = visible_version_rows();
+        int first = 0;
+        if (count > visible) {
+            first = m.sel - visible / 2;
+            if (first < 0) first = 0;
+            if (first > count - visible) first = count - visible;
+        }
+        int y0 = 284, rh = 76, gap = 10;
+        for (int r = 0; r < visible && first + r < count; r++) {
+            int i = first + r;
+            int y = y0 + r * (rh + gap);
+            bool selected = (i == m.sel);
+            row_surface(LEFT_X, y, LIST_W, rh, selected);
+            int cy = y + rh / 2;
+            if (i < bc) {
+                const WorldBackup &b = m.backups->items[i];
+                text_fit(b.id, LEFT_X + 26, y + 33, 20,
+                         selected ? text() : text_soft(), LIST_W - 26 - 120);
+                char when[64];
+                if (b.created_unix > 0)
+                    worlds_format_utc_datetime(b.created_unix, when, sizeof(when));
+                else
+                    snprintf(when, sizeof(when), "Unknown");
+                char cline[96];
+                snprintf(cline, sizeof(cline), "Created: %s UTC", when);
+                text_fit(cline, LEFT_X + 26, y + 60, 15,
+                         selected ? c(224, 238, 255) : dim(), LIST_W - 26 - 26);
+                char szbuf[32];
+                format_size(b.size_bytes, szbuf, sizeof(szbuf));
+                text_fit_right(szbuf, LEFT_X + LIST_W - 22, y + 33, 17,
+                               dim(), 96);
+            } else {
+                icon(IC_BACK, LEFT_X + 26, cy - 14, 28, selected ? text() : c(150, 174, 212));
+                text_vc("Back", LEFT_X + 26 + 28 + 20, cy, 24,
+                        selected ? text() : text_soft());
+            }
+        }
+        if (count > visible) {
+            int track_x = LEFT_X + LIST_W + 12;
+            int track_y = y0;
+            int track_h = visible * rh + (visible - 1) * gap;
+            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            int thumb_h = track_h * visible / count;
+            if (thumb_h < 52) thumb_h = 52;
+            int range = count - visible;
+            int thumb_y = track_y + (range > 0 ? (track_h - thumb_h) * first / range : 0);
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+        }
+        char info[96];
+        if (m.world_busy && m.world_job && m.world_job->op == WORLD_OP_SCAN_BACKUPS)
+            snprintf(info, sizeof(info), "Loading backups...");
+        else
+            snprintf(info, sizeof(info), "%d backup%s", bc, bc == 1 ? "" : "s");
+        text_fit(info, LEFT_X + 4, 906, 18, dim(), LIST_W);
     }
 
     static const char *PAGE_DETAIL_LABEL(int i, const LaunchProfile *p,
@@ -1256,6 +1469,20 @@ private:
             snprintf(sub, sizeof(sub), "Confirm profile removal.");
         } else if (m.page == P_PROFILE_FABRIC_API) {
             snprintf(sub, sizeof(sub), "Confirm official Fabric API download.");
+        } else if (m.page == P_WORLDS) {
+            int wc = m.worlds ? m.worlds->count : 0;
+            snprintf(sub, sizeof(sub), "%d worlds in this profile.", wc);
+        } else if (m.page == P_WORLD_DETAIL) {
+            const WorldEntry *w = find_world_entry(m, m.world_folder);
+            if (w) snprintf(sub, sizeof(sub), "%s - world options.", w->display_name);
+            else snprintf(sub, sizeof(sub), "World options.");
+        } else if (m.page == P_WORLD_BACKUPS) {
+            int bc = m.backups ? m.backups->count : 0;
+            snprintf(sub, sizeof(sub), "%d backups for this world.", bc);
+        } else if (m.page == P_WORLD_RESTORE) {
+            snprintf(sub, sizeof(sub), "Confirm backup restore.");
+        } else if (m.page == P_WORLD_DELETE) {
+            snprintf(sub, sizeof(sub), "Confirm world deletion.");
         } else if (m.page == P_SCREENSHOTS) {
             int sc = m.screenshots ? m.screenshots->count : 0;
             snprintf(sub, sizeof(sub), "%d screenshots in this profile.", sc);
@@ -1285,6 +1512,14 @@ private:
         }
         if (m.page == P_PROFILE_DETAIL) {
             draw_profile_detail_list(m);
+            return;
+        }
+        if (m.page == P_WORLDS) {
+            draw_world_list(m);
+            return;
+        }
+        if (m.page == P_WORLD_BACKUPS) {
+            draw_world_backup_list(m);
             return;
         }
         if (m.page == P_SCREENSHOTS) {
@@ -2292,10 +2527,11 @@ private:
         else if (m.sel == 2) hint = "Cross  Edit extra JVM options (IME)";
         else if (m.sel == 3) hint = "Cross  Rename profile (IME)";
         else if (m.sel == 4) hint = "Cross  Delete profile (asks to confirm)";
-        else if (m.sel == 5) hint = "Cross  Open screenshots";
-        else if (m.sel == 6) hint = "Cross  Install Fabric API (asks to confirm)";
-        else if (m.sel == 7) hint = "Cross  Open resource packs";
-        else if (m.sel == 8) hint = "Cross  Back to profiles";
+        else if (m.sel == 5) hint = "Cross  Open world manager";
+        else if (m.sel == 6) hint = "Cross  Open screenshots";
+        else if (m.sel == 7) hint = "Cross  Install Fabric API (asks to confirm)";
+        else if (m.sel == 8) hint = "Cross  Open resource packs";
+        else if (m.sel == 9) hint = "Cross  Back to profiles";
         glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
         text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
     }
@@ -2452,6 +2688,238 @@ private:
         text_vc(e.enabled ? "Cross  Disable selected pack"
                           : "Cross  Enable selected pack",
                 ix + 42, PANEL_Y + 636, 21, c(126, 188, 255));
+    }
+
+    void draw_world_progress_box(const UiModel &m, int x, int y, int w, int h) {
+        if (!m.world_job) return;
+        const WorldJobStatus *ws = m.world_job;
+        const char *title = "Working...";
+        if (ws->op == WORLD_OP_SCAN_WORLDS) title = "Scanning worlds";
+        else if (ws->op == WORLD_OP_SCAN_BACKUPS) title = "Loading backups";
+        else if (ws->op == WORLD_OP_BACKUP) title = "Backing up world";
+        else if (ws->op == WORLD_OP_RESTORE) title = "Restoring backup";
+        else if (ws->op == WORLD_OP_DELETE) title = "Deleting world";
+        Color sc = blue_hi();
+        if (ws->phase == WORLD_JOB_ERROR) sc = red();
+        else if (ws->phase == WORLD_JOB_DONE) sc = green();
+        Color line = (ws->phase == WORLD_JOB_ERROR) ? c(120, 52, 62) :
+                     (ws->phase == WORLD_JOB_DONE) ? c(34, 94, 68) : c(38, 62, 104);
+        panel(x, y, w, h, 18, c(12, 24, 44), line, 1);
+        fill_circle(x + 28, y + 38, 5, sc);
+        text(title, x + 48, y + 46, 24, text());
+        if (ws->world_folder[0]) {
+            char right[128];
+            snprintf(right, sizeof(right), "%s", ws->world_folder);
+            text_fit_right(right, x + w - 28, y + 46, 18, dim(), 320);
+        }
+        text_fit(ws->message[0] ? ws->message : "Preparing...", x + 28, y + 82,
+                 20, dim(), w - 56);
+        if (ws->phase == WORLD_JOB_RUNNING) {
+            long long total = ws->total_bytes > 0 ? ws->total_bytes : ws->total_files;
+            long long done = ws->total_bytes > 0 ? ws->done_bytes : ws->done_files;
+            int pct = total > 0 ? (int)((done * 100) / total) : 0;
+            if (pct < 0) pct = 0;
+            if (pct > 100) pct = 100;
+            progress_bar(x + 28, y + h - 26, w - 56, 10, pct, 100, blue_hi(),
+                         c(24, 38, 64));
+            if (total > 0) {
+                char pctbuf[32];
+                snprintf(pctbuf, sizeof(pctbuf), "%d%%", pct);
+                text_right(pctbuf, x + w - 28, y + 82, 18, dim());
+            }
+        }
+    }
+
+    void draw_worlds(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        int wc = m.worlds ? m.worlds->count : 0;
+        const WorldEntry *w = (m.worlds && m.sel >= 0 && m.sel < wc)
+                                  ? &m.worlds->items[m.sel] : NULL;
+        bool scanning = m.world_busy && m.world_job &&
+                        m.world_job->op == WORLD_OP_SCAN_WORLDS;
+        if (w) {
+            text_fit(w->display_name, ix, PANEL_Y + 96, 42, text(), 1000);
+            rect(ix, PANEL_Y + 136, 1000, 1, c(34, 52, 84));
+            text("World folder", ix, PANEL_Y + 176, 18, dim());
+            text_fit(w->folder, ix, PANEL_Y + 214, 24, text_soft(), 1000);
+            char sz[48], played[64];
+            format_size(w->size_bytes, sz, sizeof(sz));
+            format_last_played(w->last_played_ms, played, sizeof(played));
+            text("Size", ix, PANEL_Y + 264, 18, dim());
+            text(sz, ix, PANEL_Y + 302, 28, text());
+            text("Last played (UTC)", ix + 320, PANEL_Y + 264, 18, dim());
+            text(played, ix + 320, PANEL_Y + 302, 28, text());
+            if (scanning) {
+                draw_world_progress_box(m, ix, PANEL_Y + 386, 1000, 142);
+            } else {
+                panel(ix, PANEL_Y + 386, 1000, 92, 18, c(11, 23, 46), blue(), 2);
+                fill_circle(ix + 30, PANEL_Y + 432, 5, blue_hi());
+                text("Press Cross to open backup, restore and delete options.",
+                     ix + 52, PANEL_Y + 441, 21, text_soft());
+                glyph_cross(ix + 15, PANEL_Y + 552, 15, blue_hi());
+                text_vc("Cross  Open world options", ix + 42, PANEL_Y + 552, 21,
+                        c(126, 188, 255));
+            }
+        } else {
+            text("Worlds", ix, PANEL_Y + 96, 42, text());
+            if (scanning) {
+                draw_world_progress_box(m, ix, PANEL_Y + 176, 1000, 142);
+            } else if (wc > 0) {
+                char line[96];
+                snprintf(line, sizeof(line), "%d worlds in this profile's saves folder.", wc);
+                text(line, ix, PANEL_Y + 190, 26, text());
+                text("Choose a world on the left and press Cross to open its",
+                     ix, PANEL_Y + 250, 21, dim());
+                text("backup, restore and delete options.", ix, PANEL_Y + 282, 21, dim());
+            } else {
+                text("No worlds found in this profile's saves folder.", ix,
+                     PANEL_Y + 190, 26, text());
+                text("Create a world in Minecraft, then return here to manage",
+                     ix, PANEL_Y + 250, 21, dim());
+                text("backups, restores and deletions.", ix, PANEL_Y + 282, 21, dim());
+            }
+        }
+    }
+
+    void draw_world_detail(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const WorldEntry *w = find_world_entry(m, m.world_folder);
+        if (!w) {
+            text("World unavailable", ix, PANEL_Y + 96, 42, text());
+            return;
+        }
+        text_fit(w->display_name, ix, PANEL_Y + 96, 42, text(), 1000);
+        rect(ix, PANEL_Y + 136, 1000, 1, c(34, 52, 84));
+        text("World folder", ix, PANEL_Y + 176, 18, dim());
+        text_fit(w->folder, ix, PANEL_Y + 214, 24, text_soft(), 1000);
+        char sz[48], played[64];
+        format_size(w->size_bytes, sz, sizeof(sz));
+        format_last_played(w->last_played_ms, played, sizeof(played));
+        text("Size", ix, PANEL_Y + 264, 18, dim());
+        text(sz, ix, PANEL_Y + 302, 28, text());
+        text("Last played (UTC)", ix + 320, PANEL_Y + 264, 18, dim());
+        text(played, ix + 320, PANEL_Y + 302, 28, text());
+        text("Backups are stored under /data/tessel/backups.", ix,
+             PANEL_Y + 356, 19, dim());
+        bool working = m.world_busy && m.world_job &&
+                       (m.world_job->op == WORLD_OP_BACKUP ||
+                        m.world_job->op == WORLD_OP_DELETE ||
+                        m.world_job->op == WORLD_OP_RESTORE);
+        if (working) {
+            draw_world_progress_box(m, ix, PANEL_Y + 400, 1000, 142);
+            return;
+        }
+        const char *hint = "Cross  Select option";
+        if (m.sel == 0) hint = "Cross  Back up this world to /data/tessel/backups";
+        else if (m.sel == 1) hint = "Cross  Choose a backup to restore";
+        else if (m.sel == 2) hint = "Cross  Delete world (asks to confirm)";
+        else if (m.sel == 3) hint = "Cross  Back to worlds";
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
+    }
+
+    void draw_world_backups(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        bool loading = m.world_busy && m.world_job &&
+                       m.world_job->op == WORLD_OP_SCAN_BACKUPS;
+        if (loading) {
+            text("Backups", ix, PANEL_Y + 96, 42, text());
+            draw_world_progress_box(m, ix, PANEL_Y + 176, 1000, 142);
+            return;
+        }
+        int bc = m.backups ? m.backups->count : 0;
+        const WorldBackup *b = (m.backups && m.sel >= 0 && m.sel < bc)
+                                   ? &m.backups->items[m.sel] : NULL;
+        if (!b) {
+            text("Backups", ix, PANEL_Y + 96, 42, text());
+            text("No backups for this world.", ix, PANEL_Y + 190, 26, text());
+            text("Choose Back up world from the world menu to create one.",
+                 ix, PANEL_Y + 250, 21, dim());
+            text("Backups are stored under /data/tessel/backups.", ix,
+                 PANEL_Y + 282, 20, dim());
+            return;
+        }
+        text("Backup", ix, PANEL_Y + 96, 42, text());
+        text_fit(b->id, ix, PANEL_Y + 176, 32, text(), 1000);
+        rect(ix, PANEL_Y + 212, 1000, 1, c(34, 52, 84));
+        text("Profile", ix, PANEL_Y + 252, 18, dim());
+        text_fit(b->profile[0] ? b->profile : "-", ix, PANEL_Y + 290, 24,
+                 text_soft(), 420);
+        text("Created (UTC)", ix + 480, PANEL_Y + 252, 18, dim());
+        char when[64] = "Unknown";
+        if (b->created_unix > 0) {
+            worlds_format_utc_datetime(b->created_unix, when, sizeof(when));
+            strncat(when, " UTC", sizeof(when) - strlen(when) - 1);
+        }
+        text(when, ix + 480, PANEL_Y + 290, 24, text_soft());
+        char sz[48];
+        format_size(b->size_bytes, sz, sizeof(sz));
+        text("Backup size", ix, PANEL_Y + 344, 18, dim());
+        text(sz, ix, PANEL_Y + 382, 28, text());
+        text("World folder", ix + 480, PANEL_Y + 344, 18, dim());
+        text_fit(b->world_folder, ix + 480, PANEL_Y + 382, 24, text_soft(), 480);
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
+        text_vc("Cross  Restore this backup (asks to confirm)", ix + 42,
+                PANEL_Y + 656, 21, c(126, 188, 255));
+    }
+
+    void draw_world_restore(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const WorldBackup *b = find_backup_entry(m, m.backup_id);
+        text("Restore backup?", ix, PANEL_Y + 96, 42, text());
+        panel(ix, PANEL_Y + 150, 1000, 96, 18, c(36, 32, 16), c(120, 96, 40), 1);
+        fill_circle(ix + 30, PANEL_Y + 198, 6, amber());
+        text_fit(b ? b->id : (m.backup_id ? m.backup_id : "-"),
+                 ix + 54, PANEL_Y + 210, 30, text(), 900);
+        text("This replaces the current world folder and all its files:",
+             ix, PANEL_Y + 296, 24, dim());
+        char folder[256];
+        snprintf(folder, sizeof(folder), "%s",
+                 (m.world_folder && m.world_folder[0]) ? m.world_folder : "-");
+        text_fit(folder, ix, PANEL_Y + 342, 24, text_soft(), 1000);
+        text("Backup files stay under /data/tessel/backups.", ix,
+             PANEL_Y + 404, 20, dim());
+        if (b && b->created_unix > 0) {
+            char when[64] = "";
+            worlds_format_utc_datetime(b->created_unix, when, sizeof(when));
+            char line[160];
+            snprintf(line, sizeof(line), "Backup created %s UTC (profile %s).",
+                     when, b->profile[0] ? b->profile : "-");
+            text_fit(line, ix, PANEL_Y + 438, 20, dim(), 1000);
+        }
+        if (m.world_busy && m.world_job && m.world_job->op == WORLD_OP_RESTORE) {
+            draw_world_progress_box(m, ix, PANEL_Y + 476, 1000, 142);
+            return;
+        }
+        const char *hint = m.sel == 0 ? "Cross  Restore backup (replaces world)"
+                                      : "Cross  Cancel";
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
+    }
+
+    void draw_world_delete(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const WorldEntry *w = find_world_entry(m, m.world_folder);
+        text("Delete world?", ix, PANEL_Y + 96, 42, text());
+        panel(ix, PANEL_Y + 150, 1000, 96, 18, c(36, 18, 26), c(120, 54, 66), 1);
+        fill_circle(ix + 30, PANEL_Y + 198, 6, red());
+        text_fit((w && w->display_name[0]) ? w->display_name :
+                     (m.world_folder ? m.world_folder : "-"),
+                 ix + 54, PANEL_Y + 210, 30, text(), 900);
+        text("This permanently deletes the world folder and all files in:",
+             ix, PANEL_Y + 296, 24, dim());
+        text_fit((m.world_folder && m.world_folder[0]) ? m.world_folder : "-",
+                 ix, PANEL_Y + 342, 24, text_soft(), 1000);
+        text("Backups in /data/tessel/backups are still kept.", ix,
+             PANEL_Y + 404, 20, dim());
+        if (m.world_busy && m.world_job && m.world_job->op == WORLD_OP_DELETE) {
+            draw_world_progress_box(m, ix, PANEL_Y + 476, 1000, 142);
+            return;
+        }
+        const char *hint = m.sel == 0 ? "Cross  Delete world permanently"
+                                      : "Cross  Cancel";
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
     }
 
     void draw_screenshots(const UiModel &m) {
@@ -2663,6 +3131,11 @@ private:
         case P_PROFILE_DETAIL: draw_profile_detail(m); break;
         case P_PROFILE_DELETE: draw_profile_delete(m); break;
         case P_PROFILE_FABRIC_API: draw_profile_fabric_api(m); break;
+        case P_WORLDS: draw_worlds(m); break;
+        case P_WORLD_DETAIL: draw_world_detail(m); break;
+        case P_WORLD_BACKUPS: draw_world_backups(m); break;
+        case P_WORLD_RESTORE: draw_world_restore(m); break;
+        case P_WORLD_DELETE: draw_world_delete(m); break;
         case P_SCREENSHOTS: draw_screenshots(m); break;
         case P_RESOURCE_PACKS: draw_resource_packs(m); break;
         case P_CRASH_REPORT: draw_crash_report(m); break;
