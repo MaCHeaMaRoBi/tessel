@@ -3,8 +3,8 @@
 - Read `HANDOFF.md` first for current state, environment, known issues and next
   steps. `README.md` documents the project and build/deploy flow.
 - This is a native PS4 (Orbis) launcher and runtime stack for Minecraft: Java
-  Edition 26.4, built with OpenOrbis, orbis-compat, Mesa PS4 (RADV/Orbis) and the
-  Orbis OpenJDK 25 runtime.
+  Edition 26.4.1, built with OpenOrbis, orbis-compat, Mesa PS4 (RADV/Orbis) and
+  the Orbis OpenJDK 25 runtime.
 - Hard constraints:
   - Legitimate Microsoft account owning Minecraft: Java Edition for online Play;
     download game files only from Mojang official servers; never bundle game
@@ -68,7 +68,8 @@
   shim reads the PS4 pad via `scePad` and emits SDL mouse/keyboard events. Do not
   claim a native controller path exists; improve the controller→Minecraft mapping
   only if asked.
-- Known open issues: main-menu Exit button shuts down Minecraft but launcher idles
-  after JVM return and shutdown watchdog produces a post-main crash report after
-  ~15 s; diagnostic logging in `vulkan_shim.c`/Mesa/SDL is still verbose; online
-  sign-in may require Mojang app approval. See `HANDOFF.md`.
+- Known open issues: main-menu Exit button shuts down Minecraft but the launcher
+  does not return to its UI (it attempts clean system exit / `_exit(0)` fallback)
+  and the shutdown watchdog can still produce a post-main crash report after
+  ~15 s; legacy shim logs (`glfw.log`/`dlopen.log`/`openal.log`/`jit.log`) remain
+  always-on; online sign-in may require Mojang app approval. See `HANDOFF.md`.

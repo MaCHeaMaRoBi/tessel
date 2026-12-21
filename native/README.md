@@ -23,14 +23,17 @@ in `assets/`.
 | `src/vulkan_shim.c` | `libvulkan.so.1` loader entry point over Mesa RADV Orbis (`vk_icdGetInstanceProcAddr`): loader-style `vkEnumerateInstanceLayerProperties`, Mesa logging env, present/submit diagnostics |
 | `src/lwjgl_glue.c` | POSIX dlopen/dlsym/dlclose over Orbis modules, LWJGL library-path override (handle/path registry), Orbis JDK PRX contract hooks |
 | `src/glfw_shim.c` | GLFW 3.3 C ABI shim over the libSDL3 PRX, used by legacy LWJGL 3.2.2 clients (1.16.5-era) instead of modern SDL3 bindings; loaded as `libglfw.so` in the per-version legacy native directory |
+| `src/tinyfd_shim.c` | Minimal TinyFileDialogs JNI stub for legacy LWJGL 3.2.2 clients |
+| `src/dyncall_wx_orbis.c` | Orbis executable-memory allocator for legacy dyncall callbacks |
+| `src/orbis_crashlog.c` | Opt-in diagnostic crash logger for the legacy native set (`/data/tessel/crashlog_enable`) |
 | `src/openal_fake.c` | OpenAL 1.1 software mixer over 48 kHz stereo S16 `sceAudioOut` |
 | `src/jnidispatch.c` | Minimal JNA `jnidispatch` JNI entry points (JNA 7.0.4 ABI) |
 | `src/ffi_orbis.c`, `src/ffi_stub.c` | libffi executable closure arena + link-time stubs |
-| `src/gl_shim.c` | Minimal `libGL.so.1` proc-address shim forwarding to `SDL_GL_GetProcAddress` |
+| `src/gl_shim.c` | Minimal `libGL.so.1` proc-address shim forwarding to `SDL_GL_GetProcAddress`; exports `glXGetProcAddress`/`glXGetProcAddressARB` aliases for LWJGL 3.2.x |
 | `src/orbis_contract.c` | Orbis JDK loader contract exports (`orbis_set_debug_log`, `orbis_configure_runtime_v2`, `orbis_run_initializers`) |
 | `src/orbis_tls.c` | External 16 KiB per-thread TLS block for PRXs (loader supplies none) |
 | `src/profiles/default_offline.json` | Local offline profile defaults |
-| `patch_tls_relocs.py` | Patches `R_X86_64_DTPMOD64` relocations to `NONE` before `create-fself` |
+| `patch_tls_relocs.py` | Patches `R_X86_64_DTPMOD64` relocations to `NONE` and rejects unsupported TLS relocations before `create-fself` (atomic rewrite) |
 
 External host trees used by the build (not vendored here): OpenOrbis toolchain
 `~/ps4/OpenOrbis/PS4Toolchain`, orbis-compat `~/ps4/src/orbis-compat`, Mesa PS4
@@ -103,8 +106,8 @@ corresponding `native/src` sources and host libraries, then uploaded to
 
 ### Legacy LWJGL 3.2.2 native set (`natives-lwjgl/3.2.2/`)
 
-For old Minecraft clients (1.14-1.16.5 era) the launcher selects the separate
-`/data/tessel/natives-lwjgl/3.2.2/` directory when the version JSON's
+For old Minecraft clients (1.16.5-era / LWJGL 3.2.2) the launcher selects the
+separate `/data/tessel/natives-lwjgl/3.2.2/` directory when the version JSON's
 `org.lwjgl:lwjgl` artifact is `3.2.2`. Build the LWJGL 3.2.2 core/opengl/stb
 native sources from a `lwjgl3` 3.2.2 source checkout plus dyncall 1.x with the
 same clang flags as the modern LWJGL natives, link `lwjgl_glue.o` into core as
@@ -114,6 +117,10 @@ headers) as `libglfw322.so`. `glfw_shim.c` resolves SDL3 symbols at runtime from
 (`assets/liblwjgl322.so`, `liblwjgl_opengl322.so`, `liblwjgl_stb322.so`, `liblwjgl_tinyfd322.so`,
 `libglfw322.so`) into that directory, alongside copies of `libGL.so.1`
 (with `glXGetProcAddress` aliases), `libopenal.so`, and `libjnidispatch.so`.
+The legacy set is merged into `main` for package/launcher version 1.07; 1.16.5
+menu/world were tested on console via direct native uploads, while the bundled
+1.07 package has not yet been rebuilt/installed and other LWJGL versions are not
+yet covered.
 
 ## PS4 keyboard (IME) notes
 
@@ -138,8 +145,9 @@ system IME dialog** (`sceImeDialogInit` etc.), not a custom keyboard:
   `ATTRIBUTE = 2`, Cross enters/selects, Circle backs/cancels, R2 confirms.
 
 The shim also keeps diagnostic IME logging (`StartTextInput`, panel/result lines,
-`enterAssign`, pad transition logs) in `/data/tessel/sdl.log`; useful while
-verifying keyboard changes.
+`enterAssign`, pad transition logs) in `/data/tessel/sdl.log` when verbose logging
+is enabled (`/data/tessel/diagnostics.cfg`); useful while verifying keyboard
+changes.
 
 ## Vulkan WSI / cursor
 
@@ -147,10 +155,13 @@ verifying keyboard changes.
   (`~/ps4/src/mesa-ps4/src/vulkan/wsi/wsi_orbis.c`) and is linked into
   `libvulkan`. It exports `tessel_vk_cursor_state(int x, int y, int visible)`;
   `sdl3_shim.c` resolves this via `sceKernelDlsym` and pushes cursor state.
-- Verbose diagnostic logging in `sdl3_shim.c`/`vulkan_shim.c` and Mesa is gated
-  by `/data/tessel/diagnostics.cfg` (`verbose_logs=1`, toggled from launcher
-  Settings -> Diagnostic logging). Off by default; when off no new `sdl.log`,
-  `mesa.log` or `vk_shim.log` output is written.
+- Verbose diagnostic logging in `sdl3_shim.c`/`vulkan_shim.c`/`gl_shim.c` and
+  Mesa is gated by `/data/tessel/diagnostics.cfg` (`verbose_logs=1`, toggled from
+  launcher Settings -> Diagnostic logging). Off by default; when off no new
+  `sdl.log`, `mesa.log`, `vk_shim.log` or `gl.log` output is written. Legacy
+  `glfw.log`, `dlopen.log`, `openal.log` and `jit.log` output is still written by
+  the legacy shim paths, and `crash.log` is opt-in via
+  `/data/tessel/crashlog_enable`.
 - `wsi_orbis_scanout_present` calls `sceGnmSubmitDone()` once per frame by
   default (after the GPU-idle wait) because Sony's driver expects it from a
   GPU-using app; without it, closing from the PS menu can end in CE-34878-0.
@@ -171,9 +182,6 @@ verifying keyboard changes.
   `sceGnmSubmitCommandBuffers` call (Sony `0x3ffffc` byte limit; 32 MiB × 4
   staging slots, 128 MiB private slice). Keep those patches in sync when
   relinking `libvulkan`.
-- The Vulkan shim currently logs verbose diagnostics to `/data/tessel/vk_shim.log`
-  and enables Mesa info logging to `/data/tessel/mesa.log`; reduce later if desired.
-
 ## JDK / JNA / libffi notes
 
 - The Orbis JDK 25 runtime is at `/data/tessel/jre/25/`. `src/jvm_runner.cpp` loads

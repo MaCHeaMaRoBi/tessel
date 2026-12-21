@@ -1,14 +1,14 @@
 # tessel handoff
 
-Native PS4 (Orbis) launcher and runtime stack for Minecraft: Java Edition (26.4),
+Native PS4 (Orbis) launcher and runtime stack for Minecraft: Java Edition (26.4.1),
 PS4 Slim FW 9.00, GoldHEN 2.4b18.14. Own C/C++/C shim code only; no unlicensed
 code/binaries, no DRM or ownership bypasses, no kernel work; game files only from
 Mojang official servers.
 
 `main` is the active branch (the old `native-vulkan` branch was removed).
-Local `fabric-support` holds the unreleased Fabric work; local `version-compat`
-(branched from `main`) is for legacy-version compatibility (starting with
-1.16.5/LWJGL 3.2.2). Its test package is version 1.07.
+Local `fabric-support` holds the unreleased Fabric work. The `version-compat`
+work has been merged into `main`; the current launcher/package version is
+**1.07**.
 
 ## Tessel repository / deployment status
 
@@ -27,17 +27,26 @@ points `--patch-module` at `/data/tessel/jdkpatch`, and
 26.4.1 install created during the transition was preserved at
 `/data/tessel_new_backup` (its 26.4.1 client jar was moved into
 `/data/tessel/versions/26.4.1`). The old `/data/ps4mc` path no longer exists.
+The worktree is now version **1.07**; the 1.07 package has not yet been
+rebuilt/installed (the deployed package on console remains 1.06).
 
-Version-compat (unreleased 1.07, local branch): the launcher now reads the
-version JSON's `org.lwjgl:lwjgl` version and, for LWJGL 3.2.2 clients such as
-1.16.5, selects `/data/tessel/natives-lwjgl/3.2.2/` instead of the modern
-native set. `natives_sync` installs the bundled legacy PRXs there
+Version-compat (merged into `main`, package/launcher version 1.07): the launcher
+reads the version JSON's `org.lwjgl:lwjgl` version and, for LWJGL 3.2.2 clients
+such as 1.16.5, selects `/data/tessel/natives-lwjgl/3.2.2/` instead of the
+modern native set. `natives_sync` installs the bundled legacy PRXs there
 (`liblwjgl322.so`, `liblwjgl_opengl322.so`, `liblwjgl_stb322.so`, `liblwjgl_tinyfd322.so`,
 `libglfw322.so` staged from the legacy LWJGL 3.2.2 build and the owned
 `native/src/glfw_shim.c` GLFW-over-SDL3 shim). `libGL.so.1` also exports
-`glXGetProcAddress`/`glXGetProcAddressARB` for LWJGL 3.2.x GL loading. Hardware
-testing of 1.16.5 on the legacy native set is pending; other LWJGL versions and
-LWJGL 2-era versions are not yet covered.
+`glXGetProcAddress`/`glXGetProcAddressARB` for LWJGL 3.2.x GL loading. 1.16.5
+menu/world have been tested on console with direct native uploads; hardware
+testing of the bundled 1.07 package/legacy set is pending, and other LWJGL
+versions and LWJGL 2-era versions are not yet covered.
+
+New in 1.07 (worktree; not yet rebuilt/installed as a package): loading screen
+during JVM/Minecraft startup (`src/loading_screen.{cpp,h}`,
+`tessel_copy_active_framebuffer` in `src/text_render.cpp`, shown after pressing
+Play / Play Offline; hardware confirmation pending), the merged version-compat
+LWJGL 3.2.2 legacy support above, and `-Dminecraft.launcher.version=1.07`.
 
 New in 1.06: package also bundles the Orbis OpenJDK 25 runtime + jdkpatch as
 `assets/jre-runtime.bundle` (generated with `tools/make_runtime_bundle.py` from
@@ -85,22 +94,16 @@ software cursor (white arrow, dark outline, soft shadow).
 Profiles are auto-added for installed versions under `/data/tessel/versions/`;
 non-default profiles use separate `/data/tessel/games/<name>` folders. Launching
 older versions such as 1.16.5 still depends on Orbis JDK 25 and the PS4 native PRX
-stack being compatible with that client (first legacy 3.2.2 native set is now
-wired on local branch `version-compat`; hardware verification pending).
+stack being compatible with that client (the first legacy 3.2.2 native set is
+merged on `main`; 1.16.5 menu/world tested via direct native uploads, bundled
+1.07 package verification pending).
 
 ## Working state (confirmed on hardware)
 
-- Launcher UI (OpenOrbis Scene2D + FreeType, redesigned `src/launcher_ui.h` with
+- Launcher UI (OpenOrbis Scene2D + FreeType, `src/launcher_ui.h` with
   `src/main.cpp` integration), controller navigation, logging, network test,
   version list, SHA-1/size-verified download/install of Minecraft 26.4 (67
-  libraries, 5,404 assets, `client.jar`).
-- Launcher loading screen on Play / Play Offline (`src/launcher_ui.h`
-  `draw_loading`, `src/loading_screen.{cpp,h}`, `tessel_copy_active_framebuffer`
-  in `src/text_render.cpp`): paints "tessel / Starting Minecraft..." into
-  Scene2D, copies the 1080p frame into a single 8 MiB GARLIC scan-out buffer,
-  destroys Scene2D to release its memory/video-out before the JVM, then releases
-  the loading buffer from a watcher thread when `libSDL3.so` appears in the
-  process module list (Minecraft display init). Hardware confirmation pending.
+  libraries, 5,404 assets, `client.jar`; current version target 26.4.1).
 - Orbis OpenJDK 25 runtime at `/data/tessel/jre/25/`; `src/jvm_runner.cpp` loads
   `lib/server/libjvm.prx` and invokes `net.minecraft.client.main.Main` with JVM
   options/game args built by `src/mc_launch.cpp`.
@@ -130,13 +133,22 @@ wired on local branch `version-compat`; hardware verification pending).
 
 ## Active / known issues
 
+- **Loading screen**: implemented for Play / Play Offline (`src/launcher_ui.h`
+  `draw_loading`, `src/loading_screen.{cpp,h}`, `tessel_copy_active_framebuffer`
+  in `src/text_render.cpp`): paints "tessel / Starting Minecraft..." into
+  Scene2D, copies the 1080p frame into a single 8 MiB GARLIC scan-out buffer,
+  destroys Scene2D to release its memory/video-out before the JVM, then releases
+  the loading buffer from a watcher thread when `libSDL3.so` appears in the
+  process module list (Minecraft display init). Host self-check passes; hardware
+  confirmation pending.
 - **Exit button crash/hang**: TitleScreen Exit calls `Minecraft.stop()`; after the
-  game's shutdown closes SDL/Vulkan, `Main.main` returns to `jvm_runner.cpp` and
-  `main.cpp` idles forever (`for (;;) sceKernelSleep(300)`). The JVM's
-  `ClientShutdownWatchdog` later writes a `Client shutdown from post-main` crash
-  report and calls `System.exit(-8)`. User deferred this; a clean fix would avoid
-  returning to an idling native launcher (or return to launcher UI) and prevent the
-  post-main watchdog/crash path.
+  game's shutdown closes SDL/Vulkan, `Main.main` returns to `jvm_runner.cpp`.
+  `main.cpp` attempts clean system exit via `sceSystemServiceLoadExec("exit", NULL)`
+  with retries, falls back to `_exit(0)` if that fails, and otherwise waits in a
+  sleep loop; it does not return to the launcher UI. The JVM's
+  `ClientShutdownWatchdog` can still write a `Client shutdown from post-main` crash
+  report and call `System.exit(-8)` after ~15 s. User deferred this; a clean fix
+  would return to the launcher UI and prevent the post-main watchdog/crash path.
 - **Launcher UI** should be checked on console visually; confirm all pages/states
   and whether any layout/readability tweaks are needed.
 - **Controller mapping**: Java Minecraft has no native gamepad API; current mapping
@@ -145,16 +157,17 @@ wired on local branch `version-compat`; hardware verification pending).
 - **Sign-in**: online Play needs an Entra public client ID approved at
   <https://aka.ms/mce-reviewappid> if Minecraft Services returns 403
   `Invalid app registration`.
-- **Diagnostic logging**: verbose logs still enabled in `native/src/vulkan_shim.c`
-  (`/data/tessel/vk_shim.log`, Mesa log env) and the external Mesa
-  `ac_orbis_drm.c` (`mesa.log`); reduce once no longer needed.
+- **Diagnostic logging**: verbose `sdl.log`, `mesa.log`, `vk_shim.log` and
+  `gl.log` output is gated by `/data/tessel/diagnostics.cfg` (off by default);
+  legacy `glfw.log`/`dlopen.log`/`openal.log`/`jit.log` are still written by the
+  legacy shim paths; reduce/route once stable.
 - The external `~/ps4/src/mesa-ps4` tree has local orbis/Wsi patches (including
   `src/vulkan/wsi/wsi_orbis.c`, `src/amd/common/ac_orbis_drm.c`, `src/util/xmlconfig.c`,
   etc.) separate from this repo; keep them in sync when relinking PRXs.
 
 ## Environment
 
-- Repo: `~/Desktop/tessel`.
+- Repo: `~/Desktop/ps4mc2`.
 - Host native build directory: `~/ps4/build-tessel` (objects/ELFs/PRXs; `sdl/`,
   `core/`, `sdl/inc/` host SDL3 headers).
 - Toolchain: `~/ps4/OpenOrbis/PS4Toolchain`; orbis-compat:
@@ -189,7 +202,8 @@ wired on local branch `version-compat`; hardware verification pending).
 
 - Orbis PRX link recipe: link with `--script orbis-tls.ld`, `-Bsymbolic`,
   `--eh-frame-hdr`, `--no-rosegment`, `--allow-multiple-definition`; patch
-  `R_X86_64_DTPMOD64` to `NONE` with `native/patch_tls_relocs.py`;
+  `R_X86_64_DTPMOD64` to `NONE` with `native/patch_tls_relocs.py` (which also
+  rejects unsupported TLS relocations and rewrites atomically);
   `create-fself -in=x.elf -out=x.oelf --lib=x.prx` (remove stale outputs first;
   export `OO_PS4_TOOLCHAIN`).
 - `native/src/orbis_tls.c` gives each thread a 16 KiB zeroed block for PRX TLS;
@@ -254,13 +268,14 @@ wired on local branch `version-compat`; hardware verification pending).
   `CompressedClassSpaceSize=256m`, `MetaspaceSize=192m`, `-Dmax.bg.threads=3`,
   classpath (non-native jars + client.jar), native/tmp paths, `StackShadowPages=32`,
   `--enable-native-access=ALL-UNNAMED`,
-  `--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED`, GC log, brand/version.
+  `--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED`, GC log, brand/version
+  (`-Dminecraft.launcher.version=1.07`).
   Game args include offline/full profile fields, `--offlineDeveloperMode` in
   offline mode, `--width 1920 --height 1080`. Optional extra JVM options are read
   from `/data/tessel/jvm_extra.txt` (currently carries the `--patch-module`).
-- Startup timing: launcher logs show roughly 40 s from Play Offline to the red
-  loading screen on PS4 Slim (down from ~50 s after disabling verbose Orbis JDK
-  native tracing): JVM create/lookup to `Main` ~6.5 s, `Main` to
+- Startup timing: launcher logs show roughly 40 s from Play Offline to the game
+  display on PS4 Slim (down from ~50 s after disabling verbose Orbis JDK native
+  tracing): JVM create/lookup to `Main` ~6.5 s, `Main` to
   `CrashReport.preload` ~9 s, Datafixer + `Bootstrap.bootStrap`/client bootstrap
   to Environment ~23 s, window + first resource reload ~4 s. The remaining time
   is Java class loading/bootstrap/JIT. The `orbis_set_debug_log` trace used to
@@ -302,12 +317,16 @@ wired on local branch `version-compat`; hardware verification pending).
 
 ## Next steps
 
-1. Verify redesigned launcher UI on hardware; fix any layout/readability issues.
-2. Fix main-menu Exit shutdown path if user prioritizes it (avoid post-main
+1. Rebuild/install the 1.07 package and verify the loading screen and the bundled
+   legacy LWJGL 3.2.2 native set on hardware (1.16.5 menu/world already tested via
+   direct native uploads).
+2. Verify redesigned launcher UI on hardware; fix any layout/readability issues.
+3. Fix main-menu Exit shutdown path if user prioritizes it (avoid post-main
    watchdog crash report and decide between clean return to launcher or graceful
    process idle/exit).
-3. Tune controller mapping/UX if requested (no native Java gamepad path exists).
-4. Optionally fold `--patch-module=jdk.net=/data/tessel/jdkpatch` into
+4. Tune controller mapping/UX if requested (no native Java gamepad path exists).
+5. Optionally fold `--patch-module=jdk.net=/data/tessel/jdkpatch` into
    `mc_launch.cpp`/package while clearing remote `jvm_extra.txt` to avoid duplicate
    options.
-5. Reduce verbose diagnostic logging in native shim/Mesa once stable.
+6. Reduce legacy diagnostic logging (`glfw.log`/`dlopen.log`/`openal.log`/`jit.log`)
+   once stable.

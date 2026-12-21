@@ -2,7 +2,7 @@
 
 ![Tessel](assets/branding/tessel/png/lockup_horizontal_dark_1600x480.png)
 
-Native PS4 (Orbis) launcher and runtime stack for **Minecraft: Java Edition 26.4**.
+Native PS4 (Orbis) launcher and runtime stack for **Minecraft: Java Edition 26.4.1**.
 
 Target: PS4 Slim, firmware 9.00, GoldHEN 2.4b18.14. No Linux and no kernel work.
 
@@ -20,34 +20,41 @@ Confirmed on hardware:
   SHA-1/size-verified downloads and install job.
 - Microsoft device-code sign-in flow through Xbox Live/XSTS; online Play still
   depends on the user's Entra client ID being approved by Mojang.
-- Play Offline local mode and full Minecraft 26.4 launch via the Orbis OpenJDK 25
-  runtime with the native PS4 PRX stack.
+- Play Offline local mode and full Minecraft launch via the Orbis OpenJDK 25
+  runtime with the native PS4 PRX stack (current version target 26.4.1).
 - Native **RenderPearl Vulkan** rendering through Mesa RADV/Orbis WSI (`wsi_orbis`)
   with the zero-copy scan-out path; game runs at the 60 FPS cap with Fancy visual
   toggles preserved.
 - Default **PS4 on-screen keyboard (system IME dialog)** for Minecraft text fields.
   The package `param.sfo` sets `ATTRIBUTE = 2` (Enter Button for the Common Dialog
   is Cross), so **Cross = Enter/select, Circle = Back/cancel, R2 = confirm**.
-- Redesigned launcher UI (`src/launcher_ui.h`): PS-style backdrop, header/account
-  pill, two-column menu + detail panels, controller glyphs, semantic status footer
-  and progress states, with alpha-blended FreeType text (`src/text_render.cpp`).
-- Loading screen (`src/loading_screen.cpp`) shown after pressing Play / Play
-  Offline while the JVM and Minecraft start, replacing the black screen until
-  Minecraft takes over the display.
 
 Known limitations:
 
 - Minecraft Java has no native gamepad input API. The SDL shim reads the PS4 pad
   and translates it to SDL mouse/keyboard events; the controls are controller-like
   but are not exposed to Minecraft as a native gamepad.
-- The main-menu Exit button shuts Minecraft down, but the launcher does not yet
-  return to its UI; the JVM runner currently idles after the game returns.
+- The main-menu Exit button shuts Minecraft down, but the launcher does not return
+  to its UI; it attempts clean system exit via
+  `sceSystemServiceLoadExec("exit", NULL)`, falls back to `_exit(0)` if that fails,
+  and otherwise keeps the process alive.
 - Online Play requires a Mojang-approved Entra client ID (see sign-in setup below).
-- Legacy versions: local `version-compat` wires a separate LWJGL 3.2.2 native
-  set (GLFW-over-SDL3 shim) for 1.16.5-era clients; hardware testing is pending
-  and older LWJGL versions are not yet covered.
-- Verbose native diagnostic logging is off by default; enable **Settings →
-  Diagnostic logging** when troubleshooting (saved to `/data/tessel/diagnostics.cfg`).
+- Legacy versions: `version-compat` is merged into `main` (package/launcher
+  **1.07**). LWJGL 3.2.2 clients (1.16.5-era) use the separate
+  `/data/tessel/natives-lwjgl/3.2.2/` native set (GLFW-over-SDL3 shim). 1.16.5
+  menu/world were tested on console with direct native uploads, but the 1.07
+  package has not yet been rebuilt/installed and testing of the bundled 1.07
+  legacy set is pending; other LWJGL versions and LWJGL 2-era versions are not
+  covered.
+- Redesigned launcher UI (`src/launcher_ui.h`) with alpha-blended FreeType text
+  (`src/text_render.cpp`) and the loading screen (`src/loading_screen.{cpp,h}`)
+  are implemented and covered by host self-checks; hardware confirmation of the
+  redesign and loading screen is pending.
+- Verbose native diagnostic logging (`sdl.log`, `mesa.log`, `vk_shim.log`,
+  `gl.log`) is off by default; enable **Settings → Diagnostic logging** when
+  troubleshooting (saved to `/data/tessel/diagnostics.cfg`). Legacy
+  `glfw.log`/`dlopen.log`/`openal.log`/`jit.log` output is still written by the
+  legacy shim paths.
 
 ## Layout
 
@@ -71,6 +78,8 @@ Known limitations:
 - `src/profiles.cpp`, `src/profiles.h` — launch profiles (name + Minecraft version),
   active-profile persistence (`/data/tessel/launch_profiles.cfg`), installed-version
   sync and per-profile game folders
+- `src/controls.cpp`, `src/controls.h` — persisted controller mapping settings
+  (`/data/tessel/controls.cfg`)
 - `src/launcher_ime.cpp`, `src/launcher_ime.h` — native launcher access to the
   default PS4 system IME dialog (used for renaming the offline account)
 - `src/diagnostics.cpp`, `src/diagnostics.h` — persisted verbose diagnostic logging
@@ -100,18 +109,28 @@ Known limitations:
 - `native/src/openal_fake.c` — OpenAL 1.1 software mixer over `sceAudioOut`
 - `native/src/jnidispatch.c` — JNA native entry points
 - `native/src/ffi_orbis.c`, `ffi_stub.c` — libffi platform/link glue
-- `native/src/gl_shim.c` — minimal `libGL.so.1` proc-address bridge
+- `native/src/gl_shim.c` — minimal `libGL.so.1` proc-address bridge, including
+  `glXGetProcAddress`/`glXGetProcAddressARB` aliases for LWJGL 3.2.x
+- `native/src/glfw_shim.c` — GLFW 3.3 C ABI shim over libSDL3 for legacy
+  LWJGL 3.2.2 clients
+- `native/src/tinyfd_shim.c`, `dyncall_wx_orbis.c`, `orbis_crashlog.c` — legacy
+  LWJGL 3.2.2 tinyfd/dyncall support and opt-in crash logger
 - `native/src/orbis_contract.c`, `orbis_tls.c` — Orbis JDK PRX contract + external
   TLS block allocator
 - `native/src/profiles/default_offline.json` — local offline profile defaults
-- `native/patch_tls_relocs.py` — patches PRX `R_X86_64_DTPMOD64` relocations to `NONE`
+- `native/patch_tls_relocs.py` — patches PRX `R_X86_64_DTPMOD64` relocations to
+  `NONE` and rejects unsupported TLS relocations before `create-fself`
 - `native/README.md` — native stack and PRX build/link notes
 
 ### Build, assets, tests, docs
 
 - `Makefile` — OpenOrbis launcher/package build → `IV0000-TESS00001_00-TESSEL0000000000.pkg`
 - `tests/auth_codec_test.cpp`, `tests/mc_version_test.cpp`,
-  `tests/mc_launch_test.cpp` — host self-checks
+  `tests/mc_launch_test.cpp`, `tests/controls_test.cpp`,
+  `tests/diagnostics_test.cpp`, `tests/loading_screen_test.cpp`,
+  `tests/natives_sync_test.cpp`, `tests/profiles_test.cpp`,
+  `tests/runtime_sync_test.cpp`, `tests/text_render_utf8_test.cpp` — host
+  self-checks (`make test` also runs `tests/runtime_bundle_tool_test.py`)
 - `assets/font.ttf` — Gontserrat Regular (SIL OFL, see `assets/OFL.txt`)
 - `third_party/cJSON.*` — cJSON (MIT, see `third_party/cJSON.LICENSE`)
 - `LICENSE` — GPL-3.0-only project license
@@ -134,10 +153,10 @@ The existing development environment has:
 
 ```sh
 OO_PS4_TOOLCHAIN=$HOME/ps4/OpenOrbis/PS4Toolchain make
-make test          # host-side auth/version/launch helper self-checks
+make test          # host-side launcher/helper self-checks
 ```
 
-Output package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` (~229 MB with bundled natives/runtime).
+Output package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` (bundles the staged native PRXs and runtime; size depends on the staged assets).
 
 The package `param.sfo` attribute is intentionally `2` (**Enter Button for the Common
 Dialog is Cross**). Do not revert it to `0`; `ATTRIBUTE = 0` makes the PS4 IME fall
@@ -163,7 +182,9 @@ on first launch the launcher copies them into `/data/tessel/natives/` and record
 a version stamp. Packages from 1.06 onward also bundle the Orbis OpenJDK 25
 runtime and the `jdk.net.BsdSocketOptions` patch (`assets/jre-runtime.bundle`),
 which the launcher extracts to `/data/tessel/jre/25` and `/data/tessel/jdkpatch`
-on first launch (and creates `/data/tessel/jvm_extra.txt` if missing). Minecraft
+on first launch (and creates `/data/tessel/jvm_extra.txt` if missing). Launcher
+1.07 also bundles the legacy LWJGL 3.2.2 native set, synced to
+`/data/tessel/natives-lwjgl/3.2.2/`. Minecraft
 game files are never bundled: they are downloaded from Mojang's official servers,
 either from **Versions** or automatically when pressing **Play**/ **Play Offline**
 for a version that is not installed yet. During development, native PRXs can
@@ -175,15 +196,21 @@ also be updated directly via FTP without rebuilding the launcher package.
   `liblwjgl.so`, `liblwjgl_vma.so`, `liblwjgl_opengl.so`, `liblwjgl_stb.so`,
   `libopenal.so`, `libfreetype.so`, `libshaderc.so`, `libspirv-cross.so`,
   `libjnidispatch.so`, `libGL.so.1`
+- `/data/tessel/natives-lwjgl/3.2.2/` — legacy LWJGL 3.2.2 native set
+  (`liblwjgl.so`, `liblwjgl_opengl.so`, `liblwjgl_stb.so`, `liblwjgl_tinyfd.so`,
+  `libglfw.so`, plus `libGL.so.1`, `libopenal.so`, `libjnidispatch.so`)
 - `/data/tessel/jre/25/` — Orbis OpenJDK 25 runtime (`lib/server/libjvm.prx` etc.)
 - `/data/tessel/jdkpatch/jdk/net/BsdSocketOptions.class` +
   `/data/tessel/jvm_extra.txt` containing
   `--patch-module=jdk.net=/data/tessel/jdkpatch` — required because the launcher
   reports `-Dos.name=FreeBSD` for LWJGL while the Orbis JDK checks for `Orbis` in
   `ExtendedSocketOptions`
-- `/data/tessel/versions/26.4/` — `client.jar` and version JSON
+- `/data/tessel/versions/26.4.1/` — `client.jar` and version JSON
 - `/data/tessel/libraries/`, `/data/tessel/assets/`, `/data/tessel/game/`,
   `/data/tessel/tmp/`
+- `/data/tessel/controls.cfg`, `/data/tessel/diagnostics.cfg`,
+  `/data/tessel/launch_profiles.cfg` — launcher settings and profiles
+- `/data/tessel/profiles/default_offline.json` — local offline profile
 - `/data/tessel/settings.cfg` — user's Entra public client ID (never in repo)
 - `/data/tessel/account.json` — saved account (mode 0600, never logged)
 
@@ -222,10 +249,11 @@ the PS4 pad):
   mode (hold/toggle L3), swap L2/R2, swap Triangle/Square, and stick deadzone.
   Changes save automatically to `/data/tessel/controls.cfg` and apply the next
   time Minecraft launches.
-- **Settings → Diagnostic logging** toggles verbose `vk_shim.log`, `mesa.log` and
-  `sdl.log` output. It is **Off** by default for normal play; enable it only when
-  debugging. Changes apply the next time Minecraft launches and save to
-  `/data/tessel/diagnostics.cfg`.
+- **Settings → Diagnostic logging** toggles verbose `vk_shim.log`, `mesa.log`,
+  `sdl.log` and `gl.log` output. It is **Off** by default for normal play; enable
+  it only when debugging. Changes apply the next time Minecraft launches and save
+  to `/data/tessel/diagnostics.cfg`. Legacy `glfw.log`/`dlopen.log`/`openal.log`/
+  `jit.log` output is still written by the legacy shim paths.
 - The in-game software cursor is a smooth anti-aliased white arrow with a dark
   outline and soft shadow (replacing the earlier chunky pixel arrow).
 - Text fields use the **default PS4 system keyboard dialog**:
@@ -233,13 +261,13 @@ the PS4 pad):
   When editing an existing field (server name/address, etc.) the IME opens
   prefilled with the field's current text so it can be edited/backspaced, and
   confirming replaces the field with the edited value; R2 confirm also sends
-  Enter (sending chat/closing the chat box). Controlled by `src/sdl3_shim.c`.
+  Enter (sending chat/closing the chat box). Controlled by `native/src/sdl3_shim.c`.
 
 ## Logs on the console
 
-Verbose native diagnostic logs (`sdl.log`, `mesa.log`, `vk_shim.log`) are off by
-default. Enable **Settings → Diagnostic logging** in the launcher, relaunch
-Minecraft, then fetch them:
+Verbose native diagnostic logs (`sdl.log`, `mesa.log`, `vk_shim.log`, `gl.log`)
+are off by default. Enable **Settings → Diagnostic logging** in the launcher,
+relaunch Minecraft, then fetch them:
 
 ```sh
 curl -sS -o launcher.log ftp://<PS4_IP>:2121/data/tessel/launcher.log
@@ -249,7 +277,9 @@ curl -sS -o java.log     ftp://<PS4_IP>:2121/data/tessel/java.log
 ```
 
 Other useful files: `/data/tessel/game/logs/latest.log` (Minecraft),
-`/data/tessel/vk_shim.log`, `/data/tessel/dlopen.log`, `/data/tessel/gc.log`.
+`/data/tessel/vk_shim.log`, `/data/tessel/gl.log`, `/data/tessel/dlopen.log`,
+`/data/tessel/glfw.log`, `/data/tessel/openal.log`, `/data/tessel/jit.log`,
+`/data/tessel/gc.log`.
 `/data/tessel/jvm-native.log` is opt-in: create `/data/tessel/jvm_native_debug`
 on the console before launching to enable verbose Orbis JDK native tracing.
 `[tessel]` launcher lines are also mirrored to klog. Tokens never appear in logs.
@@ -297,4 +327,6 @@ and `THIRD_PARTY_NOTICES.md`.
 
 ## Branches
 
-`main` is the active branch and contains the native RenderPearl Vulkan stack.
+`main` is the active branch. It contains the native RenderPearl Vulkan stack,
+the merged `version-compat` legacy LWJGL 3.2.2 support, and the loading screen
+work for launcher/package version **1.07**.
