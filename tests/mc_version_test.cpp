@@ -130,6 +130,206 @@ int main(void) {
     assert(!asset_index_parse("{\"objects\":{\"x\":{\"hash\":\"a9993e364706816aba3e25717850c26c9cd0d89d\",\"size\":0}}}", objs, 4, &no));
     assert(!asset_index_parse("{\"objects\":{}}", objs, 4, &no));
 
+    // Malformed JSON, NULL inputs and count reset on failure.
+    int nreset = 7;
+    assert(!manifest_parse(NULL, v, 4, &nreset));
+    assert(nreset == 0);
+    nreset = 7;
+    assert(!manifest_parse("not json", v, 4, &nreset));
+    assert(nreset == 0);
+    assert(!manifest_parse("[]", v, 4, &nreset));
+    assert(!manifest_parse(manifest, NULL, 4, &nreset));
+    assert(!manifest_parse(manifest, v, 0, &nreset));
+    McClientFile cl2;
+    assert(!version_client_parse(NULL, &cl2));
+    assert(!version_client_parse("not json", &cl2));
+    assert(!version_client_parse(vjson, NULL));
+    assert(!version_client_parse("[]", &cl2));
+
+    // Rules: last matching rule wins; features/arch rules don't match Linux x86_64.
+    char rules_plan[2048];
+    snprintf(rules_plan, sizeof(rules_plan),
+        "{\"assetIndex\":{\"id\":\"36\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1},"
+        "\"libraries\":["
+        "{\"name\":\"plain\",\"downloads\":{\"artifact\":{\"path\":\"plain.jar\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1}}},"
+        "{\"name\":\"disallow-linux\",\"rules\":[{\"action\":\"allow\"},{\"action\":\"disallow\",\"os\":{\"name\":\"linux\"}}],"
+        "\"downloads\":{\"artifact\":{\"path\":\"dis.jar\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1}}},"
+        "{\"name\":\"features\",\"rules\":[{\"action\":\"allow\",\"features\":{\"is_demo_user\":true}}],"
+        "\"downloads\":{\"artifact\":{\"path\":\"feat.jar\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1}}},"
+        "{\"name\":\"bad-arch\",\"rules\":[{\"action\":\"allow\",\"os\":{\"name\":\"linux\",\"arch\":\"arm64\"}}],"
+        "\"downloads\":{\"artifact\":{\"path\":\"arm.jar\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1}}},"
+        "{\"name\":\"linux-ok\",\"rules\":[{\"action\":\"allow\",\"os\":{\"name\":\"linux\",\"arch\":\"x86_64\"}}],"
+        "\"downloads\":{\"artifact\":{\"path\":\"ok.jar\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1}}}"
+        "]}", sha, sha, sha, sha, sha, sha);
+    assert(version_plan_parse(rules_plan, libs, 8, &nl, &ai, &lc, &has_log));
+    assert(nl == 2);
+    assert(strcmp(libs[0].path, "plain.jar") == 0);
+    assert(strcmp(libs[1].path, "ok.jar") == 0);
+
+    // Empty libraries plan is valid; absent logging yields has_log=false.
+    char empty_plan[512];
+    snprintf(empty_plan, sizeof(empty_plan),
+        "{\"assetIndex\":{\"id\":\"36\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1},\"libraries\":[]}", sha);
+    has_log = true;
+    assert(version_plan_parse(empty_plan, libs, 8, &nl, &ai, &lc, &has_log));
+    assert(nl == 0 && !has_log);
+    assert(lc.id[0] == '\0');
+
+    // Unsafe library paths and negative sizes are rejected.
+    char unsafe_plan[512];
+    snprintf(unsafe_plan, sizeof(unsafe_plan),
+        "{\"assetIndex\":{\"id\":\"36\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1},"
+        "\"libraries\":[{\"downloads\":{\"artifact\":{\"path\":\"/abs.jar\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1}}}]}",
+        sha, sha);
+    assert(!version_plan_parse(unsafe_plan, libs, 8, &nl, &ai, &lc, &has_log));
+    snprintf(unsafe_plan, sizeof(unsafe_plan),
+        "{\"assetIndex\":{\"id\":\"36\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1},"
+        "\"libraries\":[{\"downloads\":{\"artifact\":{\"path\":\"a\\\\b.jar\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1}}}]}",
+        sha, sha);
+    assert(!version_plan_parse(unsafe_plan, libs, 8, &nl, &ai, &lc, &has_log));
+    snprintf(unsafe_plan, sizeof(unsafe_plan),
+        "{\"assetIndex\":{\"id\":\"36\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1},"
+        "\"libraries\":[{\"downloads\":{\"artifact\":{\"path\":\"neg.jar\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":-1}}}]}",
+        sha, sha);
+    assert(!version_plan_parse(unsafe_plan, libs, 8, &nl, &ai, &lc, &has_log));
+
+    // Asset index overflow and malformed roots are rejected.
+    McAssetObject one[1];
+    int no1 = 0;
+    assert(!asset_index_parse(idx, one, 1, &no1));
+    assert(!asset_index_parse(NULL, objs, 4, &no));
+    assert(!asset_index_parse(idx, objs, 0, &no));
+    assert(!asset_index_parse("{\"objects\":[]}", objs, 4, &no));
+
+    // LWJGL without rules is accepted; too-small output buffer is rejected.
+    char small_ver[3];
+    assert(!version_lwjgl_version(
+        "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.3.3\"}]}",
+        small_ver, sizeof(small_ver)));
+    assert(version_lwjgl_version(
+        "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.3.3\"}]}",
+        lwjgl_ver, sizeof(lwjgl_ver)));
+    assert(strcmp(lwjgl_ver, "3.3.3") == 0);
+    assert(!version_lwjgl_version(NULL, lwjgl_ver, sizeof(lwjgl_ver)));
+
+    // Identifier validation and unsafe ids rejected by plan/manifest parsing.
+    assert(mc_id_valid("26.4.1", 64));
+    assert(mc_id_valid("1.20.1-pre1", 64));
+    assert(mc_id_valid("snapshot-24w01a", 64));
+    assert(!mc_id_valid(NULL, 64));
+    assert(!mc_id_valid("", 64));
+    assert(!mc_id_valid("x", 1));
+    assert(!mc_id_valid(".hidden", 64));
+    assert(!mc_id_valid("a..b", 64));
+    assert(!mc_id_valid("a/b", 64));
+    assert(!mc_id_valid("a\\b", 64));
+    assert(!mc_id_valid("a\tb", 64));
+    assert(!mc_id_valid("caf\xC3\xA9", 64));
+    char id63[65];
+    memset(id63, 'x', 63); id63[63] = '\0';
+    assert(mc_id_valid(id63, 64));
+    memset(id63, 'x', 64); id63[64] = '\0';
+    assert(!mc_id_valid(id63, 64));
+
+    char bad_ai_id[16];
+    strcpy(bad_ai_id, "STALE");
+    assert(!version_asset_index_id("{\"assetIndex\":{\"id\":\"../evil\"}}", bad_ai_id, sizeof(bad_ai_id)));
+    assert(bad_ai_id[0] == '\0');
+    char bad_plan[1024];
+    snprintf(bad_plan, sizeof(bad_plan),
+        "{\"assetIndex\":{\"id\":\"../evil\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1},\"libraries\":[]}", sha);
+    assert(!version_plan_parse(bad_plan, libs, 8, &nl, &ai, &lc, &has_log));
+    snprintf(bad_plan, sizeof(bad_plan),
+        "{\"assetIndex\":{\"id\":\"a/b\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1},\"libraries\":[]}", sha);
+    assert(!version_plan_parse(bad_plan, libs, 8, &nl, &ai, &lc, &has_log));
+
+    // Manifest v2 optional sha1/size parsing.
+    char nonhex[41];
+    memset(nonhex, 'g', 40); nonhex[40] = '\0';
+    char manifest2[2048];
+    snprintf(manifest2, sizeof(manifest2),
+        "{\"versions\":["
+        "{\"id\":\"1.20\",\"type\":\"release\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":123},"
+        "{\"id\":\"1.21\",\"type\":\"release\",\"url\":\"u\"},"
+        "{\"id\":\"bad-sha\",\"type\":\"release\",\"url\":\"u\",\"sha1\":\"short\"},"
+        "{\"id\":\"bad-sha2\",\"type\":\"release\",\"url\":\"u\",\"sha1\":\"%s\"},"
+        "{\"id\":\"bad-sha-type\",\"type\":\"release\",\"url\":\"u\",\"sha1\":123},"
+        "{\"id\":\"bad-size\",\"type\":\"release\",\"url\":\"u\",\"size\":1.5},"
+        "{\"id\":\"bad-size2\",\"type\":\"release\",\"url\":\"u\",\"size\":0},"
+        "{\"id\":\"../evil\",\"type\":\"release\",\"url\":\"u\"},"
+        "{\"id\":\".hidden\",\"type\":\"release\",\"url\":\"u\"},"
+        "{\"id\":\"a/b\",\"type\":\"release\",\"url\":\"u\"}"
+        "]}", sha, nonhex);
+    McVersion mv[8];
+    int mn = 0;
+    assert(manifest_parse(manifest2, mv, 8, &mn));
+    assert(mn == 2);
+    assert(strcmp(mv[0].id, "1.20") == 0 && strcmp(mv[0].sha1, sha) == 0 && mv[0].size == 123);
+    assert(strcmp(mv[1].id, "1.21") == 0 && mv[1].sha1[0] == '\0' && mv[1].size == 0);
+
+    // Fractional/zero/negative/overflow/string sizes rejected everywhere.
+    const char *bad_sizes[] = {"1.5", "0", "-1", "1e30", "4294967297", "\"12\""};
+    for (size_t i = 0; i < sizeof(bad_sizes)/sizeof(bad_sizes[0]); i++) {
+        snprintf(bad_plan, sizeof(bad_plan),
+            "{\"downloads\":{\"client\":{\"url\":\"u\",\"sha1\":\"%s\",\"size\":%s}}}",
+            sha, bad_sizes[i]);
+        assert(!version_client_parse(bad_plan, &cl2));
+        snprintf(bad_plan, sizeof(bad_plan),
+            "{\"assetIndex\":{\"id\":\"36\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":%s},\"libraries\":[]}",
+            sha, bad_sizes[i]);
+        assert(!version_plan_parse(bad_plan, libs, 8, &nl, &ai, &lc, &has_log));
+        snprintf(bad_plan, sizeof(bad_plan),
+            "{\"assetIndex\":{\"id\":\"36\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1},"
+            "\"libraries\":[{\"downloads\":{\"artifact\":{\"path\":\"a.jar\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":%s}}}]}",
+            sha, sha, bad_sizes[i]);
+        assert(!version_plan_parse(bad_plan, libs, 8, &nl, &ai, &lc, &has_log));
+        char aj[1024];
+        snprintf(aj, sizeof(aj), "{\"objects\":{\"x\":{\"hash\":\"%s\",\"size\":%s}}}", sha, bad_sizes[i]);
+        assert(!asset_index_parse(aj, objs, 4, &no));
+    }
+
+    // Malformed/non-array rules are rejected conservatively.
+    char bad_rules_plan[2048];
+    snprintf(bad_rules_plan, sizeof(bad_rules_plan),
+        "{\"assetIndex\":{\"id\":\"36\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1},"
+        "\"libraries\":["
+        "{\"downloads\":{\"artifact\":{\"path\":\"plain.jar\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1}}},"
+        "{\"rules\":\"not-array\",\"downloads\":{\"artifact\":{\"path\":\"r1.jar\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1}}},"
+        "{\"rules\":[{\"action\":\"allow\",\"os\":\"linux\"}],\"downloads\":{\"artifact\":{\"path\":\"r2.jar\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1}}},"
+        "{\"rules\":[{\"action\":\"allow\",\"os\":{\"name\":\"linux\",\"arch\":7}}],\"downloads\":{\"artifact\":{\"path\":\"r3.jar\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1}}},"
+        "{\"rules\":[\"not-object\"],\"downloads\":{\"artifact\":{\"path\":\"r4.jar\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1}}},"
+        "{\"rules\":[{\"action\":7}],\"downloads\":{\"artifact\":{\"path\":\"r5.jar\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1}}}"
+        "]}", sha, sha, sha, sha, sha, sha, sha);
+    assert(version_plan_parse(bad_rules_plan, libs, 8, &nl, &ai, &lc, &has_log));
+    assert(nl == 1 && strcmp(libs[0].path, "plain.jar") == 0);
+
+    // Asset index keys with control chars or overlong names are rejected.
+    char idx_bad[1024];
+    snprintf(idx_bad, sizeof(idx_bad),
+        "{\"objects\":{\"\\u0001\":{\"hash\":\"%s\",\"size\":1}}}", sha);
+    assert(!asset_index_parse(idx_bad, objs, 4, &no));
+    char key512[513];
+    memset(key512, 'a', 512); key512[512] = '\0';
+    snprintf(idx_bad, sizeof(idx_bad), "{\"objects\":{\"%s\":{\"hash\":\"%s\",\"size\":1}}}", key512, sha);
+    assert(!asset_index_parse(idx_bad, objs, 4, &no));
+
+    // Additional safe-path edge cases: '..' substring, control and non-ASCII.
+    snprintf(bad_plan, sizeof(bad_plan),
+        "{\"assetIndex\":{\"id\":\"36\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1},"
+        "\"libraries\":[{\"downloads\":{\"artifact\":{\"path\":\"foo..bar.jar\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1}}}]}",
+        sha, sha);
+    assert(!version_plan_parse(bad_plan, libs, 8, &nl, &ai, &lc, &has_log));
+    snprintf(bad_plan, sizeof(bad_plan),
+        "{\"assetIndex\":{\"id\":\"36\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1},"
+        "\"libraries\":[{\"downloads\":{\"artifact\":{\"path\":\"bad\\u0001.jar\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1}}}]}",
+        sha, sha);
+    assert(!version_plan_parse(bad_plan, libs, 8, &nl, &ai, &lc, &has_log));
+    snprintf(bad_plan, sizeof(bad_plan),
+        "{\"assetIndex\":{\"id\":\"36\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1},"
+        "\"libraries\":[{\"downloads\":{\"artifact\":{\"path\":\"caf\\u00e9.jar\",\"url\":\"u\",\"sha1\":\"%s\",\"size\":1}}}]}",
+        sha, sha);
+    assert(!version_plan_parse(bad_plan, libs, 8, &nl, &ai, &lc, &has_log));
+
     printf("mc_version_test OK\n");
     return 0;
 }

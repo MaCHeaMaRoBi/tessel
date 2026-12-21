@@ -28,8 +28,8 @@ export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT := 1
 LD_LIBRARY_PATH := $(HOME)/ps4/ssl11/usr/lib$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
 export LD_LIBRARY_PATH
 
-CFLAGS     := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c $(EXTRAFLAGS) \
-              -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include
+CFLAGS     := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -O2 -c $(EXTRAFLAGS) \
+              -MMD -MP -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include
 CXXFLAGS   := $(CFLAGS) -isystem $(TOOLCHAIN)/include/c++/v1
 LDFLAGS    := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr \
               -L$(TOOLCHAIN)/lib $(LIBS) $(TOOLCHAIN)/lib/crt1.o
@@ -68,46 +68,46 @@ sce_sys/icon0.png: assets/icon0.png | prepare
 $(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-$(INTDIR)/loading_screen.o: src/loading_screen.cpp src/loading_screen.h src/log.h | prepare
+$(INTDIR)/loading_screen.o: src/loading_screen.cpp src/loading_screen.h src/log.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-$(INTDIR)/controls.o: src/controls.cpp src/controls.h | prepare
+$(INTDIR)/controls.o: src/controls.cpp src/controls.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-$(INTDIR)/profiles.o: src/profiles.cpp src/profiles.h src/mc_version.h | prepare
+$(INTDIR)/profiles.o: src/profiles.cpp src/profiles.h src/mc_version.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-$(INTDIR)/diagnostics.o: src/diagnostics.cpp src/diagnostics.h | prepare
+$(INTDIR)/diagnostics.o: src/diagnostics.cpp src/diagnostics.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-$(INTDIR)/launcher_ime.o: src/launcher_ime.cpp src/launcher_ime.h | prepare
+$(INTDIR)/launcher_ime.o: src/launcher_ime.cpp src/launcher_ime.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-$(INTDIR)/natives_sync.o: src/natives_sync.cpp src/natives_sync.h | prepare
+$(INTDIR)/natives_sync.o: src/natives_sync.cpp src/natives_sync.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-$(INTDIR)/runtime_sync.o: src/runtime_sync.cpp src/runtime_sync.h | prepare
+$(INTDIR)/runtime_sync.o: src/runtime_sync.cpp src/runtime_sync.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(NATIVE_FILES) $(RUNTIME_BUNDLE):
 	@test -f $@ || { echo "Missing $@ - stage the deployed PRXs / runtime bundle in assets/ before packaging"; exit 1; }
 
-$(INTDIR)/text_render.o: src/text_render.cpp src/text_render.h | prepare
+$(INTDIR)/text_render.o: src/text_render.cpp src/text_render.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-$(INTDIR)/%.o: src/%.cpp | prepare
+$(INTDIR)/%.o: src/%.cpp Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-$(INTDIR)/cJSON.o: third_party/cJSON.c | prepare
+$(INTDIR)/cJSON.o: third_party/cJSON.c third_party/cJSON.h Makefile | prepare
 	$(CC) $(CFLAGS) -o $@ $<
 
-$(INTDIR)/jvm_runner.o: src/jvm_runner.cpp | prepare
+$(INTDIR)/jvm_runner.o: src/jvm_runner.cpp src/jvm_runner.h src/log.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -I$(JNI_INC) -I$(JNI_INC)/linux -o $@ $<
 
-$(INTDIR)/graphics.o: $(COMMONDIR)/graphics.cpp | prepare
+$(INTDIR)/graphics.o: $(COMMONDIR)/graphics.cpp $(COMMONDIR)/graphics.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-eboot.bin: $(OBJS) | prepare
+eboot.bin: $(OBJS) Makefile | prepare
 	$(LD) $(OBJS) -o $(INTDIR)/$(PROJDIR).elf $(LDFLAGS)
 	$(TOOLCHAIN)/bin/$(CDIR)/create-fself -in=$(INTDIR)/$(PROJDIR).elf -out=$(INTDIR)/$(PROJDIR).oelf \
 		--eboot "eboot.bin" --paid 0x3800000000000011
@@ -134,7 +134,7 @@ $(CONTENT_ID).pkg: pkg.gp4
 # Host-side self-check for the pure sign-in helpers (no PS4 needed).
 test:
 	mkdir -p $(INTDIR)
-	clang -c -Ithird_party -o $(INTDIR)/cJSON_host.o third_party/cJSON.c
+	clang -c -Wall -Wextra -Ithird_party -o $(INTDIR)/cJSON_host.o third_party/cJSON.c
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_auth_codec \
 		tests/auth_codec_test.cpp src/auth_codec.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_auth_codec
@@ -165,8 +165,14 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -Isrc -pthread -o $(INTDIR)/test_loading_screen \
 		tests/loading_screen_test.cpp
 	./$(INTDIR)/test_loading_screen
+	clang++ -std=c++17 -Wall -Wextra -DLAUNCHER_HOST_PREVIEW -Isrc -o $(INTDIR)/test_text_utf8 \
+		tests/text_render_utf8_test.cpp
+	./$(INTDIR)/test_text_utf8
+	python3 tests/runtime_bundle_tool_test.py
 
 clean:
 	rm -rf build eboot.bin pkg.gp4 *.pkg sce_module sce_sys
 
 .PHONY: all prepare clean test
+
+-include $(OBJS:.o=.d)

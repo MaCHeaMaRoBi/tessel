@@ -129,6 +129,65 @@ int main(void) {
     assert(strcmp(r.items[2].name, "good") == 0);
     assert(!profiles_save(badcfg, NULL));
 
+    // Null arguments and invalid indices/buffers.
+    profiles_defaults(NULL);
+    assert(!profiles_add(NULL, "x", "1.20"));
+    assert(profiles_find_name(NULL, "x") == -1);
+    assert(profiles_find_version(NULL, "1.20") == -1);
+    assert(!profiles_set_active(NULL, 0));
+    assert(!profiles_set_active(&r, -1));
+    assert(!profiles_set_active(&r, 999));
+    assert(profiles_active(NULL) == NULL);
+    assert(!profiles_game_dir(NULL, gd, sizeof(gd)));
+    char tiny[5];
+    assert(!profiles_game_dir(&r.items[1], tiny, sizeof(tiny)));
+    assert(!profiles_save(NULL, &r));
+    assert(!profiles_save("", &r));
+
+    // Version/name validation boundaries and profile cap.
+    assert(!profiles_valid_version(NULL));
+    assert(!profiles_valid_version(""));
+    assert(!profiles_valid_version(".hidden"));
+    assert(!profiles_valid_version("bad version"));
+    assert(!profiles_valid_version("bad/version"));
+    assert(!profiles_valid_version("bad|version"));
+    char v63[65], v64[66];
+    memset(v63, 'a', 63); v63[63] = '\0';
+    memset(v64, 'a', 64); v64[64] = '\0';
+    assert(profiles_valid_version(v63));
+    assert(!profiles_valid_version(v64));
+    ProfileStore full;
+    profiles_defaults(&full);
+    char long_name[65];
+    memset(long_name, 'n', 63); long_name[63] = '\0';
+    assert(profiles_add(&full, long_name, "1.20.1"));
+    long_name[63] = 'n'; long_name[64] = '\0';
+    assert(!profiles_add(&full, long_name, "1.20.1"));
+    ProfileStore cap;
+    profiles_defaults(&cap);
+    for (int i = 0; i < MAX_LAUNCH_PROFILES - 1; i++) {
+        char nm[32];
+        snprintf(nm, sizeof(nm), "p%d", i);
+        assert(profiles_add(&cap, nm, "1.20.1"));
+    }
+    assert(cap.count == MAX_LAUNCH_PROFILES);
+    assert(!profiles_add(&cap, "overflow", "1.20.1"));
+
+    // Config with no profile lines falls back to defaults.
+    const char *emptycfg = "/tmp/tessel_profiles_test/empty_profiles.cfg";
+    write_file(emptycfg, "active=foo\n# comment\n");
+    assert(!profiles_load(emptycfg, &r));
+    assert(r.count == 1 && r.active == 0);
+    assert(strcmp(r.items[0].version, MC_VERSION_ID) == 0);
+
+    // Whitespace/CRLF trimming in profile entries.
+    const char *wscfg = "/tmp/tessel_profiles_test/ws_profiles.cfg";
+    write_file(wscfg, " active = ok \r\n profile = ok | 1.20.1 \r\n");
+    assert(profiles_load(wscfg, &r));
+    assert(r.count == 1 && r.active == 0);
+    assert(strcmp(r.items[0].name, "ok") == 0);
+    assert(strcmp(r.items[0].version, "1.20.1") == 0);
+
     printf("profiles_test OK\n");
     return 0;
 }

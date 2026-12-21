@@ -28,6 +28,57 @@ int main() {
     assert(r.swap_triggers == 1 && r.swap_face == 1 && r.deadzone == 2);
     assert(std::strcmp(controls_option_label(CTRL_OPT_SPRINT), "Sprint mode") == 0);
     assert(std::strcmp(controls_option_value(&r, CTRL_OPT_SPRINT), "Toggle L3") == 0);
+
+    // Cycling wraps at both ends and reports matching values.
+    controls_cycle(&r, CTRL_OPT_LOOK);
+    assert(r.look_sensitivity == 0);
+    assert(std::strcmp(controls_option_value(&r, CTRL_OPT_LOOK), "Low") == 0);
+    controls_cycle(&r, CTRL_OPT_LOOK);
+    assert(r.look_sensitivity == 1);
+    assert(std::strcmp(controls_option_value(&r, CTRL_OPT_LOOK), "Normal") == 0);
+    controls_cycle(&r, CTRL_OPT_DEADZONE);
+    assert(r.deadzone == 0);
+    assert(std::strcmp(controls_option_value(&r, CTRL_OPT_DEADZONE), "Small") == 0);
+    assert(std::strcmp(controls_option_label(CTRL_OPT_LOOK), "Look sensitivity") == 0);
+    assert(std::strcmp(controls_option_label(CTRL_OPT_INVERT_Y), "Invert Y axis") == 0);
+    assert(std::strcmp(controls_option_label(CTRL_OPT_SWAP_TRIGGERS), "Swap L2 / R2") == 0);
+    assert(std::strcmp(controls_option_label(CTRL_OPT_SWAP_FACE), "Swap Triangle / Square") == 0);
+    assert(std::strcmp(controls_option_label(CTRL_OPT_DEADZONE), "Stick deadzone") == 0);
+    assert(std::strcmp(controls_option_label(999), "") == 0);
+    assert(std::strcmp(controls_option_value(&r, 999), "") == 0);
+    assert(std::strcmp(controls_option_value(NULL, CTRL_OPT_LOOK), "") == 0);
+
+    // Null argument handling.
+    controls_defaults(NULL);
+    controls_cycle(NULL, CTRL_OPT_LOOK);
+    assert(!controls_load(NULL, &r));
+    assert(!controls_load(path, NULL));
+    assert(!controls_save(NULL, &r));
+    assert(!controls_save(path, NULL));
+    assert(!controls_save("", &r));
+
+    // Whitespace/CRLF config parsing.
+    const char *ws_path = "/tmp/tessel_controls_test_ws.cfg";
+    FILE *wf = std::fopen(ws_path, "wb");
+    assert(wf);
+    std::fputs("  look_sensitivity = high \r\ninvert_y = on\r\ndeadzone=small\r\n", wf);
+    std::fclose(wf);
+    ControlSettings w;
+    assert(controls_load(ws_path, &w));
+    assert(w.look_sensitivity == 2 && w.invert_y == 1 && w.deadzone == 0);
+    remove(ws_path);
+
+    // Saving clamps out-of-range values.
+    const char *clamp_path = "/tmp/tessel_controls_test_clamp.cfg";
+    ControlSettings cl;
+    controls_defaults(&cl);
+    cl.look_sensitivity = 99;
+    cl.deadzone = -3;
+    assert(controls_save(clamp_path, &cl));
+    ControlSettings cr;
+    assert(controls_load(clamp_path, &cr));
+    assert(cr.look_sensitivity == 2 && cr.deadzone == 0);
+    remove(clamp_path);
     remove(path);
     std::printf("controls self-check OK\n");
     return 0;

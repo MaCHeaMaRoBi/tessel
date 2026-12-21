@@ -35,9 +35,20 @@ static bool has_opt(const std::vector<std::string> &v, const char *want) {
 }
 
 static const char *arg_val(const std::vector<std::string> &v, const char *key) {
-    for (size_t i = 0; i + 1 < v.size(); i += 2)
+    for (size_t i = 0; i + 1 < v.size(); i++)
         if (v[i] == key) return v[i + 1].c_str();
     return NULL;
+}
+
+static std::string read_file(const char *path) {
+    FILE *f = fopen(path, "rb");
+    assert(f);
+    std::string out;
+    char buf[1024];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) out.append(buf, n);
+    fclose(f);
+    return out;
 }
 
 int main(void) {
@@ -65,6 +76,46 @@ int main(void) {
     assert(!mc_account_parse("{\"name\":\"a\\u0001b\",\"id\":\"id\",\"mc_access_token\":\"T\"}", &a));
     assert(!mc_account_parse("not json", &a));
     assert(!mc_account_parse(NULL, &a));
+    assert(!mc_account_parse("[]", &a));
+    assert(!mc_account_parse("", &a));
+    assert(!mc_account_parse(
+        "{\"name\":\"S\",\"id\":\"i\",\"mc_access_token\":\"T\",\"xuid\":7}", &a));
+    assert(!mc_account_parse(
+        "{\"name\":\"S\",\"id\":\"i\",\"mc_access_token\":\"T\",\"clientId\":[]}", &a));
+    assert(!mc_account_parse(
+        "{\"name\":\"S\",\"id\":\"i\",\"mc_access_token\":\"T\",\"xuid\":\"a\\u0001b\"}", &a));
+    assert(!mc_account_parse(
+        "{\"name\":\"S\",\"id\":\"i\",\"mc_access_token\":\"T\",\"xuid\":\"a\\u007fb\"}", &a));
+
+    // Field boundary lengths and output clearing on failure.
+    auto account_json = [](const std::string &name, const std::string &id,
+                           const std::string &tok, const std::string &xuid,
+                           const std::string &cid) {
+        return std::string("{\"name\":\"") + name + "\",\"id\":\"" + id +
+               "\",\"mc_access_token\":\"" + tok + "\",\"xuid\":\"" + xuid +
+               "\",\"clientId\":\"" + cid + "\"}";
+    };
+    std::string n63(63, 'n'), n64(64, 'n');
+    assert(mc_account_parse(account_json(n63, "id", "tok", "x", "c").c_str(), &a));
+    assert(strlen(a.name) == 63);
+    assert(!mc_account_parse(account_json(n64, "id", "tok", "x", "c").c_str(), &a));
+    assert(a.name[0] == '\0' && a.access_token[0] == '\0');
+    assert(mc_account_parse(account_json("S", n63, "tok", "x", "c").c_str(), &a));
+    assert(strlen(a.id) == 63);
+    assert(!mc_account_parse(account_json("S", n64, "tok", "x", "c").c_str(), &a));
+    std::string t8191(8191, 't'), t8192(8192, 't');
+    assert(mc_account_parse(account_json("S", "id", t8191, "x", "c").c_str(), &a));
+    assert(strlen(a.access_token) == 8191);
+    assert(!mc_account_parse(account_json("S", "id", t8192, "x", "c").c_str(), &a));
+    assert(a.access_token[0] == '\0');
+    std::string u63(63, 'u'), u64(64, 'u');
+    assert(mc_account_parse(account_json("S", "id", "tok", u63, "c").c_str(), &a));
+    assert(strlen(a.xuid) == 63);
+    assert(!mc_account_parse(account_json("S", "id", "tok", u64, "c").c_str(), &a));
+    std::string c127(127, 'c'), c128(128, 'c');
+    assert(mc_account_parse(account_json("S", "id", "tok", "x", c127).c_str(), &a));
+    assert(strlen(a.client_id) == 127);
+    assert(!mc_account_parse(account_json("S", "id", "tok", "x", c128).c_str(), &a));
 
     // Load/clear round-trip from disk.
     mkdir_p(BASE);
@@ -84,6 +135,16 @@ int main(void) {
     assert(!mc_account_load(badpath.c_str(), &a, err, sizeof(err)));
     assert(strstr(err, "account.json invalid") != NULL);
     assert(a.access_token[0] == '\0');
+    write_file(badpath.c_str(), "");
+    assert(!mc_account_load(badpath.c_str(), &a, err, sizeof(err)));
+    assert(strstr(err, "unreadable") != NULL);
+    FILE *bigacc = fopen(badpath.c_str(), "wb");
+    assert(bigacc);
+    assert(fseek(bigacc, 1024 * 1024 + 1, SEEK_SET) == 0);
+    fputc(' ', bigacc);
+    fclose(bigacc);
+    assert(!mc_account_load(badpath.c_str(), &a, err, sizeof(err)));
+    assert(strstr(err, "unreadable") != NULL);
 
     // Classpath scan: includes nested jars, drops *-natives-*.jar and non-jars,
     // appends client.jar last.
@@ -198,6 +259,7 @@ int main(void) {
     assert(has_opt(spec.jvm_opts, "--enable-native-access=ALL-UNNAMED"));
     assert(has_opt(spec.jvm_opts, "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"));
     assert(has_opt(spec.jvm_opts, "-Dminecraft.launcher.brand=tessel"));
+    assert(has_opt(spec.jvm_opts, "-Dminecraft.launcher.version=1.07"));
 
     assert(spec.game_args.size() % 2 == 0);
     assert(strcmp(arg_val(spec.game_args, "--username"), "Steve") == 0);
@@ -226,6 +288,8 @@ int main(void) {
     assert(strcmp(arg_val(offline_spec.game_args, "--versionType"), "offline") == 0);
     // Main always requires --accessToken; offline gets the dummy "0".
     assert(strcmp(arg_val(offline_spec.game_args, "--accessToken"), "0") == 0);
+    assert(strcmp(arg_val(offline_spec.game_args, "--width"), "1920") == 0);
+    assert(strcmp(arg_val(offline_spec.game_args, "--height"), "1080") == 0);
     // Offline skips the services API fetch that otherwise hangs startup.
     {
         bool has_offline_flag = false;
@@ -281,6 +345,50 @@ int main(void) {
         assert(mc_options_apply_perf((std::string(BASE) + "/no-options.txt").c_str(),
                                      oerr, sizeof(oerr)));
         unlink(optpath.c_str());
+    }
+
+    // Duplicate keys, CRLF input, no trailing newline, and empty files.
+    {
+        std::string p = std::string(BASE) + "/options_dup.txt";
+        write_file(p.c_str(),
+            "renderDistance:16\r\n"
+            "renderDistance:12\r\n"
+            "ao:false\n"
+            "gamma:0.5\r\n"
+            "customKey:value");
+        char e[128] = "";
+        assert(mc_options_apply_perf(p.c_str(), e, sizeof(e)));
+        std::string text = read_file(p.c_str());
+        assert(text.find("renderDistance:16") == std::string::npos);
+        assert(text.find("renderDistance:12") == std::string::npos);
+        size_t r1 = text.find("renderDistance:6\n");
+        assert(r1 != std::string::npos);
+        assert(text.find("renderDistance:6\n", r1 + 1) != std::string::npos);
+        assert(text.find("gamma:0.5\r\n") != std::string::npos);
+        assert(text.find("customKey:value\n") != std::string::npos);
+        assert(!text.empty() && text.back() == '\n');
+
+        write_file(p.c_str(), "");
+        assert(mc_options_apply_perf(p.c_str(), e, sizeof(e)));
+        text = read_file(p.c_str());
+        assert(text.find("graphicsPreset:\"custom\"\n") != std::string::npos);
+        assert(text.find("renderDistance:6\n") != std::string::npos);
+        assert(text.find("maxFps:60\n") != std::string::npos);
+        unlink(p.c_str());
+    }
+
+    // Oversized options.txt (>4 MiB) is rejected.
+    {
+        std::string big = std::string(BASE) + "/options_too_big.txt";
+        FILE *bf = fopen(big.c_str(), "wb");
+        assert(bf);
+        assert(fseek(bf, 4 * 1024 * 1024 + 1, SEEK_SET) == 0);
+        fputc('\n', bf);
+        fclose(bf);
+        char e[128] = "";
+        assert(!mc_options_apply_perf(big.c_str(), e, sizeof(e)));
+        assert(strstr(e, "too large") != NULL);
+        unlink(big.c_str());
     }
 
     unlink(accpath.c_str());
