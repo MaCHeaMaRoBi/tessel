@@ -1,10 +1,12 @@
 #include "http.h"
+#include "http_policy.h"
 #include "log.h"
 
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <strings.h>
 #include <unistd.h>
 #include <orbis/Http.h>
 #include <orbis/Ssl.h>
@@ -22,6 +24,12 @@
 
 static const size_t MAX_RESPONSE = 4 * 1024 * 1024;
 
+// Per-operation libSceHttp timeouts (microseconds).
+static const uint32_t HTTP_TIMEOUT_RESOLVE_US = 5 * 1000 * 1000;
+static const uint32_t HTTP_TIMEOUT_CONNECT_US = 10 * 1000 * 1000;
+static const uint32_t HTTP_TIMEOUT_SEND_US = 15 * 1000 * 1000;
+static const uint32_t HTTP_TIMEOUT_RECV_US = 30 * 1000 * 1000;
+
 static int g_net_mem = -1;
 static int g_ssl_ctx = -1;
 static int g_http_ctx = -1;
@@ -30,6 +38,9 @@ static bool g_ready = false;
 // Keep-alive cache for sequential file downloads from the same host.
 static int g_ka_tpl = -1, g_ka_conn = -1;
 static char g_ka_host[128];
+
+typedef int32_t (*SceHttpTimeoutFn)(int32_t, uint32_t);
+typedef int32_t (*SceHttpRedirectFn)(int32_t, int32_t);
 
 static void ka_drop(void) {
     if (g_ka_conn >= 0) sceHttpDeleteConnection(g_ka_conn);
@@ -47,14 +58,28 @@ static void http_cleanup(void) {
     g_ready = false;
 }
 
-static bool url_host(const char *url, char *out, size_t sz) {
-    const char *p = strstr(url, "://");
-    if (!p) return false;
-    p += 3;
-    size_t n = 0;
-    while (p[n] && p[n] != '/' && n + 1 < sz) { out[n] = p[n]; n++; }
-    out[n] = '\0';
-    return n > 0;
+// OpenOrbis declares sceHttpSetRecvTimeOut/sceHttpSetAutoRedirect as void()
+// stubs, but libSceHttp exports the real functions. Call them through typed
+// pointers matching the PS4 ABI.
+static int configure_template(int tpl) {
+    int32_t rc;
+    if ((rc = sceHttpSetResolveTimeOut(tpl, HTTP_TIMEOUT_RESOLVE_US)) < 0)
+        return rc;
+    if ((rc = sceHttpSetConnectTimeOut(tpl, HTTP_TIMEOUT_CONNECT_US)) < 0)
+        return rc;
+    if ((rc = sceHttpSetSendTimeOut(tpl, HTTP_TIMEOUT_SEND_US)) < 0)
+        return rc;
+    SceHttpTimeoutFn recv =
+        reinterpret_cast<SceHttpTimeoutFn>(sceHttpSetRecvTimeOut);
+    if (!recv) return HTTP_ERR_IO;
+    if ((rc = recv(tpl, HTTP_TIMEOUT_RECV_US)) < 0) return rc;
+    // Never follow redirects automatically: a 3xx must fail so an allowlisted
+    // URL cannot bounce the request to another host.
+    SceHttpRedirectFn redirect =
+        reinterpret_cast<SceHttpRedirectFn>(sceHttpSetAutoRedirect);
+    if (!redirect) return HTTP_ERR_IO;
+    if ((rc = redirect(tpl, 0)) < 0) return rc;
+    return 0;
 }
 
 static bool is_tchar(unsigned char c) {
@@ -84,6 +109,55 @@ static bool header_value_valid(const char *s) {
     return true;
 }
 
+static size_t existing_file_size(const char *path) {
+    if (!path) return 0;
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    bool ok = fseek(f, 0, SEEK_END) == 0;
+    long sz = ok ? ftell(f) : -1;
+    fclose(f);
+    if (!ok || sz <= 0) return 0;
+    return (size_t)sz;
+}
+
+static bool response_header_get(int req, const char *name, char *out,
+                                size_t out_sz) {
+    if (!name || !out || out_sz == 0) return false;
+    out[0] = '\0';
+    char *headers = NULL;
+    size_t header_size = 0;
+    int32_t rc = sceHttpGetAllResponseHeaders(req, &headers, &header_size);
+    if (rc < 0 || !headers || header_size == 0) return false;
+    // The pointer is owned by libSceHttp's request buffer; copy the value out
+    // before the request is deleted (do not free it).
+    size_t name_len = strlen(name);
+    const char *p = headers;
+    const char *end = headers + header_size;
+    while (p < end) {
+        const char *line = p;
+        const char *nl = (const char *)memchr(p, '\n', (size_t)(end - p));
+        const char *line_end = nl ? nl : end;
+        p = nl ? nl + 1 : end;
+        const char *colon = (const char *)memchr(line, ':', (size_t)(line_end - line));
+        if (!colon) continue;
+        size_t nlen = (size_t)(colon - line);
+        while (nlen > 0 && (line[nlen - 1] == ' ' || line[nlen - 1] == '\t'))
+            nlen--;
+        if (nlen != name_len || strncasecmp(line, name, nlen) != 0) continue;
+        const char *v = colon + 1;
+        while (v < line_end && (*v == ' ' || *v == '\t')) v++;
+        const char *ve = line_end;
+        while (ve > v && (ve[-1] == '\r' || ve[-1] == ' ' || ve[-1] == '\t'))
+            ve--;
+        size_t vlen = (size_t)(ve - v);
+        if (vlen + 1 > out_sz) return false;
+        memcpy(out, v, vlen);
+        out[vlen] = '\0';
+        return true;
+    }
+    return false;
+}
+
 int http_init(void) {
     if (g_ready) return 0;
     int rc;
@@ -109,79 +183,227 @@ void http_shutdown(void) {
 }
 
 int http_get(const char *url, const char *out_path, int *status, size_t *bytes, int *err) {
-    *status = 0;
-    *bytes = 0;
-    *err = 0;
+    if (status) *status = 0;
+    if (bytes) *bytes = 0;
+    if (err) *err = 0;
+
+    if (!url || !http_url_mojang_allowed(url)) {
+        if (err) *err = HTTP_ERR_POLICY;
+        if (out_path) unlink(out_path);
+        return -1;
+    }
 
     if (!g_ready) {
         int irc = http_init();
-        if (irc != 0) { *err = irc; return -1; }
+        if (irc != 0) { if (err) *err = irc; return -1; }
     }
 
     int tpl = -1, conn = -1, req = -1, rc;
     int result = -1;
     int32_t code = 0;
+    int local_err = 0;
     size_t total = 0;
     FILE *out = NULL;
-    bool out_created = false;
+    bool rented_ka = false;
     static uint8_t buf[64 * 1024];
 
     char host[128];
-    bool ka = url_host(url, host, sizeof(host));
-    if (ka && strcmp(host, g_ka_host) != 0) ka_drop();
-    bool using_ka = ka && g_ka_conn >= 0;
+    int port = 0;
+    if (!http_url_parse(url, host, sizeof(host), &port)) {
+        if (err) *err = HTTP_ERR_POLICY;
+        return -1;
+    }
+    if (strcmp(host, g_ka_host) != 0) ka_drop();
 
-    // No TLS callback is installed: certificate verification stays on the system default.
-    if (using_ka) {
-        tpl = g_ka_tpl;
-        conn = g_ka_conn;
-    } else {
-        tpl = sceHttpCreateTemplate(g_http_ctx, USER_AGENT, ORBIS_HTTP_VERSION_1_1, 1);
-        if (tpl < 0) { *err = tpl; goto done; }
+    size_t existing_size = existing_file_size(out_path);
+    if (existing_size > (size_t)TESSEL_HTTP_MAX_DOWNLOAD_BYTES) existing_size = 0;
+    bool use_range = existing_size > 0;
+    bool retried_fresh = false;
 
-        conn = sceHttpCreateConnectionWithURL(tpl, url, true);
-        if (conn < 0) { *err = conn; goto done; }
+    for (;;) {
+        bool ka = strcmp(host, g_ka_host) == 0 && g_ka_conn >= 0;
+        rented_ka = ka;
+        // No TLS callback is installed: certificate verification stays on the system default.
         if (ka) {
+            tpl = g_ka_tpl;
+            conn = g_ka_conn;
+        } else {
+            tpl = sceHttpCreateTemplate(g_http_ctx, USER_AGENT, ORBIS_HTTP_VERSION_1_1, 1);
+            if (tpl < 0) { local_err = tpl; goto done; }
+            rc = configure_template(tpl);
+            if (rc < 0) {
+                sceHttpDeleteTemplate(tpl);
+                tpl = -1;
+                local_err = rc;
+                goto done;
+            }
+
+            conn = sceHttpCreateConnectionWithURL(tpl, url, true);
+            if (conn < 0) {
+                sceHttpDeleteTemplate(tpl);
+                tpl = -1;
+                local_err = conn;
+                goto done;
+            }
             g_ka_tpl = tpl;
             g_ka_conn = conn;
             snprintf(g_ka_host, sizeof(g_ka_host), "%s", host);
-            using_ka = true;
+            rented_ka = true;
         }
-    }
 
-    req = sceHttpCreateRequestWithURL(conn, ORBIS_METHOD_GET, url, 0);
-    if (req < 0) { *err = req; goto done; }
+        req = sceHttpCreateRequestWithURL(conn, ORBIS_METHOD_GET, url, 0);
+        if (req < 0) { local_err = req; goto done; }
 
-    rc = sceHttpSendRequest(req, NULL, 0);
-    if (rc < 0) { *err = rc; goto done; }
+        if (sceHttpAddRequestHeader(req, "Accept-Encoding", "identity",
+                                    HTTP_HEADER_OVERWRITE) < 0) {
+            local_err = HTTP_ERR_IO;
+            goto done;
+        }
+        if (use_range) {
+            char range[64];
+            int rn = snprintf(range, sizeof(range), "bytes=%llu-",
+                              (unsigned long long)existing_size);
+            if (rn <= 0 || (size_t)rn >= sizeof(range) ||
+                sceHttpAddRequestHeader(req, "Range", range,
+                                        HTTP_HEADER_OVERWRITE) < 0) {
+                local_err = HTTP_ERR_IO;
+                goto done;
+            }
+        }
 
-    if ((rc = sceHttpGetStatusCode(req, &code)) < 0) { *err = rc; goto done; }
-    *status = code;
+        rc = sceHttpSendRequest(req, NULL, 0);
+        if (rc < 0) { local_err = rc; goto done; }
 
-    if (out_path) {
-        out = fopen(out_path, "wb");
-        if (!out) { *err = -1; goto done; }
-        out_created = true;
-    }
+        if ((rc = sceHttpGetStatusCode(req, &code)) < 0) {
+            local_err = rc;
+            goto done;
+        }
+        if (status) *status = code;
 
-    for (;;) {
-        int n = sceHttpReadData(req, buf, sizeof(buf));
-        if (n < 0) { *err = n; break; }
-        if (n == 0) break;
-        if (out && fwrite(buf, 1, (size_t)n, out) != (size_t)n) { *err = -2; break; }
-        total += (size_t)n;
+        // A stale .part may be longer than the remote file: discard it and
+        // retry once without Range.
+        if (code == 416 && use_range && !retried_fresh) {
+            retried_fresh = true;
+            sceHttpDeleteRequest(req);
+            req = -1;
+            if (rented_ka) {
+                ka_drop();
+            } else {
+                if (conn >= 0) sceHttpDeleteConnection(conn);
+                if (tpl >= 0) sceHttpDeleteTemplate(tpl);
+            }
+            tpl = conn = -1;
+            rented_ka = false;
+            if (out_path) unlink(out_path);
+            existing_size = 0;
+            use_range = false;
+            total = 0;
+            code = 0;
+            if (status) *status = 0;
+            continue;
+        }
+
+        int32_t cl_type = 0;
+        size_t content_length = 0;
+        int32_t clrc = sceHttpGetResponseContentLength(req, &cl_type, &content_length);
+        bool have_cl = clrc >= 0 && cl_type == ORBIS_HTTP_CONTENTLEN_EXIST;
+
+        char cr_buf[160];
+        bool have_cr = false;
+        if (code == 206) {
+            have_cr = response_header_get(req, "Content-Range", cr_buf, sizeof(cr_buf));
+        }
+
+        HttpTransferAction action = http_download_resume_decision(
+            (unsigned long long)existing_size, (int)code,
+            have_cr ? cr_buf : NULL, 0, have_cl,
+            (unsigned long long)content_length);
+        if (action == HTTP_TRANSFER_REJECT || action == HTTP_TRANSFER_RESTART) {
+            if (code == 206 || code == 416)
+                local_err = HTTP_ERR_RANGE;
+            else
+                local_err = 0; // surface non-2xx HTTP status to the caller
+            goto done;
+        }
+
+        if (have_cl &&
+            !http_size_within_limit((unsigned long long)content_length,
+                                    TESSEL_HTTP_MAX_DOWNLOAD_BYTES)) {
+            local_err = HTTP_ERR_LIMIT;
+            goto done;
+        }
+        if (have_cl && action == HTTP_TRANSFER_APPEND &&
+            existing_size >
+                TESSEL_HTTP_MAX_DOWNLOAD_BYTES - (unsigned long long)content_length) {
+            local_err = HTTP_ERR_LIMIT;
+            goto done;
+        }
+
+        unsigned long long cr_total = 0;
+        if (action == HTTP_TRANSFER_APPEND) {
+            unsigned long long cr_start = 0, cr_end = 0;
+            if (!http_content_range_parse(cr_buf, &cr_start, &cr_end,
+                                          &cr_total)) {
+                local_err = HTTP_ERR_RANGE;
+                goto done;
+            }
+        }
+
+        if (out_path) {
+            out = fopen(out_path,
+                        action == HTTP_TRANSFER_APPEND ? "ab" : "wb");
+            if (!out) { local_err = HTTP_ERR_IO; goto done; }
+            total = action == HTTP_TRANSFER_APPEND ? existing_size : 0;
+        } else {
+            total = 0;
+        }
+        unsigned long long base =
+            action == HTTP_TRANSFER_APPEND ? (unsigned long long)existing_size : 0;
+
+        for (;;) {
+            int n = sceHttpReadData(req, buf, sizeof(buf));
+            if (n < 0) { local_err = n; break; }
+            if (n == 0) break;
+            size_t un = (size_t)n;
+            if ((unsigned long long)un > TESSEL_HTTP_MAX_DOWNLOAD_BYTES ||
+                (unsigned long long)total >
+                    TESSEL_HTTP_MAX_DOWNLOAD_BYTES - (unsigned long long)un) {
+                local_err = HTTP_ERR_LIMIT;
+                break;
+            }
+            if (out && fwrite(buf, 1, un, out) != un) {
+                local_err = HTTP_ERR_IO;
+                break;
+            }
+            total += un;
+        }
+
+        if (local_err == 0) {
+            if (have_cl && (unsigned long long)total !=
+                               base + (unsigned long long)content_length) {
+                local_err = HTTP_ERR_SIZE; // truncated body; keep .part
+            } else if (action == HTTP_TRANSFER_APPEND &&
+                       (unsigned long long)total != cr_total) {
+                local_err = HTTP_ERR_SIZE;
+            }
+        }
+        break;
     }
 
 done:
     if (out) {
-        if (fclose(out) != 0 && *err == 0) *err = -2;
+        if (fclose(out) != 0 && local_err == 0) local_err = HTTP_ERR_IO;
         out = NULL;
     }
-    *bytes = total;
-    if (*err == 0 && code >= 200 && code < 300) result = 0;
-    if (out_created && result != 0 && out_path) unlink(out_path);
+    if (bytes) *bytes = total;
+    if (local_err == 0 && code >= 200 && code < 300) result = 0;
+    if (err) *err = local_err;
+    if (out_path && result != 0 &&
+        !http_failure_keeps_part((int)code, local_err)) {
+        unlink(out_path);
+    }
     if (req >= 0) sceHttpDeleteRequest(req);
-    if (using_ka) {
+    if (rented_ka) {
         // A failed request may have left the socket dirty; reconnect next time.
         if (result != 0) ka_drop();
     } else {
@@ -214,6 +436,12 @@ int http_request(bool post, const char *url, const char *body,
 
     tpl = sceHttpCreateTemplate(g_http_ctx, USER_AGENT, ORBIS_HTTP_VERSION_1_1, 1);
     if (tpl < 0) { logf("http template failed 0x%08x", (unsigned)tpl); local_err = tpl; goto done; }
+    rc = configure_template(tpl);
+    if (rc < 0) {
+        logf("http template config failed 0x%08x", (unsigned)rc);
+        local_err = rc;
+        goto done;
+    }
 
     conn = sceHttpCreateConnectionWithURL(tpl, url, true);
     if (conn < 0) { logf("http connection failed 0x%08x", (unsigned)conn); local_err = conn; goto done; }
@@ -245,6 +473,9 @@ int http_request(bool post, const char *url, const char *body,
 
     if ((rc = sceHttpGetStatusCode(req, &code)) < 0) { logf("http status failed 0x%08x", (unsigned)rc); local_err = rc; goto done; }
     if (status) *status = code;
+
+    // Auto-redirect is disabled; never consume a redirect body.
+    if (code >= 300 && code < 400) goto done;
 
     for (;;) {
         int n = sceHttpReadData(req, rbuf, sizeof(rbuf));

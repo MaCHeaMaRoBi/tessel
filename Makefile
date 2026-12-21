@@ -36,7 +36,7 @@ LDFLAGS    := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr \
 
 JNI_INC    := /usr/lib/jvm/java-25-openjdk/include
 
-OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/auth.o \
+OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/http_policy.o $(INTDIR)/auth.o \
               $(INTDIR)/auth_codec.o $(INTDIR)/sha1.o $(INTDIR)/mc_version.o \
               $(INTDIR)/mc_download.o $(INTDIR)/mc_install.o $(INTDIR)/cJSON.o $(INTDIR)/graphics.o \
               $(INTDIR)/text_render.o $(INTDIR)/controls.o $(INTDIR)/profiles.o \
@@ -149,12 +149,15 @@ test:
 	./$(INTDIR)/test_controls
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_profiles \
 		tests/profiles_test.cpp src/profiles.cpp src/mc_install.cpp src/mc_version.cpp \
-		src/sha1.cpp $(INTDIR)/cJSON_host.o
+		src/http_policy.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_profiles
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_install_marker \
 		tests/install_marker_test.cpp src/mc_install.cpp src/mc_version.cpp \
-		src/sha1.cpp $(INTDIR)/cJSON_host.o
+		src/http_policy.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_install_marker
+	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_http_policy \
+		tests/http_policy_test.cpp src/http_policy.cpp
+	./$(INTDIR)/test_http_policy
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_diagnostics \
 		tests/diagnostics_test.cpp src/diagnostics.cpp
 	./$(INTDIR)/test_diagnostics

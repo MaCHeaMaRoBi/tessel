@@ -1,0 +1,265 @@
+#include "http_policy.h"
+
+#include <cstdio>
+#include <cstring>
+#include <strings.h>
+
+static bool ascii_alpha(unsigned char c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+}
+
+static bool ascii_digit(unsigned char c) { return c >= '0' && c <= '9'; }
+
+static char ascii_lower(char c) {
+    return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+}
+
+static bool host_char_ok(unsigned char c) {
+    return ascii_alpha(c) || ascii_digit(c) || c == '-' || c == '.';
+}
+
+static bool host_is_ip_literal(const char *host) {
+    if (!host || !host[0]) return false;
+    // Bracketed IPv6 is already rejected by the parser. Reject dotted-quad
+    // IPv4 literals and all-numeric labels so only DNS names reach the list.
+    bool all_digits_or_dots = true;
+    bool has_dot = false;
+    for (const char *p = host; *p; p++) {
+        if (*p == '.') has_dot = true;
+        else if (!ascii_digit((unsigned char)*p)) all_digits_or_dots = false;
+    }
+    if (all_digits_or_dots) return true;
+    // Also reject purely numeric last labels, e.g. 0x7f.0.0.1 style lookalikes
+    // with numeric components (they are not in the allowlist anyway).
+    if (has_dot) {
+        const char *last = strrchr(host, '.');
+        if (last && last[1]) {
+            bool numeric = true;
+            for (const char *p = last + 1; *p; p++)
+                if (!ascii_digit((unsigned char)*p)) { numeric = false; break; }
+            if (numeric) return true;
+        }
+    }
+    return false;
+}
+
+bool http_url_parse(const char *url, char *host, size_t host_sz, int *port) {
+    if (host && host_sz) host[0] = '\0';
+    if (port) *port = 0;
+    if (!url || !host || host_sz < 2) return false;
+
+    static const char scheme[] = "https://";
+    for (size_t i = 0; i < sizeof(scheme) - 1; i++) {
+        unsigned char c = (unsigned char)url[i];
+        if (!c || ascii_lower((char)c) != scheme[i]) return false;
+    }
+    for (const unsigned char *q = (const unsigned char *)url; *q; q++) {
+        if (*q <= 0x20 || *q >= 0x7f || *q == '\\') return false;
+    }
+    const char *p = url + sizeof(scheme) - 1;
+    if (!*p) return false;
+
+    const char *auth = p;
+    while (*p && *p != '/' && *p != '?' && *p != '#') {
+        unsigned char c = (unsigned char)*p;
+        if (c <= 0x20 || c >= 0x7f || c == '@' || c == '\\' || c == '[' || c == ']')
+            return false;
+        p++;
+    }
+    size_t alen = (size_t)(p - auth);
+    if (alen == 0) return false;
+
+    const char *host_start = auth;
+    size_t host_len = alen;
+    int parsed_port = 0;
+    const char *colon = NULL;
+    for (const char *q = auth; q < p; q++) {
+        if (*q == ':') {
+            if (colon) return false; // more than one colon (IPv6 or bad port)
+            colon = q;
+        }
+    }
+    if (colon) {
+        host_len = (size_t)(colon - auth);
+        const char *ps = colon + 1;
+        if (ps >= p) return false;
+        long v = 0;
+        for (const char *q = ps; q < p; q++) {
+            if (!ascii_digit((unsigned char)*q)) return false;
+            v = v * 10 + (*q - '0');
+            if (v > 65535) return false;
+        }
+        if (v <= 0) return false;
+        parsed_port = (int)v;
+    }
+    if (host_len == 0 || host_len >= 128 || host_len >= host_sz) return false;
+    // Reject leading/trailing dots, empty labels and non-DNS characters.
+    if (host_start[0] == '.' || host_start[host_len - 1] == '.') return false;
+    bool prev_dot = false;
+    for (size_t i = 0; i < host_len; i++) {
+        unsigned char c = (unsigned char)host_start[i];
+        if (!host_char_ok(c)) return false;
+        if (c == '.') {
+            if (prev_dot) return false;
+            prev_dot = true;
+        } else {
+            prev_dot = false;
+        }
+        host[i] = ascii_lower((char)c);
+    }
+    host[host_len] = '\0';
+    if (host_is_ip_literal(host)) return false;
+
+    if (port) *port = parsed_port ? parsed_port : 443;
+    return true;
+}
+
+bool http_mojang_host_allowed(const char *host) {
+    if (!host || !host[0]) return false;
+    static const char *const ALLOWED[] = {
+        "piston-meta.mojang.com",
+        "piston-data.mojang.com",
+        "launchermeta.mojang.com",
+        "launcher.mojang.com",
+        "libraries.minecraft.net",
+        "resources.download.minecraft.net",
+    };
+    for (size_t i = 0; i < sizeof(ALLOWED) / sizeof(ALLOWED[0]); i++) {
+        if (strcasecmp(host, ALLOWED[i]) == 0) return true;
+    }
+    return false;
+}
+
+bool http_url_mojang_allowed(const char *url) {
+    char host[128];
+    int port = 0;
+    if (!http_url_parse(url, host, sizeof(host), &port)) return false;
+    if (port != 443) return false;
+    return http_mojang_host_allowed(host);
+}
+
+bool http_content_range_parse(const char *value, unsigned long long *start,
+                              unsigned long long *end,
+                              unsigned long long *total) {
+    if (!value || !start || !end || !total) return false;
+    const char *p = value;
+    while (*p == ' ' || *p == '\t') p++;
+    static const char unit[] = "bytes";
+    for (size_t i = 0; i < sizeof(unit) - 1; i++) {
+        if (ascii_lower(*p) != unit[i]) return false;
+        p++;
+    }
+    if (*p != ' ' && *p != '\t') return false;
+    while (*p == ' ' || *p == '\t') p++;
+
+    unsigned long long a = 0, b = 0, t = 0;
+    if (!ascii_digit((unsigned char)*p)) return false;
+    while (ascii_digit((unsigned char)*p)) {
+        unsigned d = (unsigned)(*p - '0');
+        if (a > (0xffffffffffffffffULL - d) / 10ULL) return false;
+        a = a * 10ULL + d;
+        p++;
+    }
+    if (*p++ != '-') return false;
+    if (!ascii_digit((unsigned char)*p)) return false;
+    while (ascii_digit((unsigned char)*p)) {
+        unsigned d = (unsigned)(*p - '0');
+        if (b > (0xffffffffffffffffULL - d) / 10ULL) return false;
+        b = b * 10ULL + d;
+        p++;
+    }
+    if (*p++ != '/') return false;
+    if (!ascii_digit((unsigned char)*p)) return false; // reject wildcard total
+    while (ascii_digit((unsigned char)*p)) {
+        unsigned d = (unsigned)(*p - '0');
+        if (t > (0xffffffffffffffffULL - d) / 10ULL) return false;
+        t = t * 10ULL + d;
+        p++;
+    }
+    while (*p == ' ' || *p == '\t') p++;
+    if (*p != '\0') return false;
+    if (b < a) return false;
+    if (t == 0 || t <= b) return false;
+    *start = a;
+    *end = b;
+    *total = t;
+    return true;
+}
+
+HttpTransferAction http_download_resume_decision(
+    unsigned long long existing_size, int status, const char *content_range,
+    unsigned long long expected_total, bool have_content_length,
+    unsigned long long content_length) {
+    if (status == 200) {
+        if (expected_total > 0 && have_content_length &&
+            content_length != expected_total)
+            return HTTP_TRANSFER_REJECT;
+        return HTTP_TRANSFER_FRESH;
+    }
+    if (status == 206) {
+        if (existing_size == 0) return HTTP_TRANSFER_REJECT;
+        unsigned long long start = 0, end = 0, total = 0;
+        if (!http_content_range_parse(content_range, &start, &end, &total))
+            return HTTP_TRANSFER_REJECT;
+        if (start != existing_size) return HTTP_TRANSFER_REJECT;
+        if (expected_total > 0 && total != expected_total)
+            return HTTP_TRANSFER_REJECT;
+        if (have_content_length &&
+            content_length != (end - start + 1ULL))
+            return HTTP_TRANSFER_REJECT;
+        return HTTP_TRANSFER_APPEND;
+    }
+    if (status == 416) {
+        return existing_size > 0 ? HTTP_TRANSFER_RESTART
+                                 : HTTP_TRANSFER_REJECT;
+    }
+    return HTTP_TRANSFER_REJECT;
+}
+
+bool http_size_within_limit(unsigned long long bytes, unsigned long long limit) {
+    return limit > 0 && bytes <= limit;
+}
+
+bool http_download_expected_size_ok(unsigned long long expected,
+                                    unsigned long long limit) {
+    return expected > 0 && limit > 0 && expected <= limit;
+}
+
+bool http_download_complete_size_ok(unsigned long long actual,
+                                    unsigned long long expected,
+                                    unsigned long long limit) {
+    if (!http_size_within_limit(actual, limit)) return false;
+    if (expected == 0) return false;
+    return actual == expected;
+}
+
+bool http_failure_keeps_part(int status, int err) {
+    if (err == HTTP_ERR_POLICY || err == HTTP_ERR_LIMIT ||
+        err == HTTP_ERR_RANGE || err == HTTP_ERR_IO)
+        return false;
+    if (err == HTTP_ERR_SIZE) return true;
+    if (status == 0) return true;
+    if (status == 408 || status == 429 || status >= 500) return true;
+    if (status == 200 || status == 206) return true;
+    return false;
+}
+
+bool http_part_path(const char *final_path, char *out, size_t out_sz) {
+    if (!final_path || !final_path[0] || !out || out_sz == 0) return false;
+    int n = snprintf(out, out_sz, "%s.part", final_path);
+    return n > 0 && (size_t)n < out_sz;
+}
+
+bool http_temp_name_is_sweepable(const char *name) {
+    if (!name) return false;
+    size_t n = strlen(name);
+    if (n > 5 && strcmp(name + n - 5, ".part") == 0) return true;
+    if (n > 4 && strcmp(name + n - 4, ".tmp") == 0) return true; // legacy temp
+    return false;
+}
+
+bool http_temp_is_stale(long long now, long long mtime, long long max_age_sec) {
+    if (max_age_sec < 0) return false;
+    if (now < mtime) return false;
+    return now - mtime > max_age_sec;
+}

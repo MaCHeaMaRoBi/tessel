@@ -1,0 +1,74 @@
+#pragma once
+
+#include <cstddef>
+
+// Pure, host-testable HTTP download policy helpers.
+
+// Hard cap for a single downloaded file (client.jar, library, asset, etc.).
+#define TESSEL_HTTP_MAX_DOWNLOAD_BYTES (256ULL * 1024ULL * 1024ULL)
+// Temp files older than this are swept on download/install start.
+#define TESSEL_HTTP_TEMP_MAX_AGE_SEC (24LL * 60LL * 60LL)
+
+// Custom negative error codes returned through http_get()'s `err` out-param.
+// Real libSceHttp errors are negative values returned by the library.
+#define HTTP_ERR_IO (-2)
+#define HTTP_ERR_POLICY (-4)
+#define HTTP_ERR_SIZE (-5)
+#define HTTP_ERR_LIMIT (-6)
+#define HTTP_ERR_RANGE (-7)
+
+// Parses an HTTPS URL into lowercase host and port (0 when omitted).
+// Rejects userinfo, non-HTTPS schemes, bracketed IPv6, malformed ports,
+// control/whitespace characters and invalid hostname characters.
+bool http_url_parse(const char *url, char *host, size_t host_sz, int *port);
+
+// Exact case-insensitive Mojang download host allowlist.
+bool http_mojang_host_allowed(const char *host);
+
+// Parses and validates a URL against the HTTPS Mojang host allowlist.
+// Rejects IPv4/IPv6 literals, userinfo and non-default ports.
+bool http_url_mojang_allowed(const char *url);
+
+// Parses `bytes <start>-<end>/<total>`. Wildcard (`/*`) totals are rejected
+// because resumable downloads must know the complete file size.
+bool http_content_range_parse(const char *value, unsigned long long *start,
+                              unsigned long long *end,
+                              unsigned long long *total);
+
+enum HttpTransferAction {
+    HTTP_TRANSFER_REJECT = 0,
+    HTTP_TRANSFER_FRESH,   // 200: truncate/create and write from offset 0
+    HTTP_TRANSFER_APPEND,  // validated 206: append at existing_size
+    HTTP_TRANSFER_RESTART, // 416: discard temp and retry without Range
+};
+
+// Decides how to handle a download response given the current .part size.
+// `expected_total` is 0 when the caller does not know the expected size.
+HttpTransferAction http_download_resume_decision(
+    unsigned long long existing_size, int status, const char *content_range,
+    unsigned long long expected_total, bool have_content_length,
+    unsigned long long content_length);
+
+// True when a single file size is within the hard download cap.
+bool http_size_within_limit(unsigned long long bytes, unsigned long long limit);
+
+// True when the caller-declared expected size is usable (non-zero, <= limit).
+bool http_download_expected_size_ok(unsigned long long expected,
+                                    unsigned long long limit);
+
+// True when the completed file matches the expected size and hard cap.
+bool http_download_complete_size_ok(unsigned long long actual,
+                                    unsigned long long expected,
+                                    unsigned long long limit);
+
+// True when a failed download's .part file should be kept for a later resume.
+bool http_failure_keeps_part(int status, int err);
+
+// Builds `<final_path>.part`; false on buffer overflow or invalid input.
+bool http_part_path(const char *final_path, char *out, size_t out_sz);
+
+// True when a directory entry name is a download temp file (.part or legacy .tmp).
+bool http_temp_name_is_sweepable(const char *name);
+
+// True when a temp file's mtime is older than max_age_sec at `now`.
+bool http_temp_is_stale(long long now, long long mtime, long long max_age_sec);

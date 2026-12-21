@@ -1,5 +1,6 @@
 #include "mc_install.h"
 #include "http.h"
+#include "http_policy.h"
 #include "log.h"
 #include "sha1.h"
 
@@ -7,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <dirent.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -401,15 +403,56 @@ static void mkdir_parents(const char *file_path) {
     mkdir(dir, 0777);
 }
 
+static void sweep_temp_dir(const char *dir, int depth) {
+    if (depth > 8) return;
+    DIR *d = opendir(dir);
+    if (!d) return;
+    struct dirent *e;
+    time_t now = time(NULL);
+    while ((e = readdir(d)) != NULL) {
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
+        char path[640];
+        int n = snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
+        if (n <= 0 || (size_t)n >= sizeof(path)) continue;
+        struct stat st;
+        if (stat(path, &st) != 0) continue;
+        if (S_ISDIR(st.st_mode)) {
+            sweep_temp_dir(path, depth + 1);
+        } else if (S_ISREG(st.st_mode) &&
+                   http_temp_name_is_sweepable(e->d_name) &&
+                   http_temp_is_stale((long long)now, (long long)st.st_mtime,
+                                      TESSEL_HTTP_TEMP_MAX_AGE_SEC)) {
+            if (unlink(path) == 0) logf("swept stale temp file %s", path);
+        }
+    }
+    closedir(d);
+}
+
+static void sweep_install_temps(void) {
+    sweep_temp_dir(MC_ROOT "/versions", 0);
+    sweep_temp_dir(MC_ROOT "/assets", 0);
+    sweep_temp_dir(MC_ROOT "/libraries", 0);
+}
+
 // Ensures path exists with the expected size and SHA-1, downloading from url
-// into path.tmp first when needed. Returns false and logs on failure.
+// into path.part first when needed. Returns false and logs on failure.
 static bool ensure_file(const char *path, const char *url, const char *sha1, long long size) {
     if (file_sha1_ok(path, sha1, size)) return true;
 
     char tmp[560];
-    int n = snprintf(tmp, sizeof(tmp), "%s.tmp", path);
-    if (n < 0 || (size_t)n >= sizeof(tmp)) {
+    if (!http_part_path(path, tmp, sizeof(tmp))) {
         logf("install path too long: %s", path);
+        return false;
+    }
+    if (!http_url_mojang_allowed(url)) {
+        logf("blocked download url");
+        unlink(tmp);
+        return false;
+    }
+    if (!http_download_expected_size_ok((unsigned long long)size,
+                                        TESSEL_HTTP_MAX_DOWNLOAD_BYTES)) {
+        logf("download size out of range: %lld", size);
+        unlink(tmp);
         return false;
     }
     mkdir_parents(tmp);
@@ -419,10 +462,12 @@ static bool ensure_file(const char *path, const char *url, const char *sha1, lon
     int rc = http_get(url, tmp, &st, &bytes, &err);
     if (rc != 0) {
         logf("download failed http=%d err=0x%08x", st, (unsigned)err);
-        unlink(tmp);
+        if (!http_failure_keeps_part(st, err)) unlink(tmp);
         return false;
     }
-    if ((long long)bytes != size) {
+    if (!http_download_complete_size_ok((unsigned long long)bytes,
+                                        (unsigned long long)size,
+                                        TESSEL_HTTP_MAX_DOWNLOAD_BYTES)) {
         logf("size mismatch: got %u expected %lld", (unsigned)bytes, size);
         unlink(tmp);
         return false;
@@ -507,6 +552,7 @@ int install_begin(const McVersion *v) {
         return -1;
     }
     snprintf(g_st.version_id, sizeof(g_st.version_id), "%s", v->id);
+    sweep_install_temps();
 
     char json_path[384];
     int jn = snprintf(json_path, sizeof(json_path), MC_ROOT "/versions/%s/%s.json",
