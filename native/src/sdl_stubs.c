@@ -459,7 +459,6 @@ SDL_Palette * SDL_GetTexturePalette(SDL_Texture *texture) { return 0; }
 SDL_PropertiesID SDL_GetTextureProperties(SDL_Texture *texture) { return 0; }
 bool SDL_GetTextureScaleMode(SDL_Texture *texture, SDL_ScaleMode *scaleMode) { return 0; }
 bool SDL_GetTextureSize(SDL_Texture *texture, float *w, float *h) { return 0; }
-Uint64 SDL_GetTicks(void) { return 0; }
 const char * SDL_GetTouchDeviceName(SDL_TouchID touchID) { return 0; }
 SDL_TouchDeviceType SDL_GetTouchDeviceType(SDL_TouchID touchID) { return 0; }
 SDL_TouchID * SDL_GetTouchDevices(int *count) { return 0; }
@@ -481,7 +480,6 @@ bool SDL_GetWindowBordersSize(SDL_Window *window, int *top, int *left, int *bott
 float SDL_GetWindowDisplayScale(SDL_Window *window) { return 0; }
 SDL_Window * SDL_GetWindowFromID(SDL_WindowID id) { return 0; }
 void * SDL_GetWindowICCProfile(SDL_Window *window, size_t *size) { return 0; }
-SDL_WindowID SDL_GetWindowID(SDL_Window *window) { return 0; }
 bool SDL_GetWindowKeyboardGrab(SDL_Window *window) { return 0; }
 bool SDL_GetWindowMaximumSize(SDL_Window *window, int *w, int *h) { return 0; }
 bool SDL_GetWindowMinimumSize(SDL_Window *window, int *w, int *h) { return 0; }
@@ -492,9 +490,7 @@ SDL_Window * SDL_GetWindowParent(SDL_Window *window) { return 0; }
 SDL_PixelFormat SDL_GetWindowPixelFormat(SDL_Window *window) { return 0; }
 SDL_ProgressState SDL_GetWindowProgressState(SDL_Window *window) { return 0; }
 float SDL_GetWindowProgressValue(SDL_Window *window) { return 0; }
-bool SDL_GetWindowRelativeMouseMode(SDL_Window *window) { return 0; }
 bool SDL_GetWindowSafeArea(SDL_Window *window, SDL_Rect *rect) { return 0; }
-bool SDL_GetWindowSize(SDL_Window *window, int *w, int *h) { return 0; }
 SDL_Surface * SDL_GetWindowSurface(SDL_Window *window) { return 0; }
 bool SDL_GetWindowSurfaceVSync(SDL_Window *window, int *vsync) { return 0; }
 const char * SDL_GetWindowTitle(SDL_Window *window) { return 0; }
@@ -509,7 +505,6 @@ bool SDL_HasAVX2(void) { return 0; }
 bool SDL_HasAVX512F(void) { return 0; }
 bool SDL_HasAltiVec(void) { return 0; }
 bool SDL_HasClipboardData(const char *mime_type) { return 0; }
-bool SDL_HasClipboardText(void) { return 0; }
 bool SDL_HasEvent(Uint32 type) { return 0; }
 bool SDL_HasEvents(Uint32 minType, Uint32 maxType) { return 0; }
 bool SDL_HasGamepad(void) { return 0; }
@@ -529,7 +524,6 @@ bool SDL_HasSSE2(void) { return 0; }
 bool SDL_HasSSE3(void) { return 0; }
 bool SDL_HasSSE41(void) { return 0; }
 bool SDL_HasSSE42(void) { return 0; }
-bool SDL_HideWindow(SDL_Window *window) { return 0; }
 SDL_IOStream * SDL_IOFromConstMem(const void *mem, size_t size) { return 0; }
 SDL_IOStream * SDL_IOFromDynamicMem(void) { return 0; }
 SDL_IOStream * SDL_IOFromFile(const char *file, const char *mode) { return 0; }

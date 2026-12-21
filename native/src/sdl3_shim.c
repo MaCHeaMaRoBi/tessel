@@ -45,7 +45,7 @@ static void load_runtime_env(void) {
     char buf[4096];
     size_t n = sceKernelRead(fd, buf, sizeof(buf) - 1);
     sceKernelClose(fd);
-    if (n <= 0 || n >= sizeof(buf)) return;
+    if (n == 0 || n >= sizeof(buf)) return;
     buf[n] = '\0';
     char *p = buf;
     while (p && *p) {
@@ -79,7 +79,7 @@ static bool diag_verbose_enabled(void) {
     char buf[512];
     size_t n = sceKernelRead(fd, buf, sizeof(buf) - 1);
     sceKernelClose(fd);
-    if (n <= 0) return false;
+    if (n == 0 || n >= sizeof(buf)) return false;
     buf[n] = '\0';
     char *line = buf;
     while (line && *line) {
@@ -154,6 +154,10 @@ static Uint64 mono_ns(void) {
 Uint64 SDL_GetTicksNS(void) {
     if (!g_start_ns) g_start_ns = mono_ns();
     return mono_ns() - g_start_ns;
+}
+
+Uint64 SDL_GetTicks(void) {
+    return SDL_GetTicksNS() / 1000000ull;
 }
 
 /* ---- memory ---- */
@@ -253,6 +257,7 @@ static SWin *g_wins[MAX_WINS];
 static Uint32 g_next_win_id = 1;
 static SWin *g_main_win;
 static SWin *g_input_win;
+static SWin *g_gl_window;
 static SDL_DisplayMode g_fs_mode;
 static bool g_has_fs_mode;
 
@@ -279,6 +284,7 @@ SDL_Window *SDL_CreateWindow(const char *title, int w, int h, SDL_WindowFlags fl
     win->alive = true;
     if (title) {
         strncpy(win->title, title, sizeof(win->title) - 1);
+        win->title[sizeof(win->title) - 1] = '\0';
     }
     int slot = -1;
     for (int i = 0; i < MAX_WINS; i++) {
@@ -302,7 +308,15 @@ void SDL_DestroyWindow(SDL_Window *window) {
     win->alive = false;
     if (g_main_win == win) g_main_win = NULL;
     if (g_input_win == win) g_input_win = NULL;
+    if (g_gl_window == win) g_gl_window = NULL;
+    for (int i = 0; i < MAX_WINS; i++) {
+        if (g_wins[i] == win) {
+            g_wins[i] = NULL;
+            break;
+        }
+    }
     slog("[sdl] DestroyWindow id=%u\n", win->id);
+    free(win);
 }
 
 SDL_PropertiesID SDL_GetWindowProperties(SDL_Window *window) { (void)window; return 0; }
@@ -350,6 +364,11 @@ float SDL_GetWindowPixelDensity(SDL_Window *window) { (void)window; return 1.0f;
 SDL_WindowFlags SDL_GetWindowFlags(SDL_Window *window) {
     SWin *win = as_win(window);
     return win ? win->flags : 0;
+}
+
+SDL_WindowID SDL_GetWindowID(SDL_Window *window) {
+    SWin *win = as_win(window);
+    return win ? win->id : 0;
 }
 
 SDL_Window *SDL_GetWindowFromEvent(const SDL_Event *event) {
@@ -414,7 +433,10 @@ bool SDL_HideWindow(SDL_Window *window) {
 bool SDL_SetWindowTitle(SDL_Window *window, const char *title) {
     SWin *win = as_win(window);
     if (!win) return false;
-    if (title) strncpy(win->title, title, sizeof(win->title) - 1);
+    if (title) {
+        strncpy(win->title, title, sizeof(win->title) - 1);
+        win->title[sizeof(win->title) - 1] = '\0';
+    }
     return true;
 }
 
@@ -596,7 +618,6 @@ static EGLSurface g_egl_surf = EGL_NO_SURFACE;
 static EGLContext g_egl_ctx = EGL_NO_CONTEXT;
 static bool g_gl_loaded;
 static int g_gl_attr[64];
-static SWin *g_gl_window;
 
 static void gl_attr_defaults(void) {
     for (int i = 0; i < 64; i++) g_gl_attr[i] = 0;
@@ -819,8 +840,55 @@ bool SDL_GL_SwapWindow(SDL_Window *window) {
 static SDL_Event g_evq[EVQ_SIZE];
 static int g_evq_head, g_evq_tail, g_evq_count;
 
+static bool is_release_event(const SDL_Event *ev) {
+    return ev->type == SDL_EVENT_KEY_UP || ev->type == SDL_EVENT_MOUSE_BUTTON_UP;
+}
+
+static bool is_droppable_motion_event(const SDL_Event *ev) {
+    return ev->type == SDL_EVENT_MOUSE_MOTION || ev->type == SDL_EVENT_MOUSE_WHEEL;
+}
+
+static void evq_remove_at(int idx) {
+    for (int i = idx; i < g_evq_count - 1; i++) {
+        int dst = (g_evq_head + i) % EVQ_SIZE;
+        int src = (g_evq_head + i + 1) % EVQ_SIZE;
+        g_evq[dst] = g_evq[src];
+    }
+    g_evq_tail = (g_evq_tail + EVQ_SIZE - 1) % EVQ_SIZE;
+    g_evq_count--;
+}
+
 static void push_event(const SDL_Event *ev) {
-    if (g_evq_count >= EVQ_SIZE) return;
+    if (g_evq_count >= EVQ_SIZE) {
+        /* Coalesce consecutive mouse motion so a full queue keeps relative
+         * deltas, and prefer dropping motion/wheel over key/button releases. */
+        if (ev->type == SDL_EVENT_MOUSE_MOTION && g_evq_count > 0) {
+            int last = (g_evq_tail + EVQ_SIZE - 1) % EVQ_SIZE;
+            if (g_evq[last].type == SDL_EVENT_MOUSE_MOTION) {
+                SDL_Event *m = &g_evq[last];
+                m->motion.xrel += ev->motion.xrel;
+                m->motion.yrel += ev->motion.yrel;
+                m->motion.x = ev->motion.x;
+                m->motion.y = ev->motion.y;
+                m->motion.state = ev->motion.state;
+                m->common.timestamp = ev->common.timestamp;
+                return;
+            }
+        }
+        int drop = -1;
+        for (int i = 0; i < g_evq_count; i++) {
+            int idx = (g_evq_head + i) % EVQ_SIZE;
+            if (is_droppable_motion_event(&g_evq[idx])) { drop = i; break; }
+        }
+        if (drop < 0 && is_release_event(ev)) {
+            for (int i = 0; i < g_evq_count; i++) {
+                int idx = (g_evq_head + i) % EVQ_SIZE;
+                if (!is_release_event(&g_evq[idx])) { drop = i; break; }
+            }
+        }
+        if (drop >= 0) evq_remove_at(drop);
+        else return;
+    }
     g_evq[g_evq_tail] = *ev;
     g_evq_tail = (g_evq_tail + 1) % EVQ_SIZE;
     g_evq_count++;
@@ -880,6 +948,20 @@ typedef struct {
 static PadControls g_ctl = {1, 0, 0, 0, 0, 1};
 static bool g_ctl_loaded;
 static bool g_sprint_toggle_on;
+/* Pad button edge trackers and repeat timers (reset when input is released
+ * so a held button cannot stay latched or miss a key press across mode/IME
+ * transitions). */
+static bool p_cross, p_circle, p_square, p_triangle, p_options;
+static bool p_up, p_down, p_left, p_right, p_l1, p_r1;
+static bool p_l3, p_r3, p_touch;
+static Uint64 l1_repeat_ns, r1_repeat_ns;
+
+static void reset_pad_edges(void) {
+    p_cross = p_circle = p_square = p_triangle = p_options = false;
+    p_up = p_down = p_left = p_right = p_l1 = p_r1 = false;
+    p_l3 = p_r3 = p_touch = false;
+    l1_repeat_ns = r1_repeat_ns = 0;
+}
 
 static char *ctl_trim(char *s) {
     while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n') s++;
@@ -905,7 +987,7 @@ static void load_pad_controls(void) {
     char buf[1024];
     size_t n = sceKernelRead(fd, buf, sizeof(buf) - 1);
     sceKernelClose(fd);
-    if (n <= 0) return;
+    if (n == 0 || n >= sizeof(buf)) return;
     buf[n] = '\0';
     char *line = buf;
     while (line && *line) {
@@ -1521,6 +1603,8 @@ static void pump_pad(void) {
     static const float dz_values[3] = {0.14f, 0.20f, 0.28f};
     int dz_i = (g_ctl.deadzone < 0 || g_ctl.deadzone > 2) ? 1 : g_ctl.deadzone;
     const float dz = dz_values[dz_i];
+    const bool triggers_neutral = g_pad.analogButtons.l2 <= 110 &&
+                                  g_pad.analogButtons.r2 <= 110;
     const Uint64 now = SDL_GetTicksNS();
     float dt = 0.016f;
     if (g_pad_last_ns) {
@@ -1540,10 +1624,11 @@ static void pump_pad(void) {
         set_mouse_button(1, false);
         set_mouse_button(2, false);
         set_mouse_button(3, false);
+        reset_pad_edges();
         g_pad_left_down = g_pad_right_down = false;
         g_sprint_toggle_on = false;
         if (g_ime_pending) {
-            bool neutral = (b == 0 &&
+            bool neutral = (b == 0 && triggers_neutral &&
                             lx >= -dz && lx <= dz && ly >= -dz && ly <= dz &&
                             rx >= -dz && rx <= dz && ry >= -dz && ry <= dz);
             if (!neutral) return;
@@ -1577,7 +1662,8 @@ static void pump_pad(void) {
         /* The button that confirmed/closed the IME panel is usually still held
          * for a frame or two; swallow input until the controller is neutral so
          * that press does not click something behind the closed panel. */
-        if (b != 0 || lx < -dz || lx > dz || ly < -dz || ly > dz ||
+        if (b != 0 || !triggers_neutral ||
+            lx < -dz || lx > dz || ly < -dz || ly > dz ||
             rx < -dz || rx > dz || ry < -dz || ry > dz)
             return;
         g_ime_needs_neutral = false;
@@ -1599,11 +1685,6 @@ static void pump_pad(void) {
     bool touch = (b & ORBIS_PAD_BUTTON_TOUCH_PAD) != 0;
     bool r2 = (b & ORBIS_PAD_BUTTON_R2) != 0 || g_pad.analogButtons.r2 > 110;
     bool l2 = (b & ORBIS_PAD_BUTTON_L2) != 0 || g_pad.analogButtons.l2 > 110;
-
-    static bool p_cross, p_circle, p_square, p_triangle, p_options;
-    static bool p_up, p_down, p_left, p_right, p_l1, p_r1;
-    static bool p_l3, p_r3, p_touch;
-    static Uint64 l1_repeat_ns, r1_repeat_ns;
 
     bool inv_btn = g_ctl.swap_face ? square : triangle;
     bool off_btn = g_ctl.swap_face ? triangle : square;
@@ -1749,6 +1830,7 @@ bool SDL_SetWindowRelativeMouseMode(SDL_Window *window, bool enabled) {
         set_mouse_button(1, false);
         set_mouse_button(2, false);
         set_mouse_button(3, false);
+        reset_pad_edges();
         g_relative_mouse = enabled;
         g_sprint_toggle_on = false;
         if (enabled) {
@@ -1759,6 +1841,11 @@ bool SDL_SetWindowRelativeMouseMode(SDL_Window *window, bool enabled) {
         sync_vk_cursor_state();
     }
     return true;
+}
+
+bool SDL_GetWindowRelativeMouseMode(SDL_Window *window) {
+    (void)window;
+    return g_relative_mouse;
 }
 
 void SDL_WarpMouseInWindow(SDL_Window *window, float x, float y) {
@@ -2002,7 +2089,7 @@ bool SDL_StartTextInput(SDL_Window *window) {
     g_text_input_active = true;
     g_ime_needs_neutral = true;
     slog("[sdl] StartTextInput\n");
-    if (!g_ime_running) {
+    if (!g_ime_running && !g_ime_pending) {
         g_ime_pending = true;
         g_ime_prefill_have = false;
         g_ime_prefill[0] = '\0';
@@ -2076,6 +2163,10 @@ char *SDL_GetClipboardText(void) {
     return out;
 }
 
+bool SDL_HasClipboardText(void) {
+    return g_clipboard != NULL && g_clipboard[0] != '\0';
+}
+
 bool SDL_SetClipboardText(const char *text) {
     if (g_ime_capture_active) {
         snprintf(g_ime_prefill, sizeof(g_ime_prefill), "%s", text ? text : "");
@@ -2111,6 +2202,30 @@ bool SDL_Init(SDL_InitFlags flags) {
 void SDL_Quit(void) {
     ime_shutdown();
     release_all_keys();
+    if (g_pad_fd >= 0) {
+        scePadClose(g_pad_fd);
+        g_pad_fd = -1;
+    }
+    g_pad_tried = false;
+    memset(&g_pad, 0, sizeof g_pad);
+    g_pad_last_ns = 0;
+    g_pad_left_down = g_pad_right_down = false;
+    reset_pad_edges();
+    g_evq_head = g_evq_tail = g_evq_count = 0;
+    g_mouse_buttons = 0;
+    g_relative_mouse = false;
+    g_text_input_active = false;
+    g_ime_pending = false;
+    g_ime_running = false;
+    g_ime_needs_neutral = false;
+    g_ime_capture_active = false;
+    g_ime_prefill_have = false;
+    g_ime_prefill[0] = '\0';
+    g_sprint_toggle_on = false;
+    g_modstate = (SDL_Keymod)0;
+    g_cursor_visible = true;
+    free(g_clipboard);
+    g_clipboard = NULL;
     slog("[sdl] SDL_Quit\n");
 }
 
