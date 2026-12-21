@@ -12,13 +12,15 @@ version is **1.08**.
 
 The `round2` branch adds relaunch, non-blocking workers, auth refresh, HTTP
 hardening, PS4 file/stat ABI helpers, fsync/negative caching and legacy log
-gating. Its test package is version **1.09** (uploaded to `/data/pkg/`, not
-merged/released). **Round-2 changes are pending PS4 hardware confirmation.**
-The earlier round-2 upload at 1.08 was never installed/replaced on the console
-(the old 1.08 app stayed active), so the 1.09 version bump was made to force a
-new install and native/runtime sync. The existing 1.08 hardware-confirmed
-status below remains the last deployed baseline. `make test` passes the
-expanded host suite.
+gating. Its test package is version **1.10** (uploaded to `/data/pkg/`, not
+merged/released). 1.09 was installed on console and 26.4.1 relaunch worked
+(`app: relaunching launcher via /app0/eboot.bin (attempt 1/3)` followed by a
+fresh `==== launcher start ====`), but 1.16.5 Exit Game exited to the home menu
+because 1.16.5 calls `System.exit(0)` inside `Minecraft.stop()` before
+`Main.main` can return; 1.10 adds a JVM shutdown hook that relaunches the
+launcher from that path too. **Round-2 changes are pending PS4 hardware
+confirmation.** The existing 1.08 hardware-confirmed status below remains the
+last deployed baseline. `make test` passes the expanded host suite.
 
 ## Tessel repository / deployment status
 
@@ -74,16 +76,20 @@ GLFW/OpenGL/STB/TinyFD relinks). The affected PRXs are staged in `assets/`
 (gitignored) and the 1.08 version stamp makes `natives_sync` copy them into
 `/data/tessel/natives/` and `/data/tessel/natives-lwjgl/3.2.2/`.
 
-## Round 2 hardening (branch `round2`; test package 1.09 uploaded, pending PS4 hardware confirmation)
+## Round 2 hardening (branch `round2`; test package 1.10 uploaded, pending PS4 hardware confirmation)
 
-Implemented, host-tested, built and uploaded as test package version **1.09**.
-**Not merged or released; not yet installed/confirmed on console.** Test
+Implemented, host-tested, built and uploaded as test package version **1.10**.
+**Not merged or released; 1.10 not yet installed/confirmed on console.** Test
 package: `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` (readback SHA-256
-`3bf70753f6cff5654de3a90095ce31a06799bf71a1f0b2ce95a778776308b33b`). The
-earlier round-2 1.08 upload (`a058...`) was not installed on the console; the
-old 1.08 app stayed active and re-synced old PRXs. The 1.09 package is built
-from the round-2 branch with the rebuilt PRXs; the remote native/runtime stamps
-are still 1.08, so the first 1.09 launch syncs the new natives and runtime.
+`8a48250fb1b5d29c9919ef1d5112724ed31c998a13aad7ffc3fd2fa510cdf7e5`). 1.09
+installed on console and confirmed 26.4.1 Exit Game relaunches into Tessel
+twice; 1.16.5 Exit Game still went to the PS4 home screen because 1.16.5's
+`Minecraft.stop()` (`djz.l()`) calls `System.exit(0)` when there is no crash
+report, so `Main.main` never returns to `jvm_runner` and no relaunch log was
+written (only `Stopping!` in the game log). 1.10 adds the shutdown-hook path
+below; the 1.09 package remains superseded. The earlier 1.08 round-2 upload was
+never installed. The 1.10 package still bundles the same rebuilt PRXs; remote
+native/runtime stamps are 1.09, so the first launch syncs version 1.10.
 
 - **Fresh-process relaunch**: `src/relaunch.{cpp,h}` replaces the sleep/exit
   path. After `jvm_run` returns (success or failure), calls
@@ -93,6 +99,19 @@ are still 1.08, so the first 1.09 launch syncs the new natives and runtime.
   shortens the post-main JVM watchdog window. Host cases in
   `tests/relaunch_test.cpp` cover retry caps, zero-return fallback and
   force-exit transitions.
+- **JVM `System.exit` shutdown-hook relaunch (1.10, pending hardware check)**:
+  `jvm_runner.cpp` defines the tiny Java `tessel.ExitHook` class via JNI
+  (`java/tessel/ExitHook.java` -> embedded bytes `src/tessel_exit_hook_class.h`,
+  checked by `tests/exit_hook_class_test.py`), registers its native `run` as a
+  shutdown hook via `Runtime.addShutdownHook` before invoking `Main.main`, and
+  logs `jvm: shutdown-hook relaunch installed`. When Minecraft calls
+  `System.exit(0)` (1.16.5), `Shutdown.exit` blocks in `runHooks` and the hook
+  waits 200 ms then calls `sceSystemServiceLoadExec("/app0/eboot.bin", NULL)`
+  (3 attempts) from the hook thread, replacing the image before `halt(0)`.
+  Expands to `app: JVM exit requested; relaunching launcher via /app0/eboot.bin`.
+  If all attempts return nonzero the hook returns and the JVM halts (home-menu
+  fallback). Host JNI DefineClass/RegisterNatives/shutdown-hook behavior was
+  validated against host JDK 25; PS4 confirmation pending.
 - **Async workers**: `src/async_job.{cpp,h}` is a single-worker joinable job
   with atomic generation/cancel, non-blocking `poll()`, cooperative
   `sleep_ms()` and `stop()` cancel+join. `main.cpp` uses it for manifest load,
@@ -299,14 +318,17 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
   process module list (Minecraft display init). Host self-check passes; hardware
   confirmation pending.
 - **Exit button crash/hang (round 2, pending hardware confirmation)**:
-  TitleScreen Exit calls `Minecraft.stop()`; after the game's shutdown closes
-  SDL/Vulkan, `Main.main` returns to `jvm_runner.cpp`. Round 2 now calls
-  `tessel_return_to_launcher_or_exit(jrc)`, which requests a fresh process via
-  `sceSystemServiceLoadExec("/app0/eboot.bin", NULL)` (3 attempts), then clean
-  `"exit"` (5 attempts), then `_exit(0)`. Host self-checks pass; PS4 hardware
-  confirmation is required. The JVM's `ClientShutdownWatchdog` can still write a
-  `Client shutdown from post-main` crash report and call `System.exit(-8)` after
-  ~15 s if relaunch/exit does not replace/terminate the process quickly enough.
+  TitleScreen Exit calls `Minecraft.stop()`; on 26.4.1/26.3 `Main.main`
+  returns to `jvm_runner.cpp`, and round 2 calls
+  `tessel_return_to_launcher_or_exit(jrc)` (fresh process via
+  `sceSystemServiceLoadExec("/app0/eboot.bin", NULL)`, 3 attempts, then clean
+  `"exit"` 5 attempts, then `_exit(0)`). 1.09 hardware-confirmed this for
+  26.4.1. 1.16.5 instead calls `System.exit(0)` inside `Minecraft.stop()`, so
+  1.10 adds the JVM shutdown-hook relaunch above (pending PS4 confirmation).
+  The JVM's `ClientShutdownWatchdog` can still write a `Client shutdown from
+  post-main` crash report and call `System.exit(-8)` after ~15 s if relaunch/
+  exit does not replace/terminate the process quickly enough; with the
+  shutdown hook installed that `System.exit(-8)` also requests relaunch.
 - **Launcher UI** should be checked on console visually; confirm all pages/states
   and whether any layout/readability tweaks are needed.
 - **Controller mapping**: Java Minecraft has no native gamepad API; current mapping
@@ -323,17 +345,21 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
   rebuild/restage). Native parser vs launcher parser edge-case parity gap
   (`enabled=` alias, last-line-wins, truthy prefix) is documented above; the
   launcher only writes `verbose_logs=0/1`.
-- **Round-2 test package 1.09 uploaded, pending hardware verification**: the
-  round-2 `.pkg` (version 1.09, SHA-256
-  `3bf70753f6cff5654de3a90095ce31a06799bf71a1f0b2ce95a778776308b33b`) is at
+- **Round-2 test package 1.10 uploaded, pending hardware verification**: the
+  round-2 `.pkg` (version 1.10, SHA-256
+  `8a48250fb1b5d29c9919ef1d5112724ed31c998a13aad7ffc3fd2fa510cdf7e5`) is at
   `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` with rebuilt/restaged
-  native PRXs (SDL3, Vulkan, GL, modern/legacy LWJGL, OpenAL, GLFW, tinyfd).
-  The earlier 1.08 round-2 upload (`a0587f...`) was not installed; the old app
-  stayed active. Install 1.09 with Debug Settings -> Game -> Package Installer,
-  then verify relaunch, async UI, auth refresh, HTTP policy/resume/temp sweep,
-  0700/0644/0600 permissions, stat ABI, fsync marker/negative cache, legacy log
-  gating and hardware-confirmed Vulkan/controls/IME behavior. Remote native and
-  runtime stamps are 1.08, so the first 1.09 launch syncs the new PRXs/runtime.
+  native PRXs (SDL3, Vulkan, GL, modern/legacy LWJGL, OpenAL, GLFW, tinyfd) and
+  the 1.16.5 shutdown-hook relaunch addendum. 1.09 was installed on console:
+  26.4.1 relaunch confirmed, 1.16.5 Exit Game fell through to the home menu
+  because of `System.exit(0)`. Install 1.10 with Debug Settings -> Game ->
+  Package Installer, then verify relaunch including 1.16.5 Exit Game, async UI,
+  auth refresh, HTTP policy/resume/temp sweep, 0700/0644/0600 permissions, stat
+  ABI, fsync marker/negative cache, legacy log gating and hardware-confirmed
+  Vulkan/controls/IME behavior. Remote native/runtime stamps are 1.09, so the
+  first 1.10 launch syncs. Look for `jvm: shutdown-hook relaunch installed`,
+  then on 1.16.5 Exit Game `app: JVM exit requested; relaunching launcher via
+  /app0/eboot.bin (attempt 1/3)` followed by `==== launcher start ====`.
 - The external `~/ps4/src/mesa-ps4` tree has local orbis/Wsi patches (including
   `src/vulkan/wsi/wsi_orbis.c`, `src/amd/common/ac_orbis_drm.c`, `src/util/xmlconfig.c`,
   etc.) separate from this repo; keep them in sync when relinking PRXs.
@@ -531,13 +557,14 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
    redesigned launcher UI on hardware; the native PRX fixes and bundled legacy
    LWJGL 3.2.2 set are hardware-confirmed.
 2. Verify redesigned launcher UI on hardware; fix any layout/readability issues.
-3. Install the uploaded round-2 test package **1.09** from `hdd:/data/pkg/`
-   and verify on PS4 console: fresh-process relaunch/Exit fallback, non-blocking
-   UI during manifest/download/install/auth, token refresh/backoff/0600 account
-   writes, HTTP allowlist/timeouts/.part resume/temp sweep, 0700 tmp dirs,
-   fsynced marker/negative cache, legacy log gating/0644 modes, and no
-   regressions in Vulkan 60 FPS/controls/IME/ATTRIBUTE=2. Confirm 26.4.1 and
-   26.3 launch past the red Mojang screen with the new Vulkan heap-report fix.
+3. Install the uploaded round-2 test package **1.10** from `hdd:/data/pkg/`
+   and verify on PS4 console: fresh-process relaunch/Exit fallback including
+   1.16.5 Exit Game (shutdown-hook relaunch), non-blocking UI during manifest/
+   download/install/auth, token refresh/backoff/0600 account writes, HTTP
+   allowlist/timeouts/.part resume/temp sweep, 0700 tmp dirs, fsynced marker/
+   negative cache, legacy log gating/0644 modes, and no regressions in Vulkan
+   60 FPS/controls/IME/ATTRIBUTE=2. Confirm 26.4.1 and 26.3 launch past the red
+   Mojang screen with the new Vulkan heap-report fix.
 5. Optionally resolve the diagnostics parser parity gap (`enabled=` alias/last
    line wins/truthy prefix) in a small source change, and verify
    `tests/native_diag_test.cpp` + `diagnostics_test.cpp` after.

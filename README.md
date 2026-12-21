@@ -37,17 +37,25 @@ Confirmed on hardware:
 
 ### Round 2 hardening (in worktree; pending PS4 hardware confirmation)
 
-These changes are implemented and host-tested. A round-2 test package **1.09**
-was built and uploaded to `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg`
-(SHA-256 `3bf70753f6cff5654de3a90095ce31a06799bf71a1f0b2ce95a778776308b33b`);
-it is **not merged or released and still needs PS4 hardware verification**. (The
-earlier 1.08 round-2 upload was not replaced/installed on console; 1.09 forces
-the new install and native/runtime sync.)
+These changes are implemented and host-tested. Round-2 test package **1.10**
+is uploaded to `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` (SHA-256
+`8a48250fb1b5d29c9919ef1d5112724ed31c998a13aad7ffc3fd2fa510cdf7e5`); it is
+**not merged or released and still needs PS4 hardware verification**. (1.09
+was installed and confirmed relaunch works for 26.4.1, but 1.16.5 below needs
+the 1.10 shutdown-hook addendum.)
 
 - **Fresh-process relaunch**: after Minecraft returns (or fails), the launcher
   requests `sceSystemServiceLoadExec("/app0/eboot.bin", NULL)` up to 3 times,
   then falls back to clean `"exit"` (up to 5 tries) and finally `_exit(0)`. A
   fresh process avoids the one-shot JVM's post-main shutdown watchdog window.
+  Some versions (1.16.5) call `System.exit(0)` inside `Minecraft.stop()`
+  instead of returning from main; 1.10 installs a JVM shutdown hook
+  (`java/tessel/ExitHook.java`, embedded class bytes in
+  `src/tessel_exit_hook_class.h`) via JNI before launching, whose native `run`
+  requests the same `sceSystemServiceLoadExec("/app0/eboot.bin", NULL)` while
+  the JVM is still in shutdown hooks. The 1.09 package returned to the home
+  screen on 1.16.5 Exit Game because it lacked this hook; 1.10 is pending
+  hardware confirmation.
 - **Non-blocking background workers**: `src/async_job.{cpp,h}` provides one
   joinable worker per job with a generation counter and cooperative
   cancellation. Manifest loading, network test, `client.jar` download, install,
@@ -211,7 +219,7 @@ Known limitations:
   `diagnostics_test.cpp`, `natives_sync_test.cpp`, `runtime_sync_test.cpp`,
   `fs_util_test.cpp`, `native_diag_test.cpp`, `loading_screen_test.cpp`,
   `relaunch_test.cpp`, `text_render_utf8_test.cpp`, `runtime_bundle_tool_test.py`,
-  plus `openal_fake.c` with `OPENAL_HOST_TEST`
+  `exit_hook_class_test.py`, plus `openal_fake.c` with `OPENAL_HOST_TEST`
 - `assets/font.ttf` — Gontserrat Regular (SIL OFL, see `assets/OFL.txt`)
 - `third_party/cJSON.*` — cJSON (MIT, see `third_party/cJSON.LICENSE`)
 - `LICENSE` — GPL-3.0-only project license
@@ -277,13 +285,14 @@ for a version that is not installed yet. During development, native PRXs can
 also be updated directly via FTP without rebuilding the launcher package.
 
 **Round-2 status:** the round-2 launcher/native changes pass `make test` and
-test package **1.09** was built and uploaded to
+test package **1.10** is uploaded to
 `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` (SHA-256
-`3bf70753f6cff5654de3a90095ce31a06799bf71a1f0b2ce95a778776308b33b`), with the
+`8a48250fb1b5d29c9919ef1d5112724ed31c998a13aad7ffc3fd2fa510cdf7e5`), with the
 affected legacy-log-gating PRXs rebuilt/relinked and restaged under `assets/`.
-It is not merged or released; PS4 hardware confirmation is pending. The
-previously committed 26.3 low-memory JVM flags are included, while the
-preferred-Vulkan option change still awaits hardware confirmation.
+It is not merged or released; 1.09 hardware-confirmed relaunch for 26.4.1, and
+1.10 now adds the 1.16.5 `System.exit(0)` shutdown-hook path (pending hardware
+confirmation). The previously committed 26.3 low-memory JVM flags are included,
+while the preferred-Vulkan option change still awaits hardware confirmation.
 
 ## Runtime data on the console
 
