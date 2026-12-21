@@ -266,6 +266,14 @@ bool mc_classpath_build_version(const char *libs_dir, const char *version_json_p
     std::vector<std::string> seen;
     seen.reserve((size_t)nlibs);
     for (int i = 0; i < nlibs; i++) {
+        // LWJGL 3.3+ version JSONs list per-platform native jars as separate
+        // libraries. Never put those jars on the classpath: LWJGL's
+        // Library.loadSystem prefers an embedded native resource and would
+        // extract the Linux ELF from the jar instead of loading our PS4 PRX
+        // from org.lwjgl.librarypath (failing with sceKernelLoadStartModule).
+        const char *base = strrchr(libs[i].path, '/');
+        base = base ? base + 1 : libs[i].path;
+        if (is_native_jar(base)) continue;
         std::string full = std::string(libs_dir) + "/" + libs[i].path;
         bool dup = false;
         for (size_t j = 0; j < seen.size(); j++) {

@@ -185,6 +185,8 @@ int main(void) {
         write_file((vlibs + "/a/a.jar").c_str(), "x");
         write_file((vlibs + "/sub/b.jar").c_str(), "x");
         write_file((vlibs + "/other/old.jar").c_str(), "x");
+        mkdir_p((vlibs + "/a").c_str());
+        write_file((vlibs + "/a/a-3.3.1-natives-linux.jar").c_str(), "x");
         std::string vclient = vdir + "/client.jar";
         write_file(vclient.c_str(), "x");
         FILE *jf = fopen((vdir + "/version.json").c_str(), "wb");
@@ -194,14 +196,16 @@ int main(void) {
             "\"libraries\":["
             "{\"downloads\":{\"artifact\":{\"path\":\"sub/b.jar\",\"url\":\"https://x/b\",\"sha1\":\"%s\",\"size\":1}}},"
             "{\"rules\":[{\"action\":\"allow\",\"os\":{\"name\":\"windows\"}}],\"downloads\":{\"artifact\":{\"path\":\"a/a.jar\",\"url\":\"https://x/a\",\"sha1\":\"%s\",\"size\":1}}},"
+            "{\"downloads\":{\"artifact\":{\"path\":\"a/a-3.3.1-natives-linux.jar\",\"url\":\"https://x/n\",\"sha1\":\"%s\",\"size\":1}}},"
             "{\"downloads\":{\"artifact\":{\"path\":\"a/a.jar\",\"url\":\"https://x/a\",\"sha1\":\"%s\",\"size\":1}}}"
-            "]}", sha, sha, sha, sha);
+            "]}", sha, sha, sha, sha, sha);
         fclose(jf);
         assert(mc_classpath_build_version(vlibs.c_str(), (vdir + "/version.json").c_str(),
                                           vclient.c_str(), &cp, err, sizeof(err)));
         std::string vexpect = vlibs + "/sub/b.jar:" + vlibs + "/a/a.jar:" + vclient;
         assert(cp == vexpect);
         assert(cp.find("old.jar") == std::string::npos);
+        assert(cp.find("-natives-") == std::string::npos);
 
         assert(!mc_classpath_build_version(vlibs.c_str(), (vdir + "/missing.json").c_str(),
                                            vclient.c_str(), &cp, err, sizeof(err)));

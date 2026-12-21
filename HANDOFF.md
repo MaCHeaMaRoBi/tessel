@@ -533,7 +533,10 @@ package hash**. v1.11 remains the latest released, hardware-confirmed package.
   open the crash report, or increment `play_count`. `mc_download.cpp` refuses
   unsupported/missing-native versions after caching version JSON and before
   downloading `client.jar` (returns `MC_DOWNLOAD_UNSUPPORTED`/
-  `MC_DOWNLOAD_MISSING_NATIVES`). `mc_launch.cpp` applies
+  `MC_DOWNLOAD_MISSING_NATIVES`). Version-aware classpath construction omits
+  LWJGL per-platform `*-natives-*.jar` entries so LWJGL 3.3+ loads the PS4 PRX
+  from `org.lwjgl.librarypath` instead of extracting a Linux ELF into
+  `/data/tessel/tmp/lwjgl` (found by 1.20.1 testing). `mc_launch.cpp` applies
   `preferredGraphicsBackend:"opengl"` for experimental GLFW plans and keeps
   `"vulkan"` for modern SDL/legacy 3.2.2. `natives_sync.cpp` maps each set to
   its destination directory; experimental sets are additive optional (skipped
