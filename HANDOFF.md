@@ -6,18 +6,18 @@ code/binaries, no DRM or ownership bypasses, no kernel work; game files only fro
 Mojang official servers.
 
 `main` is the active branch (the old `native-vulkan` branch was removed). The
-`version-compat` and round-3 Fabric work are integrated into `main`; `main`'s
-current launcher/package version is **1.10** (round-3 test package: host-tested,
-PS4 hardware confirmation pending, not yet uploaded/released). The last released
-and hardware-confirmed package is **v1.09**.
+`version-compat` work and released round-2 hardening are on `main`. The current launcher/package version is **1.10** (round-3 test package on branch
+`round3`: uploaded to `/data/pkg/`, host-tested, PS4 hardware confirmation
+pending; not merged/pushed/released). The last released and hardware-confirmed
+package is **v1.09**.
 
-The round-2 hardening (relaunch, non-blocking workers, auth refresh, HTTP
-hardening, PS4 file/stat ABI helpers, fsync/negative caching, legacy log gating
-and the 1.16.5 JVM shutdown-hook relaunch) is merged into `main` and released as
-**v1.09**, hardware-confirmed on PS4. Round 3 (Fabric profiles, per-profile
-RAM/JVM/rename/delete + screenshot viewer, background SHA-1 install integrity,
-native TLS/contract/diagnostics parity, OpenAL 3D/API fixes, CI/version tooling)
-is merged into `main` at **1.10** and host-tested; `make test` (including
+Round 2 (relaunch, non-blocking workers, auth refresh, HTTP hardening, PS4
+file/stat ABI helpers, fsync/negative caching, legacy log gating and the 1.16.5
+JVM shutdown-hook relaunch) is merged into `main` and released as **v1.09**,
+hardware-confirmed on PS4. Round 3 (Fabric profiles, per-profile RAM/JVM/
+rename/delete + screenshot viewer, background SHA-1 install integrity, native
+TLS/contract/diagnostics parity, OpenAL 3D/API fixes, CI/version tooling) is on
+branch `round3` at **1.10** and host-tested; `make test` (including
 `tools/check_version.py` for 1.10) passes.
 
 ## Tessel repository / deployment status
@@ -229,12 +229,13 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
 
 ## Round 3 (1.10 test package, host-tested; PS4 hardware confirmation pending)
 
-Implemented and merged into `main` at launcher/package version **1.10**. The
-1.10 test package is host-tested with `make test` only in this worktree; it has
-**not** been uploaded to the PS4 or hardware-confirmed, and the coordinator
-records the package SHA-256 after upload. All round-3 source logic is frozen
-from the feature commits; do not treat any item below as hardware-confirmed
-until the user verifies it on the console.
+Implemented on branch `round3` at launcher/package version **1.10**. The 1.10
+test package is uploaded to `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg`
+with SHA-256 `9cf82da0279ce74fe6152aa3ee7cbf5dd97f2f5254df56741db3e25ee5f65a13`
+and bundles the rebuilt round-3 native PRXs from `assets/`. It has **not** been
+hardware-confirmed on PS4 and is not merged/pushed/released. All round-3 source
+logic is frozen from the feature commits; do not treat any item below as
+hardware-confirmed until the user verifies it on the console.
 
 - **Fabric profile install**: `src/fabric_codec.{cpp,h}` (host-testable) parses
   Fabric Meta `/v2/versions/loader/<mc>` (stable loader preference), loader
@@ -300,8 +301,8 @@ until the user verifies it on the console.
   `verbose_logs`/`enabled` keys, trimmed key/value, exact case-insensitive
   `1/on/true/yes`, last recognized line wins, 255-byte `fgets` chunking.
   `tests/native_diag_test.cpp` + `tests/diagnostics_test.cpp` cover parity and
-  launcher-saved files. Rebuilt PRXs must be staged in `assets/` for 1.10 (not
-  modified in this worktree); hardware confirmation pending.
+  launcher-saved files. Rebuilt PRXs are staged in `assets/` and bundled in the
+  1.10 test package; hardware confirmation pending.
 - **OpenAL 3D/API fixes**: `native/src/openal_fake.c` adds stereo panning for
   mono spatialized sources (center unity; `AL_NONE`/relative/stereo unchanged),
   cone attenuation (`AL_DIRECTION`, `AL_CONE_INNER_ANGLE`, `AL_CONE_OUTER_ANGLE`,
@@ -431,14 +432,16 @@ until the user verifies it on the console.
   parser parity gap (`enabled=` alias, last-line-wins, truthy prefix) is fixed
   in source and covered by `tests/native_diag_test.cpp`; rebuilt 1.10 PRXs still
   need staging and PS4 confirmation.
-- **1.10 test package (pending)**: version 1.10 in Makefile/tests/docs;
-  host-tested, not uploaded/released/hardware-confirmed. Needs the
-  rebuilt round-3 PRXs (TLS/contract/diagnostics + OpenAL 3D/API) staged in
-  `assets/` before packaging; package SHA-256 will be recorded after upload.
-  Hardware checks pending: Fabric install/launch with user mods, per-profile
-  RAM/JVM options, rename/delete/tombstone/game-folder moves, screenshot list/
-  preview/fullscreen, background SHA-1 pass/tamper repair/legacy migration,
-  diagnostics parity, OpenAL 3D panning/cone/API behavior.
+- **1.10 test package (uploaded, hardware confirmation pending)**: version 1.10
+  in Makefile/tests/docs; uploaded to `/data/pkg/` with SHA-256
+  `9cf82da0279ce74fe6152aa3ee7cbf5dd97f2f5254df56741db3e25ee5f65a13`; bundles
+  the rebuilt round-3 PRXs (TLS/contract/diagnostics + OpenAL 3D/API and the
+  rest of the rebuild set) in `assets/`; host-tested, not merged/pushed/
+  released/hardware-confirmed. Hardware checks pending: Fabric install/launch
+  with user mods, per-profile RAM/JVM options, rename/delete/tombstone/game-
+  folder moves, screenshot list/preview/fullscreen, background SHA-1 pass/
+  tamper repair/legacy migration, diagnostics parity, OpenAL 3D panning/cone/
+  API behavior.
 - **1.09 release package (historical)**: version 1.09, SHA-256
   `abd3bf2916b6a82387f9bae8dccda4f2a9f515c7302d100255c065d9a4a034ba`, at
   `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` and attached to GitHub
@@ -678,13 +681,11 @@ until the user verifies it on the console.
 
 ## Next steps
 
-1. Stage rebuilt round-3 native PRXs in `assets/` (TLS slot recycling/
-   constructor, contract musl offset/no behavior change, diagnostics parity,
-   OpenAL 3D/API fixes), build the 1.10 test package, upload it to `/data/pkg/`
-   and record its SHA-256 (coordinator); the 1.09 release remains the last
+1. Install/hardware-confirm the uploaded 1.10 test package on PS4 (SHA-256
+   `9cf82da0279ce74fe6152aa3ee7cbf5dd97f2f5254df56741db3e25ee5f65a13`), then
+   merge `round3` and release; the 1.09 release remains the last
    hardware-confirmed package.
-2. Hardware-confirm the 1.10 test package on PS4 before marking round 3
-   released: Fabric install from official servers + launch with a user mod in
+2. Verify the 1.10 test package on PS4 before marking round 3 released: Fabric install from official servers + launch with a user mod in
    the profile `mods/` folder; per-profile RAM cycle/extra JVM options/rename
    game-folder move/delete tombstone/last-profile guard; screenshot list/
    preview/fullscreen switching; background SHA-1 pass, tamper detection/next-

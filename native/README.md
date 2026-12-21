@@ -16,8 +16,8 @@ in `assets/`. For 1.09 (historical) the affected PRXs were rebuilt from the
 fixed native sources and restaged here (SDL3, Vulkan, LWJGL modern + legacy set,
 GL, OpenAL, and JNA). The round-3 native changes below require rebuilt/relinked
 PRXs staged in `assets/` for package version **1.10** (test package; PS4
-hardware confirmation pending); no PRX binaries/assets were modified in this
-docs/tests change.
+hardware confirmation pending) and bundled in the test package; no PRX
+binaries/assets are tracked in git.
 
 ## Source files
 
@@ -244,14 +244,15 @@ changes.
   (`clang -DOPENAL_HOST_TEST native/src/openal_fake.c -lm`) self-checks
   resampling, queue/processed/unqueue, deferred delete, attenuation, panning,
   listener rotation, stereo bypass, cone, API getters and error state.
-- **Rebuild requirement**: all PRXs linked from `orbis_tls.c`,
-  `orbis_contract.c` or `tessel_diag.h` (SDL3, Vulkan, GL, GLFW, modern/legacy
-  LWJGL, OpenAL, tinyfd, dyncall and any PRX using the shared TLS/contract
-  objects) must be rebuilt with the round-3 sources and staged in `assets/`
-  before packaging 1.10; `libopenal.so` also needs rebuilding for 3D/API fixes.
-  Do not ship a 1.10 package with stale 1.09 PRXs. Hardware confirmation on
-  PS4 is pending (diagnostics parity, thread-heavy crashes/recycling, audio
-  panning/cone).
+- **Rebuild requirement**: the round-3 rebuilt PRXs linked from `orbis_tls.c`,
+  `orbis_contract.c`, `tessel_diag.h` and `openal_fake.c` (SDL3, Vulkan, GL,
+  GLFW, modern/legacy LWJGL core, OpenAL, tinyfd, freetype, shaderc,
+  spirv-cross, JNA, opengl/stb modern shims) are staged in `assets/` and
+  bundled in the 1.10 test package. `liblwjgl_vma.so` and the legacy
+  opengl/stb shims were left at their prior binaries (no changed source is
+  compiled into them); 26.4.1/1.16.5 play paths use the rebuilt core PRXs.
+  Hardware confirmation on PS4 is pending (diagnostics parity, thread-heavy
+  crashes/recycling, audio panning/cone).
 
 ## File/stat ABI, temp and logging notes
 

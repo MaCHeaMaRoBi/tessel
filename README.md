@@ -95,9 +95,11 @@ hardware-confirmed on PS4:
 
 ### Round 3 (1.10 test package, host-tested; PS4 hardware confirmation pending)
 
-These changes are implemented and covered by `make test`, but the **1.10** test
-package has not been uploaded or hardware-confirmed on PS4 yet. Confirm them on
-the console before treating them as released.
+These changes are implemented and covered by `make test`. The **1.10** test
+package is uploaded to `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg`
+(SHA-256 `9cf82da0279ce74fe6152aa3ee7cbf5dd97f2f5254df56741db3e25ee5f65a13`) and
+has not yet been hardware-confirmed on PS4. Confirm it on the console before
+treating it as released.
 
 - **Fabric profile install**: **Settings → Install Fabric** downloads the Fabric
   Loader list and profile JSON for the active Minecraft version from official
@@ -146,8 +148,8 @@ the console before treating them as released.
   `libc.a` when present. `native/src/tessel_diag.h` now matches the launcher
   parser (`verbose_logs`/`enabled` aliases, trimmed keys/values, exact
   case-insensitive `1/on/true/yes`, last line wins, 255-byte `fgets` chunking
-  within the 511-byte read window). The rebuilt PRXs must be staged for the 1.10
-  package; PS4 confirmation is pending.
+  within the 511-byte read window). The rebuilt PRXs are staged in `assets/`
+  and bundled in the 1.10 test package; PS4 confirmation is pending.
 - **OpenAL 3D and API fixes**: `native/src/openal_fake.c` adds stereo panning for
   mono spatialized sources (center unity; unpositioned/`AL_NONE`/stereo buffers
   unchanged), cone attenuation (`AL_DIRECTION`, `AL_CONE_INNER/OUTER_ANGLE`,
@@ -189,7 +191,7 @@ Known limitations:
   `gl.log`) is off by default; enable **Settings → Diagnostic logging** when
   troubleshooting (saved to `/data/tessel/diagnostics.cfg`). The legacy
   `glfw.log`/`dlopen.log`/`openal.log`/`jit.log` paths use the same gate in the
-  rebuilt 1.10 PRXs (rebuild pending in this tree; see Round 3).
+  rebuilt 1.10 PRXs bundled in the test package (see Round 3).
 
 ## Layout
 
@@ -388,10 +390,13 @@ folder. During development, native PRXs can also be updated directly via FTP
 without rebuilding the launcher package.
 
 **1.10 test package:** the round-3 launcher changes pass the host suite and
-`make check-version`; this package is **not yet uploaded or hardware-confirmed
-on PS4** (package SHA-256 will be recorded by the coordinator after upload). It requires the round-3 rebuilt native PRXs to be staged in
-`assets/` (TLS/contract diagnostics, OpenAL 3D) and carries the Fabric/profile/
-screenshot/background-SHA-1 features listed under Round 3.
+`make check-version`; the package is uploaded to
+`/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
+`9cf82da0279ce74fe6152aa3ee7cbf5dd97f2f5254df56741db3e25ee5f65a13` and bundles
+the rebuilt native PRXs from `assets/` (TLS/contract/diagnostics, OpenAL 3D,
+and the rest of the round-3 rebuild set). It is **not yet hardware-confirmed on
+PS4** and is not merged/released; it carries the Fabric/profile/screenshot/
+background-SHA-1 features listed under Round 3.
 
 **1.09 release (historical):** the round-2 launcher/native changes pass `make test` and are
 released as **v1.09**. The release package is
@@ -573,9 +578,10 @@ and `THIRD_PARTY_NOTICES.md`.
 `main` is the active branch. It contains the native RenderPearl Vulkan stack,
 the merged `version-compat` legacy LWJGL 3.2.2 support, the loading screen
 work, the round-2 hardening released as v1.09 (relaunch, async workers, auth
-refresh, HTTP policy, file/stat ABI and log gating), and the round-3 work in
-launcher/package version **1.10** (test package; PS4 hardware confirmation
-pending): Fabric profiles, per-profile RAM/JVM/rename/delete and screenshot
-viewer, background SHA-1 integrity, native TLS/contract/diagnostics and OpenAL
-3D fixes, plus CI/version tooling. `main` remains at **1.10** until the test
-package is hardware-confirmed and released.
+refresh, HTTP policy, file/stat ABI and log gating), and the round-3 work on
+branch `round3` in launcher/package version **1.10** (uploaded test package;
+PS4 hardware confirmation pending): Fabric profiles, per-profile RAM/JVM/
+rename/delete and screenshot viewer, background SHA-1 integrity, native
+TLS/contract/diagnostics and OpenAL 3D fixes, plus CI/version tooling. `main`
+remains at **1.09** until the 1.10 test package is hardware-confirmed, merged
+and released.
