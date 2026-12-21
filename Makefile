@@ -44,6 +44,7 @@ OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/http_p
               $(INTDIR)/runtime_sync.o $(INTDIR)/fabric_codec.o $(INTDIR)/fabric.o \
               $(INTDIR)/fabric_api.o \
               $(INTDIR)/screenshots.o $(INTDIR)/screenshot_image.o \
+              $(INTDIR)/resource_packs.o \
               $(INTDIR)/jvm_runner.o $(INTDIR)/mc_launch.o \
               $(INTDIR)/loading_screen.o $(INTDIR)/scene2d_dtor.o $(INTDIR)/relaunch.o
 NATIVE_NAMES := libSDL3.so libvulkan.so.1 liblwjgl.so liblwjgl_vma.so \
@@ -68,7 +69,7 @@ prepare:
 sce_sys/icon0.png: assets/icon0.png | prepare
 	cp $< $@
 
-$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h | prepare
+$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/loading_screen.o: src/loading_screen.cpp src/loading_screen.h src/log.h Makefile | prepare
@@ -87,6 +88,9 @@ $(INTDIR)/screenshots.o: src/screenshots.cpp src/screenshots.h src/fs_util.h Mak
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/screenshot_image.o: src/screenshot_image.cpp src/screenshot_image.h src/screenshots.h src/fs_util.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/resource_packs.o: src/resource_packs.cpp src/resource_packs.h src/fs_util.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/diagnostics.o: src/diagnostics.cpp src/diagnostics.h Makefile | prepare
@@ -185,6 +189,9 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_screenshots \
 		tests/screenshots_test.cpp src/screenshots.cpp
 	./$(INTDIR)/test_screenshots
+	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_resource_packs \
+		tests/resource_packs_test.cpp src/resource_packs.cpp $(INTDIR)/cJSON_host.o
+	./$(INTDIR)/test_resource_packs
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_profiles \
 		tests/profiles_test.cpp src/profiles.cpp src/fabric_codec.cpp src/mc_install.cpp src/async_job.cpp \
 		src/mc_version.cpp src/http_policy.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o

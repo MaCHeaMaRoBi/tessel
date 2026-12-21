@@ -24,6 +24,7 @@
 #include "fabric.h"
 #include "fabric_api.h"
 #include "screenshots.h"
+#include "resource_packs.h"
 
 #ifndef TESSEL_VERSION
 #define TESSEL_VERSION "1.10"
@@ -37,7 +38,7 @@ enum Page {
     P_HOME, P_ACCOUNTS, P_VERSIONS, P_PROFILES, P_PROFILE_DETAIL,
     P_PROFILE_DELETE, P_PROFILE_FABRIC_API, P_SCREENSHOTS, P_SCREENSHOT_VIEW,
     P_SETTINGS, P_CONTROLS, P_SETTINGS_BACKUP, P_SETTINGS_IMPORT_CONFIRM,
-    P_COUNT
+    P_RESOURCE_PACKS, P_COUNT
 };
 
 enum Action {
@@ -48,7 +49,7 @@ enum Action {
     A_PROFILE_RENAME, A_PROFILE_DELETE, A_PROFILE_SCREENSHOTS,
     A_PROFILE_INSTALL_FABRIC_API, A_DELETE_CONFIRM, A_FABRIC_API_CONFIRM,
     A_SCREENSHOT_VIEW, A_OPEN_SETTINGS_BACKUP, A_EXPORT_SETTINGS,
-    A_IMPORT_SETTINGS, A_IMPORT_CONFIRM
+    A_IMPORT_SETTINGS, A_IMPORT_CONFIRM, A_PROFILE_RESOURCE_PACKS
 };
 
 static const char BUG_REPORT_URL[] =
@@ -83,6 +84,7 @@ static const Item PROFILE_DETAIL_ITEMS[] = {
     {"Delete profile", A_PROFILE_DELETE},
     {"Screenshots", A_PROFILE_SCREENSHOTS},
     {"Install Fabric API", A_PROFILE_INSTALL_FABRIC_API},
+    {"Resource packs", A_PROFILE_RESOURCE_PACKS},
     {"Back", A_BACK},
 };
 static const Item PROFILE_DELETE_ITEMS[] = {
@@ -94,6 +96,9 @@ static const Item PROFILE_FABRIC_API_ITEMS[] = {
     {"Cancel", A_BACK},
 };
 static const Item SCREENSHOT_ITEMS[] = {
+    {"Back", A_BACK},
+};
+static const Item RESOURCE_PACK_ITEMS[] = {
     {"Back", A_BACK},
 };
 static const Item SETTING_ITEMS[] = {
@@ -128,13 +133,13 @@ static const Item *PAGE_ITEMS[P_COUNT] = {
     HOME_ITEMS, ACCOUNT_ITEMS, VERSION_ITEMS, PROFILE_ITEMS,
     PROFILE_DETAIL_ITEMS, PROFILE_DELETE_ITEMS, PROFILE_FABRIC_API_ITEMS,
     SCREENSHOT_ITEMS, SCREENSHOT_ITEMS, SETTING_ITEMS, CONTROL_ITEMS,
-    SETTINGS_BACKUP_ITEMS, SETTINGS_IMPORT_CONFIRM_ITEMS
+    SETTINGS_BACKUP_ITEMS, SETTINGS_IMPORT_CONFIRM_ITEMS, RESOURCE_PACK_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 8, 2, 2, 1, 1, 7, 7, 3, 2};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 9, 2, 2, 1, 1, 7, 7, 3, 2, 1};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
     "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls",
-    "Back up settings", "Import settings"
+    "Back up settings", "Import settings", "Resource packs"
 };
 
 struct UiModel {
@@ -153,9 +158,10 @@ struct UiModel {
     const DiagnosticsSettings *diagnostics;
     const FabricStatus *fabric;
     const FabricApiStatus *fabric_api;
-    // Selected profile for detail/delete/screenshots pages and screenshot
-    // viewer state (image pointer is owned by main.cpp).
+    // Selected profile for detail/delete/screenshots/resource-pack pages and
+    // screenshot viewer state (image pointer is owned by main.cpp).
     int profile_index;
+    const ResourcePackList *resource_packs;
     const ScreenshotList *screenshots;
     int screenshot_index;
     const char *screenshot_name;
@@ -759,6 +765,7 @@ private:
         case A_PROFILE_DELETE: return IC_BACK;
         case A_PROFILE_SCREENSHOTS: return IC_LAYERS;
         case A_PROFILE_INSTALL_FABRIC_API: return IC_LAYERS;
+        case A_PROFILE_RESOURCE_PACKS: return IC_LAYERS;
         case A_DELETE_CONFIRM: return IC_BACK;
         case A_FABRIC_API_CONFIRM: return IC_LAYERS;
         case A_SCREENSHOT_VIEW: return IC_PLAY;
@@ -1031,7 +1038,8 @@ private:
                                      ? &m.profiles->items[m.profile_index] : NULL;
         int count = PAGE_NITEMS[P_PROFILE_DETAIL];
         int y0 = 292, rh = 76, gap = 10;
-        if (count > 7) { rh = 66; gap = 8; }
+        if (count > 8) { rh = 56; gap = 4; }
+        else if (count > 7) { rh = 66; gap = 8; }
         for (int i = 0; i < count; i++) {
             char dyn[200];
             const char *lbl = PAGE_DETAIL_LABEL(i, p, dyn, sizeof(dyn));
@@ -1103,6 +1111,71 @@ private:
         text(info, LEFT_X + 4, 906, 18, dim());
     }
 
+    void draw_resource_pack_list(const UiModel &m) {
+        int pc = m.resource_packs ? m.resource_packs->count : 0;
+        if (pc < 0) pc = 0;
+        if (pc > MAX_RESOURCE_PACKS) pc = MAX_RESOURCE_PACKS;
+        int count = pc + 1;
+        int visible = visible_version_rows();
+        int first = 0;
+        if (count > visible) {
+            first = m.sel - visible / 2;
+            if (first < 0) first = 0;
+            if (first > count - visible) first = count - visible;
+        }
+        int y0 = 284, rh = 76, gap = 10;
+        for (int r = 0; r < visible && first + r < count; r++) {
+            int i = first + r;
+            int y = y0 + r * (rh + gap);
+            bool selected = (i == m.sel);
+            row_surface(LEFT_X, y, LIST_W, rh, selected);
+            int cy = y + rh / 2;
+            if (i < pc) {
+                const ResourcePackEntry &e = m.resource_packs->items[i];
+                icon(IC_LAYERS, LEFT_X + 26, cy - 14, 28,
+                     selected ? text() : c(150, 174, 212));
+                int bw = 62, bx = LEFT_X + LIST_W - 22 - bw;
+                text_fit_vc(e.name, LEFT_X + 26 + 28 + 20, cy, 21,
+                            selected ? text() : text_soft(),
+                            LIST_W - 26 - 28 - 20 - 18 - bw - 12);
+                round_rect(bx, cy - 14, bw, 28, 14,
+                           e.enabled ? (selected ? c(5, 76, 162) : c(17, 49, 37))
+                                     : (selected ? c(24, 42, 72) : c(24, 34, 52)));
+                stroke_round_rect(bx, cy - 14, bw, 28, 14, 1,
+                                  e.enabled
+                                      ? (selected ? c(122, 190, 255) : c(30, 86, 62))
+                                      : c(46, 62, 92));
+                text_center(e.enabled ? "ON" : "OFF", bx + bw / 2,
+                            baseline_vc(cy, 12), 12,
+                            e.enabled ? (selected ? c(232, 244, 255) : c(118, 236, 170))
+                                      : dim());
+            } else {
+                icon(IC_BACK, LEFT_X + 26, cy - 14, 28,
+                     selected ? text() : c(150, 174, 212));
+                text_vc("Back", LEFT_X + 26 + 28 + 20, cy, 24,
+                        selected ? text() : text_soft());
+            }
+        }
+        if (count > visible) {
+            int track_x = LEFT_X + LIST_W + 12;
+            int track_y = y0;
+            int track_h = visible * rh + (visible - 1) * gap;
+            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            int thumb_h = track_h * visible / count;
+            if (thumb_h < 52) thumb_h = 52;
+            int range = count - visible;
+            int thumb_y = track_y + (range > 0 ? (track_h - thumb_h) * first / range : 0);
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+        }
+        int enabled = 0;
+        for (int i = 0; i < pc; i++)
+            if (m.resource_packs->items[i].enabled) enabled++;
+        char info[128];
+        snprintf(info, sizeof(info), "%d resource pack%s - %d enabled", pc,
+                 pc == 1 ? "" : "s", enabled);
+        text_fit(info, LEFT_X + 4, 906, 18, dim(), LIST_W);
+    }
+
     void draw_left_column(const UiModel &m) {
         text(PAGE_TITLE[m.page], LEFT_X, 212, 46, text());
 
@@ -1137,6 +1210,8 @@ private:
             snprintf(sub, sizeof(sub), "Export or import launcher settings.");
         } else if (m.page == P_SETTINGS_IMPORT_CONFIRM) {
             snprintf(sub, sizeof(sub), "Confirm settings import.");
+        } else if (m.page == P_RESOURCE_PACKS) {
+            snprintf(sub, sizeof(sub), "Enable or disable local resource packs.");
         } else snprintf(sub, sizeof(sub), "Network and launcher information.");
         text_fit(sub, LEFT_X, 252, 20, dim(), LEFT_W);
 
@@ -1154,6 +1229,10 @@ private:
         }
         if (m.page == P_SCREENSHOTS) {
             draw_screenshot_list(m);
+            return;
+        }
+        if (m.page == P_RESOURCE_PACKS) {
+            draw_resource_pack_list(m);
             return;
         }
         if (m.page == P_SCREENSHOT_VIEW) return;
@@ -1987,7 +2066,8 @@ private:
         else if (m.sel == 4) hint = "Cross  Delete profile (asks to confirm)";
         else if (m.sel == 5) hint = "Cross  Open screenshots";
         else if (m.sel == 6) hint = "Cross  Install Fabric API (asks to confirm)";
-        else if (m.sel == 7) hint = "Cross  Back to profiles";
+        else if (m.sel == 7) hint = "Cross  Open resource packs";
+        else if (m.sel == 8) hint = "Cross  Back to profiles";
         glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
         text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
     }
@@ -2056,6 +2136,94 @@ private:
                                       : "Cross  Cancel";
         glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
         text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
+    }
+
+    void draw_resource_packs(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const ResourcePackList *rl = m.resource_packs;
+        int pc = rl ? rl->count : 0;
+        if (pc < 0) pc = 0;
+        if (pc > MAX_RESOURCE_PACKS) pc = MAX_RESOURCE_PACKS;
+
+        char gd[256];
+        const LaunchProfile *p = m.profiles && m.profile_index >= 0 &&
+                                 m.profile_index < m.profiles->count
+                                     ? &m.profiles->items[m.profile_index] : NULL;
+        if (!p || !profiles_game_dir(p, gd, sizeof(gd)))
+            snprintf(gd, sizeof(gd), "/data/tessel/game");
+        char dir[360];
+        snprintf(dir, sizeof(dir), "%s/resourcepacks", gd);
+
+        if (pc == 0) {
+            text("Resource packs", ix, PANEL_Y + 96, 42, text());
+            text("No local resource packs found for this profile.", ix,
+                 PANEL_Y + 176, 26, text());
+            text("Place pack folders (with pack.mcmeta) or .zip files here:", ix,
+                 PANEL_Y + 236, 21, dim());
+            panel(ix, PANEL_Y + 274, 1000, 72, 16, c(12, 24, 44), c(38, 62, 104), 1);
+            text_fit(dir, ix + 26, PANEL_Y + 318, 22, text_soft(), 948);
+            text("Tessel does not download or bundle resource packs.", ix,
+                 PANEL_Y + 394, 20, dim());
+            glyph_circle(ix + 15, PANEL_Y + 464, 15, red());
+            text_vc("Circle  Back to profile", ix + 42, PANEL_Y + 464, 21,
+                    c(126, 188, 255));
+            return;
+        }
+        if (m.sel < 0 || m.sel >= pc) {
+            text("Resource packs", ix, PANEL_Y + 96, 42, text());
+            char line[160];
+            int enabled = 0;
+            for (int i = 0; i < pc; i++)
+                if (rl->items[i].enabled) enabled++;
+            snprintf(line, sizeof(line), "%d resource pack%s (%d enabled).", pc,
+                     pc == 1 ? "" : "s", enabled);
+            text(line, ix, PANEL_Y + 176, 26, text());
+            text("Choose a pack on the left and press Cross to enable or disable it.",
+                 ix, PANEL_Y + 240, 21, dim());
+            panel(ix, PANEL_Y + 286, 1000, 72, 16, c(12, 24, 44), c(38, 62, 104), 1);
+            text_fit(dir, ix + 26, PANEL_Y + 330, 22, text_soft(), 948);
+            text("Changes are saved to this profile's options.txt.", ix,
+                 PANEL_Y + 406, 20, dim());
+            glyph_cross(ix + 15, PANEL_Y + 476, 15, blue_hi());
+            text_vc("Cross  Back to profile", ix + 42, PANEL_Y + 476, 21,
+                    c(126, 188, 255));
+            return;
+        }
+        const ResourcePackEntry &e = rl->items[m.sel];
+        text_fit(e.name, ix, PANEL_Y + 96, 42, text(), 1000);
+        if (e.enabled) {
+            fill_circle(ix + 8, PANEL_Y + 140, 6, green());
+            text("Enabled", ix + 26, PANEL_Y + 148, 21, green());
+        } else {
+            fill_circle(ix + 8, PANEL_Y + 140, 6, muted());
+            text("Disabled", ix + 26, PANEL_Y + 148, 21, dim());
+        }
+        rect(ix, PANEL_Y + 190, 1000, 1, c(34, 52, 84));
+
+        text("Type", ix, PANEL_Y + 238, 18, dim());
+        text(e.is_zip ? "ZIP archive" : "Folder", ix, PANEL_Y + 284, 30, text());
+        int c2 = ix + 360;
+        text("Pack id", c2, PANEL_Y + 238, 18, dim());
+        char idbuf[RESOURCE_PACK_NAME_MAX + 16];
+        snprintf(idbuf, sizeof(idbuf), "file/%s", e.name);
+        text_fit(idbuf, c2, PANEL_Y + 284, 24, text(), 660);
+
+        text("Packs folder", ix, PANEL_Y + 342, 18, dim());
+        text_fit(dir, ix, PANEL_Y + 378, 21, text_soft(), 1000);
+
+        panel(ix, PANEL_Y + 424, 1000, 96, 18, c(12, 24, 44), c(38, 62, 104), 1);
+        fill_circle(ix + 30, PANEL_Y + 470, 5, blue_hi());
+        text_fit("Changes are saved in options.txt for this profile.",
+                 ix + 52, PANEL_Y + 462, 20, text_soft(), 920);
+        text_fit("The previous file is kept as options.txt.bak before each change.",
+                 ix + 52, PANEL_Y + 498, 19, dim(), 920);
+
+        text("Changes take effect the next time Minecraft launches.", ix,
+             PANEL_Y + 560, 20, dim());
+        glyph_cross(ix + 15, PANEL_Y + 636, 15, blue_hi());
+        text_vc(e.enabled ? "Cross  Disable selected pack"
+                          : "Cross  Enable selected pack",
+                ix + 42, PANEL_Y + 636, 21, c(126, 188, 255));
     }
 
     void draw_screenshots(const UiModel &m) {
@@ -2265,6 +2433,7 @@ private:
         case P_PROFILE_DELETE: draw_profile_delete(m); break;
         case P_PROFILE_FABRIC_API: draw_profile_fabric_api(m); break;
         case P_SCREENSHOTS: draw_screenshots(m); break;
+        case P_RESOURCE_PACKS: draw_resource_packs(m); break;
         case P_SETTINGS: draw_settings(m); break;
         case P_CONTROLS: draw_controls(m); break;
         case P_SETTINGS_BACKUP: draw_settings_backup(m); break;

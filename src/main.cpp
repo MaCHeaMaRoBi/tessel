@@ -45,6 +45,7 @@
 #include "fabric_api.h"
 #include "screenshots.h"
 #include "screenshot_image.h"
+#include "resource_packs.h"
 #include "fs_util.h"
 
 extern "C" int32_t tessel_launch_web_browser(const char *uri, void *param)
@@ -157,6 +158,7 @@ static ProfileStore g_profiles;
 // Screenshot viewer state: listing/display are UI-thread owned; the worker
 // decodes into g_shot_pending and the UI swaps it into g_shot_image after poll.
 static ScreenshotList g_shots;
+static ResourcePackList g_resource_packs;
 static ScreenshotImage g_shot_image;
 static ScreenshotImage g_shot_pending;
 static AsyncJob g_shot_job;
@@ -284,6 +286,18 @@ static void screenshot_open_profile(const LaunchProfile *p, int *sel_out) {
     if (g_shots.count > 0) screenshot_select(g_shots.names[0]);
 }
 
+static void resource_packs_open_profile(const LaunchProfile *p, int *sel_out) {
+    char gd[256] = "/data/tessel/game";
+    if (!p || !profiles_game_dir(p, gd, sizeof(gd)))
+        snprintf(gd, sizeof(gd), "/data/tessel/game");
+    char lerr[160] = "";
+    int n = resource_packs_list(gd, &g_resource_packs, lerr, sizeof(lerr));
+    logf("resourcepacks: profile=%s count=%d dir=%s/resourcepacks",
+         p ? p->name : "-", n, gd);
+    if (lerr[0]) logf("resourcepacks: options warning: %s", lerr);
+    *sel_out = 0;
+}
+
 static bool profiles_sync_and_save(void) {
     bool changed = profiles_sync_installed(&g_profiles, "/data/tessel/versions");
     if (changed) profiles_save(PROFILE_CFG, &g_profiles);
@@ -311,6 +325,14 @@ static const char *item_label(Page page, int i, char *buf, size_t sz) {
     if (page == P_SCREENSHOTS) {
         if (i >= 0 && i < g_shots.count) snprintf(buf, sz, "%s", g_shots.names[i]);
         else snprintf(buf, sz, "Back");
+        return buf;
+    }
+    if (page == P_RESOURCE_PACKS) {
+        if (i >= 0 && i < g_resource_packs.count)
+            snprintf(buf, sz, "%s%s", g_resource_packs.items[i].name,
+                     g_resource_packs.items[i].enabled ? " (enabled)" : "");
+        else
+            snprintf(buf, sz, "Back");
         return buf;
     }
     if (page == P_SCREENSHOT_VIEW) {
@@ -1523,6 +1545,8 @@ int main(void) {
             count = g_profiles.count + 1;
         else if (page == P_SCREENSHOTS)
             count = g_shots.count + 1;
+        else if (page == P_RESOURCE_PACKS)
+            count = g_resource_packs.count + 1;
         else if (page == P_SCREENSHOT_VIEW)
             count = g_shots.count > 0 ? g_shots.count : 1;
         char label[128];
@@ -1566,6 +1590,10 @@ int main(void) {
                 screenshot_leave_page();
                 page = P_PROFILE_DETAIL;
                 sel = 5;
+                logf("back to profile");
+            } else if (page == P_RESOURCE_PACKS) {
+                page = P_PROFILE_DETAIL;
+                sel = 7;
                 logf("back to profile");
             } else if (page == P_SCREENSHOT_VIEW) {
                 shot_list_sel = sel;
@@ -1686,6 +1714,11 @@ int main(void) {
                         snprintf(status, sizeof(status),
                                  "Install Fabric API for %s?", pp.name);
                     }
+                } else if (sel == 7) {
+                    resource_packs_open_profile(&pp, &sel);
+                    page = P_RESOURCE_PACKS;
+                    snprintf(status, sizeof(status), "Resource packs: %d found",
+                             g_resource_packs.count);
                 } else {
                     page = P_PROFILES;
                     sel = detail_idx;
@@ -1774,6 +1807,47 @@ int main(void) {
             if (page == P_SCREENSHOT_VIEW) {
                 shot_list_sel = sel;
                 page = P_SCREENSHOTS;
+                goto drawn;
+            }
+            if (page == P_RESOURCE_PACKS) {
+                if (detail_idx < 0 || detail_idx >= g_profiles.count) {
+                    page = P_PROFILES;
+                    sel = 0;
+                    goto drawn;
+                }
+                if (sel >= 0 && sel < g_resource_packs.count) {
+                    char pname[RESOURCE_PACK_NAME_MAX];
+                    snprintf(pname, sizeof(pname), "%s",
+                             g_resource_packs.items[sel].name);
+                    bool enable = !g_resource_packs.items[sel].enabled;
+                    char gd[256] = "/data/tessel/game";
+                    char rerr[160] = "";
+                    if (!profiles_game_dir(&g_profiles.items[detail_idx], gd,
+                                           sizeof(gd))) {
+                        snprintf(status, sizeof(status),
+                                 "Resource packs: profile folder invalid");
+                    } else if (!resource_packs_set_enabled(gd, pname, enable, rerr,
+                                                           sizeof(rerr))) {
+                        snprintf(status, sizeof(status),
+                                 "Resource pack update failed: %s",
+                                 rerr[0] ? rerr : "could not update options.txt");
+                        logf("resourcepacks: toggle failed %s: %s", pname, status);
+                    } else {
+                        char lerr[160] = "";
+                        int n = resource_packs_list(gd, &g_resource_packs, lerr,
+                                                    sizeof(lerr));
+                        if (sel > g_resource_packs.count) sel = g_resource_packs.count;
+                        if (sel < 0) sel = 0;
+                        snprintf(status, sizeof(status), "Resource pack %s: %s",
+                                 pname, enable ? "enabled" : "disabled");
+                        logf("resourcepacks: %s %s (%d packs)", pname,
+                             enable ? "enabled" : "disabled", n);
+                        if (lerr[0]) logf("resourcepacks: options warning: %s", lerr);
+                    }
+                } else {
+                    page = P_PROFILE_DETAIL;
+                    sel = 7;
+                }
                 goto drawn;
             }
             Action a = (page == P_VERSIONS) ? A_BACK : PAGE_ITEMS[page][sel].action;
@@ -1993,6 +2067,7 @@ drawn:
         model.fabric = &fabric_view;
         model.fabric_api = &fabric_api_view;
         model.profile_index = detail_idx;
+        model.resource_packs = &g_resource_packs;
         model.screenshots = &g_shots;
         model.screenshot_index = sel;
         model.screenshot_name =
