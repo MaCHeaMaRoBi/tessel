@@ -504,7 +504,8 @@ released package across all 27 files).
 ## Round 5 (1.12 test package, host-tested, pending PS4 hardware confirmation)
 
 Integrated on branch `round5` (commits `05d92fa`, `6554a84`, `12507f3`,
-`b6f99ef`, plus this docs/tests/version-bump commit) with launcher/package
+`b6f99ef`, `a9c3bce` for the LWJGL 3.1.6 JVMTI-free ThreadLocalUtil fix, plus
+docs/tests/version-bump commits) with launcher/package
 version **1.12**. All Round 5 work is covered by `make test` and
 `make check-version`; it is **not yet tested on PS4, not released, and has no
 package hash**. v1.11 remains the latest released, hardware-confirmed package.
@@ -607,11 +608,16 @@ package hash**. v1.11 remains the latest released, hardware-confirmed package.
   `GLFW_NO_API` handling, version 3.4.0) used only for
   `assets/libglfw340.so`; `native/src/tinyfd_shim.c` adds `TESSEL_TINYFD_33`
   global getter/setter JNI entries used only for
-  `assets/liblwjgl_tinyfd33.so`. Legacy `libglfw322.so` and
-  `liblwjgl_tinyfd322.so` are untouched. 17 new PRXs are staged flat in
+  `assets/liblwjgl_tinyfd33.so`. `native/src/lwjgl316_threadlocal.c` is an
+  owned replacement for LWJGL 3.1.6's JVMTI-dependent ThreadLocalUtil JNI
+  methods, compiled only into `assets/liblwjgl316.so`; PS4 testing of 1.13.2
+  found `jvmti` NULL on the Orbis JDK (SIGSEGV during GL capability setup) and
+  the replacement copies the JNI function table using GetVersion-derived
+  sizing like LWJGL 3.2.1+ instead of touching JVMTI. Legacy `libglfw322.so`
+  and `liblwjgl_tinyfd322.so` are untouched. 17 new PRXs are staged flat in
   `assets/` (hashes below); existing 1.10/1.11 PRX hashes remain unchanged.
   `THIRD_PARTY_NOTICES.md` records LWJGL 3.1.6/3.2.1/3.3.1–3.3.3, dyncall and
-  GLFW 3.3/3.4 ABI notices.
+  GLFW 3.3/3.4 ABI notices plus the owned ThreadLocalUtil replacement.
 - **Tests/CI/docs**: `Makefile` `test:` includes `whats_new_test.cpp` and all
   Round 5 extensions; `.github/workflows/host-tests.yml` remains unchanged
   (`make test` + `python3 tools/check_version.py`); version bumped atomically
@@ -746,10 +752,11 @@ package hash**. v1.11 remains the latest released, hardware-confirmed package.
   `26.3-snapshot-1`..`3`, unknown/ambiguous), What's new + `/data/tessel/
   whats_new.cfg`, profile colors + `profile.color=` backup, world backup v2
   hashes/`files.sha1` + automatic safety backups + legacy v1 warning, and
-  guarded `TESSEL_GLFW_EXTENDED`/`TESSEL_TINYFD_33` shim additions. 17 new PRXs
-  are staged in `assets/` (hashes below); existing 1.10/1.11 PRX hashes are
-  unchanged. No package hash yet; test on PS4 and preserve the tested package
-  before release.
+  guarded `TESSEL_GLFW_EXTENDED`/`TESSEL_TINYFD_33` shim additions plus the
+  owned JVMTI-free 3.1.6 ThreadLocalUtil replacement (`a9c3bce`; found when
+  1.13.2 crashed on PS4, pending retest). 17 new PRXs are staged in `assets/`
+  (hashes below); existing 1.10/1.11 PRX hashes are unchanged. No package hash
+  yet; test on PS4 and preserve the tested package before release.
 - **1.11 release (hardware-confirmed; historical)**: version 1.11 is bumped consistently in
   the Makefile/tests/docs and `make test` + `make check-version` pass on `main`.
   Features are the redacted crash report viewer + `/data/tessel/last_launch.cfg`,
@@ -844,7 +851,7 @@ package hash**. v1.11 remains the latest released, hardware-confirmed package.
   - **1.12 test package staged hashes (Round 5 experimental GLFW/TinyFD PRXs;
     built/staged in the worktree, pending PS4 hardware confirmation; existing
     1.10/1.11 PRXs above remain unchanged):**
-    - `assets/liblwjgl316.so` = `285135cdb12f5fe4b8c4f7f71e62eb8dd0a5ab591dd7cf12db127ebf78ffb26d`
+    - `assets/liblwjgl316.so` = `a251dba53283121232386d6cfd465d4b7e9f96d6fb8c3ac43bbf03fb4149efed`
     - `assets/liblwjgl_opengl316.so` = `73eb3f7e53842875c00bf687c19d64a09ca085bf926d64386873a160efc4f7b8`
     - `assets/liblwjgl_stb316.so` = `817db9a6316a8a3c30c6e142dbea30766e756c497de39bd63168b558b38ce002`
     - `assets/liblwjgl321.so` = `830e90b489695fcdc5dc34c153859dcbc0a20dc00a429a70aa0c4c172e65824f`

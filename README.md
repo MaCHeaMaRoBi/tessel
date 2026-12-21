@@ -354,8 +354,13 @@ latest released, hardware-confirmed package.
   global getter/setter JNI entries for LWJGL 3.3+. The legacy
   `libglfw322.so` and `liblwjgl_tinyfd322.so` builds are untouched; the new
   guarded builds are staged as `assets/libglfw340.so` and
-  `assets/liblwjgl_tinyfd33.so`. `THIRD_PARTY_NOTICES.md` records the external
-  LWJGL 3.1.6/3.2.1/3.3.1–3.3.3, dyncall and GLFW 3.3/3.4 ABI notices.
+  `assets/liblwjgl_tinyfd33.so`. `native/src/lwjgl316_threadlocal.c` is an
+  owned JVMTI-free replacement for LWJGL 3.1.6's ThreadLocalUtil native
+  methods (the Orbis JDK provides no usable JVMTI env; the replacement copies
+  the JNI function table using GetVersion-derived sizing like LWJGL 3.2.1+),
+  compiled only into `liblwjgl316.so`. `THIRD_PARTY_NOTICES.md` records the
+  external LWJGL 3.1.6/3.2.1/3.3.1–3.3.3, dyncall and GLFW 3.3/3.4 ABI
+  notices.
 - **What's new page and profile colors**: `src/whats_new.{cpp,h}` compiles the
   owned Round 5 release notes (runtime `TESSEL_VERSION` substitution via
   `{VERSION}`, no hard-coded note version). On upgrade/prior install the page
@@ -597,6 +602,10 @@ Known limitations:
   LWJGL 3.2.2 clients; compile-time `TESSEL_GLFW_EXTENDED` adds GLFW 3.3+/3.4
   ABI entries for the experimental `libglfw340.so` (old `libglfw322.so` path
   unchanged)
+- `native/src/lwjgl316_threadlocal.c` — owned JVMTI-free ThreadLocalUtil JNI
+  replacement compiled only into experimental `liblwjgl316.so` (uses a
+  GetVersion-sized JNI function-table copy instead of the NULL JVMTI env on
+  Orbis)
 - `native/src/tinyfd_shim.c`, `dyncall_wx_orbis.c`, `orbis_crashlog.c` — legacy
   LWJGL 3.2.2 tinyfd/dyncall support and opt-in crash logger; compile-time
   `TESSEL_TINYFD_33` adds LWJGL 3.3+ global getter/setter JNI surface for

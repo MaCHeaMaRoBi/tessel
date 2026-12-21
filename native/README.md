@@ -33,6 +33,7 @@ PRX hashes remain unchanged. No PRX binaries/assets are tracked in git.
 | `src/lwjgl_glue.c` | POSIX dlopen/dlsym/dlclose over Orbis modules, LWJGL library-path override (handle/path registry), Orbis JDK PRX contract hooks |
 | `src/glfw_shim.c` | GLFW 3.3 C ABI shim over the libSDL3 PRX, used by legacy LWJGL 3.2.2 clients (1.16.5-era) instead of modern SDL3 bindings; loaded as `libglfw.so` in the per-version legacy native directory. Compile-time `TESSEL_GLFW_EXTENDED` adds the GLFW 3.3+/3.4 API subset (`glfwInitAllocator`, `glfwInitVulkanLoader`, `glfwGetCocoaWindow`, title storage/query, `GLFW_NO_API` handling, version reported as 3.4.0) only for the experimental `libglfw340.so` build; the legacy `libglfw322.so` build and behavior remain unchanged |
 | `src/tinyfd_shim.c` | Minimal TinyFileDialogs JNI stub for legacy LWJGL 3.2.2 clients. Compile-time `TESSEL_TINYFD_33` adds the LWJGL 3.3+ `ntinyfd_getGlobalChar`/`getGlobalInt`/`setGlobalInt` JNI surface only for the experimental `liblwjgl_tinyfd33.so` build; the legacy `liblwjgl_tinyfd322.so` build and JNI surface remain unchanged |
+| `src/lwjgl316_threadlocal.c` | Owned JNI replacement for LWJGL 3.1.6's JVMTI-dependent `ThreadLocalUtil` native surface, compiled only into experimental `liblwjgl316.so`: `jvmtiGetJNIFunctionTable` allocates a copy of the current JNIEnv function table using `GetVersion`-derived sizing (same layout LWJGL 3.2.1+ uses) and `jvmtiDeallocate` frees it, avoiding the NULL JVMTI environment on the Orbis JDK |
 | `src/dyncall_wx_orbis.c` | Orbis executable-memory allocator for legacy dyncall callbacks |
 | `src/orbis_crashlog.c` | Opt-in diagnostic crash logger for the legacy native set (`/data/tessel/crashlog_enable`) |
 | `src/openal_fake.c` | OpenAL 1.1 software mixer over 48 kHz stereo S16 `sceAudioOut`; round 3 adds mono spatial panning, cone attenuation, per-source/global distance models (`AL_EXT_source_distance_model`/`AL_EXT_LINEAR_DISTANCE`), scalar/vector getters, validated API error handling, audio-output pacing/fresh-source fixes and `ALC_SOFT_HRTF` binaural rendering |
@@ -155,7 +156,10 @@ launcher refuses to launch/download `client.jar` if the set is incomplete.
 
 The LWJGL cores/opengl/stb PRXs for 3.1.6/3.2.1/3.3.1/3.3.2/3.3.3 are built
 externally from the corresponding LWJGL source tags with the project's
-`lwjgl_glue.c`/dyncall setup (see `THIRD_PARTY_NOTICES.md`). `libglfw340.so` is
+`lwjgl_glue.c`/dyncall setup (see `THIRD_PARTY_NOTICES.md`). For 3.1.6,
+`native/src/lwjgl316_threadlocal.c` is compiled in place of the stock
+JVMTI-dependent `ThreadLocalUtil` source; 3.2.1/3.3.x use their stock
+implementations. `libglfw340.so` is
 built from `native/src/glfw_shim.c` with `-DTESSEL_GLFW_EXTENDED` (against host
 SDL3/GLFW headers); `liblwjgl_tinyfd33.so` is built from
 `native/src/tinyfd_shim.c` with `-DTESSEL_TINYFD_33`. Do not rebuild the legacy
@@ -307,8 +311,13 @@ hardware-confirmed on PS4. There are no new native PRX hashes for Round 4.
 ## Round 5 (1.12 test package, pending PS4 hardware confirmation)
 
 Round 5 adds guarded API surface in `native/src/glfw_shim.c` and
-`native/src/tinyfd_shim.c` (see source table and experimental sets above), and
-stages 17 new PRXs in `assets/` for the five experimental GLFW families. The
+`native/src/tinyfd_shim.c` plus the owned JVMTI-free 3.1.6
+`native/src/lwjgl316_threadlocal.c` replacement (see source table and
+experimental sets above), and stages 17 new PRXs in `assets/` for the five
+experimental GLFW families. PS4 testing of 1.13.2 found the stock 3.1.6
+`ThreadLocalUtil` dereferenced a NULL JVMTI env (SIGSEGV during GL capability
+setup); `liblwjgl316.so` was rebuilt with the replacement and awaits retest.
+The
 existing 1.10/1.11 PRXs (`libSDL3.so`, `libvulkan.so.1`, modern LWJGL set,
 `libopenal.so`, `libGL.so.1`, `libjnidispatch.so`, `libshaderc.so`,
 `libspirv-cross.so`, `libfreetype.so`, `liblwjgl_vma.so`, legacy 3.2.2 set,
@@ -322,7 +331,7 @@ worktree; **test package pending PS4 hardware confirmation**):
 
 | Asset | SHA-256 | Used by |
 | --- | --- | --- |
-| `liblwjgl316.so` | `285135cdb12f5fe4b8c4f7f71e62eb8dd0a5ab591dd7cf12db127ebf78ffb26d` | 3.1.6 core |
+| `liblwjgl316.so` | `a251dba53283121232386d6cfd465d4b7e9f96d6fb8c3ac43bbf03fb4149efed` | 3.1.6 core |
 | `liblwjgl_opengl316.so` | `73eb3f7e53842875c00bf687c19d64a09ca085bf926d64386873a160efc4f7b8` | 3.1.6 opengl |
 | `liblwjgl_stb316.so` | `817db9a6316a8a3c30c6e142dbea30766e756c497de39bd63168b558b38ce002` | 3.1.6 stb |
 | `liblwjgl321.so` | `830e90b489695fcdc5dc34c153859dcbc0a20dc00a429a70aa0c4c172e65824f` | 3.2.1 core |
