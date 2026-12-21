@@ -87,7 +87,7 @@ int main(void) {
     char long_src[600];
     memset(long_src, 'a', sizeof(long_src) - 1);
     long_src[sizeof(long_src) - 1] = '\0';
-    assert(natives_sync_bundle(long_src, dst, "1.08", e2, sizeof(e2)) == -1);
+    assert(natives_sync_bundle(long_src, dst, "1.09", e2, sizeof(e2)) == -1);
     assert(e2[0] != '\0');
 
     // Missing source is an error and reports the missing file.

@@ -310,9 +310,9 @@ int main(void) {
 
     // Bad magic and missing inputs rejected.
     FILE *bad = fopen(bundle, "wb"); assert(bad); fwrite("BADMAGIC", 1, 8, bad); fclose(bad);
-    assert(runtime_sync_bundle(bundle, dst, "1.08", err, sizeof(err)) == -1);
-    assert(runtime_sync_bundle(NULL, dst, "1.08", err, sizeof(err)) == -1);
-    assert(runtime_sync_bundle(bundle, NULL, "1.08", err, sizeof(err)) == -1);
+    assert(runtime_sync_bundle(bundle, dst, "1.09", err, sizeof(err)) == -1);
+    assert(runtime_sync_bundle(NULL, dst, "1.09", err, sizeof(err)) == -1);
+    assert(runtime_sync_bundle(bundle, NULL, "1.09", err, sizeof(err)) == -1);
     assert(runtime_sync_bundle(bundle, dst, "", err, sizeof(err)) == -1);
     printf("runtime_sync_test OK\n");
     return 0;
