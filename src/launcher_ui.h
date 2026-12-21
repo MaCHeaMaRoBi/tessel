@@ -36,7 +36,8 @@
 enum Page {
     P_HOME, P_ACCOUNTS, P_VERSIONS, P_PROFILES, P_PROFILE_DETAIL,
     P_PROFILE_DELETE, P_PROFILE_FABRIC_API, P_SCREENSHOTS, P_SCREENSHOT_VIEW,
-    P_SETTINGS, P_CONTROLS, P_COUNT
+    P_SETTINGS, P_CONTROLS, P_SETTINGS_BACKUP, P_SETTINGS_IMPORT_CONFIRM,
+    P_COUNT
 };
 
 enum Action {
@@ -46,7 +47,8 @@ enum Action {
     A_PROFILE_SET_ACTIVE, A_PROFILE_RAM_CYCLE, A_PROFILE_JVM_EDIT,
     A_PROFILE_RENAME, A_PROFILE_DELETE, A_PROFILE_SCREENSHOTS,
     A_PROFILE_INSTALL_FABRIC_API, A_DELETE_CONFIRM, A_FABRIC_API_CONFIRM,
-    A_SCREENSHOT_VIEW
+    A_SCREENSHOT_VIEW, A_OPEN_SETTINGS_BACKUP, A_EXPORT_SETTINGS,
+    A_IMPORT_SETTINGS, A_IMPORT_CONFIRM
 };
 
 static const char BUG_REPORT_URL[] =
@@ -100,7 +102,17 @@ static const Item SETTING_ITEMS[] = {
     {"Diagnostic logging", A_DIAG_CYCLE},
     {"Report a bug", A_REPORT_BUG},
     {"Install Fabric", A_INSTALL_FABRIC},
+    {"Back up settings", A_OPEN_SETTINGS_BACKUP},
     {"Back", A_BACK},
+};
+static const Item SETTINGS_BACKUP_ITEMS[] = {
+    {"Export settings", A_EXPORT_SETTINGS},
+    {"Import settings", A_IMPORT_SETTINGS},
+    {"Back", A_BACK},
+};
+static const Item SETTINGS_IMPORT_CONFIRM_ITEMS[] = {
+    {"Import and overwrite settings", A_IMPORT_CONFIRM},
+    {"Cancel", A_BACK},
 };
 static const Item CONTROL_ITEMS[] = {
     {"Look sensitivity", A_CONTROL_CYCLE},
@@ -115,12 +127,14 @@ static const Item CONTROL_ITEMS[] = {
 static const Item *PAGE_ITEMS[P_COUNT] = {
     HOME_ITEMS, ACCOUNT_ITEMS, VERSION_ITEMS, PROFILE_ITEMS,
     PROFILE_DETAIL_ITEMS, PROFILE_DELETE_ITEMS, PROFILE_FABRIC_API_ITEMS,
-    SCREENSHOT_ITEMS, SCREENSHOT_ITEMS, SETTING_ITEMS, CONTROL_ITEMS
+    SCREENSHOT_ITEMS, SCREENSHOT_ITEMS, SETTING_ITEMS, CONTROL_ITEMS,
+    SETTINGS_BACKUP_ITEMS, SETTINGS_IMPORT_CONFIRM_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 8, 2, 2, 1, 1, 6, 7};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 8, 2, 2, 1, 1, 7, 7, 3, 2};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
-    "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls"
+    "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls",
+    "Back up settings", "Import settings"
 };
 
 struct UiModel {
@@ -748,6 +762,10 @@ private:
         case A_DELETE_CONFIRM: return IC_BACK;
         case A_FABRIC_API_CONFIRM: return IC_LAYERS;
         case A_SCREENSHOT_VIEW: return IC_PLAY;
+        case A_OPEN_SETTINGS_BACKUP: return IC_SLIDERS;
+        case A_EXPORT_SETTINGS: return IC_LAYERS;
+        case A_IMPORT_SETTINGS: return IC_LAYERS;
+        case A_IMPORT_CONFIRM: return IC_LAYERS;
         default: return IC_PLAY;
         }
     }
@@ -962,8 +980,16 @@ private:
             int cy = y + rh / 2;
             if (i < pc) {
                 const LaunchProfile &p = m.profiles->items[i];
-                text_fit_vc(p.name, LEFT_X + 26, cy, 24,
-                            selected ? text() : text_soft(), 250);
+                text_fit_vc(p.name, LEFT_X + 26, cy - 12, 22,
+                            selected ? text() : text_soft(), 300);
+                char when[64], sub[128];
+                profiles_format_last_played(p.last_played, when, sizeof(when));
+                if (p.last_played == 0 && p.play_count == 0)
+                    snprintf(sub, sizeof(sub), "Never played");
+                else
+                    snprintf(sub, sizeof(sub), "%s - %u play%s", when,
+                             p.play_count, p.play_count == 1 ? "" : "s");
+                text_fit_vc(sub, LEFT_X + 26, cy + 15, 14, dim(), 300);
                 if (i == active) {
                     int bw = 86, bx = LEFT_X + LIST_W - 22 - bw;
                     round_rect(bx, cy - 14, bw, 28, 14,
@@ -1107,6 +1133,10 @@ private:
             snprintf(sub, sizeof(sub), "%d screenshots in this profile.", sc);
         } else if (m.page == P_SCREENSHOT_VIEW) {
             snprintf(sub, sizeof(sub), "Screenshot viewer.");
+        } else if (m.page == P_SETTINGS_BACKUP) {
+            snprintf(sub, sizeof(sub), "Export or import launcher settings.");
+        } else if (m.page == P_SETTINGS_IMPORT_CONFIRM) {
+            snprintf(sub, sizeof(sub), "Confirm settings import.");
         } else snprintf(sub, sizeof(sub), "Network and launcher information.");
         text_fit(sub, LEFT_X, 252, 20, dim(), LEFT_W);
 
@@ -1545,7 +1575,8 @@ private:
             return red();
         if (strstr(msg, "OK") || strstr(msg, "Loaded") || strstr(msg, "done") ||
             strstr(msg, "renamed") || strstr(msg, "Active profile") ||
-            strstr(msg, "Installed Fabric"))
+            strstr(msg, "Installed Fabric") || strstr(msg, "Exported") ||
+            strstr(msg, "Imported"))
             return green();
         return blue_hi();
     }
@@ -1659,6 +1690,81 @@ private:
                 PANEL_Y + 660, 21, c(126, 188, 255));
     }
 
+    void draw_settings_backup_summary(const UiModel &m) {
+        (void)m;
+        int ix = RIGHT_X + 56;
+        text("Back up settings", ix, PANEL_Y + 96, 42, text());
+        text("Save launcher settings to one file, or restore them from it.", ix,
+             PANEL_Y + 156, 22, dim());
+        text("No account data, sign-in tokens or client ID are ever included.", ix,
+             PANEL_Y + 188, 22, dim());
+        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+        panel(ix, PANEL_Y + 268, 1000, 112, 18, c(12, 24, 44), c(38, 62, 104), 1);
+        fill_circle(ix + 32, PANEL_Y + 324, 6, blue_hi());
+        text("Backup file", ix + 56, PANEL_Y + 316, 20, dim());
+        text("/data/tessel/settings_backup.cfg", ix + 56, PANEL_Y + 352, 26, text());
+        text("Includes controls, diagnostic logging and launch profiles", ix,
+             PANEL_Y + 438, 21, dim());
+        text("(RAM, extra JVM options, names, versions and play counts).", ix,
+             PANEL_Y + 470, 21, dim());
+        glyph_cross(ix + 15, PANEL_Y + 648, 15, blue_hi());
+        text_vc("Cross  Open backup options", ix + 42, PANEL_Y + 648, 21,
+                c(126, 188, 255));
+    }
+
+    void draw_settings_backup(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const char *title = m.sel == 0 ? "Export settings"
+                          : (m.sel == 1 ? "Import settings" : "Back up settings");
+        text(title, ix, PANEL_Y + 96, 42, text());
+        text("Backup file: /data/tessel/settings_backup.cfg", ix,
+             PANEL_Y + 156, 22, dim());
+        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+        if (m.sel == 0) {
+            text("Writes controls, diagnostic logging and launch profile", ix,
+                 PANEL_Y + 286, 22, dim());
+            text("settings to the single backup file on this console.", ix,
+                 PANEL_Y + 318, 22, dim());
+            text("Account data, tokens and the client ID are excluded.", ix,
+                 PANEL_Y + 382, 22, text_soft());
+            glyph_cross(ix + 15, PANEL_Y + 648, 15, blue_hi());
+            text_vc("Cross  Export settings", ix + 42, PANEL_Y + 648, 21,
+                    c(126, 188, 255));
+        } else if (m.sel == 1) {
+            text("Reads the backup file and replaces controls, diagnostic", ix,
+                 PANEL_Y + 286, 22, dim());
+            text("logging and launch profile settings on this console.", ix,
+                 PANEL_Y + 318, 22, dim());
+            text("Game folders, worlds, screenshots and account files are kept.", ix,
+                 PANEL_Y + 382, 22, text_soft());
+            glyph_cross(ix + 15, PANEL_Y + 648, 15, blue_hi());
+            text_vc("Cross  Review import", ix + 42, PANEL_Y + 648, 21,
+                    c(126, 188, 255));
+        } else {
+            text("Choose Export settings or Import settings on the left.", ix,
+                 PANEL_Y + 320, 24, dim());
+        }
+    }
+
+    void draw_settings_import_confirm(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        text("Import and overwrite settings?", ix, PANEL_Y + 96, 42, text());
+        panel(ix, PANEL_Y + 150, 1000, 96, 18, c(36, 18, 26), c(120, 54, 66), 1);
+        fill_circle(ix + 30, PANEL_Y + 198, 6, red());
+        text_fit("/data/tessel/settings_backup.cfg", ix + 54, PANEL_Y + 210,
+                 28, text(), 900);
+        text("This replaces controls.cfg, diagnostics.cfg and launch_profiles.cfg.", ix,
+             PANEL_Y + 296, 22, dim());
+        text("Game folders, worlds, screenshots, mods and account files are not", ix,
+             PANEL_Y + 338, 22, dim());
+        text("changed. Nothing is written if the backup file is invalid.", ix,
+             PANEL_Y + 370, 22, dim());
+        const char *hint = m.sel == 0 ? "Cross  Import settings"
+                                      : "Cross  Cancel";
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
+    }
+
     void draw_settings(const UiModel &m) {
         if (m.sel == 2) {
             draw_diagnostics_settings(m);
@@ -1670,6 +1776,10 @@ private:
         }
         if (m.sel == 4) {
             draw_fabric_settings(m);
+            return;
+        }
+        if (m.sel == 5) {
+            draw_settings_backup_summary(m);
             return;
         }
         int ix = RIGHT_X + 56;
@@ -1759,6 +1869,12 @@ private:
                 text("own game folder, separate from other versions.", ix,
                      PANEL_Y + 406, 21, dim());
             }
+
+            char when[64], stats[160];
+            profiles_format_last_played(p.last_played, when, sizeof(when));
+            snprintf(stats, sizeof(stats), "Last played: %s  -  %u play%s",
+                     when, p.play_count, p.play_count == 1 ? "" : "s");
+            text_fit(stats, ix, PANEL_Y + 590, 20, dim(), 1000);
 
             if (is_active) {
                 panel(ix, PANEL_Y + 456, 1000, 92, 18, c(12, 24, 44), c(38, 62, 104), 1);
@@ -1852,6 +1968,15 @@ private:
         text("Extra JVM options", c3, PANEL_Y + 464, 18, dim());
         text_fit(p.jvm_args[0] ? p.jvm_args : "None", c3, PANEL_Y + 502, 24,
                  text(), 660);
+
+        char when[64], playtxt[64];
+        profiles_format_last_played(p.last_played, when, sizeof(when));
+        snprintf(playtxt, sizeof(playtxt), "%u play%s", p.play_count,
+                 p.play_count == 1 ? "" : "s");
+        text("Last played", ix, PANEL_Y + 548, 18, dim());
+        text(when, ix, PANEL_Y + 586, 24, blue_hi());
+        text("Play count", c3, PANEL_Y + 548, 18, dim());
+        text(playtxt, c3, PANEL_Y + 586, 24, text());
 
         const char *hint = "Cross  Select option";
         if (m.sel == 0) hint = is_active ? "Already active - Cross still selects"
@@ -2142,6 +2267,8 @@ private:
         case P_SCREENSHOTS: draw_screenshots(m); break;
         case P_SETTINGS: draw_settings(m); break;
         case P_CONTROLS: draw_controls(m); break;
+        case P_SETTINGS_BACKUP: draw_settings_backup(m); break;
+        case P_SETTINGS_IMPORT_CONFIRM: draw_settings_import_confirm(m); break;
         default: break;
         }
     }

@@ -37,6 +37,7 @@
 #include "controls.h"
 #include "profiles.h"
 #include "diagnostics.h"
+#include "settings_backup.h"
 #include "launcher_ime.h"
 #include "natives_sync.h"
 #include "runtime_sync.h"
@@ -877,6 +878,31 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
             logf("play: loading screen present failed, starting JVM");
         loading.stop();
         logf("play: scene released, starting JVM");
+    }
+
+    // Count launches when handing off to the JVM (after all fallible profile,
+    // account and install checks). The JVM relaunch path is one-shot and can
+    // replace the process from a shutdown hook, so post-return bookkeeping
+    // would miss 1.16.5 exits and abrupt closes. Save failure must not block
+    // launching the game.
+    {
+        int active_idx = g_profiles.active;
+        if (active_idx < 0 || active_idx >= g_profiles.count) active_idx = 0;
+        ProfileStore next = g_profiles;
+        uint64_t wall_seconds = 0;
+        struct timespec wall_ts;
+        if (clock_gettime(CLOCK_REALTIME, &wall_ts) == 0 && wall_ts.tv_sec > 0)
+            wall_seconds = (uint64_t)wall_ts.tv_sec;
+        profiles_record_launch(&next, active_idx, wall_seconds);
+        if (profiles_save(PROFILE_CFG, &next)) {
+            g_profiles = next;
+            logf("play: recorded launch profile=%s count=%u",
+                 g_profiles.items[active_idx].name,
+                 g_profiles.items[active_idx].play_count);
+        } else {
+            logf("play: could not save launch stats for %s",
+                 ap ? ap->name : "-");
+        }
     }
 
     int jrc = run_jvm(&spec, launch_game_dir, err, sizeof(err));
@@ -1818,6 +1844,66 @@ int main(void) {
                     break;
                 case A_OPEN_SETTINGS: page = P_SETTINGS; sel = 0; break;
                 case A_OPEN_CONTROLS: page = P_CONTROLS; sel = 0; break;
+                case A_OPEN_SETTINGS_BACKUP:
+                    page = P_SETTINGS_BACKUP;
+                    sel = 0;
+                    break;
+                case A_EXPORT_SETTINGS: {
+                    TesselSettingsBackup backup;
+                    memset(&backup, 0, sizeof(backup));
+                    backup.controls = controls;
+                    backup.diagnostics = diagnostics;
+                    backup.profiles = g_profiles;
+                    char berr[192] = "";
+                    if (settings_backup_write(SETTINGS_BACKUP_PATH, &backup,
+                                              berr, sizeof(berr))) {
+                        snprintf(status, sizeof(status),
+                                 "Exported settings and %d profiles to %s",
+                                 backup.profiles.count, SETTINGS_BACKUP_PATH);
+                        logf("settings backup: exported %d profiles",
+                             backup.profiles.count);
+                    } else {
+                        snprintf(status, sizeof(status), "Export failed: %s",
+                                 berr[0] ? berr : "could not write backup file");
+                        logf("settings backup: export failed: %s", berr);
+                    }
+                    break;
+                }
+                case A_IMPORT_SETTINGS:
+                    page = P_SETTINGS_IMPORT_CONFIRM;
+                    sel = 0;
+                    break;
+                case A_IMPORT_CONFIRM: {
+                    TesselSettingsBackup backup;
+                    char berr[192] = "";
+                    bool ok = settings_backup_read(SETTINGS_BACKUP_PATH, &backup,
+                                                   berr, sizeof(berr));
+                    if (ok)
+                        ok = settings_backup_apply(&backup,
+                                                   "/data/tessel/controls.cfg",
+                                                   "/data/tessel/diagnostics.cfg",
+                                                   PROFILE_CFG,
+                                                   berr, sizeof(berr));
+                    if (ok) {
+                        controls = backup.controls;
+                        diagnostics = backup.diagnostics;
+                        g_profiles = backup.profiles;
+                        page = P_SETTINGS_BACKUP;
+                        sel = 1;
+                        snprintf(status, sizeof(status),
+                                 "Imported settings and %d profiles from %s",
+                                 backup.profiles.count, SETTINGS_BACKUP_PATH);
+                        logf("settings backup: imported %d profiles",
+                             backup.profiles.count);
+                    } else {
+                        page = P_SETTINGS_BACKUP;
+                        sel = 1;
+                        snprintf(status, sizeof(status), "Import failed: %s",
+                                 berr[0] ? berr : "could not apply backup");
+                        logf("settings backup: import failed: %s", berr);
+                    }
+                    break;
+                }
                 case A_REPORT_BUG: {
                     logf("bug report: opening %s", BUG_REPORT_URL);
                     int32_t b_rc = tessel_launch_web_browser(BUG_REPORT_URL, NULL);
@@ -1876,6 +1962,8 @@ int main(void) {
                 case A_NETTEST: start_net_test(status, sizeof(status)); break;
                 case A_BACK:
                     if (page == P_CONTROLS) { page = P_SETTINGS; sel = 1; }
+                    else if (page == P_SETTINGS_BACKUP) { page = P_SETTINGS; sel = 5; }
+                    else if (page == P_SETTINGS_IMPORT_CONFIRM) { page = P_SETTINGS_BACKUP; sel = 1; }
                     else { page = P_HOME; sel = 0; }
                     break;
                 default: break;

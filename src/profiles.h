@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stddef.h>
+#include <stdint.h>
 #include "profile_jvm.h"
 
 // Launch profiles: each profile is a name tied to one Minecraft version.
@@ -15,6 +16,9 @@
 #define PROFILE_RAM_DEFAULT 768
 #define PROFILE_JVM_ARGS_MAX TESSEL_JVM_ARGS_MAX
 #define MAX_PROFILE_TOMBSTONES 64
+#define PROFILE_PLAY_COUNT_MAX 1000000000u
+// Largest timestamp accepted from launch_profiles.cfg (9999-12-31 23:59:59 UTC).
+#define PROFILE_LAST_PLAYED_MAX 253402300799ull
 
 struct LaunchProfile {
     char name[PROFILE_NAME_MAX];
@@ -23,6 +27,8 @@ struct LaunchProfile {
     char fabric_loader[PROFILE_FABRIC_LOADER_MAX]; // Fabric Loader version
     int ram_mb;                                    // 512..1536, default 768
     char jvm_args[PROFILE_JVM_ARGS_MAX];           // validated extra JVM options
+    uint64_t last_played;                          // Unix UTC seconds, 0 = never
+    unsigned int play_count;                       // saturating launch counter
 };
 
 struct ProfileStore {
@@ -64,6 +70,11 @@ bool profiles_game_dir(const LaunchProfile *p, char *out, size_t out_sz);
 bool profiles_valid_version(const char *version);
 bool profiles_valid_ram(int ram_mb);
 bool profiles_valid_jvm_args(const char *args);
+bool profiles_valid_name(const char *name);
+bool profiles_valid_loader_pair(const char *loader, const char *fabric_loader);
+void profiles_record_launch(ProfileStore *s, int index, uint64_t wall_seconds);
+// Formats last_played as "Never" or "YYYY-MM-DD HH:MM UTC".
+void profiles_format_last_played(uint64_t unix_seconds, char *out, size_t out_sz);
 bool profiles_set_ram(ProfileStore *s, int index, int ram_mb);
 bool profiles_set_jvm_args(ProfileStore *s, int index, const char *args,
                            char *err, size_t err_sz);

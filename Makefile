@@ -40,7 +40,7 @@ OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/http_p
               $(INTDIR)/auth.o $(INTDIR)/auth_codec.o $(INTDIR)/auth_refresh.o $(INTDIR)/sha1.o $(INTDIR)/mc_version.o \
               $(INTDIR)/mc_download.o $(INTDIR)/mc_install.o $(INTDIR)/cJSON.o $(INTDIR)/graphics.o \
               $(INTDIR)/text_render.o $(INTDIR)/controls.o $(INTDIR)/profiles.o \
-              $(INTDIR)/diagnostics.o $(INTDIR)/launcher_ime.o $(INTDIR)/natives_sync.o \
+              $(INTDIR)/diagnostics.o $(INTDIR)/settings_backup.o $(INTDIR)/launcher_ime.o $(INTDIR)/natives_sync.o \
               $(INTDIR)/runtime_sync.o $(INTDIR)/fabric_codec.o $(INTDIR)/fabric.o \
               $(INTDIR)/fabric_api.o \
               $(INTDIR)/screenshots.o $(INTDIR)/screenshot_image.o \
@@ -68,7 +68,7 @@ prepare:
 sce_sys/icon0.png: assets/icon0.png | prepare
 	cp $< $@
 
-$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h | prepare
+$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/loading_screen.o: src/loading_screen.cpp src/loading_screen.h src/log.h Makefile | prepare
@@ -90,6 +90,9 @@ $(INTDIR)/screenshot_image.o: src/screenshot_image.cpp src/screenshot_image.h sr
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/diagnostics.o: src/diagnostics.cpp src/diagnostics.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/settings_backup.o: src/settings_backup.cpp src/settings_backup.h src/controls.h src/diagnostics.h src/profiles.h src/profile_jvm.h src/fs_util.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/launcher_ime.o: src/launcher_ime.cpp src/launcher_ime.h Makefile | prepare
@@ -186,6 +189,11 @@ test:
 		tests/profiles_test.cpp src/profiles.cpp src/fabric_codec.cpp src/mc_install.cpp src/async_job.cpp \
 		src/mc_version.cpp src/http_policy.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_profiles
+	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_settings_backup \
+		tests/settings_backup_test.cpp src/settings_backup.cpp src/controls.cpp \
+		src/diagnostics.cpp src/profiles.cpp src/mc_install.cpp src/async_job.cpp \
+		src/mc_version.cpp src/http_policy.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
+	./$(INTDIR)/test_settings_backup
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_install_marker \
 		tests/install_marker_test.cpp src/mc_install.cpp src/async_job.cpp src/mc_version.cpp \
 		src/http_policy.cpp src/sha1.cpp src/profiles.cpp src/fabric_codec.cpp $(INTDIR)/cJSON_host.o

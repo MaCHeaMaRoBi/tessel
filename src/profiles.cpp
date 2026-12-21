@@ -22,7 +22,7 @@ static char *trim_line(char *s) {
     return s;
 }
 
-static bool valid_name(const char *name) {
+bool profiles_valid_name(const char *name) {
     if (!name || !name[0]) return false;
     size_t n = strlen(name);
     if (n >= PROFILE_NAME_MAX) return false;
@@ -32,6 +32,10 @@ static bool valid_name(const char *name) {
         if (c < 0x20 || c == 0x7f || c == '|' || c == '/' || c == '\\') return false;
     }
     return true;
+}
+
+static bool valid_name(const char *name) {
+    return profiles_valid_name(name);
 }
 
 bool profiles_valid_version(const char *version) {
@@ -63,11 +67,61 @@ bool profiles_valid_jvm_args(const char *args) {
     return tessel_jvm_args_parse(args, NULL, NULL, 0);
 }
 
-static bool valid_loader_pair(const char *loader, const char *fabric_loader) {
+bool profiles_valid_loader_pair(const char *loader, const char *fabric_loader) {
     if (!loader || !loader[0] || strcmp(loader, "vanilla") == 0) return true;
     if (strcmp(loader, "fabric") != 0) return false;
     return fabric_loader &&
            fabric_loader_version_valid(fabric_loader, PROFILE_FABRIC_LOADER_MAX);
+}
+
+static bool valid_loader_pair(const char *loader, const char *fabric_loader) {
+    return profiles_valid_loader_pair(loader, fabric_loader);
+}
+
+static bool parse_uint64_strict(const char *s, uint64_t max, uint64_t *out) {
+    if (!s || !s[0] || !out) return false;
+    uint64_t v = 0;
+    for (const char *p = s; *p; p++) {
+        if (*p < '0' || *p > '9') return false;
+        unsigned digit = (unsigned)(*p - '0');
+        if (v > (max - digit) / 10) return false;
+        v = v * 10 + digit;
+    }
+    *out = v;
+    return true;
+}
+
+void profiles_record_launch(ProfileStore *s, int index, uint64_t wall_seconds) {
+    if (!s || index < 0 || index >= s->count) return;
+    LaunchProfile &p = s->items[index];
+    if (p.play_count < PROFILE_PLAY_COUNT_MAX) p.play_count++;
+    if (wall_seconds > 0) {
+        p.last_played = wall_seconds > PROFILE_LAST_PLAYED_MAX
+                            ? PROFILE_LAST_PLAYED_MAX : wall_seconds;
+    }
+}
+
+void profiles_format_last_played(uint64_t unix_seconds, char *out, size_t out_sz) {
+    if (!out || out_sz == 0) return;
+    if (unix_seconds == 0 || unix_seconds > PROFILE_LAST_PLAYED_MAX) {
+        snprintf(out, out_sz, "Never");
+        return;
+    }
+    uint64_t days = unix_seconds / 86400ull;
+    unsigned rem = (unsigned)(unix_seconds % 86400ull);
+    // Howard Hinnant civil_from_days, proleptic Gregorian calendar.
+    int64_t z = (int64_t)days + 719468;
+    int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+    unsigned doe = (unsigned)(z - era * 146097);
+    unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    int64_t y = (int64_t)yoe + era * 400;
+    unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    unsigned mp = (5 * doy + 2) / 153;
+    unsigned d = doy - (153 * mp + 2) / 5 + 1;
+    unsigned m = mp < 10 ? mp + 3 : mp - 9;
+    y += (m <= 2);
+    snprintf(out, out_sz, "%04lld-%02u-%02u %02u:%02u UTC",
+             (long long)y, m, d, rem / 3600u, (rem % 3600u) / 60u);
 }
 
 void profiles_defaults(ProfileStore *s) {
@@ -187,6 +241,8 @@ bool profiles_load(const char *path, ProfileStore *s) {
     struct Setting { char name[PROFILE_NAME_MAX]; char value[PROFILE_JVM_ARGS_MAX * 2]; };
     std::vector<Setting> ram_lines;
     std::vector<Setting> jvm_lines;
+    std::vector<Setting> play_count_lines;
+    std::vector<Setting> last_played_lines;
     while (fgets(line, sizeof(line), f)) {
         char *nl = strpbrk(line, "\r\n");
         if (nl) *nl = '\0';
@@ -242,7 +298,9 @@ bool profiles_load(const char *path, ProfileStore *s) {
                     snprintf(parsed.tombstones[parsed.tombstone_count++],
                              PROFILE_VERSION_MAX, "%s", val);
             }
-        } else if (strcmp(key, "ram") == 0 || strcmp(key, "jvm_args") == 0) {
+        } else if (strcmp(key, "ram") == 0 || strcmp(key, "jvm_args") == 0 ||
+                   strcmp(key, "play_count") == 0 ||
+                   strcmp(key, "last_played") == 0) {
             char *bar = strchr(val, '|');
             if (!bar) continue;
             *bar = '\0';
@@ -254,7 +312,9 @@ bool profiles_load(const char *path, ProfileStore *s) {
             snprintf(st.name, sizeof(st.name), "%s", name);
             snprintf(st.value, sizeof(st.value), "%s", setting);
             if (strcmp(key, "ram") == 0) ram_lines.push_back(st);
-            else jvm_lines.push_back(st);
+            else if (strcmp(key, "jvm_args") == 0) jvm_lines.push_back(st);
+            else if (strcmp(key, "play_count") == 0) play_count_lines.push_back(st);
+            else last_played_lines.push_back(st);
         }
     }
     fclose(f);
@@ -279,6 +339,22 @@ bool profiles_load(const char *path, ProfileStore *s) {
         if (profiles_valid_jvm_args(jvm_lines[i].value))
             snprintf(parsed.items[pi].jvm_args, sizeof(parsed.items[pi].jvm_args),
                      "%s", jvm_lines[i].value);
+    }
+    for (size_t i = 0; i < play_count_lines.size(); i++) {
+        int pi = profiles_find_name(&parsed, play_count_lines[i].name);
+        if (pi < 0) continue;
+        uint64_t v = 0;
+        if (parse_uint64_strict(play_count_lines[i].value,
+                                PROFILE_PLAY_COUNT_MAX, &v))
+            parsed.items[pi].play_count = (unsigned int)v;
+    }
+    for (size_t i = 0; i < last_played_lines.size(); i++) {
+        int pi = profiles_find_name(&parsed, last_played_lines[i].name);
+        if (pi < 0) continue;
+        uint64_t v = 0;
+        if (parse_uint64_strict(last_played_lines[i].value,
+                                PROFILE_LAST_PLAYED_MAX, &v))
+            parsed.items[pi].last_played = v;
     }
     parsed.active = 0;
     if (active_name[0]) {
@@ -316,6 +392,16 @@ bool profiles_save(const char *path, const ProfileStore *s) {
             ok = fprintf(f, "ram=%s|%d\n", p.name, p.ram_mb) > 0;
         if (ok && p.jvm_args[0] && profiles_valid_jvm_args(p.jvm_args))
             ok = fprintf(f, "jvm_args=%s|%s\n", p.name, p.jvm_args) > 0;
+    }
+    for (int i = 0; ok && i < s->count; i++) {
+        const LaunchProfile &p = s->items[i];
+        if (p.play_count > 0)
+            ok = fprintf(f, "play_count=%s|%u\n", p.name,
+                         p.play_count > PROFILE_PLAY_COUNT_MAX
+                             ? PROFILE_PLAY_COUNT_MAX : p.play_count) > 0;
+        if (ok && p.last_played > 0 && p.last_played <= PROFILE_LAST_PLAYED_MAX)
+            ok = fprintf(f, "last_played=%s|%llu\n", p.name,
+                         (unsigned long long)p.last_played) > 0;
     }
     for (int i = 0; ok && i < s->tombstone_count; i++) {
         if (profiles_valid_version(s->tombstones[i]))

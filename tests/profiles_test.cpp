@@ -505,6 +505,133 @@ int main(void) {
         assert(!profiles_remove(&del2, 0));
     }
 
+    // Last played / play count: defaults, launch recording, validation,
+    // saturation, persistence compatibility, and rename/upsert preservation.
+    {
+        ProfileStore st;
+        profiles_defaults(&st);
+        assert(st.items[0].play_count == 0 && st.items[0].last_played == 0);
+
+        profiles_record_launch(&st, 0, 1797863400ull);
+        assert(st.items[0].play_count == 1);
+        assert(st.items[0].last_played == 1797863400ull);
+        profiles_record_launch(&st, 0, 0); // no timestamp update
+        assert(st.items[0].play_count == 2);
+        assert(st.items[0].last_played == 1797863400ull);
+        profiles_record_launch(&st, -1, 1);
+        profiles_record_launch(&st, 99, 1);
+        profiles_record_launch(NULL, 0, 1);
+        assert(st.items[0].play_count == 2);
+
+        st.items[0].play_count = PROFILE_PLAY_COUNT_MAX;
+        profiles_record_launch(&st, 0, 1970); // saturates at max
+        assert(st.items[0].play_count == PROFILE_PLAY_COUNT_MAX);
+
+        char when[64];
+        profiles_format_last_played(0, when, sizeof(when));
+        assert(strcmp(when, "Never") == 0);
+        profiles_format_last_played(PROFILE_LAST_PLAYED_MAX + 1, when, sizeof(when));
+        assert(strcmp(when, "Never") == 0);
+        profiles_format_last_played(1970, when, sizeof(when));
+        assert(strcmp(when, "1970-01-01 00:32 UTC") == 0);
+        profiles_format_last_played(951827696ull, when, sizeof(when));
+        assert(strcmp(when, "2000-02-29 12:34 UTC") == 0);
+        profiles_format_last_played(1797863400ull, when, sizeof(when));
+        assert(strcmp(when, "2026-12-21 14:30 UTC") == 0);
+        profiles_format_last_played(PROFILE_LAST_PLAYED_MAX, when, sizeof(when));
+        assert(strcmp(when, "9999-12-31 23:59 UTC") == 0);
+        profiles_format_last_played(0, NULL, 0);
+        char tiny_when[3];
+        profiles_format_last_played(1797863400ull, tiny_when, sizeof(tiny_when));
+        assert(tiny_when[2] == '\0');
+
+        ProfileStore st2;
+        profiles_defaults(&st2);
+        assert(profiles_add(&st2, "Stats Profile", "1.20.1"));
+        assert(profiles_set_active(&st2, 1));
+        profiles_record_launch(&st2, 0, 1970);
+        profiles_record_launch(&st2, 1, 1797863400ull);
+        profiles_record_launch(&st2, 1, 1797863401ull);
+        char stcfg[256];
+        snprintf(stcfg, sizeof(stcfg), "%s/stats_profiles.cfg", ROOT);
+        assert(profiles_save(stcfg, &st2));
+        char stbuf[2048];
+        FILE *sf = fopen(stcfg, "rb");
+        assert(sf);
+        size_t sn = fread(stbuf, 1, sizeof(stbuf) - 1, sf);
+        fclose(sf);
+        stbuf[sn] = '\0';
+        assert(strstr(stbuf, "play_count=Stats Profile|2\n") != NULL);
+        assert(strstr(stbuf, "last_played=Stats Profile|1797863401\n") != NULL);
+        assert(strstr(stbuf, "play_count=26.4.1|1\n") != NULL);
+
+        ProfileStore str;
+        assert(profiles_load(stcfg, &str));
+        assert(str.items[0].play_count == 1 && str.items[0].last_played == 1970);
+        assert(str.items[1].play_count == 2 &&
+               str.items[1].last_played == 1797863401ull);
+        assert(str.active == 1);
+        bool stups = false;
+        assert(profiles_upsert_ex(&str, "Stats Profile", "1.20.1", "vanilla", "",
+                                  &stups));
+        assert(str.items[1].play_count == 2 &&
+               str.items[1].last_played == 1797863401ull);
+        char rerr2[160];
+        assert(profiles_rename(&str, 1, "Stats Renamed", rerr2, sizeof(rerr2)));
+        assert(str.items[1].play_count == 2 &&
+               str.items[1].last_played == 1797863401ull);
+
+        // Old config without stats lines loads zero defaults; malformed values
+        // are ignored; keyed lines can precede profile lines.
+        const char *oldstats = "/tmp/tessel_profiles_test/old_stats.cfg";
+        write_file(oldstats,
+            "play_count=one|7\n"
+            "last_played=one|12345\n"
+            "active=one\n"
+            "profile=one|1.20.1\n"
+            "play_count=one|notanumber\n"
+            "last_played=one|99999999999999999999\n"
+            "play_count=missing|5\n");
+        ProfileStore oldst;
+        assert(profiles_load(oldstats, &oldst));
+        assert(oldst.count == 1 && oldst.items[0].play_count == 7 &&
+               oldst.items[0].last_played == 12345);
+
+        const char *noldt = "/tmp/tessel_profiles_test/no_stats.cfg";
+        write_file(noldt, "active=one\nprofile=one|1.20.1\n");
+        ProfileStore nost;
+        assert(profiles_load(noldt, &nost));
+        assert(nost.items[0].play_count == 0 && nost.items[0].last_played == 0);
+
+        // Invalid stats values in a fresh store keep zero defaults.
+        const char *badst = "/tmp/tessel_profiles_test/bad_stats.cfg";
+        write_file(badst,
+            "active=one\nprofile=one|1.20.1\n"
+            "play_count=one|-1\nlast_played=one|18446744073709551616\n");
+        ProfileStore badst_r;
+        assert(profiles_load(badst, &badst_r));
+        assert(badst_r.items[0].play_count == 0 &&
+               badst_r.items[0].last_played == 0);
+
+        // Removing a profile drops its stats with the entry.
+        ProfileStore remst;
+        profiles_defaults(&remst);
+        assert(profiles_add(&remst, "Keep", "1.20.1"));
+        assert(profiles_add(&remst, "Drop", "1.19.4"));
+        profiles_record_launch(&remst, 1, 1970);
+        profiles_record_launch(&remst, 2, 1971);
+        assert(profiles_remove(&remst, 2));
+        assert(remst.count == 2 && remst.items[1].play_count == 1 &&
+               remst.items[1].last_played == 1970);
+
+        // Public validation wrappers match config behavior.
+        assert(profiles_valid_name("ok") && !profiles_valid_name("bad/name"));
+        assert(profiles_valid_loader_pair("vanilla", ""));
+        assert(profiles_valid_loader_pair("fabric", "0.20.1"));
+        assert(!profiles_valid_loader_pair("fabric", ""));
+        assert(!profiles_valid_loader_pair("quilt", "1.0"));
+    }
+
     printf("profiles_test OK\n");
     return 0;
 }
