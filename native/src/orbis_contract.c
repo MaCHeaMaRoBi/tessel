@@ -9,10 +9,29 @@ extern void (*__init_array_end[])(void);
  * __libc.threads_minus_1 therefore stays zero, making __lock() and malloc's
  * locking fast paths skip all synchronization even when several Java threads
  * enter this PRX concurrently (parallel texture decoding, LWJGL allocations).
- * Mark the module's libc as multithreaded before any native code runs. */
+ * Mark the module's libc as multithreaded before any native code runs.
+ *
+ * OpenOrbis libc.a is musl. Its internal struct __libc begins:
+ *   int can_do_threads;       // 0x00
+ *   int threaded;             // 0x04
+ *   int secure;               // 0x08
+ *   volatile int threads_minus_1; // 0x0c
+ * and __lock() reads the dword at __libc + 0x0c, skipping locking while it is
+ * zero. The toolchain has no public symbol for that field, so keep the offset
+ * in one named constant; tests/musl_libc_abi.py verifies it against the
+ * toolchain's libc.a (__libc size and __lock's relocation) when available. */
+enum { TESSEL_MUSL_LIBC_THREADS_MINUS_1_OFFSET = 0x0c };
+
 extern unsigned char __libc[];
 static void enable_thread_locks(void) {
-    __atomic_store_n((int *)(void *)(__libc + 0x0c), 1, __ATOMIC_RELEASE);
+    __atomic_store_n((int *)(void *)(__libc + TESSEL_MUSL_LIBC_THREADS_MINUS_1_OFFSET),
+                     1, __ATOMIC_RELEASE);
+}
+
+/* Run as early as the loader's init-array path allows; idempotent with the
+ * explicit contract calls below. */
+__attribute__((constructor)) static void orbis_contract_enable_thread_locks(void) {
+    enable_thread_locks();
 }
 
 __attribute__((visibility("default"))) int orbis_set_debug_log(const char *path) {

@@ -198,6 +198,7 @@ test:
 	./$(INTDIR)/test_text_utf8
 	python3 tests/runtime_bundle_tool_test.py
 	python3 tests/exit_hook_class_test.py
+	python3 tests/musl_libc_abi.py
 
 clean:
 	rm -rf build eboot.bin pkg.gp4 *.pkg sce_module sce_sys
