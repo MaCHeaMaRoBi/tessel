@@ -42,10 +42,9 @@ Known limitations:
 - Legacy versions: `version-compat` is merged into `main` (package/launcher
   **1.07**). LWJGL 3.2.2 clients (1.16.5-era) use the separate
   `/data/tessel/natives-lwjgl/3.2.2/` native set (GLFW-over-SDL3 shim). 1.16.5
-  menu/world were tested on console with direct native uploads, but the 1.07
-  package has not yet been rebuilt/installed and testing of the bundled 1.07
-  legacy set is pending; other LWJGL versions and LWJGL 2-era versions are not
-  covered.
+  menu/world were tested on console with direct native uploads; hardware
+  verification of the bundled 1.07 legacy set remains pending, and other LWJGL
+  versions and LWJGL 2-era versions are not covered.
 - Redesigned launcher UI (`src/launcher_ui.h`) with alpha-blended FreeType text
   (`src/text_render.cpp`) and the loading screen (`src/loading_screen.{cpp,h}`)
   are implemented and covered by host self-checks; hardware confirmation of the
