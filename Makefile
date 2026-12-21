@@ -205,7 +205,7 @@ test:
 	./$(INTDIR)/test_profiles
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_settings_backup \
 		tests/settings_backup_test.cpp src/settings_backup.cpp src/controls.cpp \
-		src/diagnostics.cpp src/profiles.cpp src/mc_install.cpp src/async_job.cpp \
+		src/diagnostics.cpp src/profiles.cpp src/fabric_codec.cpp src/mc_install.cpp src/async_job.cpp \
 		src/mc_version.cpp src/http_policy.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_settings_backup
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_install_marker \
