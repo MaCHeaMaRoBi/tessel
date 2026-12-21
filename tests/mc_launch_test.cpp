@@ -260,7 +260,7 @@ int main(void) {
     assert(has_opt(spec.jvm_opts, "--enable-native-access=ALL-UNNAMED"));
     assert(has_opt(spec.jvm_opts, "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"));
     assert(has_opt(spec.jvm_opts, "-Dminecraft.launcher.brand=tessel"));
-    assert(has_opt(spec.jvm_opts, "-Dminecraft.launcher.version=1.08"));
+    assert(has_opt(spec.jvm_opts, "-Dminecraft.launcher.version=1.09"));
 
     assert(spec.game_args.size() % 2 == 0);
     assert(strcmp(arg_val(spec.game_args, "--username"), "Steve") == 0);
