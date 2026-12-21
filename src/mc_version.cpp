@@ -3,6 +3,25 @@
 #include <cstring>
 #include "cJSON.h"
 
+bool mc_id_valid(const char *id, size_t max_field_size) {
+    if (!id || max_field_size < 2) return false;
+    size_t n = 0;
+    while (n < max_field_size && id[n] != '\0') n++;
+    if (n == 0 || n >= max_field_size) return false;
+    if (id[0] == '.') return false;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)id[i];
+        if (c < 0x20 || c >= 0x7f) return false;
+        if (c == '/' || c == '\\') return false;
+        if (c == '.' && i + 1 < n && id[i + 1] == '.') return false;
+        bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                  (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-' ||
+                  c == '+' || c == ' ';
+        if (!ok) return false;
+    }
+    return true;
+}
+
 static bool json_str(const cJSON *obj, const char *key, char *out, size_t sz) {
     if (!obj || !out || sz == 0) return false;
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(obj, key);
@@ -16,8 +35,14 @@ static bool json_str(const cJSON *obj, const char *key, char *out, size_t sz) {
 static bool json_size(const cJSON *obj, const char *key, long long *out) {
     if (!obj || !out) return false;
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(obj, key);
-    if (!cJSON_IsNumber(v) || v->valuedouble <= 0) return false;
-    *out = (long long)v->valuedouble;
+    if (!cJSON_IsNumber(v)) return false;
+    double d = v->valuedouble;
+    // Reject NaN, infinities, negatives, fractions and absurd sizes before
+    // casting to an integer type.
+    if (!(d >= 1.0) || d > 4294967296.0) return false; // 4 GiB sanity cap
+    long long n = (long long)d;
+    if ((double)n != d) return false;
+    *out = n;
     return true;
 }
 
@@ -35,6 +60,8 @@ static bool safe_rel_path(const char *p) {
     if (!p || !p[0] || p[0] == '/') return false;
     const char *s = p;
     while (*s) {
+        unsigned char c = (unsigned char)*s;
+        if (c < 0x20 || c >= 0x7f) return false;
         if (s[0] == '.' && s[1] == '.') return false;
         if (*s == '\\') return false;
         s++;
@@ -57,10 +84,21 @@ bool manifest_parse(const char *json, McVersion *out, int max, int *count) {
             McVersion v;
             memset(&v, 0, sizeof(v));
             if (!json_str(it, "id", v.id, sizeof(v.id)) ||
+                !mc_id_valid(v.id, sizeof(v.id)) ||
                 !json_str(it, "type", v.type, sizeof(v.type)) ||
                 !json_str(it, "url", v.url, sizeof(v.url))) {
                 continue;
             }
+            // Manifest v2 entries carry the version JSON SHA-1 (and sometimes
+            // size); missing optional fields are tolerated for older formats.
+            const cJSON *sha = cJSON_GetObjectItemCaseSensitive(it, "sha1");
+            if (sha &&
+                (!json_str(it, "sha1", v.sha1, sizeof(v.sha1)) ||
+                 !is_hex40(v.sha1, strlen(v.sha1)))) {
+                continue;
+            }
+            const cJSON *sz = cJSON_GetObjectItemCaseSensitive(it, "size");
+            if (sz && !json_size(it, "size", &v.size)) continue;
             out[n++] = v;
         }
         if (count) *count = n;
@@ -90,10 +128,13 @@ bool version_client_parse(const char *json, McClientFile *out) {
 
 bool version_asset_index_id(const char *json, char *out, size_t sz) {
     if (!json || !out || sz == 0) return false;
+    out[0] = '\0';
     cJSON *root = cJSON_Parse(json);
     if (!root) return false;
     const cJSON *ai = cJSON_GetObjectItemCaseSensitive(root, "assetIndex");
     bool ok = cJSON_IsObject(ai) && json_str(ai, "id", out, sz);
+    if (ok && !mc_id_valid(out, sz < 64 ? sz : 64)) ok = false;
+    if (!ok) out[0] = '\0';
     cJSON_Delete(root);
     return ok;
 }
@@ -102,24 +143,35 @@ bool version_asset_index_id(const char *json, char *out, size_t sz) {
 // applied in order; the last matching rule's action wins.
 static bool rules_allow(const cJSON *rules) {
     if (!rules) return true;
-    if (!cJSON_IsArray(rules)) return true;
+    if (!cJSON_IsArray(rules)) return false;
     bool allow = false;
     const cJSON *r = NULL;
     cJSON_ArrayForEach(r, rules) {
+        if (!cJSON_IsObject(r)) return false;
         bool match = true;
         const cJSON *os = cJSON_GetObjectItemCaseSensitive(r, "os");
-        if (cJSON_IsObject(os)) {
+        if (os) {
+            if (!cJSON_IsObject(os)) return false;
             const cJSON *name = cJSON_GetObjectItemCaseSensitive(os, "name");
-            if (cJSON_IsString(name) && strcmp(name->valuestring, "linux") != 0) match = false;
+            if (name) {
+                if (!cJSON_IsString(name) || !name->valuestring) return false;
+                if (strcmp(name->valuestring, "linux") != 0) match = false;
+            }
             const cJSON *arch = cJSON_GetObjectItemCaseSensitive(os, "arch");
-            if (cJSON_IsString(arch) && strcmp(arch->valuestring, "x86_64") != 0 &&
-                strcmp(arch->valuestring, "amd64") != 0) match = false;
+            if (arch) {
+                if (!cJSON_IsString(arch) || !arch->valuestring) return false;
+                if (strcmp(arch->valuestring, "x86_64") != 0 &&
+                    strcmp(arch->valuestring, "amd64") != 0) match = false;
+            }
+            // OS version ranges cannot be evaluated on Orbis; skip such rules
+            // conservatively.
             if (cJSON_GetObjectItemCaseSensitive(os, "versionRange")) match = false;
         }
         if (cJSON_GetObjectItemCaseSensitive(r, "features")) match = false;
         if (!match) continue;
         const cJSON *act = cJSON_GetObjectItemCaseSensitive(r, "action");
-        allow = cJSON_IsString(act) && strcmp(act->valuestring, "allow") == 0;
+        if (!cJSON_IsString(act) || !act->valuestring) return false;
+        allow = strcmp(act->valuestring, "allow") == 0;
     }
     return allow;
 }
@@ -166,6 +218,7 @@ bool version_plan_parse(const char *json, McLibrary *libs, int max_libs, int *nl
     const cJSON *ai_obj = cJSON_GetObjectItemCaseSensitive(root, "assetIndex");
     bool ai_ok = cJSON_IsObject(ai_obj) &&
         json_str(ai_obj, "id", ai->id, sizeof(ai->id)) &&
+        mc_id_valid(ai->id, sizeof(ai->id)) &&
         json_str(ai_obj, "url", ai->url, sizeof(ai->url)) &&
         json_str(ai_obj, "sha1", ai->sha1, sizeof(ai->sha1)) &&
         is_hex40(ai->sha1, strlen(ai->sha1)) &&
@@ -237,6 +290,13 @@ bool asset_index_parse(const char *json, McAssetObject *out, int max, int *count
         const cJSON *it = NULL;
         cJSON_ArrayForEach(it, objects) {
             // Keys are logical asset names; the content hash is in each value.
+            const char *key = it ? it->string : NULL;
+            if (!key || !key[0] || strlen(key) >= 512) { bad = true; break; }
+            for (const char *k = key; *k; k++) {
+                unsigned char kc = (unsigned char)*k;
+                if (kc < 0x20 || kc == 0x7f) { bad = true; break; }
+            }
+            if (bad) break;
             McAssetObject a;
             memset(&a, 0, sizeof(a));
             if (!cJSON_IsObject(it) ||

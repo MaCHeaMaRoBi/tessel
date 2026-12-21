@@ -11,7 +11,14 @@ struct McVersion {
     char id[64];
     char type[16];
     char url[256];
+    char sha1[41];      // optional manifest v2 JSON digest (empty if absent)
+    long long size;     // optional manifest v2 JSON size (0 if absent)
 };
+
+// Validates an identifier used as a filename/path component (version id,
+// asset index id). Rejects empty/overlong values, path separators, "..",
+// leading '.', control/non-ASCII characters and unsafe punctuation.
+bool mc_id_valid(const char *id, size_t max_field_size);
 
 struct McClientFile {
     char url[256];

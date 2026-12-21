@@ -41,12 +41,26 @@ void sha1_init(Sha1 *c) {
 void sha1_update(Sha1 *c, const void *data, size_t len) {
     const uint8_t *p = (const uint8_t *)data;
     c->bits += (uint64_t)len * 8;
-    while (len--) {
-        c->buf[c->buf_len++] = *p++;
+    if (c->buf_len && len) {
+        size_t need = 64 - c->buf_len;
+        size_t take = len < need ? len : need;
+        memcpy(c->buf + c->buf_len, p, take);
+        c->buf_len += take;
+        p += take;
+        len -= take;
         if (c->buf_len == 64) {
             sha1_block(c, c->buf);
             c->buf_len = 0;
         }
+    }
+    while (len >= 64) {
+        sha1_block(c, p);
+        p += 64;
+        len -= 64;
+    }
+    if (len) {
+        memcpy(c->buf, p, len);
+        c->buf_len = len;
     }
 }
 

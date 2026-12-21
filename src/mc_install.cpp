@@ -58,8 +58,9 @@ static bool file_sha1_ok(const char *path, const char *hex, long long size) {
 }
 
 static void mkdir_parents(const char *file_path) {
-    char dir[512];
-    snprintf(dir, sizeof(dir), "%s", file_path);
+    char dir[640];
+    int n = snprintf(dir, sizeof(dir), "%s", file_path);
+    if (n < 0 || (size_t)n >= sizeof(dir)) return;
     char *slash = strrchr(dir, '/');
     if (!slash) return;
     *slash = '\0';
@@ -116,10 +117,12 @@ static bool read_text_file(const char *path, char **out) {
     *out = NULL;
     FILE *f = fopen(path, "rb");
     if (!f) return false;
-    fseek(f, 0, SEEK_END);
+    if (fseek(f, 0, SEEK_END) != 0) {
+        fclose(f);
+        return false;
+    }
     long sz = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    if (sz <= 0 || sz > 4 * 1024 * 1024) {
+    if (sz <= 0 || sz > 4 * 1024 * 1024 || fseek(f, 0, SEEK_SET) != 0) {
         fclose(f);
         return false;
     }
@@ -129,8 +132,9 @@ static bool read_text_file(const char *path, char **out) {
         return false;
     }
     size_t n = fread(buf, 1, (size_t)sz, f);
+    bool read_ok = !ferror(f);
     fclose(f);
-    if (n != (size_t)sz) {
+    if (!read_ok || n != (size_t)sz) {
         free(buf);
         return false;
     }
@@ -153,7 +157,10 @@ static void update_progress(void) {
 }
 
 int install_begin(const McVersion *v) {
-    if (!v) return -1;
+    if (install_busy()) {
+        logf("install_begin refused: install already in progress");
+        return -1;
+    }
     memset(&g_st, 0, sizeof(g_st));
     g_nlibs = 0;
     g_nassets = 0;
@@ -161,10 +168,26 @@ int install_begin(const McVersion *v) {
     g_index_parsed = false;
     g_index_done = false;
     g_log_done = false;
+    memset(&g_ai, 0, sizeof(g_ai));
+    memset(&g_log, 0, sizeof(g_log));
+    g_has_log = false;
+    if (!v) {
+        fail("Invalid version.");
+        return -1;
+    }
+    if (!mc_id_valid(v->id, sizeof(g_st.version_id))) {
+        fail("Invalid version id.");
+        return -1;
+    }
     snprintf(g_st.version_id, sizeof(g_st.version_id), "%s", v->id);
 
     char json_path[384];
-    snprintf(json_path, sizeof(json_path), MC_ROOT "/versions/%s/%s.json", v->id, v->id);
+    int jn = snprintf(json_path, sizeof(json_path), MC_ROOT "/versions/%s/%s.json",
+                      v->id, v->id);
+    if (jn < 0 || (size_t)jn >= sizeof(json_path)) {
+        fail("Version path too long.");
+        return -1;
+    }
     char *json = NULL;
     if (!read_text_file(json_path, &json)) {
         fail("Version JSON not found. Download the version first.");
@@ -186,9 +209,14 @@ int install_begin(const McVersion *v) {
 static int install_step(void) {
     if (g_st.phase == INST_INDEX) {
         char dir[384], path[512];
-        snprintf(dir, sizeof(dir), MC_ROOT "/assets/indexes");
+        int dn = snprintf(dir, sizeof(dir), MC_ROOT "/assets/indexes");
+        int pn = snprintf(path, sizeof(path), MC_ROOT "/assets/indexes/%s.json", g_ai.id);
+        if (dn < 0 || (size_t)dn >= sizeof(dir) ||
+            pn < 0 || (size_t)pn >= sizeof(path)) {
+            fail("Asset index path too long.");
+            return 2;
+        }
         mkdir(dir, 0777);
-        snprintf(path, sizeof(path), MC_ROOT "/assets/indexes/%s.json", g_ai.id);
         if (!ensure_file(path, g_ai.url, g_ai.sha1, g_ai.size)) {
             fail("Asset index download failed.");
             return 2;
@@ -215,7 +243,11 @@ static int install_step(void) {
 
     if (g_st.phase == INST_LOG_CONFIG) {
         char path[512];
-        snprintf(path, sizeof(path), MC_ROOT "/assets/log_configs/%s", g_log.id);
+        int pn = snprintf(path, sizeof(path), MC_ROOT "/assets/log_configs/%s", g_log.id);
+        if (pn < 0 || (size_t)pn >= sizeof(path)) {
+            fail("Log config path too long.");
+            return 2;
+        }
         if (!ensure_file(path, g_log.url, g_log.sha1, g_log.size)) {
             fail("Log config download failed.");
             return 2;
@@ -269,11 +301,17 @@ static int install_step(void) {
         }
         const McAssetObject *a = &g_assets[g_cur];
         char path[512];
-        snprintf(path, sizeof(path), MC_ROOT "/assets/objects/%.2s/%s", a->hash, a->hash);
+        int pn = snprintf(path, sizeof(path), MC_ROOT "/assets/objects/%.2s/%s",
+                          a->hash, a->hash);
         // Objects live at https://resources.download.minecraft.net/<2>/<hash>.
         char url[160];
-        snprintf(url, sizeof(url), "https://resources.download.minecraft.net/%.2s/%s",
-                 a->hash, a->hash);
+        int un = snprintf(url, sizeof(url), "https://resources.download.minecraft.net/%.2s/%s",
+                          a->hash, a->hash);
+        if (pn < 0 || (size_t)pn >= sizeof(path) ||
+            un < 0 || (size_t)un >= sizeof(url)) {
+            fail("Asset path too long.");
+            return 2;
+        }
         if (!ensure_file(path, url, a->hash, a->size)) {
             char msg[200];
             snprintf(msg, sizeof(msg), "Asset download failed: %.40s", a->hash);
