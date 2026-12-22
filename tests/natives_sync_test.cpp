@@ -70,6 +70,7 @@ static const char *GLFW_332[][2] = {
     {"liblwjgl_stb332.so", "liblwjgl_stb.so"},
     {"libglfw340.so", "libglfw.so"},
     {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so"},
+    {"libfreetype.so", "libfreetype.so"},
 };
 static const char *GLFW_333[][2] = {
     {"liblwjgl333.so", "liblwjgl.so"},

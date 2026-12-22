@@ -84,6 +84,7 @@ static const NativeFileMap GLFW_332_FILES[] = {
     {"liblwjgl_stb332.so", "liblwjgl_stb.so", true, false},
     {"libglfw340.so", "libglfw.so", false, false},
     {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so", false, false},
+    {"libfreetype.so", "libfreetype.so", false, true},
     {"libGL.so.1", "libGL.so.1", false, true},
     {"libopenal.so", "libopenal.so", false, true},
     {"libjnidispatch.so", "libjnidispatch.so", false, true},
