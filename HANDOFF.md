@@ -382,8 +382,10 @@ released package across all 27 files).
   report, Circle back); it auto-opens after a launch failure or when the previous
   launch left crash evidence. Crash-evidence scanning ignores known benign
   1.16.5 LWJGL 3.2.2/JDK 25 warning lines and INFO/WARN log lines carrying
-  handled exception text (such as Realms notification auth failures), so a
-  normal shutdown-hook relaunch does not trigger a false crash page. Host tests:
+  handled exception text (such as Realms notification auth failures, OSHI/JNA
+  hardware-info warnings, offline auth 401 warnings and the FreeBSD narrator
+  warning blocks), so a normal shutdown-hook relaunch does not trigger a false
+  crash page. Host tests:
   `tests/crash_report_test.cpp`.
 - **Background world manager and backups**: `src/world_level.{cpp,h}` provides
   a bounded gzip-NBT parser for `level.dat` (`LevelName` and `LastPlayed`, 1 MiB

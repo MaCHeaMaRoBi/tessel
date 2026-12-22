@@ -414,6 +414,37 @@ static void test_benign_log_noise(const char *root) {
     assert(!view_contains(v, "Incompatible Java"));
     assert(!view_contains(v, "Could not authorize you"));
 
+    // Handled multiline warnings from 1.20.1 (JNA/OSHI hardware info, offline
+    // auth 401, FreeBSD narrator) are benign blocks and must not trigger a
+    // false crash page after a shutdown-hook relaunch.
+    snprintf(p, sizeof(p), "%s/latest.log", logdir);
+    write_file(p,
+        "[23:53:05] [main/WARN]: Failed retrieving info for group processor\n"
+        "java.lang.Error: \n"
+        "There is an incompatible JNA native library installed on this system\n"
+        "\tat com.sun.jna.Native.<clinit>(Native.java:230)\n"
+        "Caused by: java.lang.ExceptionInInitializerError: boom\n"
+        "[23:53:05] [main/WARN]: Failed retrieving info for group virtual memory\n"
+        "java.lang.NoClassDefFoundError: Could not initialize class com.sun.jna.Native\n"
+        "[23:53:26] [Render thread/ERROR]: Failed to verify authentication\n"
+        "com.mojang.authlib.exceptions.InvalidCredentialsException: Status: 401\n"
+        "\tat com.mojang.authlib.yggdrasil.YggdrasilUserApiService.<init>(SourceFile:55)\n"
+        "Caused by: com.mojang.authlib.minecraft.MinecraftClientHttpException: Status: 401\n"
+        "[23:53:28] [Render thread/INFO]: [STDERR]: [LWJGL] [ThreadLocalUtil] "
+        "Unsupported JNI version detected, this may result in a crash. Please inform LWJGL developers.\n"
+        "[23:53:31] [Render thread/ERROR]: Error while loading the narrator\n"
+        "com.mojang.text2speech.Narrator$InitializeException: Unsupported platform FreeBSD\n"
+        "\tat com.mojang.text2speech.Narrator.getNarrator(Narrator.java:44)\n"
+        "[23:57:12] [Render thread/INFO]: Stopping!\n");
+    assert(!crash_has_latest_crash_signature(game));
+    assert(crash_report_load(game, "1.20.1", "1.20.1", NULL,
+                             "crash-2026-12-20_16.24.08-client.txt", NULL, 0, &v));
+    assert(v.has_crash_evidence == 0);
+    assert(!view_contains(v, "incompatible JNA"));
+    assert(!view_contains(v, "Failed to verify authentication"));
+    assert(!view_contains(v, "narrator"));
+    assert(!view_contains(v, "NoClassDefFoundError"));
+
     // A real uncaught crash after the same noise is still detected and shown.
     snprintf(p, sizeof(p), "%s/latest.log", logdir);
     write_file(p,

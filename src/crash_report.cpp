@@ -641,15 +641,38 @@ static bool line_has_exception_class(const char *s) {
     return false;
 }
 
+static bool line_has_timestamp_prefix(const char *s) {
+    return s && s[0] == '[' && strstr(s, "] [") != NULL;
+}
+
+// Some Minecraft/OSHI warnings are logged as handled multiline Java stacks
+// (a timestamped WARN/ERROR line followed by unprefixed exception/stack lines).
+// Treat the whole block as benign noise rather than crash evidence; otherwise a
+// normal shutdown-hook relaunch (e.g. 1.20.1) would open a false crash page for
+// the JNA version-check / offline-auth / narrator warnings.
+static bool line_is_benign_log_block_start(const char *s) {
+    if (!line_has_timestamp_prefix(s)) return false;
+    return strstr(s, "Incompatible Java and native library versions detected.") ||
+           strstr(s, "Unsupported JNI version detected, this may result in a crash.") ||
+           strstr(s, "Could not authorize you against Realms server:") ||
+           strstr(s, "Failed retrieving info for group ") ||
+           strstr(s, "Failed to verify authentication") ||
+           strstr(s, "Error while loading the narrator");
+}
+
 static bool line_is_known_benign(const char *s) {
     if (!s) return false;
     // Known non-fatal noise from supported configurations:
-    //  - LWJGL 3.2.2 on Orbis JDK 25 prints version-mismatch/JNI warnings on
-    //    every 1.16.5 launch (hardware-confirmed working despite the text).
+    //  - LWJGL 3.2.2/3.3 on Orbis JDK 25 prints version-mismatch/JNI warnings.
     //  - Realms notification auth failures are handled INFO log lines.
+    //  - OSHI hardware-info/JNA version warnings, offline auth 401 warnings and
+    //    the unsupported FreeBSD narrator are handled and non-fatal.
     return strstr(s, "Incompatible Java and native library versions detected.") ||
            strstr(s, "Unsupported JNI version detected, this may result in a crash.") ||
-           strstr(s, "Could not authorize you against Realms server:");
+           strstr(s, "Could not authorize you against Realms server:") ||
+           strstr(s, "Failed retrieving info for group ") ||
+           strstr(s, "Failed to verify authentication") ||
+           strstr(s, "Error while loading the narrator");
 }
 
 static bool line_is_info_or_warn_log(const char *s) {
@@ -711,8 +734,12 @@ static void extract_latest_log(const std::string &data, bool file_truncated,
     int last_header = -1;
     int last_exception = -1;
     int last_strong = -1;
+    bool skip_block = false;
     for (int i = 0; i < (int)lines.size(); i++) {
         const char *s = lines[(size_t)i].c_str();
+        if (line_has_timestamp_prefix(s))
+            skip_block = line_is_benign_log_block_start(s);
+        if (skip_block) continue;
         if (line_has_crash_header(s)) last_header = i;
         if (line_is_strong_crash(s)) {
             last_strong = i;
@@ -739,8 +766,12 @@ static void extract_latest_log(const std::string &data, bool file_truncated,
     }
     char red[2048];
     bool got_summary = false;
+    skip_block = false;
     for (int i = start; i < end; i++) {
         const char *raw = lines[(size_t)i].c_str();
+        if (line_has_timestamp_prefix(raw))
+            skip_block = line_is_benign_log_block_start(raw);
+        if (skip_block) continue;
         if (!raw[0] || line_is_known_benign(raw)) continue;
         if (!tail_mode && out->strong && !line_is_summary_relevant(raw))
             continue;
@@ -848,8 +879,14 @@ bool crash_has_latest_crash_signature(const char *game_dir) {
     (void)trunc;
     std::vector<std::string> lines;
     split_lines(data, &lines);
-    for (const std::string &l : lines)
-        if (line_is_strong_crash(l.c_str())) return true;
+    bool skip_block = false;
+    for (const std::string &l : lines) {
+        const char *s = l.c_str();
+        if (line_has_timestamp_prefix(s))
+            skip_block = line_is_benign_log_block_start(s);
+        if (skip_block) continue;
+        if (line_is_strong_crash(s)) return true;
+    }
     return false;
 }
 
