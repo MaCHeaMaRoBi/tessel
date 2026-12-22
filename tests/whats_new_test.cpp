@@ -89,6 +89,8 @@ int main(void) {
     assert(v.line_count > 0 && v.line_count <= WHATS_NEW_MAX_LINES);
     bool saw_version = false;
     bool saw_color = false;
+    bool saw_audio_fix = false;
+    bool saw_crash_fix = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -100,9 +102,13 @@ int main(void) {
         if (strstr(ln.text, "Profile colors") ||
             strstr(ln.text, "profile color"))
             saw_color = true;
+        if (strstr(ln.text, "Audio stays clear")) saw_audio_fix = true;
+        if (strstr(ln.text, "No false crash page")) saw_crash_fix = true;
     }
     assert(saw_version);
     assert(saw_color);
+    assert(saw_audio_fix);
+    assert(saw_crash_fix);
     WhatsNewView v2;
     whats_new_build_view(NULL, &v2);
     assert(v2.line_count > 0);

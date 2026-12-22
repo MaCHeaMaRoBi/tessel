@@ -41,6 +41,11 @@ static const RawNote kNotes[] = {
     {WHATS_NEW_BULLET, "Safety backups are created before restore or delete."},
     {WHATS_NEW_BLANK, ""},
 
+    {WHATS_NEW_HEADING, "Fixes"},
+    {WHATS_NEW_BULLET, "Audio stays clear when framerate drops."},
+    {WHATS_NEW_BULLET, "No false crash page after exiting 1.20.x."},
+    {WHATS_NEW_BLANK, ""},
+
     {WHATS_NEW_HEADING, "Settings"},
     {WHATS_NEW_BULLET, "Settings backup now includes profile colors."},
     {WHATS_NEW_BULLET, "Reopen this page from Settings > What's new."},

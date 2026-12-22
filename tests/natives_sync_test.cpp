@@ -273,6 +273,27 @@ int main(void) {
     assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
     assert(file_is(p, "liblwjgl316.so"));
     assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
+    // A stale shared PRX with the same size but different content (e.g. a
+    // rebuilt high-priority libopenal.so in a same-version package) is
+    // detected and repaired in both required and experimental sets.
+    char modern_openal[520], legacy_openal[520], glfw_openal[520];
+    snprintf(modern_openal, sizeof(modern_openal), "%s/libopenal.so", fdst);
+    snprintf(legacy_openal, sizeof(legacy_openal), "%s-lwjgl/3.2.2/libopenal.so", fdst);
+    snprintf(glfw_openal, sizeof(glfw_openal), "%s-lwjgl/3.3.1/libopenal.so", fdst);
+    write_file(modern_openal, "libopenal.sX");
+    write_file(legacy_openal, "libopenal.sY");
+    write_file(glfw_openal, "libopenal.sZ");
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
+    assert(file_is(modern_openal, "libopenal.so"));
+    assert(file_is(legacy_openal, "libopenal.so"));
+    assert(file_is(glfw_openal, "libopenal.so"));
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
+    // Large modern/legacy PRXs are still stamp-skipped on the same version.
+    snprintf(p, sizeof(p), "%s/libSDL3.so", fdst);
+    write_file(p, "modern-large-local");
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
+    assert(file_is(p, "modern-large-local"));
+    write_file(p, "libSDL3.so");
     // Deleting an optional mapped file triggers repair of that set only; local
     // edits to modern and legacy 3.2.2 files are never touched.
     char modern_edit[520], legacy_edit[520];

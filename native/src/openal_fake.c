@@ -786,6 +786,14 @@ static int audio_output_error(int32_t rc) {
 #ifndef OPENAL_HOST_TEST
 static void *audio_thread(void *arg) {
     (void)arg;
+    // The mixer must feed sceAudioOut a 512-frame block every ~10.7 ms. At the
+    // default thread priority it is starved during heavy render/GC frames
+    // (FPS drops), causing audible crackle/distortion. Run the mixer at the
+    // highest FIFO priority so it preempts the render thread only for the short
+    // mix+submit window and then blocks in sceAudioOutOutput again.
+    int32_t prc = scePthreadSetprio(scePthreadSelf(),
+                                    ORBIS_KERNEL_PRIO_FIFO_HIGHEST);
+    slog("[openal] mixer thread prio rc=0x%08x\n", (unsigned)prc);
     int16_t block[MIX_FRAMES * 2];
     int failures = 0;
     for (;;) {

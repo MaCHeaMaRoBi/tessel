@@ -12,92 +12,93 @@ struct NativeFileMap {
     const char *src;
     const char *dst;
     bool probe; // set-specific asset used to detect an optional set's presence
+    bool verify_content; // small shared PRX: content-check even on same version
 };
 
 static const NativeFileMap MODERN_FILES[] = {
-    {"libSDL3.so", "libSDL3.so", false},
-    {"libvulkan.so.1", "libvulkan.so.1", false},
-    {"liblwjgl.so", "liblwjgl.so", false},
-    {"liblwjgl_vma.so", "liblwjgl_vma.so", false},
-    {"liblwjgl_opengl.so", "liblwjgl_opengl.so", false},
-    {"liblwjgl_stb.so", "liblwjgl_stb.so", false},
-    {"libopenal.so", "libopenal.so", false},
-    {"libfreetype.so", "libfreetype.so", false},
-    {"libshaderc.so", "libshaderc.so", false},
-    {"libspirv-cross.so", "libspirv-cross.so", false},
-    {"libjnidispatch.so", "libjnidispatch.so", false},
-    {"libGL.so.1", "libGL.so.1", false},
+    {"libSDL3.so", "libSDL3.so", false, false},
+    {"libvulkan.so.1", "libvulkan.so.1", false, false},
+    {"liblwjgl.so", "liblwjgl.so", false, false},
+    {"liblwjgl_vma.so", "liblwjgl_vma.so", false, false},
+    {"liblwjgl_opengl.so", "liblwjgl_opengl.so", false, false},
+    {"liblwjgl_stb.so", "liblwjgl_stb.so", false, false},
+    {"libopenal.so", "libopenal.so", false, true},
+    {"libfreetype.so", "libfreetype.so", false, true},
+    {"libshaderc.so", "libshaderc.so", false, false},
+    {"libspirv-cross.so", "libspirv-cross.so", false, false},
+    {"libjnidispatch.so", "libjnidispatch.so", false, true},
+    {"libGL.so.1", "libGL.so.1", false, true},
 };
 
 // Legacy LWJGL 3.2.2 (Minecraft 1.16.5 era) native set. Same source assets
 // copied under matching library names into a separate directory selected by
 // the launcher from the version JSON.
 static const NativeFileMap LEGACY_322_FILES[] = {
-    {"liblwjgl322.so", "liblwjgl.so", false},
-    {"liblwjgl_opengl322.so", "liblwjgl_opengl.so", false},
-    {"liblwjgl_stb322.so", "liblwjgl_stb.so", false},
-    {"liblwjgl_tinyfd322.so", "liblwjgl_tinyfd.so", false},
-    {"libglfw322.so", "libglfw.so", false},
-    {"libGL.so.1", "libGL.so.1", false},
-    {"libopenal.so", "libopenal.so", false},
-    {"libjnidispatch.so", "libjnidispatch.so", false},
+    {"liblwjgl322.so", "liblwjgl.so", false, false},
+    {"liblwjgl_opengl322.so", "liblwjgl_opengl.so", false, false},
+    {"liblwjgl_stb322.so", "liblwjgl_stb.so", false, false},
+    {"liblwjgl_tinyfd322.so", "liblwjgl_tinyfd.so", false, false},
+    {"libglfw322.so", "libglfw.so", false, false},
+    {"libGL.so.1", "libGL.so.1", false, true},
+    {"libopenal.so", "libopenal.so", false, true},
+    {"libjnidispatch.so", "libjnidispatch.so", false, true},
 };
 
 // Experimental GLFW families. Probe entries are the version-specific core
 // assets; shared assets (glfw shim, GL/OpenAL/JNA, freetype) do not make a set
 // look present on an older tree that only has the modern/3.2.2 assets staged.
 static const NativeFileMap GLFW_316_FILES[] = {
-    {"liblwjgl316.so", "liblwjgl.so", true},
-    {"liblwjgl_opengl316.so", "liblwjgl_opengl.so", true},
-    {"liblwjgl_stb316.so", "liblwjgl_stb.so", true},
-    {"libglfw322.so", "libglfw.so", false},
-    {"libGL.so.1", "libGL.so.1", false},
-    {"libopenal.so", "libopenal.so", false},
-    {"libjnidispatch.so", "libjnidispatch.so", false},
+    {"liblwjgl316.so", "liblwjgl.so", true, false},
+    {"liblwjgl_opengl316.so", "liblwjgl_opengl.so", true, false},
+    {"liblwjgl_stb316.so", "liblwjgl_stb.so", true, false},
+    {"libglfw322.so", "libglfw.so", false, false},
+    {"libGL.so.1", "libGL.so.1", false, true},
+    {"libopenal.so", "libopenal.so", false, true},
+    {"libjnidispatch.so", "libjnidispatch.so", false, true},
 };
 
 static const NativeFileMap GLFW_321_FILES[] = {
-    {"liblwjgl321.so", "liblwjgl.so", true},
-    {"liblwjgl_opengl321.so", "liblwjgl_opengl.so", true},
-    {"liblwjgl_stb321.so", "liblwjgl_stb.so", true},
-    {"libglfw322.so", "libglfw.so", false},
-    {"libGL.so.1", "libGL.so.1", false},
-    {"libopenal.so", "libopenal.so", false},
-    {"libjnidispatch.so", "libjnidispatch.so", false},
+    {"liblwjgl321.so", "liblwjgl.so", true, false},
+    {"liblwjgl_opengl321.so", "liblwjgl_opengl.so", true, false},
+    {"liblwjgl_stb321.so", "liblwjgl_stb.so", true, false},
+    {"libglfw322.so", "libglfw.so", false, false},
+    {"libGL.so.1", "libGL.so.1", false, true},
+    {"libopenal.so", "libopenal.so", false, true},
+    {"libjnidispatch.so", "libjnidispatch.so", false, true},
 };
 
 static const NativeFileMap GLFW_331_FILES[] = {
-    {"liblwjgl331.so", "liblwjgl.so", true},
-    {"liblwjgl_opengl331.so", "liblwjgl_opengl.so", true},
-    {"liblwjgl_stb331.so", "liblwjgl_stb.so", true},
-    {"libglfw340.so", "libglfw.so", false},
-    {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so", false},
-    {"libGL.so.1", "libGL.so.1", false},
-    {"libopenal.so", "libopenal.so", false},
-    {"libjnidispatch.so", "libjnidispatch.so", false},
+    {"liblwjgl331.so", "liblwjgl.so", true, false},
+    {"liblwjgl_opengl331.so", "liblwjgl_opengl.so", true, false},
+    {"liblwjgl_stb331.so", "liblwjgl_stb.so", true, false},
+    {"libglfw340.so", "libglfw.so", false, false},
+    {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so", false, false},
+    {"libGL.so.1", "libGL.so.1", false, true},
+    {"libopenal.so", "libopenal.so", false, true},
+    {"libjnidispatch.so", "libjnidispatch.so", false, true},
 };
 
 static const NativeFileMap GLFW_332_FILES[] = {
-    {"liblwjgl332.so", "liblwjgl.so", true},
-    {"liblwjgl_opengl332.so", "liblwjgl_opengl.so", true},
-    {"liblwjgl_stb332.so", "liblwjgl_stb.so", true},
-    {"libglfw340.so", "libglfw.so", false},
-    {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so", false},
-    {"libGL.so.1", "libGL.so.1", false},
-    {"libopenal.so", "libopenal.so", false},
-    {"libjnidispatch.so", "libjnidispatch.so", false},
+    {"liblwjgl332.so", "liblwjgl.so", true, false},
+    {"liblwjgl_opengl332.so", "liblwjgl_opengl.so", true, false},
+    {"liblwjgl_stb332.so", "liblwjgl_stb.so", true, false},
+    {"libglfw340.so", "libglfw.so", false, false},
+    {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so", false, false},
+    {"libGL.so.1", "libGL.so.1", false, true},
+    {"libopenal.so", "libopenal.so", false, true},
+    {"libjnidispatch.so", "libjnidispatch.so", false, true},
 };
 
 static const NativeFileMap GLFW_333_FILES[] = {
-    {"liblwjgl333.so", "liblwjgl.so", true},
-    {"liblwjgl_opengl333.so", "liblwjgl_opengl.so", true},
-    {"liblwjgl_stb333.so", "liblwjgl_stb.so", true},
-    {"libglfw340.so", "libglfw.so", false},
-    {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so", false},
-    {"libfreetype.so", "libfreetype.so", false},
-    {"libGL.so.1", "libGL.so.1", false},
-    {"libopenal.so", "libopenal.so", false},
-    {"libjnidispatch.so", "libjnidispatch.so", false},
+    {"liblwjgl333.so", "liblwjgl.so", true, false},
+    {"liblwjgl_opengl333.so", "liblwjgl_opengl.so", true, false},
+    {"liblwjgl_stb333.so", "liblwjgl_stb.so", true, false},
+    {"libglfw340.so", "libglfw.so", false, false},
+    {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so", false, false},
+    {"libfreetype.so", "libfreetype.so", false, true},
+    {"libGL.so.1", "libGL.so.1", false, true},
+    {"libopenal.so", "libopenal.so", false, true},
+    {"libjnidispatch.so", "libjnidispatch.so", false, true},
 };
 
 struct NativeSet {
@@ -245,9 +246,11 @@ static bool file_sha1_digest(const char *path, unsigned char out[20]) {
     return true;
 }
 
-// Optional experimental native sets are small; compare their content so a
-// hotfix PRX with the same package version (for example a rebuilt 3.1.6 core)
-// still replaces a stale installed copy when the package is reinstalled.
+// Optional experimental native sets are small, and a few shared PRXs (OpenAL,
+// GL, JNA, freetype) are marked verify_content. Compare their content so a
+// hotfix PRX with the same package version (for example a rebuilt 3.1.6 core
+// or the high-priority OpenAL mixer) still replaces a stale installed copy when
+// the package is reinstalled. Large modern/legacy PRXs remain stamp-skipped.
 static bool same_file_content(const char *src, const char *dst) {
     long long ss = 0, ds = 0;
     if (!tessel_file_size(src, &ss) || !tessel_file_size(dst, &ds)) return false;
@@ -364,7 +367,7 @@ int natives_sync_bundle(const char *src_dir, const char *dst_dir,
                     need = true;
                     break;
                 }
-                if (!set->required) {
+                if (!set->required || set->files[k].verify_content) {
                     char src[512], dst[512];
                     if (snprintf(src, sizeof(src), "%s/%s", src_dir,
                                  set->files[k].src) >= (int)sizeof(src) ||
