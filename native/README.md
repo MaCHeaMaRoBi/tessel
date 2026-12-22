@@ -18,12 +18,13 @@ GL, OpenAL, and JNA). The round-3 native changes below required rebuilt/relinked
 PRXs staged in `assets/` for the 1.10 release (PS4 hardware-confirmed). Round 4
 made no native PRX source changes and reused the staged 1.10 native set for the
 1.11 release (hardware-confirmed). Round 5 adds guarded GLFW 3.3+/3.4 and
-TinyFD 3.3+ APIs for five **experimental GLFW native sets**; 17 new PRXs plus
-the rebuilt shared `libopenal.so` (high-priority mixer thread for the 1.12
-test package) are staged flat in `assets/` for package version **1.12** (the
-host-tested Round 5 test package, pending PS4 hardware confirmation) while all
-other existing 1.10/1.11 PRX hashes remain unchanged. No PRX binaries/assets
-are tracked in git.
+TinyFD 3.3+ APIs for five GLFW native sets; 17 new PRXs plus the rebuilt shared
+`libopenal.so` (high-priority mixer thread) are staged flat in `assets/`
+for package version **1.12** (the hardware-confirmed Round 5 release) while all
+other existing 1.10/1.11 PRX hashes remain unchanged. The 1.12 release package
+is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
+`4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`. No PRX
+binaries/assets are tracked in git.
 
 ## Source files
 
@@ -33,12 +34,12 @@ are tracked in git.
 | `src/sdl_stubs.c` | Generated link-only SDL3 stubs for the remaining LWJGL SDL symbol set (do not hand-edit; edit only if removing symbols implemented in `sdl3_shim.c`) |
 | `src/vulkan_shim.c` | `libvulkan.so.1` loader entry point over Mesa RADV Orbis (`vk_icdGetInstanceProcAddr`): loader-style `vkEnumerateInstanceLayerProperties`, Mesa logging env, present/submit diagnostics |
 | `src/lwjgl_glue.c` | POSIX dlopen/dlsym/dlclose over Orbis modules, LWJGL library-path override (handle/path registry), Orbis JDK PRX contract hooks |
-| `src/glfw_shim.c` | GLFW 3.3 C ABI shim over the libSDL3 PRX, used by legacy LWJGL 3.2.2 clients (1.16.5-era) instead of modern SDL3 bindings; loaded as `libglfw.so` in the per-version legacy native directory. Compile-time `TESSEL_GLFW_EXTENDED` adds the GLFW 3.3+/3.4 API subset (`glfwInitAllocator`, `glfwInitVulkanLoader`, `glfwGetCocoaWindow`, title storage/query, `GLFW_NO_API` handling, version reported as 3.4.0) only for the experimental `libglfw340.so` build; the legacy `libglfw322.so` build and behavior remain unchanged |
-| `src/tinyfd_shim.c` | Minimal TinyFileDialogs JNI stub for legacy LWJGL 3.2.2 clients. Compile-time `TESSEL_TINYFD_33` adds the LWJGL 3.3+ `ntinyfd_getGlobalChar`/`getGlobalInt`/`setGlobalInt` JNI surface only for the experimental `liblwjgl_tinyfd33.so` build; the legacy `liblwjgl_tinyfd322.so` build and JNI surface remain unchanged |
-| `src/lwjgl316_threadlocal.c` | Owned JNI replacement for LWJGL 3.1.6's JVMTI-dependent `ThreadLocalUtil` native surface, compiled only into experimental `liblwjgl316.so`: `jvmtiGetJNIFunctionTable` allocates a copy of the current JNIEnv function table using `GetVersion`-derived sizing (same layout LWJGL 3.2.1+ uses) and `jvmtiDeallocate` frees it, avoiding the NULL JVMTI environment on the Orbis JDK |
+| `src/glfw_shim.c` | GLFW 3.3 C ABI shim over the libSDL3 PRX, used by legacy LWJGL 3.2.2 clients (1.16.5-era) instead of modern SDL3 bindings; loaded as `libglfw.so` in the per-version legacy native directory. Compile-time `TESSEL_GLFW_EXTENDED` adds the GLFW 3.3+/3.4 API subset (`glfwInitAllocator`, `glfwInitVulkanLoader`, `glfwGetCocoaWindow`, title storage/query, `GLFW_NO_API` handling, version reported as 3.4.0) only for the `libglfw340.so` build; the legacy `libglfw322.so` build and behavior remain unchanged |
+| `src/tinyfd_shim.c` | Minimal TinyFileDialogs JNI stub for legacy LWJGL 3.2.2 clients. Compile-time `TESSEL_TINYFD_33` adds the LWJGL 3.3+ `ntinyfd_getGlobalChar`/`getGlobalInt`/`setGlobalInt` JNI surface only for the `liblwjgl_tinyfd33.so` build; the legacy `liblwjgl_tinyfd322.so` build and JNI surface remain unchanged |
+| `src/lwjgl316_threadlocal.c` | Owned JNI replacement for LWJGL 3.1.6's JVMTI-dependent `ThreadLocalUtil` native surface, compiled only into `liblwjgl316.so`: `jvmtiGetJNIFunctionTable` allocates a copy of the current JNIEnv function table using `GetVersion`-derived sizing (same layout LWJGL 3.2.1+ uses) and `jvmtiDeallocate` frees it, avoiding the NULL JVMTI environment on the Orbis JDK |
 | `src/dyncall_wx_orbis.c` | Orbis executable-memory allocator for legacy dyncall callbacks |
 | `src/orbis_crashlog.c` | Opt-in diagnostic crash logger for the legacy native set (`/data/tessel/crashlog_enable`) |
-| `src/openal_fake.c` | OpenAL 1.1 software mixer over 48 kHz stereo S16 `sceAudioOut`; round 3 adds mono spatial panning, cone attenuation, per-source/global distance models (`AL_EXT_source_distance_model`/`AL_EXT_LINEAR_DISTANCE`), scalar/vector getters, validated API error handling, audio-output pacing/fresh-source fixes and `ALC_SOFT_HRTF` binaural rendering; the 1.12 test package runs the mixer thread at `ORBIS_KERNEL_PRIO_FIFO_HIGHEST` so FPS drops do not starve `sceAudioOutOutput` and distort audio |
+| `src/openal_fake.c` | OpenAL 1.1 software mixer over 48 kHz stereo S16 `sceAudioOut`; round 3 adds mono spatial panning, cone attenuation, per-source/global distance models (`AL_EXT_source_distance_model`/`AL_EXT_LINEAR_DISTANCE`), scalar/vector getters, validated API error handling, audio-output pacing/fresh-source fixes and `ALC_SOFT_HRTF` binaural rendering; the 1.12 release runs the mixer thread at `ORBIS_KERNEL_PRIO_FIFO_HIGHEST` so FPS drops do not starve `sceAudioOutOutput` and distort audio |
 | `src/jnidispatch.c` | Minimal JNA `jnidispatch` JNI entry points (JNA 7.0.4 ABI) |
 | `src/ffi_orbis.c`, `src/ffi_stub.c` | libffi executable closure arena + link-time stubs |
 | `src/gl_shim.c` | Minimal `libGL.so.1` proc-address shim forwarding to `SDL_GL_GetProcAddress`; exports `glXGetProcAddress`/`glXGetProcAddressARB` aliases for LWJGL 3.2.x |
@@ -134,21 +135,22 @@ The legacy set is included in package/launcher 1.07+ and rebuilt for 1.09;
 1.16.5 menu/world are supported with the native fixes and bundled legacy set
 (hardware-confirmed in 1.09). The 1.10/1.11 staged binaries are unchanged in
 Round 5 except the shared `libopenal.so` rebuilt with the high-priority mixer
-thread for the 1.12 test package. Round 5 adds experimental GLFW sets under
-separate directories for other exact LWJGL 3 families (below); those are
-pending PS4 hardware confirmation, and remaining LWJGL 2/unknown/ambiguous
-families stay unsupported.
+thread for the 1.12 release. Round 5 adds hardware-confirmed GLFW sets under
+separate directories for the tested LWJGL 3 families (1.13.2, 1.14.2, 1.20.1,
+1.20.4 and 1.21.11; below); remaining LWJGL 2/unknown/ambiguous families stay
+unsupported.
 
-### Experimental GLFW native sets (`natives-lwjgl/3.1.6`, `3.2.1`, `3.3.1`, `3.3.2`, `3.3.3`)
+### GLFW native sets (`natives-lwjgl/3.1.6`, `3.2.1`, `3.3.1`, `3.3.2`, `3.3.3`)
 
-These five sets are **experimental and pending PS4 hardware confirmation**
-(test package 1.12). `natives_sync_bundle()` treats them as additive optional
+These five sets are **hardware-confirmed on PS4 in the 1.12 release**
+(tested with 1.13.2, 1.14.2, 1.20.1, 1.20.4 and 1.21.11).
+`natives_sync_bundle()` treats them as additive optional
 sets: each is copied only when all of its unique probe assets are present in
 `/app0/assets/`, an absent optional set is skipped cleanly, and a partially
 staged set fails loudly. Modern SDL3 and legacy 3.2.2 remain required.
 `natives_set_ready()` verifies every destination file for the selected plan; the
 launcher refuses to launch/download `client.jar` if the set is incomplete. When
-the package version stamp already matches, the small optional experimental sets
+the package version stamp already matches, the small optional GLFW sets
 and the small shared PRXs (`libopenal.so`, `libGL.so.1`, `libjnidispatch.so`,
 `libfreetype.so`) in required sets are content-verified (SHA-1) and any
 mismatched mapped file is repaired, so a same-version rebuilt PRX hotfix (for
@@ -317,19 +319,19 @@ resource pack manager, profile play stats/settings backup, optional Fabric API
 installer and the version compatibility sweep). The 1.11 release is
 hardware-confirmed on PS4. There are no new native PRX hashes for Round 4.
 
-## Round 5 (1.12 test package, pending PS4 hardware confirmation)
+## Round 5 (released in 1.12, hardware-confirmed)
 
 Round 5 adds guarded API surface in `native/src/glfw_shim.c` and
 `native/src/tinyfd_shim.c` plus the owned JVMTI-free 3.1.6
 `native/src/lwjgl316_threadlocal.c` replacement (see source table and
-experimental sets above), and stages 17 new PRXs in `assets/` for the five
-experimental GLFW families. PS4 testing of 1.13.2 found the stock 3.1.6
+GLFW sets above), and stages 17 new PRXs in `assets/` for the five GLFW
+families. PS4 testing of 1.13.2 found the stock 3.1.6
 `ThreadLocalUtil` dereferenced a NULL JVMTI env (SIGSEGV during GL capability
 setup); `liblwjgl316.so` was rebuilt with the replacement. PS4 testing also
 found audio distortion when FPS drops on all versions: `native/src/openal_fake.c`
 now raises the mixer thread to `ORBIS_KERNEL_PRIO_FIFO_HIGHEST`, and the shared
-`assets/libopenal.so` was rebuilt from the same Orbis recipe (pending PS4
-confirmation). The
+`assets/libopenal.so` was rebuilt from the same Orbis recipe; this fix is
+hardware-confirmed on PS4 in the 1.12 release. The
 existing 1.10/1.11 PRXs (`libSDL3.so`, `libvulkan.so.1`, modern LWJGL set,
 `libGL.so.1`, `libjnidispatch.so`, `libshaderc.so`, `libspirv-cross.so`,
 `libfreetype.so`, `liblwjgl_vma.so`, legacy 3.2.2 set, `libglfw322.so`,
@@ -339,7 +341,7 @@ as recorded in `HANDOFF.md`. The rebuilt `libopenal.so` is the only shared
 Vulkan/Mesa, GL, JNA, TLS/contract or diagnostics code.
 
 Staged Round 5 assets (flat in `assets/`, hashes verified from the current
-worktree; **test package pending PS4 hardware confirmation**):
+worktree; **hardware-confirmed in the 1.12 release**):
 
 | Asset | SHA-256 | Used by |
 | --- | --- | --- |
@@ -364,13 +366,12 @@ worktree; **test package pending PS4 hardware confirmation**):
 
 `create-gp4` does not auto-create directories under `assets/`; keep all staged
 PRXs flat. The 1.12 package version stamp makes `natives_sync` copy the modern
-and legacy sets into their existing directories and populate the experimental
+and legacy sets into their existing directories and populate the GLFW
 directories when those staged assets are present; on a same-version reinstall
 the small shared PRXs are content-verified so the rebuilt `libopenal.so` is
-updated everywhere without bumping the package version. The experimental GLFW
-families and high-priority mixer PRX remain pending PS4 hardware confirmation,
-as does the What's new / profile colors / world hash and safety backup behavior
-in the launcher.
+updated everywhere without bumping the package version. The GLFW families,
+high-priority mixer PRX, What's new, profile colors, and world hash/safety
+backup behavior are hardware-confirmed on PS4 in the 1.12 release.
 
 Launcher-side platform note from Round 4: the world manager's free-space probe
 lives in `src/disk_space.{cpp,h}` (not a native PRX). On PS4 it uses raw syscall
@@ -413,7 +414,7 @@ ENOSYS stub. Host builds use POSIX `statvfs`, and the pure parser is covered by
   `level.dat` parsing, v2 world backup hash manifests/`files.sha1`/restore
   verification, automatic safety backups before restore/delete, legacy v1
   warnings, PS4 statfs parser, background world manager progress/cancel/stop,
-  real-metadata version compatibility sweep and experimental GLFW native-plan
+  real-metadata version compatibility sweep and GLFW native-plan
   classification/directories, native-set sync/readiness, plan-aware OpenGL vs
   Vulkan options profile, auth refresh/backoff, relaunch decision table, async
   worker cancellation/generation, `fs_util.h` atomic temp/stat helpers,

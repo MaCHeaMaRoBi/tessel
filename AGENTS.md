@@ -78,23 +78,23 @@
 - Known open issues: online sign-in may require Mojang app approval. Round-2
   relaunch (v1.09), Round 3 (v1.10: Fabric profiles, per-profile RAM/JVM/
   rename/delete, screenshot viewer, background SHA-1 install integrity, native
-  TLS/contract/diagnostics parity, OpenAL 3D/API/HRTF/audio fixes) and Round 4
+  TLS/contract/diagnostics parity, OpenAL 3D/API/HRTF/audio fixes), Round 4
   (v1.11 release: redacted crash report viewer, background world manager/
   backups, resource pack manager, profile play stats/settings backup, optional
-  official Fabric API installer, version compatibility sweep) are
-  hardware-confirmed on PS4 and merged into `main`; v1.11 is the latest
-  released/hardware-confirmed package. Round 5 is on branch `round5` as the
-  **1.12 test package, host-tested only and pending PS4 hardware confirmation**
-  (no package hash yet): experimental GLFW native sets for exact LWJGL
-  3.1.6/3.2.1/3.3.1/3.3.2/3.3.3 (1.13–1.21.11 ranges; pending PS4 confirmation),
-  explicit refusal for unsupported LWJGL 2/alpha-beta/3.1.2/3.3.6/3.4.1-GLFW/
-  unknown versions, What's new page with `/data/tessel/whats_new.cfg`, profile
-  colors (`color=` + `profile.color=` settings backup), world backup v2 SHA-1
-  manifests with automatic safety backups before restore/delete and legacy v1
-  warnings, and guarded `TESSEL_GLFW_EXTENDED`/`TESSEL_TINYFD_33` native shim
-  additions. Round 4 had no native PRX changes (staged 1.10 PRXs reused); Round
-  5 adds 17 staged PRXs while keeping existing 1.10/1.11 PRX hashes unchanged,
-  rebuilt PRXs must be staged in `assets/` before packaging, and hardware success
-  is never claimed until the user confirms on PS4. Legacy shim
-  logs (`glfw.log`/`dlopen.log`/`openal.log`/`jit.log`) are gated off by default
+  official Fabric API installer, version compatibility sweep) and Round 5
+  (v1.12 release: What's new page, profile colors, hash-verified world backups
+  with safety backups, and hardware-confirmed GLFW sets for Minecraft 1.13.2,
+  1.14.2, 1.20.1, 1.20.4 and 1.21.11; explicit refusal for unsupported LWJGL
+  2/alpha-beta/3.1.2/3.3.6/3.4.1-GLFW/unknown versions; crash-viewer benign
+  filtering; highest-priority OpenAL mixer fix) are hardware-confirmed on PS4
+  and merged into `main`; **v1.12** is the latest released/hardware-confirmed
+  package (SHA-256
+  `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`), and
+  `round5` was fast-forward merged and deleted. Round 4 had no native PRX
+  changes (staged 1.10 PRXs reused); Round 5 adds 17 staged PRXs plus the
+  rebuilt shared high-priority `libopenal.so` while keeping other existing
+  1.10/1.11 PRX hashes unchanged, rebuilt PRXs must be staged in `assets/`
+  before packaging, and hardware success is never claimed until the user
+  confirms on PS4. Legacy shim logs
+  (`glfw.log`/`dlopen.log`/`openal.log`/`jit.log`) are gated off by default
   via `diagnostics.cfg` in rebuilt PRXs. See `HANDOFF.md`.
