@@ -656,7 +656,10 @@ static bool line_is_benign_log_block_start(const char *s) {
            strstr(s, "Unsupported JNI version detected, this may result in a crash.") ||
            strstr(s, "Could not authorize you against Realms server:") ||
            strstr(s, "Failed retrieving info for group ") ||
+           strstr(s, "Failed retrieving storage space for ") ||
            strstr(s, "Failed to verify authentication") ||
+           strstr(s, "Failed to fetch user properties") ||
+           strstr(s, "Couldn't connect to realms") ||
            strstr(s, "Error while loading the narrator");
 }
 
@@ -671,7 +674,10 @@ static bool line_is_known_benign(const char *s) {
            strstr(s, "Unsupported JNI version detected, this may result in a crash.") ||
            strstr(s, "Could not authorize you against Realms server:") ||
            strstr(s, "Failed retrieving info for group ") ||
+           strstr(s, "Failed retrieving storage space for ") ||
            strstr(s, "Failed to verify authentication") ||
+           strstr(s, "Failed to fetch user properties") ||
+           strstr(s, "Couldn't connect to realms") ||
            strstr(s, "Error while loading the narrator");
 }
 

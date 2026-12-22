@@ -426,8 +426,16 @@ static void test_benign_log_noise(const char *root) {
         "Caused by: java.lang.ExceptionInInitializerError: boom\n"
         "[23:53:05] [main/WARN]: Failed retrieving info for group virtual memory\n"
         "java.lang.NoClassDefFoundError: Could not initialize class com.sun.jna.Native\n"
+        "[00:05:04] [main/WARN]: Failed retrieving storage space for jna.tmpdir\n"
+        "java.io.IOException: Mount point not found in fstab\n"
+        "\tat oshi.hardware.platform.unix.FreeBsdGlobalMemory.queryPhysMem(SourceFile:61)\n"
         "[23:53:26] [Render thread/ERROR]: Failed to verify authentication\n"
         "com.mojang.authlib.exceptions.InvalidCredentialsException: Status: 401\n"
+        "[00:05:29] [Download-2/ERROR]: Failed to fetch user properties\n"
+        "com.mojang.authlib.exceptions.InvalidCredentialsException: Status: 401\n"
+        "\tat com.mojang.authlib.yggdrasil.YggdrasilUserApiService.fetchProperties(SourceFile:150)\n"
+        "[00:05:53] [IO-Worker-1/ERROR]: Couldn't connect to realms\n"
+        "ese: Realms authentication error with message 'Failed to parse into SignedJWT: 0'\n"
         "\tat com.mojang.authlib.yggdrasil.YggdrasilUserApiService.<init>(SourceFile:55)\n"
         "Caused by: com.mojang.authlib.minecraft.MinecraftClientHttpException: Status: 401\n"
         "[23:53:28] [Render thread/INFO]: [STDERR]: [LWJGL] [ThreadLocalUtil] "
@@ -442,6 +450,10 @@ static void test_benign_log_noise(const char *root) {
     assert(v.has_crash_evidence == 0);
     assert(!view_contains(v, "incompatible JNA"));
     assert(!view_contains(v, "Failed to verify authentication"));
+    assert(!view_contains(v, "Failed to fetch user properties"));
+    assert(!view_contains(v, "Failed retrieving storage space"));
+    assert(!view_contains(v, "Couldn't connect to realms"));
+    assert(!view_contains(v, "Mount point not found"));
     assert(!view_contains(v, "narrator"));
     assert(!view_contains(v, "NoClassDefFoundError"));
 
