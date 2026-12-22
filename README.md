@@ -47,9 +47,11 @@ to `/data/pkg/` and hardware-confirmed on PS4; see Round 4 below).
 and host-tested with `make test`/`make check-version`, **not released and not
 yet hardware-confirmed on PS4**. There is no 1.12 package hash yet; the new
 experimental GLFW-based native sets are pending PS4 confirmation, while the
-previously hardware-confirmed 26.4.1/26.3 modern SDL3 and 1.16.5 legacy sets are
-unchanged. See Round 5 below for the exact supported/experimental/unsupported
-version list and pending test checklist.
+previously hardware-confirmed 26.4.1/26.3 modern SDL3 and 1.16.5 legacy sets use
+the same native mappings except for the rebuilt shared high-priority
+`libopenal.so` audio fix (also pending PS4 confirmation). See Round 5 below for
+the exact supported/experimental/unsupported version list and pending test
+checklist.
 
 ### Round 2 hardening (released in 1.09, hardware-confirmed)
 
@@ -180,7 +182,9 @@ hardware-tested build.
   not dropped, and adds `ALC_SOFT_HRTF` binaural rendering (ITD, head-shadow
   ILD/low-pass, front/back/elevation cue) used by Minecraft's **Directional
   Audio** option. Host self-checks cover these; audio hardware-confirmed on
-  PS4.
+  PS4. The 1.12 test package rebuilds `libopenal.so` with the mixer thread at
+  highest FIFO priority so FPS drops do not starve audio output (pending PS4
+  confirmation).
 - **CI and version tooling**: `.github/workflows/host-tests.yml` runs `make test`
   and `python3 tools/check_version.py` on push, pull request and manual
   dispatch (Ubuntu, read-only token, concurrency cancel, clang installed if
@@ -314,12 +318,12 @@ latest released, hardware-confirmed package.
 
   | Family | Minecraft versions | Native directory | Staged assets used |
   | --- | --- | --- | --- |
-  | **Hardware-confirmed modern SDL3** | 26.4.1/26.3 and modern 26.4 snapshots; 26.3-snapshot-4 (`3.4.1` + `lwjgl-sdl`) | `/data/tessel/natives/` | unchanged 1.10/1.11 modern SDL3 set |
-  | **Hardware-confirmed legacy** | 1.16.5 (exact LWJGL `3.2.2`, also used for the 1.14.3–1.18.2 era exact `3.2.2`) | `/data/tessel/natives-lwjgl/3.2.2/` | unchanged 3.2.2 set from 1.10/1.11 |
-  | **Experimental — pending PS4 confirmation** | 1.13–1.13.2 (LWJGL `3.1.6`) | `/data/tessel/natives-lwjgl/3.1.6/` | new `liblwjgl316*`, existing `libglfw322.so` as `libglfw.so`, existing GL/OpenAL/JNA |
-  | **Experimental — pending PS4 confirmation** | 1.14–1.14.2 (LWJGL `3.2.1`) | `/data/tessel/natives-lwjgl/3.2.1/` | new `liblwjgl321*`, existing `libglfw322.so` as `libglfw.so`, existing GL/OpenAL/JNA |
-  | **Experimental — pending PS4 confirmation** | 1.19–1.20.1 (LWJGL `3.3.1`) | `/data/tessel/natives-lwjgl/3.3.1/` | new `liblwjgl331*`, new `libglfw340.so` as `libglfw.so`, new `liblwjgl_tinyfd33.so` as `liblwjgl_tinyfd.so`, existing GL/OpenAL/JNA |
-  | **Experimental — pending PS4 confirmation** | 1.20.2–1.20.4 (LWJGL `3.3.2`) | `/data/tessel/natives-lwjgl/3.3.2/` | new `liblwjgl332*`, `libglfw340.so`, `liblwjgl_tinyfd33.so`, existing GL/OpenAL/JNA |
+  | **Hardware-confirmed modern SDL3** | 26.4.1/26.3 and modern 26.4 snapshots; 26.3-snapshot-4 (`3.4.1` + `lwjgl-sdl`) | `/data/tessel/natives/` | 1.10/1.11 modern SDL3 set with rebuilt shared `libopenal.so` (audio fix pending PS4 confirmation) |
+  | **Hardware-confirmed legacy** | 1.16.5 (exact LWJGL `3.2.2`, also used for the 1.14.3–1.18.2 era exact `3.2.2`) | `/data/tessel/natives-lwjgl/3.2.2/` | 3.2.2 set from 1.10/1.11 with rebuilt shared `libopenal.so` (audio fix pending PS4 confirmation) |
+  | **Experimental — pending PS4 confirmation** | 1.13–1.13.2 (LWJGL `3.1.6`) | `/data/tessel/natives-lwjgl/3.1.6/` | new `liblwjgl316*`, existing `libglfw322.so` as `libglfw.so`, existing GL/JNA plus rebuilt shared `libopenal.so` |
+  | **Experimental — pending PS4 confirmation** | 1.14–1.14.2 (LWJGL `3.2.1`) | `/data/tessel/natives-lwjgl/3.2.1/` | new `liblwjgl321*`, existing `libglfw322.so` as `libglfw.so`, existing GL/JNA plus rebuilt shared `libopenal.so` |
+  | **Experimental — pending PS4 confirmation** | 1.19–1.20.1 (LWJGL `3.3.1`) | `/data/tessel/natives-lwjgl/3.3.1/` | new `liblwjgl331*`, new `libglfw340.so` as `libglfw.so`, new `liblwjgl_tinyfd33.so` as `liblwjgl_tinyfd.so`, existing GL/JNA plus rebuilt shared `libopenal.so` |
+  | **Experimental — pending PS4 confirmation** | 1.20.2–1.20.4 (LWJGL `3.3.2`) | `/data/tessel/natives-lwjgl/3.3.2/` | new `liblwjgl332*`, `libglfw340.so`, `liblwjgl_tinyfd33.so`, existing GL/JNA plus rebuilt shared `libopenal.so` |
   | **Experimental — pending PS4 confirmation** | 1.20.5–1.21.11 and matching snapshots (LWJGL `3.3.3`) | `/data/tessel/natives-lwjgl/3.3.3/` | new `liblwjgl333*`, `libglfw340.so`, `liblwjgl_tinyfd33.so`, existing `libfreetype.so`, GL/OpenAL/JNA |
 
   **Unsupported** versions are refused clearly, with no launch, crash report
@@ -346,6 +350,11 @@ latest released, hardware-confirmed package.
   touching its destination, while a partially staged set fails loudly. The
   modern SDL3 and legacy 3.2.2 sets remain required. `natives_set_ready()`
   verifies every destination file for the classified plan before launch.
+  On a same-version reinstall, small shared PRXs (`libopenal.so`, `libGL.so.1`,
+  `libjnidispatch.so`, `libfreetype.so`) and the small optional GLFW sets are
+  content-verified by SHA-1 so rebuilt same-version PRXs replace stale copies
+  without bumping the package version; large modern/legacy PRXs remain
+  stamp-skipped.
 - **Native shim additions (guarded)**: `native/src/glfw_shim.c` adds a
   compile-time `TESSEL_GLFW_EXTENDED` path for GLFW 3.3+/3.4 APIs needed by the
   experimental LWJGL 3.3.x sets (`glfwInitAllocator`, `glfwInitVulkanLoader`,
@@ -361,6 +370,17 @@ latest released, hardware-confirmed package.
   compiled only into `liblwjgl316.so`. `THIRD_PARTY_NOTICES.md` records the
   external LWJGL 3.1.6/3.2.1/3.3.1–3.3.3, dyncall and GLFW 3.3/3.4 ABI
   notices.
+- **PS4-testing crash-viewer and audio fixes**: `src/crash_report.cpp` now
+  skips known handled timestamped multiline warning blocks and their stack
+  continuation lines (JNA/OSHI hardware info, offline auth 401, Realms
+  connection failures, unsupported FreeBSD narrator, LWJGL version warnings),
+  preventing false crash/error pages after normal exits on 1.20.1/1.20.4/
+  1.21.11 while still detecting real exceptions/crashes in
+  `tests/crash_report_test.cpp`. `native/src/openal_fake.c` raises the software
+  mixer thread to `ORBIS_KERNEL_PRIO_FIFO_HIGHEST` so heavy frames/FPS drops do
+  not starve the 512-frame `sceAudioOutOutput` pacing (audible distortion on all
+  versions); the shared `assets/libopenal.so` was rebuilt and is pending PS4
+  confirmation.
 - **What's new page and profile colors**: `src/whats_new.{cpp,h}` compiles the
   owned Round 5 release notes (runtime `TESSEL_VERSION` substitution via
   `{VERSION}`, no hard-coded note version). On upgrade/prior install the page
@@ -469,8 +489,9 @@ Known limitations:
   `glfw.log`/`dlopen.log`/`openal.log`/`jit.log` paths use the same gate in the
   rebuilt 1.10 PRXs bundled in the release package (see Round 3); Round 4 had
   no native PRX changes (1.11 reused that set), while the 1.12 test package adds
-  the staged Round 5 experimental GLFW/TinyFD PRXs without changing the
-  existing 1.10/1.11 PRX binaries.
+  the staged Round 5 experimental GLFW/TinyFD PRXs and the rebuilt shared
+  `libopenal.so` (same diagnostics gate; other 1.10/1.11 PRX binaries
+  unchanged).
 
 ## Layout
 
@@ -592,6 +613,7 @@ Known limitations:
 - `native/src/lwjgl_glue.c` — POSIX dlopen/dlsym/dlclose over Orbis modules, LWJGL
   library-path override, Orbis JDK PRX contract hooks
 - `native/src/openal_fake.c` — OpenAL 1.1 software mixer over `sceAudioOut`
+  (1.12 test package: high-priority mixer thread to avoid FPS-drop distortion)
   with 3D panning, distance models, cone attenuation, `ALC_SOFT_HRTF` binaural
   rendering and validated API getters
 - `native/src/jnidispatch.c` — JNA native entry points
@@ -717,8 +739,9 @@ legacy directory. The 1.09 package also includes the 1.16.5 GLFW IME bridge
 edge-latch fix for reliable menu transitions. The 1.12 test package adds 17 flat
 staged `assets/` files for the experimental GLFW families (`liblwjgl316*`,
 `liblwjgl321*`, `liblwjgl331*`, `liblwjgl332*`, `liblwjgl333*`, each with
-opengl/stb companions, plus `libglfw340.so` and `liblwjgl_tinyfd33.so`); all
-existing 1.10/1.11 PRXs remain staged byte-identical. Minecraft
+opengl/stb companions, plus `libglfw340.so` and `liblwjgl_tinyfd33.so`) and the
+rebuilt shared `libopenal.so`; all other existing 1.10/1.11 PRXs remain staged
+byte-identical. Minecraft
 game files are never bundled: they are downloaded from Mojang's official servers,
 either from **Versions** or automatically when pressing **Play**/ **Play Offline**
 for a version that is not installed yet. Fabric Loader files are downloaded only
@@ -734,11 +757,15 @@ experimental GLFW version sets (1.13–1.21.11 selected LWJGL families, pending
 PS4 confirmation), clear refusal for unsupported versions, the What's new page
 with `/data/tessel/whats_new.cfg`, profile colors (`color=` +
 `profile.color=` backup), and world backup v2 SHA-1 manifests with automatic
-safety backups before restore/delete. Package build requires the 17 new staged
-`assets/` PRXs plus the unchanged existing staged PRXs and runtime bundle;
-`make` remains a serial PS4 package build. After PS4 testing is confirmed, the
-hardware-tested package hash and final status will replace this test-package
-note.
+safety backups before restore/delete. PS4-testing fixes in the test package
+also make the crash viewer ignore handled JNA/OSHI/auth/Realms/narrator warning
+blocks (no false crash page after 1.20.1/1.20.4/1.21.11 exits) and rebuild the
+shared `libopenal.so` with a highest-priority mixer thread for FPS-drop audio
+distortion (pending PS4 confirmation). Package build requires the 17 new staged
+`assets/` PRXs, the rebuilt shared `libopenal.so`, the other staged existing
+PRXs and runtime bundle; `make` remains a serial PS4 package build. After PS4
+testing is confirmed, the hardware-tested package hash and final status will
+replace this test-package note.
 
 **1.11 release (historical):** the round-4 launcher changes passed `make test` and
 `make check-version`, were hardware-confirmed on PS4 and were released as
@@ -977,7 +1004,8 @@ Verbose native diagnostic logs (`sdl.log`, `mesa.log`, `vk_shim.log`, `gl.log`)
 are off by default. The legacy `glfw.log`, `dlopen.log`, `openal.log` and
 `jit.log` files use the same diagnostics gate and are also off by default in
 the bundled 1.10-gated PRXs (reused unchanged by 1.11 and the 1.12 test
-package; Round 5 adds only the new experimental GLFW/TinyFD PRXs).
+package except the rebuilt shared `libopenal.so`; Round 5 adds the new
+experimental GLFW/TinyFD PRXs).
 **Settings → Crash report** shows a bounded, redacted summary of the active
 profile's `<game_dir>/logs/latest.log` and newest `crash-reports/*.txt` and
 provides the paths to paste into a bug report; it never reads `account.json`,
@@ -1068,5 +1096,6 @@ backups, resource pack manager, play stats/settings backup, optional Fabric API
 installer and version compatibility sweep), and the Round 5 test-package
 features documented above: experimental GLFW native sets/version gating,
 What's new page, profile colors, world backup SHA-1 manifests and safety
-backups. The `round3` integration branch was deleted after the fast-forward
+backups, plus the PS4-testing crash-noise filtering and high-priority OpenAL
+mixer fixes. The `round3` integration branch was deleted after the fast-forward
 merge; `round5` remains unmerged pending PS4 confirmation and release approval.

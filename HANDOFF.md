@@ -31,8 +31,9 @@ installer, version compatibility sweep) is merged into `main` at **1.11**,
 hardware-confirmed on PS4 and released as **v1.11** with `make test` and
 `make check-version` passing; it had no native PRX changes. Round 5 is
 integrated on branch `round5` at **1.12** (host-tested test package only; see
-Round 5 below) and has 17 new staged experimental GLFW/TinyFD PRXs plus
-launcher/world/polish changes; it is pending PS4 hardware confirmation.
+Round 5 below) and has 17 new staged experimental GLFW/TinyFD PRXs, a rebuilt
+shared high-priority `libopenal.so`, and launcher/world/polish changes; it is
+pending PS4 hardware confirmation.
 
 ## Tessel repository / deployment status
 
@@ -545,7 +546,10 @@ package hash**. v1.11 remains the latest released, hardware-confirmed package.
   if their unique probe assets are absent; partial staging fails loudly) while
   modern/legacy remain required. When the native version stamp already matches,
   optional experimental sets are content-verified (SHA-1) and repaired if a
-  rebuilt package ships a same-version PRX hotfix. Tests: `mc_version_test.cpp` (classification,
+  rebuilt package ships a same-version PRX hotfix; small shared PRXs
+  (`libopenal.so`, `libGL.so.1`, `libjnidispatch.so`, `libfreetype.so`) are
+  content-verified for required sets too (large modern/legacy PRXs remain
+  stamp-skipped). Tests: `mc_version_test.cpp` (classification,
   directories, status text, ambiguous rules), `version_sweep_test.cpp`
   (fixtures extended with real unmodified `1.20.4` and `26.3-snapshot-1` JSONs
   — now 57 manifest entries, 23 version JSONs — plus edge cases),
@@ -622,9 +626,27 @@ package hash**. v1.11 remains the latest released, hardware-confirmed package.
   the replacement copies the JNI function table using GetVersion-derived
   sizing like LWJGL 3.2.1+ instead of touching JVMTI. Legacy `libglfw322.so`
   and `liblwjgl_tinyfd322.so` are untouched. 17 new PRXs are staged flat in
-  `assets/` (hashes below); existing 1.10/1.11 PRX hashes remain unchanged.
+  `assets/` (hashes below); existing 1.10/1.11 PRX hashes remain unchanged
+  except the rebuilt shared `libopenal.so` (hash below).
   `THIRD_PARTY_NOTICES.md` records LWJGL 3.1.6/3.2.1/3.3.1–3.3.3, dyncall and
   GLFW 3.3/3.4 ABI notices plus the owned ThreadLocalUtil replacement.
+- **PS4 testing fixes in the 1.12 test package**:
+  - `src/crash_report.cpp` now skips timestamped handled multiline warning
+    blocks whose stack continuation lines previously looked like crash
+    evidence (JNA/OSHI hardware-info warnings, offline auth 401 `Failed to
+    verify authentication` / `Failed to fetch user properties`, Realms
+    connection warnings, `Failed retrieving storage space for ...`, the
+    FreeBSD narrator warning and LWJGL version warnings), so normal exits on
+    1.20.1/1.20.4/1.21.11 no longer open a false crash page. Real uncaught
+    crashes after those blocks are still detected; regression fixtures in
+    `tests/crash_report_test.cpp` cover the 1.20.1/1.20.4/1.21.11 logs.
+  - `native/src/openal_fake.c` runs the software mixer thread at
+    `ORBIS_KERNEL_PRIO_FIFO_HIGHEST` so the 512-frame/48 kHz `sceAudioOut`
+    pacing is not starved during heavy render/GC frames (fixing audio
+    distortion/crackle when FPS drops on all versions). `assets/libopenal.so`
+    was rebuilt from the same Orbis recipe
+    (SHA-256 `ce311979c548c59123eaa523f1922ab752ae46eef33b6105d523a13c7921c877`)
+    and is staged; this shared PRX change is pending PS4 confirmation.
 - **Tests/CI/docs**: `Makefile` `test:` includes `whats_new_test.cpp` and all
   Round 5 extensions; `.github/workflows/host-tests.yml` remains unchanged
   (`make test` + `python3 tools/check_version.py`); version bumped atomically
@@ -761,9 +783,12 @@ package hash**. v1.11 remains the latest released, hardware-confirmed package.
   hashes/`files.sha1` + automatic safety backups + legacy v1 warning, and
   guarded `TESSEL_GLFW_EXTENDED`/`TESSEL_TINYFD_33` shim additions plus the
   owned JVMTI-free 3.1.6 ThreadLocalUtil replacement (`a9c3bce`; found when
-  1.13.2 crashed on PS4, pending retest). 17 new PRXs are staged in `assets/`
-  (hashes below); existing 1.10/1.11 PRX hashes are unchanged. No package hash
-  yet; test on PS4 and preserve the tested package before release.
+  1.13.2 crashed on PS4, pending retest). 17 new PRXs plus the rebuilt
+  high-priority shared `libopenal.so` are staged in `assets/` (hashes below);
+  other existing 1.10/1.11 PRX hashes are unchanged. Crash-viewer benign
+  filtering for 1.20.4/1.21.11 exits and the OpenAL mixer priority fix are
+  included in the current test package, pending PS4 confirmation. No package
+  hash yet; test on PS4 and preserve the tested package before release.
 - **1.11 release (hardware-confirmed; historical)**: version 1.11 is bumped consistently in
   the Makefile/tests/docs and `make test` + `make check-version` pass on `main`.
   Features are the redacted crash report viewer + `/data/tessel/last_launch.cfg`,
@@ -833,11 +858,12 @@ package hash**. v1.11 remains the latest released, hardware-confirmed package.
   release staged hashes (historical hardware-confirmed; these are the PRXs
   deployed on the console and bundled in the 1.10 package; Round 4/1.11 made no
   native PRX changes and the 1.12 test package keeps all of these binaries
-  byte-identical):**
+  byte-identical except the rebuilt shared `libopenal.so` listed under Round 5
+  below):**
   - `assets/libSDL3.so` = `bec8ff9c06c288a8a610c90c45d2872f0b217ee991aae785cb66edfe9702323a`
   - `assets/libvulkan.so.1` = `3400c9445d874dcf4102c9e55b23c8fb5d9f98e8fa10d9e6819b78f977626682`
   - `assets/liblwjgl.so` = `ebbf8e247b71ed0d7dbcd9bcc54d776c2fd3549ad682ff0593b5e5cebc7f1900`
-  - `assets/libopenal.so` = `e81a622e05c433991b721df270dc67107790d2ccc4ccafb05dda1d78ab1cd0cf`
+  - `assets/libopenal.so` = `e81a622e05c433991b721df270dc67107790d2ccc4ccafb05dda1d78ab1cd0cf` (historical 1.10/1.11; replaced in the 1.12 test package by the rebuilt high-priority mixer below)
   - `assets/libGL.so.1` = `d5f4e59dc37f35ebd395a4842d6d87abbbf2f403cd899c5ddff471b69e53a00b`
   - `assets/libjnidispatch.so` = `27fd67ebdf31a3592d92736d30974578adc0e1bd79b78d40181994b97e65ce14`
   - `assets/libshaderc.so` = `1a3c40584e0c2012ade989d5ade85145574aeea36a854bdc05ab6d63d9ec3b9e`
@@ -857,7 +883,8 @@ package hash**. v1.11 remains the latest released, hardware-confirmed package.
   - `/data/tessel/jvm_extra.txt` contains `--patch-module=jdk.net=/data/tessel/jdkpatch`
   - **1.12 test package staged hashes (Round 5 experimental GLFW/TinyFD PRXs;
     built/staged in the worktree, pending PS4 hardware confirmation; existing
-    1.10/1.11 PRXs above remain unchanged):**
+    1.10/1.11 PRXs above remain unchanged except rebuilt `libopenal.so`):**
+    - `assets/libopenal.so` = `ce311979c548c59123eaa523f1922ab752ae46eef33b6105d523a13c7921c877`
     - `assets/liblwjgl316.so` = `a251dba53283121232386d6cfd465d4b7e9f96d6fb8c3ac43bbf03fb4149efed`
     - `assets/liblwjgl_opengl316.so` = `73eb3f7e53842875c00bf687c19d64a09ca085bf926d64386873a160efc4f7b8`
     - `assets/liblwjgl_stb316.so` = `817db9a6316a8a3c30c6e142dbea30766e756c497de39bd63168b558b38ce002`
@@ -1113,7 +1140,8 @@ package hash**. v1.11 remains the latest released, hardware-confirmed package.
 2. Round 5 is integrated on branch `round5` as the **1.12 test package** and
    host-tested (`make test`, `make check-version`), but is **pending user PS4
    hardware confirmation**. Coordinator next: confirm all 17 new Round 5 assets
-   plus unchanged existing PRXs/runtime bundle are staged flat in `assets/`,
+   plus the rebuilt shared `libopenal.so` and other unchanged existing
+   PRXs/runtime bundle are staged flat in `assets/`,
    build the package serially (`make`, no `-j`), upload to `/data/pkg/`, verify
    FTP readback SHA-256 and preserve the tested package copy. Have the user test
    on PS4: What's new auto-open once/upgrade + Settings reopen + marker,
