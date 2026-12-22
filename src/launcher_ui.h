@@ -1037,6 +1037,18 @@ private:
                       selected ? c(232, 244, 255) : c(30, 46, 74));
     }
 
+    Color version_status_color(McVersionStatus st, bool selected = false) const {
+        switch (st) {
+            case MC_VERSION_STATUS_CONFIRMED:
+                return selected ? c(202, 255, 224) : green();
+            case MC_VERSION_STATUS_EXPERIMENTAL:
+                return selected ? c(255, 236, 180) : amber();
+            case MC_VERSION_STATUS_NOT_SUPPORTED:
+            default:
+                return selected ? c(255, 205, 210) : red();
+        }
+    }
+
     void draw_version_list(const UiModel &m) {
         int vc = (m.version_count > 0 && m.versions) ? m.version_count : 0;
         int count = vc + 1;
@@ -1056,8 +1068,12 @@ private:
             int cy = y + rh / 2;
             if (i < vc) {
                 const McVersion &v = m.versions[i];
-                text_fit_vc(v.id, LEFT_X + 26, cy, 24,
+                McVersionStatus vst = mc_version_status_for_id(v.id, v.type);
+                text_fit_vc(v.id, LEFT_X + 26, cy - 12, 22,
                             selected ? text() : text_soft(), LIST_W - 26 - 150);
+                text_fit_vc(mc_version_status_label(vst), LEFT_X + 26,
+                            cy + 15, 15, version_status_color(vst, selected),
+                            LIST_W - 52);
                 badge(v.type, LEFT_X + LIST_W - 22, cy - 14, selected, true);
             } else {
                 icon(IC_BACK, LEFT_X + 26, cy - 14, 28, selected ? text() : c(150, 174, 212));
@@ -1706,7 +1722,15 @@ private:
         text_vc(cp.hint, ix + 42, top + 556, 21, c(126, 188, 255));
 
         // Launch warning.
-        text("Game loading may take up to a minute.", ix, top + 614, 20, red());
+        McVersionStatus active_status = mc_version_status_for_id(ap_ver, NULL);
+        if (active_status == MC_VERSION_STATUS_EXPERIMENTAL) {
+            char warn[192];
+            if (mc_version_experimental_warning(ap_ver, warn, sizeof(warn)))
+                text_fit(warn, ix, top + 614, 20,
+                         version_status_color(active_status), 520);
+        } else {
+            text("Game loading may take up to a minute.", ix, top + 614, 20, red());
+        }
         text("A loading screen is shown while Minecraft starts.", ix, top + 644, 20, red());
 
         // Game tile.
@@ -1923,6 +1947,15 @@ private:
             snprintf(head, sizeof(head), "%s", v.id);
             text_fit(head, ix, PANEL_Y + 96, 42, text(), 1000);
             badge(v.type, ix, PANEL_Y + 118, false, false);
+            McVersionStatus vst = mc_version_status_for_id(v.id, v.type);
+            char status_line[192];
+            if (!mc_version_experimental_warning(v.id, status_line,
+                                                 sizeof(status_line))) {
+                snprintf(status_line, sizeof(status_line), "Status: %s",
+                         mc_version_status_label(vst));
+            }
+            text_fit(status_line, ix, PANEL_Y + 166, 20,
+                     version_status_color(vst), 1000);
 
             text("Press Cross to download client.jar and install the", ix, PANEL_Y + 206, 22, dim());
             text("libraries, assets and logging config for this version.", ix, PANEL_Y + 238, 22, dim());
@@ -2551,6 +2584,12 @@ private:
             int c2 = ix + 360;
             text("Game folder", c2, PANEL_Y + 238, 18, dim());
             text_fit(gd, c2, PANEL_Y + 284, 24, text(), 640);
+            {
+                char warn[192];
+                if (mc_version_experimental_warning(p.version, warn,
+                                                    sizeof(warn)))
+                    text_fit(warn, ix, PANEL_Y + 322, 16, amber(), 1000);
+            }
 
             rect(ix, PANEL_Y + 332, 1000, 1, c(34, 52, 84));
             if (profiles_is_fabric(&p)) {
@@ -2575,6 +2614,12 @@ private:
             snprintf(stats, sizeof(stats), "Last played: %s  -  %u play%s",
                      when, p.play_count, p.play_count == 1 ? "" : "s");
             text_fit(stats, ix, PANEL_Y + 590, 20, dim(), 1000);
+            {
+                char warn[192];
+                if (mc_version_experimental_warning(p.version, warn,
+                                                    sizeof(warn)))
+                    text_fit(warn, ix, PANEL_Y + 622, 17, amber(), 1000);
+            }
 
             if (is_active) {
                 panel(ix, PANEL_Y + 456, 1000, 92, 18, c(12, 24, 44), c(38, 62, 104), 1);
@@ -2600,6 +2645,10 @@ private:
                 fill_circle(ix + 32, PANEL_Y + 210, 6, green());
                 text("Active profile", ix + 56, PANEL_Y + 202, 18, dim());
                 text_fit(line, ix + 56, PANEL_Y + 238, 26, text(), 900);
+                char warn[192];
+                if (mc_version_experimental_warning(ap->version, warn,
+                                                    sizeof(warn)))
+                    text_fit(warn, ix, PANEL_Y + 294, 19, amber(), 1000);
             }
             text("Choose a profile on the left and press Cross to open its options.", ix,
                  PANEL_Y + 328, 22, dim());
@@ -3376,7 +3425,15 @@ inline void LauncherUI::draw_loading(const char *profile, const char *version, b
     fit_text(sub, 26, 1180, shown, sizeof(shown));
     text_center(shown, cx, 610, 26, text_soft());
 
-    text_center("Loading the Java runtime and game files.", cx, 686, 24, dim());
+    const char *shown_ver = (version && version[0]) ? version : MC_VERSION_ID;
+    char warn[224];
+    if (mc_version_experimental_warning(shown_ver, warn, sizeof(warn))) {
+        char fitwarn[256];
+        fit_text(warn, 24, 1180, fitwarn, sizeof(fitwarn));
+        text_center(fitwarn, cx, 686, 24, amber());
+    } else {
+        text_center("Loading the Java runtime and game files.", cx, 686, 24, dim());
+    }
     text_center("This can take up to a minute.", cx, 722, 24, dim());
 
     int bar_w = 620, bar_h = 8;

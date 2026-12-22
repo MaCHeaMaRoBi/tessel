@@ -404,6 +404,174 @@ int main(void) {
         assert(!mc_native_plan_supported(MC_NATIVE_UNSUPPORTED_UNKNOWN));
     }
 
+    // Authoritative hardware-confirmed list, version status classification,
+    // labels and one-line experimental warning.
+    {
+        static const char *const want_confirmed[] = {
+            "26.4.1", "26.3", "1.16.5", "1.13.2",
+            "1.14.2", "1.20.1", "1.20.4", "1.21.11",
+        };
+        assert(MC_CONFIRMED_VERSION_COUNT ==
+               sizeof(want_confirmed) / sizeof(want_confirmed[0]));
+        for (size_t i = 0; i < MC_CONFIRMED_VERSION_COUNT; i++) {
+            assert(strcmp(MC_CONFIRMED_VERSIONS[i], want_confirmed[i]) == 0);
+            assert(mc_version_is_confirmed(want_confirmed[i]));
+            assert(mc_version_status_for_id(want_confirmed[i], "release") ==
+                   MC_VERSION_STATUS_CONFIRMED);
+            assert(mc_version_status_for_id(want_confirmed[i], NULL) ==
+                   MC_VERSION_STATUS_CONFIRMED);
+        }
+        assert(!mc_version_is_confirmed("26.4"));
+        assert(!mc_version_is_confirmed("26.4.1-rc-4"));
+        assert(!mc_version_is_confirmed("1.21.4"));
+        assert(!mc_version_is_confirmed("1.14.4"));
+        assert(!mc_version_is_confirmed(NULL));
+        assert(!mc_version_is_confirmed(""));
+
+        assert(strcmp(mc_version_status_label(MC_VERSION_STATUS_CONFIRMED),
+                      "Confirmed") == 0);
+        assert(strcmp(mc_version_status_label(MC_VERSION_STATUS_EXPERIMENTAL),
+                      "Experimental") == 0);
+        assert(strcmp(mc_version_status_label(
+                          MC_VERSION_STATUS_NOT_SUPPORTED),
+                      "Not supported yet") == 0);
+
+        // Confirmed versions also map to their expected native families by id.
+        struct PlanCase { const char *id; const char *type; McNativePlan plan; };
+        static const PlanCase P[] = {
+            {"26.4.1", "release", MC_NATIVE_MODERN_SDL},
+            {"26.3", "release", MC_NATIVE_MODERN_SDL},
+            {"1.16.5", "release", MC_NATIVE_LEGACY_322},
+            {"1.13.2", "release", MC_NATIVE_GLFW_316},
+            {"1.14.2", "release", MC_NATIVE_GLFW_321},
+            {"1.20.1", "release", MC_NATIVE_GLFW_331},
+            {"1.20.4", "release", MC_NATIVE_GLFW_332},
+            {"1.21.11", "release", MC_NATIVE_GLFW_333},
+            // Mapped but untested -> Experimental.
+            {"1.13", "release", MC_NATIVE_GLFW_316},
+            {"1.13-pre4", "snapshot", MC_NATIVE_GLFW_316},
+            {"1.13.1", "release", MC_NATIVE_GLFW_316},
+            {"1.14 Pre-Release 1", "snapshot", MC_NATIVE_GLFW_321},
+            {"1.14 Pre-Release 5", "snapshot", MC_NATIVE_GLFW_316},
+            {"1.14", "release", MC_NATIVE_GLFW_321},
+            {"1.14.3-pre1", "snapshot", MC_NATIVE_GLFW_321},
+            {"1.14.3-pre2", "snapshot", MC_NATIVE_LEGACY_322},
+            {"1.14.4", "release", MC_NATIVE_LEGACY_322},
+            {"1.15.2", "release", MC_NATIVE_LEGACY_322},
+            {"1.16", "release", MC_NATIVE_LEGACY_322},
+            {"1.17.1", "release", MC_NATIVE_LEGACY_322},
+            {"1.18.2", "release", MC_NATIVE_LEGACY_322},
+            {"1.19.4", "release", MC_NATIVE_GLFW_331},
+            {"1.20.2", "release", MC_NATIVE_GLFW_332},
+            {"1.20.5", "release", MC_NATIVE_GLFW_333},
+            {"1.21.4", "release", MC_NATIVE_GLFW_333},
+            {"1.21.11-rc1", "snapshot", MC_NATIVE_GLFW_333},
+            {"19w02a", "snapshot", MC_NATIVE_GLFW_316},
+            {"19w06a", "snapshot", MC_NATIVE_GLFW_321},
+            {"19w34a", "snapshot", MC_NATIVE_LEGACY_322},
+            {"18w30a", "snapshot", MC_NATIVE_GLFW_316},
+            {"20w14infinite", "snapshot", MC_NATIVE_LEGACY_322},
+            {"21w03a", "snapshot", MC_NATIVE_LEGACY_322},
+            {"22w15a", "snapshot", MC_NATIVE_LEGACY_322},
+            {"22w13oneblockatatime", "snapshot", MC_NATIVE_LEGACY_322},
+            {"22w16a", "snapshot", MC_NATIVE_GLFW_331},
+            {"23w13a_or_b", "snapshot", MC_NATIVE_GLFW_331},
+            {"23w33a", "snapshot", MC_NATIVE_GLFW_331},
+            {"23w35a", "snapshot", MC_NATIVE_GLFW_332},
+            {"24w14potato", "snapshot", MC_NATIVE_GLFW_332},
+            {"24w14a", "snapshot", MC_NATIVE_GLFW_333},
+            {"24w18a", "snapshot", MC_NATIVE_GLFW_333},
+            {"25w02a", "snapshot", MC_NATIVE_GLFW_333},
+            {"25w14craftmine", "snapshot", MC_NATIVE_GLFW_333},
+            {"25w42a", "snapshot", MC_NATIVE_GLFW_333},
+            {"25w44a", "snapshot", MC_NATIVE_GLFW_333},
+            {"26.1-snapshot-7", "snapshot", MC_NATIVE_GLFW_333},
+            {"26.3-snapshot-4", "snapshot", MC_NATIVE_MODERN_SDL},
+            {"26.3-snapshot-10", "snapshot", MC_NATIVE_MODERN_SDL},
+            {"26.3-pre-1", "snapshot", MC_NATIVE_MODERN_SDL},
+            {"26.3-rc-1", "snapshot", MC_NATIVE_MODERN_SDL},
+            {"26.4", "release", MC_NATIVE_MODERN_SDL},
+            {"26.4-pre-1", "snapshot", MC_NATIVE_MODERN_SDL},
+            {"26.4.1-rc-4", "snapshot", MC_NATIVE_MODERN_SDL},
+            {"3D Shareware v1.34", "snapshot", MC_NATIVE_GLFW_321},
+            // Unsupported families -> Not supported yet.
+            {"1.12.2", "release", MC_NATIVE_UNSUPPORTED_LWJGL2},
+            {"1.7.10", "release", MC_NATIVE_UNSUPPORTED_LWJGL2},
+            {"1.5.2", "release", MC_NATIVE_UNSUPPORTED_LWJGL2},
+            {"b1.7.3", "old_beta", MC_NATIVE_UNSUPPORTED_LWJGL2},
+            {"a1.2.6", "old_alpha", MC_NATIVE_UNSUPPORTED_LWJGL2},
+            {"rd-132211", "old_alpha", MC_NATIVE_UNSUPPORTED_LWJGL2},
+            {"13w16a", "snapshot", MC_NATIVE_UNSUPPORTED_LWJGL2},
+            {"17w43a", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
+            {"18w01a", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
+            {"18w22c", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
+            {"1.13-pre1", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
+            {"1.13-pre2", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
+            {"1.13-pre3", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
+            {"25w43a", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
+            {"26.1", "release", MC_NATIVE_UNSUPPORTED_GLFW},
+            {"26.1.1", "release", MC_NATIVE_UNSUPPORTED_GLFW},
+            {"26.1.2", "release", MC_NATIVE_UNSUPPORTED_GLFW},
+            {"26.1-snapshot-8", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
+            {"26.1-snapshot-11", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
+            {"26w14a", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
+            {"26.2", "release", MC_NATIVE_UNSUPPORTED_GLFW},
+            {"26.2-snapshot-1", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
+            {"26.2-pre-1", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
+            {"26.3-snapshot-1", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
+            {"26.3-snapshot-3", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
+            // Unknown/ambiguous/future IDs are never claimed as mapped.
+            {"26.5", "release", MC_NATIVE_UNSUPPORTED_UNKNOWN},
+            {"1.22", "release", MC_NATIVE_UNSUPPORTED_UNKNOWN},
+            {"18w23a", "snapshot", MC_NATIVE_UNSUPPORTED_UNKNOWN},
+            {"19w20a", "snapshot", MC_NATIVE_UNSUPPORTED_UNKNOWN},
+            {"weird", "snapshot", MC_NATIVE_UNSUPPORTED_UNKNOWN},
+        };
+        for (size_t i = 0; i < sizeof(P) / sizeof(P[0]); i++) {
+            assert(mc_version_id_plan_estimate(P[i].id, P[i].type) ==
+                   P[i].plan);
+            McVersionStatus st = mc_version_status_for_id(P[i].id, P[i].type);
+            McVersionStatus want =
+                mc_version_is_confirmed(P[i].id)
+                    ? MC_VERSION_STATUS_CONFIRMED
+                    : (mc_native_plan_supported(P[i].plan)
+                           ? MC_VERSION_STATUS_EXPERIMENTAL
+                           : MC_VERSION_STATUS_NOT_SUPPORTED);
+            assert(st == want);
+        }
+        assert(mc_version_status_for_id(NULL, NULL) ==
+               MC_VERSION_STATUS_NOT_SUPPORTED);
+        assert(mc_version_status_for_id("", "release") ==
+               MC_VERSION_STATUS_NOT_SUPPORTED);
+        assert(mc_version_status_from_plan("1.20.1",
+                                           MC_NATIVE_UNSUPPORTED_GLFW) ==
+               MC_VERSION_STATUS_NOT_SUPPORTED);
+        assert(mc_version_status_from_plan("1.14.4", MC_NATIVE_GLFW_333) ==
+               MC_VERSION_STATUS_EXPERIMENTAL);
+        assert(mc_version_status_from_plan("1.20.1", MC_NATIVE_GLFW_331) ==
+               MC_VERSION_STATUS_CONFIRMED);
+
+        char wmsg[192] = "stale";
+        assert(mc_version_experimental_warning("1.21.4", wmsg,
+                                               sizeof(wmsg)));
+        assert(strncmp(wmsg, "Experimental:", 13) == 0);
+        assert(strstr(wmsg, "1.21.4") != NULL);
+        assert(strstr(wmsg, "not hardware-confirmed") != NULL);
+        assert(strchr(wmsg, '\n') == NULL);
+        assert(strlen(wmsg) < 150);
+        strcpy(wmsg, "stale");
+        assert(!mc_version_experimental_warning("1.20.1", wmsg,
+                                                sizeof(wmsg)));
+        assert(wmsg[0] == '\0');
+        strcpy(wmsg, "stale");
+        assert(!mc_version_experimental_warning("25w43a", wmsg,
+                                                sizeof(wmsg)));
+        assert(wmsg[0] == '\0');
+        assert(!mc_version_experimental_warning(NULL, wmsg, sizeof(wmsg)));
+        assert(!mc_version_experimental_warning("1.21.4", NULL, 0));
+        assert(!mc_version_experimental_warning("1.21.4", wmsg, 0));
+    }
+
     printf("mc_version_test OK\n");
     return 0;
 }

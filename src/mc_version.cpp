@@ -418,6 +418,309 @@ void mc_native_unsupported_status(const char *version_id,
     }
 }
 
+// ---------------------------------------------------------------------------
+// Hardware-confirmed version list and manifest-only status helpers.
+// ---------------------------------------------------------------------------
+
+// Single authoritative list matching README.md "Hardware-confirmed".
+const char *const MC_CONFIRMED_VERSIONS[] = {
+    "26.4.1",
+    "26.3",
+    "1.16.5",
+    "1.13.2",
+    "1.14.2",
+    "1.20.1",
+    "1.20.4",
+    "1.21.11",
+};
+const size_t MC_CONFIRMED_VERSION_COUNT =
+    sizeof(MC_CONFIRMED_VERSIONS) / sizeof(MC_CONFIRMED_VERSIONS[0]);
+
+bool mc_version_is_confirmed(const char *id) {
+    if (!id || !id[0]) return false;
+    for (size_t i = 0; i < MC_CONFIRMED_VERSION_COUNT; i++) {
+        if (strcmp(id, MC_CONFIRMED_VERSIONS[i]) == 0) return true;
+    }
+    return false;
+}
+
+static char mc_ascii_lower(char c) {
+    return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+}
+
+// Finds the first integer following a case-insensitive tag inside a version
+// suffix (e.g. "-pre4", " Pre-Release 3", "-rc-4", "-snapshot-10").
+static bool suffix_tag_number(const char *suffix, const char *tag, int *out) {
+    if (!suffix || !tag || !tag[0] || !out) return false;
+    for (const char *p = suffix; *p; p++) {
+        const char *a = p;
+        const char *b = tag;
+        while (*a && *b &&
+               mc_ascii_lower(*a) == mc_ascii_lower(*b)) {
+            a++;
+            b++;
+        }
+        if (*b) continue;
+        while (*a == ' ' || *a == '-' || *a == '_') a++;
+        if (*a < '0' || *a > '9') continue;
+        int v = 0;
+        while (*a >= '0' && *a <= '9') {
+            if (v < 100000) v = v * 10 + (*a - '0');
+            a++;
+        }
+        *out = v;
+        return true;
+    }
+    return false;
+}
+
+static bool suffix_pre_number(const char *suffix, int *out) {
+    if (suffix_tag_number(suffix, "pre-release", out)) return true;
+    return suffix_tag_number(suffix, "pre", out);
+}
+
+static bool parse_weekly_id(const char *id, int *year, int *week) {
+    if (!id || !year || !week) return false;
+    if (!(id[0] >= '0' && id[0] <= '9') ||
+        !(id[1] >= '0' && id[1] <= '9') ||
+        id[2] != 'w' ||
+        !(id[3] >= '0' && id[3] <= '9') ||
+        !(id[4] >= '0' && id[4] <= '9')) {
+        return false;
+    }
+    *year = (id[0] - '0') * 10 + (id[1] - '0');
+    *week = (id[3] - '0') * 10 + (id[4] - '0');
+    return true;
+}
+
+static bool parse_dotted_version(const char *id, int *parts, int max_parts,
+                                 int *nparts, const char **suffix) {
+    if (!id || !id[0] || !parts || max_parts <= 0 || !nparts || !suffix)
+        return false;
+    if (id[0] < '0' || id[0] > '9') return false;
+    const char *p = id;
+    int n = 0;
+    for (;;) {
+        if (n >= max_parts) return false;
+        int v = 0;
+        int digits = 0;
+        while (*p >= '0' && *p <= '9') {
+            v = v * 10 + (*p - '0');
+            p++;
+            if (++digits > 6) return false;
+        }
+        if (digits == 0) return false;
+        parts[n++] = v;
+        if (*p == '.') {
+            p++;
+            if (*p < '0' || *p > '9') return false;
+            continue;
+        }
+        break;
+    }
+    // Real Mojang release IDs continue with end, "-pre"/"-rc"/"-snapshot", or
+    // " Pre-Release"; reject junk such as "3D Shareware".
+    if (*p != '\0' && *p != '-' && *p != ' ') return false;
+    *nparts = n;
+    *suffix = p;
+    return true;
+}
+
+static McNativePlan plan_from_weekly_id(const char *id, int year, int week) {
+    if (year <= 16) return MC_NATIVE_UNSUPPORTED_LWJGL2;
+    if (year == 17)
+        return week >= 43 ? MC_NATIVE_UNSUPPORTED_GLFW
+                          : MC_NATIVE_UNSUPPORTED_LWJGL2;
+    if (year == 18) {
+        if (week <= 22) return MC_NATIVE_UNSUPPORTED_GLFW;  // LWJGL 3.1.2 era
+        if (week < 30) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+        return MC_NATIVE_GLFW_316;
+    }
+    if (year == 19) {
+        if (week < 6) return MC_NATIVE_GLFW_316;
+        if (week <= 14) return MC_NATIVE_GLFW_321;
+        if (week < 34) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+        return MC_NATIVE_LEGACY_322;
+    }
+    if (year == 20 || year == 21) return MC_NATIVE_LEGACY_322;
+    if (year == 22)
+        return week <= 15 ? MC_NATIVE_LEGACY_322 : MC_NATIVE_GLFW_331;
+    if (year == 23) {
+        if (week <= 33) return MC_NATIVE_GLFW_331;
+        if (week == 34) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+        return MC_NATIVE_GLFW_332;
+    }
+    if (year == 24) {
+        if (week < 14) return MC_NATIVE_GLFW_332;
+        if (week > 14) return MC_NATIVE_GLFW_333;
+        // 24w14potato is an April Fools snapshot based on 1.20.4; 24w14a
+        // switched to the 1.20.5 LWJGL 3.3.3 set.
+        if (strncmp(id, "24w14potato", 11) == 0) return MC_NATIVE_GLFW_332;
+        return MC_NATIVE_GLFW_333;
+    }
+    if (year == 25) {
+        // 25w43a is the only LWJGL 3.3.6 outlier; all other 25w* use 3.3.3.
+        if (week == 43) return MC_NATIVE_UNSUPPORTED_GLFW;
+        return MC_NATIVE_GLFW_333;
+    }
+    if (year == 26) return MC_NATIVE_UNSUPPORTED_GLFW;  // 26w14a: 3.4.1 GLFW
+    return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+}
+
+static McNativePlan plan_from_dotted_id(const int *p, int np,
+                                        const char *suffix) {
+    if (np <= 0) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+    if (p[0] == 1) {
+        if (np < 2) return MC_NATIVE_UNSUPPORTED_LWJGL2;
+        if (np > 3) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+        int minor = p[1];
+        int patch = np >= 3 ? p[2] : 0;
+        if (minor < 13) return MC_NATIVE_UNSUPPORTED_LWJGL2;
+        if (minor > 21) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+        if (minor == 13) {
+            if (patch >= 1 && patch <= 2) return MC_NATIVE_GLFW_316;
+            if (patch > 2) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+            int pre = 0;
+            if (suffix_pre_number(suffix, &pre) && pre <= 3)
+                return MC_NATIVE_UNSUPPORTED_GLFW;  // old LWJGL 3.1.2 snapshots
+            return MC_NATIVE_GLFW_316;
+        }
+        if (minor == 14) {
+            if (patch >= 3) {
+                if (patch > 4) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+                if (patch == 3) {
+                    int pre = 0;
+                    if (suffix_pre_number(suffix, &pre) && pre <= 1)
+                        return MC_NATIVE_GLFW_321;
+                }
+                return MC_NATIVE_LEGACY_322;
+            }
+            if (patch == 0) {
+                int pr = 0;
+                if (suffix_tag_number(suffix, "pre-release", &pr) &&
+                    pr >= 3 && pr <= 5)
+                    return MC_NATIVE_GLFW_316;
+            }
+            return MC_NATIVE_GLFW_321;
+        }
+        if (minor == 15) {
+            if (patch > 2) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+            return MC_NATIVE_LEGACY_322;
+        }
+        if (minor == 16) {
+            if (patch > 5) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+            return MC_NATIVE_LEGACY_322;
+        }
+        if (minor == 17) {
+            if (patch > 1) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+            return MC_NATIVE_LEGACY_322;
+        }
+        if (minor == 18) {
+            if (patch > 2) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+            return MC_NATIVE_LEGACY_322;
+        }
+        if (minor == 19) {
+            if (patch > 4) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+            return MC_NATIVE_GLFW_331;
+        }
+        if (minor == 20) {
+            if (patch <= 1) return MC_NATIVE_GLFW_331;
+            if (patch <= 4) return MC_NATIVE_GLFW_332;
+            if (patch <= 6) return MC_NATIVE_GLFW_333;
+            return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+        }
+        if (minor == 21) {
+            if (patch > 11) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+            return MC_NATIVE_GLFW_333;
+        }
+        return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+    }
+    if (p[0] == 26) {
+        if (np < 2 || np > 3) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+        int minor = p[1];
+        int snap = 0;
+        bool have_snap = suffix_tag_number(suffix, "snapshot", &snap);
+        if (minor == 1) {
+            if (np == 2 && have_snap && snap >= 1 && snap <= 7)
+                return MC_NATIVE_GLFW_333;
+            return MC_NATIVE_UNSUPPORTED_GLFW;  // 3.4.1 GLFW
+        }
+        if (minor == 2) return MC_NATIVE_UNSUPPORTED_GLFW;  // 3.4.1 GLFW
+        if (minor == 3) {
+            if (np == 2 && have_snap) {
+                if (snap >= 1 && snap <= 3) return MC_NATIVE_UNSUPPORTED_GLFW;
+                if (snap >= 4) return MC_NATIVE_MODERN_SDL;
+                return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+            }
+            return MC_NATIVE_MODERN_SDL;
+        }
+        if (minor == 4) return MC_NATIVE_MODERN_SDL;
+        return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+    }
+    return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+}
+
+McNativePlan mc_version_id_plan_estimate(const char *id, const char *type) {
+    if (!id || !id[0]) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+    if (type && (strcmp(type, "old_alpha") == 0 ||
+                 strcmp(type, "old_beta") == 0 ||
+                 strcmp(type, "old_beta_alpha") == 0)) {
+        return MC_NATIVE_UNSUPPORTED_LWJGL2;
+    }
+    if (strcmp(id, "3D Shareware v1.34") == 0) return MC_NATIVE_GLFW_321;
+    int year = 0, week = 0;
+    if (parse_weekly_id(id, &year, &week))
+        return plan_from_weekly_id(id, year, week);
+    int parts[4];
+    int np = 0;
+    const char *suffix = "";
+    if (parse_dotted_version(id, parts, 4, &np, &suffix))
+        return plan_from_dotted_id(parts, np, suffix);
+    // Early alpha/beta/classic IDs have no numeric release prefix.
+    if (strncmp(id, "rd-", 3) == 0 || strncmp(id, "inf-", 4) == 0 ||
+        ((id[0] == 'a' || id[0] == 'b' || id[0] == 'c') &&
+         id[1] >= '0' && id[1] <= '9')) {
+        return MC_NATIVE_UNSUPPORTED_LWJGL2;
+    }
+    return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+}
+
+McVersionStatus mc_version_status_from_plan(const char *id, McNativePlan plan) {
+    if (!mc_native_plan_supported(plan)) return MC_VERSION_STATUS_NOT_SUPPORTED;
+    if (mc_version_is_confirmed(id)) return MC_VERSION_STATUS_CONFIRMED;
+    return MC_VERSION_STATUS_EXPERIMENTAL;
+}
+
+McVersionStatus mc_version_status_for_id(const char *id, const char *type) {
+    if (!id || !id[0]) return MC_VERSION_STATUS_NOT_SUPPORTED;
+    McNativePlan plan = mc_version_id_plan_estimate(id, type);
+    return mc_version_status_from_plan(id, plan);
+}
+
+const char *mc_version_status_label(McVersionStatus status) {
+    switch (status) {
+        case MC_VERSION_STATUS_CONFIRMED: return "Confirmed";
+        case MC_VERSION_STATUS_EXPERIMENTAL: return "Experimental";
+        case MC_VERSION_STATUS_NOT_SUPPORTED:
+        default: return "Not supported yet";
+    }
+}
+
+bool mc_version_experimental_warning(const char *version_id, char *out,
+                                     size_t out_sz) {
+    if (out && out_sz) out[0] = '\0';
+    if (!out || out_sz == 0) return false;
+    if (!version_id || !version_id[0]) return false;
+    if (mc_version_status_for_id(version_id, NULL) !=
+        MC_VERSION_STATUS_EXPERIMENTAL) {
+        return false;
+    }
+    snprintf(out, out_sz,
+             "Experimental: Minecraft %s is not hardware-confirmed on PS4.",
+             version_id);
+    return true;
+}
+
 bool version_plan_parse(const char *json, McLibrary *libs, int max_libs, int *nlibs,
                         McAssetIndex *ai, McLogConfig *log, bool *has_log) {
     if (nlibs) *nlibs = 0;

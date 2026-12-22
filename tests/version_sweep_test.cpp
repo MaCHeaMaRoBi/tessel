@@ -141,6 +141,70 @@ int main(void) {
     assert(find_version(entries, "3D Shareware v1.34") != NULL);
     assert(strcmp(find_version(entries, "3D Shareware v1.34")->type, "snapshot") == 0);
 
+    // Manifest-only status must agree with the authoritative hardware-confirmed
+    // list and the real version-JSON classification families. Exactly the eight
+    // README-confirmed IDs are Confirmed; every other manifest entry is
+    // Experimental (mapped family) or Not supported yet.
+    {
+        static const char *const CONFIRMED[] = {
+            "26.4.1", "26.3", "1.16.5", "1.13.2",
+            "1.14.2", "1.20.1", "1.20.4", "1.21.11",
+        };
+        int confirmed_seen = 0;
+        for (int i = 0; i < n; i++) {
+            McVersionStatus st =
+                mc_version_status_for_id(entries[i].id, entries[i].type);
+            if (mc_version_is_confirmed(entries[i].id)) {
+                assert(st == MC_VERSION_STATUS_CONFIRMED);
+                confirmed_seen++;
+            } else {
+                assert(st != MC_VERSION_STATUS_CONFIRMED);
+            }
+            McNativePlan ip =
+                mc_version_id_plan_estimate(entries[i].id, entries[i].type);
+            if (mc_native_plan_supported(ip) &&
+                !mc_version_is_confirmed(entries[i].id))
+                assert(st == MC_VERSION_STATUS_EXPERIMENTAL);
+            if (!mc_native_plan_supported(ip))
+                assert(st == MC_VERSION_STATUS_NOT_SUPPORTED);
+        }
+        assert(confirmed_seen == 8);
+        for (size_t i = 0; i < sizeof(CONFIRMED) / sizeof(CONFIRMED[0]); i++) {
+            const McVersion *cv = find_version(entries, CONFIRMED[i]);
+            assert(cv != NULL);
+            assert(mc_version_status_for_id(cv->id, cv->type) ==
+                   MC_VERSION_STATUS_CONFIRMED);
+        }
+        const char *unsupported_manifest[] = {
+            "25w43a", "26.1", "26.2", "26.3-snapshot-1",
+            "18w01a", "1.12.2", "a1.2.6", "1.7.10",
+        };
+        for (size_t i = 0; i < sizeof(unsupported_manifest) /
+                                       sizeof(unsupported_manifest[0]); i++) {
+            const McVersion *uv = find_version(entries, unsupported_manifest[i]);
+            assert(uv != NULL);
+            assert(mc_version_status_for_id(uv->id, uv->type) ==
+                   MC_VERSION_STATUS_NOT_SUPPORTED);
+        }
+        const char *experimental_manifest[] = {
+            "26.4.1-rc-4", "26.4-pre-3", "26.3-snapshot-4",
+            "1.21.4", "1.14.4", "1.14 Pre-Release 1", "24w14potato",
+            "3D Shareware v1.34", "1.20.6",
+        };
+        for (size_t i = 0; i < sizeof(experimental_manifest) /
+                                       sizeof(experimental_manifest[0]); i++) {
+            const McVersion *ev = find_version(entries, experimental_manifest[i]);
+            assert(ev != NULL);
+            assert(mc_version_status_for_id(ev->id, ev->type) ==
+                   MC_VERSION_STATUS_EXPERIMENTAL);
+            char warn[192] = "";
+            assert(mc_version_experimental_warning(ev->id, warn,
+                                                   sizeof(warn)));
+            assert(strncmp(warn, "Experimental:", 13) == 0);
+            assert(strstr(warn, ev->id) != NULL);
+        }
+    }
+
     // Every version JSON fixture must be a real, unmodified manifest entry:
     // its raw bytes hash to the manifest SHA-1, and all parsers accept it
     // with the expected LWJGL/native-plan/asset-index classification.
@@ -170,6 +234,23 @@ int main(void) {
         assert(version_native_classify(json.c_str(), &info));
         McNativePlan plan = version_native_plan(json.c_str());
         assert(plan == vc.plan && info.plan == vc.plan);
+        assert(mc_version_id_plan_estimate(vc.id, mv->type) == vc.plan);
+        McVersionStatus status = mc_version_status_for_id(vc.id, mv->type);
+        if (mc_version_is_confirmed(vc.id))
+            assert(status == MC_VERSION_STATUS_CONFIRMED);
+        else if (mc_native_plan_supported(vc.plan))
+            assert(status == MC_VERSION_STATUS_EXPERIMENTAL);
+        else
+            assert(status == MC_VERSION_STATUS_NOT_SUPPORTED);
+        char warn[192] = "";
+        if (status == MC_VERSION_STATUS_EXPERIMENTAL) {
+            assert(mc_version_experimental_warning(vc.id, warn, sizeof(warn)));
+            assert(strncmp(warn, "Experimental:", 13) == 0);
+            assert(strstr(warn, vc.id) != NULL);
+        } else {
+            assert(!mc_version_experimental_warning(vc.id, warn, sizeof(warn)));
+            assert(warn[0] == '\0');
+        }
         assert(mc_native_plan_name(plan) != NULL && mc_native_plan_name(plan)[0] != '\0');
         assert(mc_native_plan_set_id(plan) != NULL && mc_native_plan_set_id(plan)[0] != '\0');
         assert(mc_native_plan_label(plan) != NULL && mc_native_plan_label(plan)[0] != '\0');

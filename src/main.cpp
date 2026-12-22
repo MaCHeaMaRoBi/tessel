@@ -1151,6 +1151,11 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
             snprintf(status, status_sz, "%s", npf.status);
             return;
         }
+        char ewarn[192];
+        if (mc_version_experimental_warning(ap->version, ewarn, sizeof(ewarn))) {
+            logf("play: %s", ewarn);
+            snprintf(status, status_sz, "%s", ewarn);
+        }
     }
     if (ok && !offline && auth_refresh_waiting()) {
         logf("play: waiting for sign-in refresh before online launch");

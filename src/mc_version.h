@@ -110,6 +110,38 @@ void mc_native_unsupported_status(const char *version_id,
                                   const McNativeClassification *info,
                                   char *out, size_t out_sz);
 
+// Authoritative list of PS4 hardware-confirmed Minecraft versions.
+// Keep this list in sync with README.md: 26.4.1, 26.3, 1.16.5, 1.13.2,
+// 1.14.2, 1.20.1, 1.20.4, 1.21.11. Versions that are mapped to a supported
+// native family but are not in this list are reported as Experimental, never
+// Confirmed.
+extern const char *const MC_CONFIRMED_VERSIONS[];
+extern const size_t MC_CONFIRMED_VERSION_COUNT;
+
+enum McVersionStatus {
+    MC_VERSION_STATUS_CONFIRMED = 0,  // exact hardware-confirmed version
+    MC_VERSION_STATUS_EXPERIMENTAL,   // mapped family, not hardware-confirmed
+    MC_VERSION_STATUS_NOT_SUPPORTED   // unmapped/ambiguous/unsupported family
+};
+
+bool mc_version_is_confirmed(const char *id);
+// Conservative manifest-only family estimate for a Mojang version ID/type.
+// Mirrors the native-family ranges used by version_native_classify() without
+// needing the version JSON; unknown/ambiguous IDs never map to a supported set.
+McNativePlan mc_version_id_plan_estimate(const char *id, const char *type);
+// Classifies with an already-parsed native plan: unsupported plans are Not
+// supported yet; supported plans are Confirmed only for the exact list above.
+McVersionStatus mc_version_status_from_plan(const char *id, McNativePlan plan);
+// Classifies a manifest entry or profile version ID/type (type may be NULL for
+// profiles). Only exact IDs in MC_CONFIRMED_VERSIONS can be Confirmed.
+McVersionStatus mc_version_status_for_id(const char *id, const char *type);
+const char *mc_version_status_label(McVersionStatus status);
+// Writes a single-line experimental launch warning (starts with
+// "Experimental:" and includes the version id). Returns true when written;
+// returns false and clears out for non-experimental/invalid inputs.
+bool mc_version_experimental_warning(const char *version_id,
+                                     char *out, size_t out_sz);
+
 // Parses what a Linux x86_64 client install needs from a version JSON:
 // allowed library artifacts (rules evaluated for linux x86_64), the asset
 // index, and the optional log4j config. Returns false if the JSON is invalid
