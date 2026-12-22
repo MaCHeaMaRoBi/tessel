@@ -2,7 +2,7 @@
 # Requires OO_PS4_TOOLCHAIN pointing at the OpenOrbis v0.5.4 tree.
 
 TITLE      := TESSEL
-VERSION    := 1.12
+VERSION    := 1.13
 TITLE_ID   := TESS00001
 CONTENT_ID := IV0000-TESS00001_00-TESSEL0000000000
 
@@ -196,7 +196,8 @@ $(CONTENT_ID).pkg: pkg.gp4
 # Includes round-2 auth refresh/HTTP policy/async/relaunch/fs_util/marker,
 # round-3 Fabric/profiles/screenshots/install-integrity, round-4 crash report,
 # world manager/backups, resource packs, settings backup, Fabric API,
-# round-5 What's new/profile colors and version-sweep coverage; all tests are
+# round-5 What's new/profile colors, round-6 version status labels, GLFW 3.3.2
+# freetype mapping and background update checker coverage; all tests are
 # serial and self-contained.
 test:
 	mkdir -p $(INTDIR)

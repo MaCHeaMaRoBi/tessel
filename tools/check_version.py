@@ -14,6 +14,16 @@ from pathlib import Path
 
 VERSION_RE = re.compile(r"^\d+\.\d{2}$")
 
+# README's authoritative hardware-confirmed list and the C array it mirrors.
+README_CONFIRMED_RE = re.compile(
+    r"\*\*Hardware-confirmed \(matches `MC_CONFIRMED_VERSIONS`\):\*\* "
+    r"([0-9A-Za-z._-]+(?:, [0-9A-Za-z._-]+)*)"
+)
+MC_CONFIRMED_RE = re.compile(
+    r"const char \*const MC_CONFIRMED_VERSIONS\[\]\s*=\s*\{(.*?)\};",
+    re.DOTALL,
+)
+
 # (label, relative path, regex, flags, expected match count)
 # Each regex has one capture group with the version string.
 SITE_CHECKS = [
@@ -132,6 +142,55 @@ def check_root(root):
                 details.append(got)
         site = f"{rel}:{line_number(site_text, found[0].start())} ({label})"
         results.append((ok, site, "; ".join(details)))
+
+    # The README supported-versions hardware-confirmed list must exactly match
+    # the single authoritative MC_CONFIRMED_VERSIONS array in src/mc_version.cpp.
+    readme_path = root / "README.md"
+    mcver_path = root / "src" / "mc_version.cpp"
+    if not readme_path.is_file():
+        results.append((False, "README.md (confirmed versions)", "missing file"))
+    elif not mcver_path.is_file():
+        results.append(
+            (False, "src/mc_version.cpp (confirmed versions)", "missing file")
+        )
+    else:
+        readme_text = readme_path.read_text(encoding="utf-8")
+        mcver_text = mcver_path.read_text(encoding="utf-8")
+        rm = README_CONFIRMED_RE.search(readme_text)
+        cm = MC_CONFIRMED_RE.search(mcver_text)
+        if not rm:
+            results.append(
+                (
+                    False,
+                    "README.md (confirmed versions)",
+                    "missing **Hardware-confirmed (matches `MC_CONFIRMED_VERSIONS`):** marker",
+                )
+            )
+        elif not cm:
+            results.append(
+                (
+                    False,
+                    "src/mc_version.cpp (confirmed versions)",
+                    "missing MC_CONFIRMED_VERSIONS array",
+                )
+            )
+        else:
+            readme_list = rm.group(1).split(", ")
+            mc_list = re.findall(r'"([^"]+)"', cm.group(1))
+            site = (
+                f"README.md:{line_number(readme_text, rm.start())} "
+                "(confirmed versions)"
+            )
+            if readme_list == mc_list:
+                results.append((True, site, ", ".join(readme_list)))
+            else:
+                results.append(
+                    (
+                        False,
+                        site,
+                        f"README list {readme_list!r} != MC_CONFIRMED_VERSIONS {mc_list!r}",
+                    )
+                )
 
     return results, version
 

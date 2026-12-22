@@ -20,9 +20,13 @@ made no native PRX source changes and reused the staged 1.10 native set for the
 1.11 release (hardware-confirmed). Round 5 adds guarded GLFW 3.3+/3.4 and
 TinyFD 3.3+ APIs for five GLFW native sets; 17 new PRXs plus the rebuilt shared
 `libopenal.so` (high-priority mixer thread) are staged flat in `assets/`
-for package version **1.12** (the hardware-confirmed Round 5 release) while all
-other existing 1.10/1.11 PRX hashes remain unchanged. The 1.12 release package
-is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
+for the 1.12 release (hardware-confirmed Round 5) while all other existing
+1.10/1.11 PRX hashes remain unchanged. Round 6 (branch `round6`, **test package
+pending PS4 hardware confirmation**) makes no native PRX changes and reuses
+those exact 1.12 staged assets/hashes for package version **1.13** (no new PRX
+hashes); `libfreetype.so` is not rebuilt, only mapped into the GLFW 3.3.2 set
+by launcher `natives_sync`. The 1.12 release package is
+`IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
 `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`. No PRX
 binaries/assets are tracked in git.
 
@@ -34,7 +38,7 @@ binaries/assets are tracked in git.
 | `src/sdl_stubs.c` | Generated link-only SDL3 stubs for the remaining LWJGL SDL symbol set (do not hand-edit; edit only if removing symbols implemented in `sdl3_shim.c`) |
 | `src/vulkan_shim.c` | `libvulkan.so.1` loader entry point over Mesa RADV Orbis (`vk_icdGetInstanceProcAddr`): loader-style `vkEnumerateInstanceLayerProperties`, Mesa logging env, present/submit diagnostics |
 | `src/lwjgl_glue.c` | POSIX dlopen/dlsym/dlclose over Orbis modules, LWJGL library-path override (handle/path registry), Orbis JDK PRX contract hooks |
-| `src/glfw_shim.c` | GLFW 3.3 C ABI shim over the libSDL3 PRX, used by legacy LWJGL 3.2.2 clients (1.16.5-era) instead of modern SDL3 bindings; loaded as `libglfw.so` in the per-version legacy native directory. Compile-time `TESSEL_GLFW_EXTENDED` adds the GLFW 3.3+/3.4 API subset (`glfwInitAllocator`, `glfwInitVulkanLoader`, `glfwGetCocoaWindow`, title storage/query, `GLFW_NO_API` handling, version reported as 3.4.0) only for the `libglfw340.so` build; the legacy `libglfw322.so` build and behavior remain unchanged |
+| `src/glfw_shim.c` | GLFW 3.3 C ABI shim over the libSDL3 PRX, used by legacy LWJGL 3.2.2 clients (1.16.5-era) instead of modern SDL3 bindings; loaded as `libglfw.so` in the per-version legacy native directory. Compile-time `TESSEL_GLFW_EXTENDED` adds the GLFW 3.3+/3.4 API subset (`glfwInitAllocator`, `glfwInitVulkanLoader`, `glfwGetCocoaWindow`, title storage/query, `GLFW_NO_API` handling, version reported as 3.4.0) only for the `libglfw340.so` build; the legacy `libglfw322.so` build and behavior remain unchanged. The extended subset does not implement GLFW 3.4.1 mandatory IME/preedit ABI or `GLFWVulkan` wrappers, so 26.1/26.2 remain unsupported |
 | `src/tinyfd_shim.c` | Minimal TinyFileDialogs JNI stub for legacy LWJGL 3.2.2 clients. Compile-time `TESSEL_TINYFD_33` adds the LWJGL 3.3+ `ntinyfd_getGlobalChar`/`getGlobalInt`/`setGlobalInt` JNI surface only for the `liblwjgl_tinyfd33.so` build; the legacy `liblwjgl_tinyfd322.so` build and JNI surface remain unchanged |
 | `src/lwjgl316_threadlocal.c` | Owned JNI replacement for LWJGL 3.1.6's JVMTI-dependent `ThreadLocalUtil` native surface, compiled only into `liblwjgl316.so`: `jvmtiGetJNIFunctionTable` allocates a copy of the current JNIEnv function table using `GetVersion`-derived sizing (same layout LWJGL 3.2.1+ uses) and `jvmtiDeallocate` frees it, avoiding the NULL JVMTI environment on the Orbis JDK |
 | `src/dyncall_wx_orbis.c` | Orbis executable-memory allocator for legacy dyncall callbacks |
@@ -138,7 +142,9 @@ Round 5 except the shared `libopenal.so` rebuilt with the high-priority mixer
 thread for the 1.12 release. Round 5 adds hardware-confirmed GLFW sets under
 separate directories for the tested LWJGL 3 families (1.13.2, 1.14.2, 1.20.1,
 1.20.4 and 1.21.11; below); remaining LWJGL 2/unknown/ambiguous families stay
-unsupported.
+unsupported. Round 6 makes no native PRX changes: it only maps the existing
+staged `libfreetype.so` into the GLFW 3.3.2 set too (launcher-side
+`natives_sync`, no PRX rebuild; see Round 6 below).
 
 ### GLFW native sets (`natives-lwjgl/3.1.6`, `3.2.1`, `3.3.1`, `3.3.2`, `3.3.3`)
 
@@ -162,7 +168,7 @@ copy; large modern/legacy PRXs remain stamp-skipped.
 | LWJGL 3.1.6 | 1.13–1.13.2 | `/data/tessel/natives-lwjgl/3.1.6/` | `liblwjgl316.so`→`liblwjgl.so`, `liblwjgl_opengl316.so`→`liblwjgl_opengl.so`, `liblwjgl_stb316.so`→`liblwjgl_stb.so`, existing `libglfw322.so`→`libglfw.so`, existing `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` (no tinyfd/freetype) |
 | LWJGL 3.2.1 | 1.14–1.14.2 | `/data/tessel/natives-lwjgl/3.2.1/` | `liblwjgl321.so`→`liblwjgl.so`, `liblwjgl_opengl321.so`→`liblwjgl_opengl.so`, `liblwjgl_stb321.so`→`liblwjgl_stb.so`, existing `libglfw322.so`→`libglfw.so`, existing `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` (no tinyfd/freetype) |
 | LWJGL 3.3.1 | 1.19–1.20.1 | `/data/tessel/natives-lwjgl/3.3.1/` | `liblwjgl331.so`, `liblwjgl_opengl331.so`, `liblwjgl_stb331.so`, `libglfw340.so`→`libglfw.so`, `liblwjgl_tinyfd33.so`→`liblwjgl_tinyfd.so`, existing `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` |
-| LWJGL 3.3.2 | 1.20.2–1.20.4 | `/data/tessel/natives-lwjgl/3.3.2/` | `liblwjgl332.so`, `liblwjgl_opengl332.so`, `liblwjgl_stb332.so`, `libglfw340.so`, `liblwjgl_tinyfd33.so`, existing `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` |
+| LWJGL 3.3.2 | 1.20.2–1.20.4 | `/data/tessel/natives-lwjgl/3.3.2/` | `liblwjgl332.so`, `liblwjgl_opengl332.so`, `liblwjgl_stb332.so`, `libglfw340.so`, `liblwjgl_tinyfd33.so`, existing `libfreetype.so` (Round 6 mapping fix), `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` |
 | LWJGL 3.3.3 | 1.20.5–1.21.11 and matching snapshots | `/data/tessel/natives-lwjgl/3.3.3/` | `liblwjgl333.so`, `liblwjgl_opengl333.so`, `liblwjgl_stb333.so`, `libglfw340.so`, `liblwjgl_tinyfd33.so`, existing `libfreetype.so`, `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` |
 
 The LWJGL cores/opengl/stb PRXs for 3.1.6/3.2.1/3.3.1/3.3.2/3.3.3 are built
@@ -373,6 +379,29 @@ updated everywhere without bumping the package version. The GLFW families,
 high-priority mixer PRX, What's new, profile colors, and world hash/safety
 backup behavior are hardware-confirmed on PS4 in the 1.12 release.
 
+## Round 6 (1.13 test package on `round6`, pending PS4 hardware confirmation)
+
+Round 6 makes **no changes under `native/src`** and requires **no rebuilt or
+relinked PRXs**. The 1.12 staged PRX set/assets and hashes above (including the
+rebuilt shared `libopenal.so`, the 17 GLFW/TinyFD PRXs and all existing
+1.10/1.11 assets) are reused byte-identical; there are no new native PRX hashes
+for Round 6. Launcher-side `src/natives_sync.cpp` now maps the existing staged
+`assets/libfreetype.so` into `/data/tessel/natives-lwjgl/3.3.2/` as well
+(previously only 3.3.3 had it), fixing missing freetype for LWJGL 3.3.2
+snapshots (`24w03a`..`24w14potato`). It uses the existing 1.12 `libfreetype.so`
+(SHA-256 `64895115a391a70a78caf335424a8fe4b3cb837809dd04484152bdad15159061`,
+unchanged) as a content-verified shared PRX; no PRX rebuild is needed.
+
+`26.1`/`26.2` feasibility summary (Area 1 audit): both require LWJGL `3.4.1`
+with GLFW, including mandatory GLFW 3.4.1 IME/preedit ABI and `GLFWVulkan`
+wrappers not implemented in the current `glfw_shim.c`/staged PRXs, plus `26.1`
+FFM/unsafe risk. This is out of scope for Round 6 (not a cheap native mapping;
+deferred future work requiring new GLFW 3.4.1 shim/PRX assets and a runtime
+audit). `26.1`/`26.2` remain unsupported/refused (`Not supported yet`).
+`26.3` snapshots adding `lwjgl-tinyfd`/`lwjgl-spng` have no staged modules and
+remain a known native-set gap (do not claim them as confirmed). Hardware
+confirmation of Round 6 is pending PS4 testing.
+
 Launcher-side platform note from Round 4: the world manager's free-space probe
 lives in `src/disk_space.{cpp,h}` (not a native PRX). On PS4 it uses raw syscall
 instructions (`fstatfs` 397, `getfsstat` 395, `statfs` 396 fallbacks) and parses
@@ -415,7 +444,10 @@ ENOSYS stub. Host builds use POSIX `statvfs`, and the pure parser is covered by
   verification, automatic safety backups before restore/delete, legacy v1
   warnings, PS4 statfs parser, background world manager progress/cancel/stop,
   real-metadata version compatibility sweep and GLFW native-plan
-  classification/directories, native-set sync/readiness, plan-aware OpenGL vs
+  classification/directories, Round 6 Confirmed/Experimental/Not supported
+  status labels and experimental warnings, background GitHub update
+  checker/allowlist + README confirmed-list consistency, GLFW 3.3.2 freetype
+  mapping, native-set sync/readiness, plan-aware OpenGL vs
   Vulkan options profile, auth refresh/backoff, relaunch decision table, async
   worker cancellation/generation, `fs_util.h` atomic temp/stat helpers,
   `tests/musl_libc_abi.py` (toolchain-gated) and

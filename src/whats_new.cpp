@@ -15,40 +15,38 @@ struct RawNote {
     const char *text;
 };
 
-// Brief, pre-wrapped Round 5 release notes. Lines are ASCII and fit the
-// right-panel body width. Version comes from TESSEL_VERSION at runtime via
-// the {VERSION} placeholder (never hard-coded here).
+// Brief, pre-wrapped Round 6 release notes (1.13 test package). Lines are
+// ASCII and fit the right-panel body width. Version comes from TESSEL_VERSION
+// at runtime via the {VERSION} placeholder (never hard-coded here).
 static const RawNote kNotes[] = {
     {WHATS_NEW_HEADING, "What's new in Tessel {VERSION}"},
-    {WHATS_NEW_BODY, "This update brings launcher polish and broader"},
-    {WHATS_NEW_BODY, "version compatibility. Highlights:"},
+    {WHATS_NEW_BODY, "This test package brings update checking and clearer"},
+    {WHATS_NEW_BODY, "version status labels. Highlights:"},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "Launcher"},
-    {WHATS_NEW_BULLET, "This What's new page appears once after each update."},
-    {WHATS_NEW_BULLET, "Profile colors: 8 accent colors in Profile options."},
-    {WHATS_NEW_BULLET, "Color dots distinguish profiles in lists and details."},
+    {WHATS_NEW_HEADING, "Updates"},
+    {WHATS_NEW_BULLET, "Settings > Check for updates checks GitHub releases."},
+    {WHATS_NEW_BULLET, "No downloads, installs, tokens or account data."},
+    {WHATS_NEW_BULLET, "Quiet startup check is on by default and silent offline."},
+    {WHATS_NEW_BULLET, "Toggle it in Settings > Quiet startup check."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "Versions and compatibility"},
-    {WHATS_NEW_BULLET, "Experimental GLFW-based profiles for 1.13-1.21.11:"},
-    {WHATS_NEW_BODY, "  LWJGL 3.1.6, 3.2.1, 3.3.1, 3.3.2 and 3.3.3."},
-    {WHATS_NEW_BULLET, "Clear not-supported message for unsupported versions."},
-    {WHATS_NEW_BLANK, ""},
-
-    {WHATS_NEW_HEADING, "Worlds and backups"},
-    {WHATS_NEW_BULLET, "World backups record and verify SHA-1 integrity."},
-    {WHATS_NEW_BULLET, "Safety backups are created before restore or delete."},
+    {WHATS_NEW_HEADING, "Versions"},
+    {WHATS_NEW_BULLET, "Versions show Confirmed, Experimental or Not supported yet."},
+    {WHATS_NEW_BULLET, "Experimental versions show a launch warning."},
+    {WHATS_NEW_BULLET, "Confirmed list: 26.4.1, 26.3, 1.16.5, 1.13.2,"},
+    {WHATS_NEW_BODY, "  1.14.2, 1.20.1, 1.20.4 and 1.21.11."},
+    {WHATS_NEW_BULLET, "26.1 and 26.2 remain not supported yet."},
     {WHATS_NEW_BLANK, ""},
 
     {WHATS_NEW_HEADING, "Fixes"},
-    {WHATS_NEW_BULLET, "Audio stays clear when framerate drops."},
-    {WHATS_NEW_BULLET, "No false crash page after exiting 1.20.x."},
+    {WHATS_NEW_BULLET, "GLFW 3.3.2 profiles now include libfreetype.so."},
+    {WHATS_NEW_BULLET, "Fixes missing freetype on 24w03a through 24w14potato."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "Settings"},
-    {WHATS_NEW_BULLET, "Settings backup now includes profile colors."},
-    {WHATS_NEW_BULLET, "Reopen this page from Settings > What's new."},
+    {WHATS_NEW_HEADING, "Notes"},
+    {WHATS_NEW_BULLET, "This is a test package pending PS4 hardware confirmation."},
+    {WHATS_NEW_BULLET, "See Settings > Check for updates for the release page."},
 };
 
 static bool parse_version(const char *s, unsigned long *major,

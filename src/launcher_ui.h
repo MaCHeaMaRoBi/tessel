@@ -32,7 +32,7 @@
 #include "update_checker.h"
 
 #ifndef TESSEL_VERSION
-#define TESSEL_VERSION "1.12"
+#define TESSEL_VERSION "1.13"
 #endif
 
 // ---------------------------------------------------------------------------

@@ -44,6 +44,7 @@ int main(void) {
     // Version validation and numeric comparison.
     assert(whats_new_valid_version("1.11"));
     assert(whats_new_valid_version("1.12"));
+    assert(whats_new_valid_version("1.13"));
     assert(whats_new_valid_version("2.00"));
     assert(!whats_new_valid_version(NULL));
     assert(!whats_new_valid_version(""));
@@ -84,13 +85,15 @@ int main(void) {
     // Bounded, pre-wrapped view with runtime version placeholder.
     WhatsNewView v;
     memset(&v, 0x5a, sizeof(v));
-    whats_new_build_view("1.12", &v);
-    assert(strcmp(v.version, "1.12") == 0);
+    whats_new_build_view("1.13", &v);
+    assert(strcmp(v.version, "1.13") == 0);
     assert(v.line_count > 0 && v.line_count <= WHATS_NEW_MAX_LINES);
     bool saw_version = false;
-    bool saw_color = false;
-    bool saw_audio_fix = false;
-    bool saw_crash_fix = false;
+    bool saw_update_check = false;
+    bool saw_quiet_check = false;
+    bool saw_status_labels = false;
+    bool saw_freetype_fix = false;
+    bool saw_test_package = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -98,17 +101,21 @@ int main(void) {
         for (const unsigned char *p = (const unsigned char *)ln.text; *p; p++) {
             assert(*p >= 0x20 && *p <= 0x7e);
         }
-        if (strstr(ln.text, "1.12")) saw_version = true;
-        if (strstr(ln.text, "Profile colors") ||
-            strstr(ln.text, "profile color"))
-            saw_color = true;
-        if (strstr(ln.text, "Audio stays clear")) saw_audio_fix = true;
-        if (strstr(ln.text, "No false crash page")) saw_crash_fix = true;
+        if (strstr(ln.text, "1.13")) saw_version = true;
+        if (strstr(ln.text, "Check for updates")) saw_update_check = true;
+        if (strstr(ln.text, "Quiet startup check")) saw_quiet_check = true;
+        if (strstr(ln.text, "Confirmed") &&
+            strstr(ln.text, "Experimental"))
+            saw_status_labels = true;
+        if (strstr(ln.text, "libfreetype.so")) saw_freetype_fix = true;
+        if (strstr(ln.text, "test package")) saw_test_package = true;
     }
     assert(saw_version);
-    assert(saw_color);
-    assert(saw_audio_fix);
-    assert(saw_crash_fix);
+    assert(saw_update_check);
+    assert(saw_quiet_check);
+    assert(saw_status_labels);
+    assert(saw_freetype_fix);
+    assert(saw_test_package);
     WhatsNewView v2;
     whats_new_build_view(NULL, &v2);
     assert(v2.line_count > 0);
