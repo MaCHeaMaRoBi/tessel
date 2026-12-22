@@ -36,6 +36,25 @@ bool http_url_fabric_allowed(const char *url);
 bool http_download_host_allowed(const char *host);
 bool http_url_download_allowed(const char *url);
 
+// Update-checker allowlist. Deliberately separate from the download allowlist
+// so GitHub API access never widens what the installer/downloader may fetch.
+// Exact case-insensitive host api.github.com on HTTPS port 443, and the exact
+// latest-release API path for the configured repository (owner/repo compare
+// case-insensitively, matching GitHub URL semantics).
+#define TESSEL_UPDATE_REPO_OWNER "MaCHeaMaRoBi"
+#define TESSEL_UPDATE_REPO_NAME "tessel"
+#define TESSEL_UPDATE_API_URL \
+    "https://api.github.com/repos/MaCHeaMaRoBi/tessel/releases/latest"
+bool http_update_host_allowed(const char *host);
+bool http_url_update_allowed(const char *url);
+
+// True when `url` is a GitHub release page URL for the exact configured
+// owner/repo: https://github.com/<owner>/<repo>/releases/tag/<tag>.
+// Host and owner/repo are case-insensitive; ports other than 443, userinfo,
+// query/fragment, path traversal and non-GitHub hosts are rejected.
+bool http_url_github_release_allowed(const char *url, const char *owner,
+                                     const char *repo);
+
 // Parses `bytes <start>-<end>/<total>`. Wildcard (`/*`) totals are rejected
 // because resumable downloads must know the complete file size.
 bool http_content_range_parse(const char *value, unsigned long long *start,

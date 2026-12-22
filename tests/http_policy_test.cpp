@@ -117,6 +117,105 @@ static void test_urls(void) {
     assert(!http_download_host_allowed(NULL));
 }
 
+static void test_update_allowlist(void) {
+    assert(http_update_host_allowed("api.github.com"));
+    assert(http_update_host_allowed("API.GITHUB.COM"));
+    assert(!http_update_host_allowed("github.com"));
+    assert(!http_update_host_allowed("api.github.com.evil.example"));
+    assert(!http_update_host_allowed("evil-api.github.com"));
+    assert(!http_update_host_allowed("api.github.com."));
+    assert(!http_update_host_allowed(NULL));
+
+    assert(http_url_update_allowed(TESSEL_UPDATE_API_URL));
+    assert(http_url_update_allowed(
+        "HTTPS://API.GITHUB.COM/repos/MaCHeaMaRoBi/tessel/releases/latest"));
+    // Owner/repo casing is accepted (GitHub paths are case-insensitive).
+    assert(http_url_update_allowed(
+        "https://api.github.com/repos/macheamarobi/TESSEL/releases/latest"));
+    assert(http_url_update_allowed(
+        "https://api.github.com/repos/MACHeaMaRoBi/tessel/releases/latest"));
+    assert(http_url_update_allowed(
+        "https://api.github.com:443/repos/MaCHeaMaRoBi/tessel/releases/latest"));
+
+    const char *bad_update[] = {
+        "http://api.github.com/repos/MaCHeaMaRoBi/tessel/releases/latest",
+        "https://api.github.com:8443/repos/MaCHeaMaRoBi/tessel/releases/latest",
+        "https://user@api.github.com/repos/MaCHeaMaRoBi/tessel/releases/latest",
+        "https://api.github.com@evil.example/repos/MaCHeaMaRoBi/tessel/releases/latest",
+        "https://api.github.com.evil.example/repos/MaCHeaMaRoBi/tessel/releases/latest",
+        "https://api.github.com./repos/MaCHeaMaRoBi/tessel/releases/latest",
+        "https://api.github.com/repos/other/tessel/releases/latest",
+        "https://api.github.com/repos/MCHeaMaRoBi/tessel/releases/latest",
+        "https://api.github.com/repos/MaCHeaMaRoBi/other/releases/latest",
+        "https://api.github.com/repos/MaCHeaMaRoBi/tessel/releases/tag/v1.12",
+        "https://api.github.com/repos/MaCHeaMaRoBi/tessel/releases/latest/",
+        "https://api.github.com/repos/MaCHeaMaRoBi/tessel/releases/latest?x=1",
+        "https://api.github.com/repos/MaCHeaMaRoBi/tessel/releases/latest#x",
+        "https://api.github.com/repos/MaCHeaMaRoBi/../tessel/releases/latest",
+        "https://127.0.0.1/repos/MaCHeaMaRoBi/tessel/releases/latest",
+        "https://[::1]/repos/MaCHeaMaRoBi/tessel/releases/latest",
+        "https://api.github.com",
+        "",
+        NULL,
+    };
+    for (size_t i = 0; i < sizeof(bad_update) / sizeof(bad_update[0]); i++) {
+        assert(!http_url_update_allowed(bad_update[i]));
+    }
+    // Update API host is not part of the download allowlist.
+    assert(!http_download_host_allowed("api.github.com"));
+    assert(!http_url_download_allowed(TESSEL_UPDATE_API_URL));
+    assert(!http_url_mojang_allowed(TESSEL_UPDATE_API_URL));
+    assert(!http_url_fabric_allowed(TESSEL_UPDATE_API_URL));
+
+    assert(http_url_github_release_allowed(
+        "https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.12",
+        "MaCHeaMaRoBi", "tessel"));
+    assert(http_url_github_release_allowed(
+        "HTTPS://GITHUB.COM/macheamarobi/TESSEL/releases/tag/v1.12.1",
+        "MaCHeaMaRoBi", "tessel"));
+    assert(http_url_github_release_allowed(
+        "https://github.com:443/MaCHeaMaRoBi/tessel/releases/tag/v1.12",
+        "MaCHeaMaRoBi", "tessel"));
+
+    const char *bad_release[] = {
+        "http://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.12",
+        "https://github.com:8443/MaCHeaMaRoBi/tessel/releases/tag/v1.12",
+        "https://user@github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.12",
+        "https://github.com@evil.example/MaCHeaMaRoBi/tessel/releases/tag/v1.12",
+        "https://github.com.evil.example/MaCHeaMaRoBi/tessel/releases/tag/v1.12",
+        "https://evil-github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.12",
+        "https://github.com/other/tessel/releases/tag/v1.12",
+        "https://github.com/MaCHeaMaRoBi/other/releases/tag/v1.12",
+        "https://github.com/MaCHeaMaRoBi/tessel/releases",
+        "https://github.com/MaCHeaMaRoBi/tessel/releases/tag/",
+        "https://github.com/MaCHeaMaRoBi/tessel/releases/latest",
+        "https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.12?x=1",
+        "https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.12#x",
+        "https://github.com/MaCHeaMaRoBi/tessel/releases/tag/../x",
+        "https://github.com/MaCHeaMaRoBi/tessel/releases/tag/..",
+        "https://raw.githubusercontent.com/MaCHeaMaRoBi/tessel/releases/tag/v1.12",
+        "https://127.0.0.1/MaCHeaMaRoBi/tessel/releases/tag/v1.12",
+        "",
+        NULL,
+    };
+    for (size_t i = 0; i < sizeof(bad_release) / sizeof(bad_release[0]); i++) {
+        assert(!http_url_github_release_allowed(bad_release[i],
+                                                "MaCHeaMaRoBi", "tessel"));
+    }
+    assert(!http_url_github_release_allowed(
+        "https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.12", NULL,
+        "tessel"));
+    assert(!http_url_github_release_allowed(
+        "https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.12",
+        "MaCHeaMaRoBi", ""));
+    assert(!http_url_github_release_allowed(
+        "https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.12",
+        "MaCHeaMaRoBi/x", "tessel"));
+    assert(!http_url_github_release_allowed(
+        "https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.12", ".bad",
+        "tessel"));
+}
+
 static void test_content_range(void) {
     unsigned long long s = 0, e = 0, t = 0;
     assert(http_content_range_parse("bytes 100-199/1000", &s, &e, &t));
@@ -223,6 +322,7 @@ static void test_temp_policy(void) {
 
 int main(void) {
     test_urls();
+    test_update_allowlist();
     test_content_range();
     test_resume_decisions();
     test_sizes_and_failure();

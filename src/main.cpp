@@ -50,6 +50,7 @@
 #include "worlds.h"
 #include "world_manager.h"
 #include "whats_new.h"
+#include "update_checker.h"
 #include "fs_util.h"
 
 extern "C" int32_t tessel_launch_web_browser(const char *uri, void *param)
@@ -163,6 +164,19 @@ static const char PROFILE_CFG[] = "/data/tessel/launch_profiles.cfg";
 static ProfileStore g_profiles;
 static const char WHATS_NEW_CFG[] = "/data/tessel/whats_new.cfg";
 static WhatsNewView g_whats_new_view;
+
+// Optional GitHub release update checker. The worker never touches UI state;
+// the UI thread polls it each frame and stops it before launch/teardown.
+static UpdateCheckSettings g_update_check_settings;
+static UpdateChecker g_update_checker;
+static bool g_update_check_manual = false;
+struct UpdateCheckUiState {
+    bool busy;
+    bool manual;
+    UpdateCheckPhase phase;
+    UpdateCheckResult result;
+};
+static UpdateCheckUiState g_update_ui = {};
 
 // Crash/log viewer state. The launch outcome marker survives the fresh-process
 // relaunch after jvm_run(); it contains only profile/path/error metadata (never
@@ -1074,6 +1088,12 @@ static void stop_all_background_jobs(void) {
     g_download_job.stop();
     g_check_job.stop();
     g_net_job.stop();
+    g_update_checker.stop();
+    g_update_check_manual = false;
+    g_update_ui.busy = false;
+    g_update_ui.manual = false;
+    g_update_ui.phase = UPDATE_CHECK_IDLE;
+    memset(&g_update_ui.result, 0, sizeof(g_update_ui.result));
     g_manifest_active = false;
     g_download_active = false;
     g_check_active = false;
@@ -1111,6 +1131,110 @@ static bool crash_load_for_ui(const char *game_dir, const char *profile,
     int n = crash_collect_literals(auth, lits);
     return crash_report_load(game_dir, profile, version, error, prev_crash,
                              lits, n, out);
+}
+
+static void update_check_start_quiet(void) {
+    if (!g_update_check_settings.quiet_check) return;
+    g_update_check_manual = false;
+    if (!g_update_checker.start(TESSEL_VERSION)) {
+        logf("update: quiet startup check could not start");
+        return;
+    }
+    g_update_ui.busy = true;
+    g_update_ui.manual = false;
+    g_update_ui.phase = UPDATE_CHECK_RUNNING;
+    memset(&g_update_ui.result, 0, sizeof(g_update_ui.result));
+    snprintf(g_update_ui.result.current_version,
+             sizeof(g_update_ui.result.current_version), "%s", TESSEL_VERSION);
+    logf("update: quiet startup check started for %s", TESSEL_VERSION);
+}
+
+static void update_check_begin_manual(char *status, size_t status_sz) {
+    g_update_check_manual = true;
+    if (g_update_checker.busy()) {
+        g_update_ui.busy = true;
+        g_update_ui.manual = true;
+        g_update_ui.phase = UPDATE_CHECK_RUNNING;
+        snprintf(status, status_sz, "Checking for updates...");
+        logf("update: manual check requested while check active");
+        return;
+    }
+    if (!g_update_checker.start(TESSEL_VERSION)) {
+        g_update_ui.busy = false;
+        g_update_ui.manual = true;
+        g_update_ui.phase = UPDATE_CHECK_FAILED;
+        memset(&g_update_ui.result, 0, sizeof(g_update_ui.result));
+        snprintf(g_update_ui.result.current_version,
+                 sizeof(g_update_ui.result.current_version), "%s", TESSEL_VERSION);
+        snprintf(status, status_sz,
+                 "Update check failed - check your connection.");
+        logf("update: manual check could not start");
+        return;
+    }
+    g_update_ui.busy = true;
+    g_update_ui.manual = true;
+    g_update_ui.phase = UPDATE_CHECK_RUNNING;
+    memset(&g_update_ui.result, 0, sizeof(g_update_ui.result));
+    snprintf(g_update_ui.result.current_version,
+             sizeof(g_update_ui.result.current_version), "%s", TESSEL_VERSION);
+    snprintf(status, status_sz, "Checking for updates...");
+    logf("update: manual check started for %s", TESSEL_VERSION);
+}
+
+static void poll_update_check(char *status, size_t status_sz) {
+    int t = g_update_checker.tick();
+    if (t == 1) {
+        g_update_ui.busy = true;
+        return;
+    }
+    if (t != 2) {
+        if (!g_update_checker.busy()) g_update_ui.busy = false;
+        return;
+    }
+    g_update_ui.busy = false;
+    UpdateCheckPhase ph = g_update_checker.phase();
+    g_update_checker.snapshot(&g_update_ui.result);
+    bool manual = g_update_check_manual;
+    g_update_check_manual = false;
+    g_update_ui.manual = manual;
+    g_update_ui.phase = ph;
+    const char *current = g_update_ui.result.current_version[0]
+                              ? g_update_ui.result.current_version
+                              : TESSEL_VERSION;
+    if (ph == UPDATE_CHECK_AVAILABLE) {
+        const char *latest = g_update_ui.result.latest_version[0]
+                                 ? g_update_ui.result.latest_version
+                                 : "new";
+        const char *url = g_update_ui.result.release_url;
+        if (url[0])
+            snprintf(status, status_sz,
+                     "Update available: Tessel %s - %s", latest, url);
+        else
+            snprintf(status, status_sz,
+                     "Update available: Tessel %s - Settings > Check for updates",
+                     latest);
+        logf("update: Tessel %s is available (installed %s)", latest, current);
+    } else if (manual) {
+        if (ph == UPDATE_CHECK_UP_TO_DATE) {
+            snprintf(status, status_sz, "Update check: Tessel %s is up to date",
+                     current);
+            logf("update: manual check up to date (%s)", current);
+        } else if (ph == UPDATE_CHECK_CANCELLED) {
+            snprintf(status, status_sz, "Update check cancelled.");
+            logf("update: manual check cancelled");
+        } else {
+            snprintf(status, status_sz,
+                     "Update check failed - check your connection.");
+            logf("update: manual check failed");
+        }
+    } else if (ph == UPDATE_CHECK_UP_TO_DATE) {
+        logf("update: quiet check up to date (%s)", current);
+    } else {
+        // Quiet startup failures/cancellations stay silent in the UI.
+        g_update_ui.phase = UPDATE_CHECK_IDLE;
+        memset(&g_update_ui.result, 0, sizeof(g_update_ui.result));
+        logf("update: quiet check did not complete (silent)");
+    }
 }
 
 static void open_bug_report(char *status, size_t status_sz) {
@@ -1674,6 +1798,13 @@ int main(void) {
     DiagnosticsSettings diagnostics;
     diagnostics_load("/data/tessel/diagnostics.cfg", &diagnostics);
     logf("diagnostics: verbose_logs=%d", diagnostics.verbose_logs);
+    update_check_settings_defaults(&g_update_check_settings);
+    if (update_check_settings_load(UPDATE_CHECK_CFG_PATH, &g_update_check_settings))
+        logf("update: quiet_check=%d (loaded)",
+             g_update_check_settings.quiet_check ? 1 : 0);
+    else
+        logf("update: quiet_check=%d (default)",
+             g_update_check_settings.quiet_check ? 1 : 0);
     profiles_load(PROFILE_CFG, &g_profiles);
     profiles_sync_and_save();
     {
@@ -1782,6 +1913,7 @@ int main(void) {
     logf("pad open on user %d", uid);
     in.start();
     LauncherIme ime;
+    update_check_start_quiet();
     logf("entering loop");
 
     Page page = g_crash_auto_open ? P_CRASH_REPORT
@@ -1815,6 +1947,7 @@ int main(void) {
     for (;;) {
         if (frameID < 3) logf("frame %d start", frameID);
         auth_tick();
+        poll_update_check(status, sizeof(status));
         poll_net_test(status, sizeof(status));
         poll_manifest(status, sizeof(status));
         poll_download(status, sizeof(status), &auto_launch_pending, &auto_launch_offline);
@@ -2787,6 +2920,25 @@ int main(void) {
                     }
                     logf("diagnostics: verbose_logs=%d", diagnostics.verbose_logs);
                     break;
+                case A_UPDATE_CHECK:
+                    update_check_begin_manual(status, sizeof(status));
+                    break;
+                case A_UPDATE_QUIET_CYCLE: {
+                    UpdateCheckSettings next;
+                    if (update_check_settings_cycle(UPDATE_CHECK_CFG_PATH, &next)) {
+                        g_update_check_settings = next;
+                        snprintf(status, sizeof(status),
+                                 "Quiet startup check: %s",
+                                 next.quiet_check ? "On" : "Off");
+                        logf("update: quiet_check=%d",
+                             next.quiet_check ? 1 : 0);
+                    } else {
+                        snprintf(status, sizeof(status),
+                                 "Update check settings: failed to save update_check.cfg");
+                        logf("update: failed to save %s", UPDATE_CHECK_CFG_PATH);
+                    }
+                    break;
+                }
                 case A_CONTROL_CYCLE:
                     if (sel >= 0 && sel < CTRL_OPT_COUNT) {
                         controls_cycle(&controls, sel);
@@ -2885,6 +3037,12 @@ drawn:
         model.world_busy = g_world_job_active || world_manager_busy();
         model.whats_new = &g_whats_new_view;
         model.whats_new_scroll = whats_new_scroll;
+        model.update_check = &g_update_ui.result;
+        model.update_check_phase = (int)g_update_ui.phase;
+        model.update_check_busy = g_update_ui.busy ||
+                                  g_update_checker.busy();
+        model.update_check_manual = g_update_ui.manual;
+        model.update_quiet_check = g_update_check_settings.quiet_check;
         ui.draw_dynamic(model);
 
         scene->SubmitFlip(frameID);

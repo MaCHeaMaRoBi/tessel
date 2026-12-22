@@ -167,6 +167,73 @@ bool http_url_download_allowed(const char *url) {
     return url_allowed_for(url, http_download_host_allowed);
 }
 
+static const char *url_path_part(const char *url) {
+    if (!url) return NULL;
+    const char *p = strstr(url, "://");
+    if (!p) return NULL;
+    p += 3;
+    while (*p && *p != '/' && *p != '?' && *p != '#') p++;
+    return p;
+}
+
+bool http_update_host_allowed(const char *host) {
+    static const char *const ALLOWED[] = {"api.github.com"};
+    return host_in_list(host, ALLOWED, sizeof(ALLOWED) / sizeof(ALLOWED[0]));
+}
+
+bool http_url_update_allowed(const char *url) {
+    char host[128];
+    int port = 0;
+    if (!http_url_parse(url, host, sizeof(host), &port)) return false;
+    if (port != 443) return false;
+    if (!http_update_host_allowed(host)) return false;
+    const char *path = url_path_part(url);
+    if (!path || path[0] != '/') return false;
+    char expected[192];
+    int n = snprintf(expected, sizeof(expected), "/repos/%s/%s/releases/latest",
+                     TESSEL_UPDATE_REPO_OWNER, TESSEL_UPDATE_REPO_NAME);
+    if (n <= 0 || (size_t)n >= sizeof(expected)) return false;
+    // Exact path: case-insensitive owner/repo, no trailing slash/query/fragment.
+    return strlen(path) == (size_t)n &&
+           strncasecmp(path, expected, (size_t)n) == 0;
+}
+
+static bool repo_token_ok(const char *s) {
+    if (!s || !s[0]) return false;
+    size_t n = strlen(s);
+    if (n >= 64) return false;
+    if (s[0] == '.') return false;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (!(ascii_alpha(c) || ascii_digit(c) || c == '-' || c == '_' ||
+              c == '.'))
+            return false;
+    }
+    return true;
+}
+
+bool http_url_github_release_allowed(const char *url, const char *owner,
+                                     const char *repo) {
+    if (!repo_token_ok(owner) || !repo_token_ok(repo)) return false;
+    char host[128];
+    int port = 0;
+    if (!http_url_parse(url, host, sizeof(host), &port)) return false;
+    if (port != 443) return false;
+    if (strcasecmp(host, "github.com") != 0) return false;
+    const char *path = url_path_part(url);
+    if (!path || path[0] != '/') return false;
+    char prefix[192];
+    int n = snprintf(prefix, sizeof(prefix), "/%s/%s/releases/tag/", owner,
+                     repo);
+    if (n <= 0 || (size_t)n >= sizeof(prefix)) return false;
+    if (strncasecmp(path, prefix, (size_t)n) != 0) return false;
+    const char *suffix = path + (size_t)n;
+    if (!suffix[0]) return false;
+    if (strchr(suffix, '?') || strchr(suffix, '#')) return false;
+    if (strstr(suffix, "..") != NULL) return false;
+    return true;
+}
+
 bool http_content_range_parse(const char *value, unsigned long long *start,
                               unsigned long long *end,
                               unsigned long long *total) {

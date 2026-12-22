@@ -29,6 +29,7 @@
 #include "worlds.h"
 #include "world_manager.h"
 #include "whats_new.h"
+#include "update_checker.h"
 
 #ifndef TESSEL_VERSION
 #define TESSEL_VERSION "1.12"
@@ -57,7 +58,8 @@ enum Action {
     A_IMPORT_SETTINGS, A_IMPORT_CONFIRM, A_PROFILE_RESOURCE_PACKS,
     A_OPEN_CRASH_REPORT, A_PROFILE_WORLDS, A_WORLD_BACKUP,
     A_WORLD_RESTORE_LIST, A_WORLD_RESTORE_CONFIRM, A_WORLD_DELETE,
-    A_WORLD_DELETE_CONFIRM, A_OPEN_WHATS_NEW, A_PROFILE_COLOR_CYCLE
+    A_WORLD_DELETE_CONFIRM, A_OPEN_WHATS_NEW, A_PROFILE_COLOR_CYCLE,
+    A_UPDATE_CHECK, A_UPDATE_QUIET_CYCLE
 };
 
 static const char BUG_REPORT_URL[] =
@@ -140,6 +142,8 @@ static const Item SETTING_ITEMS[] = {
     {"Crash report", A_OPEN_CRASH_REPORT},
     {"Back up settings", A_OPEN_SETTINGS_BACKUP},
     {"What's new", A_OPEN_WHATS_NEW},
+    {"Check for updates", A_UPDATE_CHECK},
+    {"Quiet startup check", A_UPDATE_QUIET_CYCLE},
     {"Back", A_BACK},
 };
 static const Item SETTINGS_BACKUP_ITEMS[] = {
@@ -172,7 +176,7 @@ static const Item *PAGE_ITEMS[P_COUNT] = {
     CRASH_ITEMS, WORLD_LIST_ITEMS, WORLD_DETAIL_ITEMS, WORLD_LIST_ITEMS,
     WORLD_RESTORE_ITEMS, WORLD_DELETE_ITEMS, WHATS_NEW_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 11, 2, 2, 1, 1, 9, 7, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 11, 2, 2, 1, 1, 11, 7, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
     "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls",
@@ -221,6 +225,12 @@ struct UiModel {
     // What's new release notes (owned by main.cpp).
     const WhatsNewView *whats_new;
     int whats_new_scroll;
+    // Update checker state (owned by main.cpp).
+    const UpdateCheckResult *update_check;
+    int update_check_phase;
+    bool update_check_busy;
+    bool update_check_manual;
+    bool update_quiet_check;
 };
 
 // ---------------------------------------------------------------------------
@@ -877,6 +887,8 @@ private:
         case A_OPEN_CRASH_REPORT: return IC_LAYERS;
         case A_OPEN_WHATS_NEW: return IC_LAYERS;
         case A_PROFILE_COLOR_CYCLE: return IC_USER;
+        case A_UPDATE_CHECK: return IC_SIGNAL;
+        case A_UPDATE_QUIET_CYCLE: return IC_SLIDERS;
         default: return IC_PLAY;
         }
     }
@@ -1604,7 +1616,8 @@ private:
 
         int count = PAGE_NITEMS[m.page];
         int y0 = 292, rh = 88, gap = 12;
-        if (count > 8) { rh = 60; gap = 8; }
+        if (count > 10) { rh = 48; gap = 6; }
+        else if (count > 8) { rh = 60; gap = 8; }
         else if (count > 7) { rh = 66; gap = 8; }
         else if (count > 6) { rh = 76; gap = 10; }
         for (int i = 0; i < count; i++) {
@@ -1614,6 +1627,10 @@ private:
             if (m.page == P_SETTINGS && i == 2 && m.diagnostics) {
                 snprintf(dyn, sizeof(dyn), "Diagnostic logging: %s",
                          diagnostics_value(m.diagnostics));
+                lbl = dyn;
+            } else if (m.page == P_SETTINGS && i == 9) {
+                snprintf(dyn, sizeof(dyn), "Quiet startup check: %s",
+                         m.update_quiet_check ? "On" : "Off");
                 lbl = dyn;
             }
             draw_menu_row(LEFT_X, y0 + i * (rh + gap), LEFT_W, rh, lbl,
@@ -2489,6 +2506,126 @@ private:
         text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
     }
 
+    void draw_update_check_settings(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        text("Check for updates", ix, PANEL_Y + 96, 42, text());
+        text("Check GitHub for a newer Tessel release. The check runs in the", ix,
+             PANEL_Y + 156, 22, dim());
+        text("background and never downloads or installs anything.", ix,
+             PANEL_Y + 188, 22, dim());
+        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+
+        const UpdateCheckResult *r = m.update_check;
+        int phase = m.update_check_phase;
+        bool manual = m.update_check_manual;
+        bool running = m.update_check_busy || phase == UPDATE_CHECK_RUNNING;
+        char head[160], detail[240];
+        Color col = text_soft();
+        const char *current = (r && r->current_version[0])
+                                  ? r->current_version : TESSEL_VERSION;
+        const char *url = (r && r->release_url[0]) ? r->release_url : "";
+        if (running) {
+            snprintf(head, sizeof(head), "Checking for updates...");
+            snprintf(detail, sizeof(detail),
+                     "Contacting the official GitHub release API over HTTPS.");
+            col = blue_hi();
+        } else if (phase == UPDATE_CHECK_AVAILABLE && r) {
+            const char *latest = r->latest_version[0] ? r->latest_version : "new";
+            snprintf(head, sizeof(head), "Update available: Tessel %s", latest);
+            if (r->latest_tag[0])
+                snprintf(detail, sizeof(detail),
+                         "Installed Tessel %s; latest release is %s.", current,
+                         r->latest_tag);
+            else
+                snprintf(detail, sizeof(detail),
+                         "Installed Tessel %s; a newer release is available.",
+                         current);
+            col = amber();
+        } else if (phase == UPDATE_CHECK_UP_TO_DATE) {
+            snprintf(head, sizeof(head), "Tessel %s is up to date", current);
+            if (r && r->latest_tag[0])
+                snprintf(detail, sizeof(detail), "Latest GitHub release: %s.",
+                         r->latest_tag);
+            else
+                snprintf(detail, sizeof(detail),
+                         "No newer release was found on GitHub.");
+            col = green();
+        } else if (phase == UPDATE_CHECK_FAILED && manual) {
+            snprintf(head, sizeof(head), "Update check failed");
+            snprintf(detail, sizeof(detail),
+                     "Could not reach GitHub or read its release response.");
+            col = red();
+        } else if (phase == UPDATE_CHECK_CANCELLED && manual) {
+            snprintf(head, sizeof(head), "Update check cancelled");
+            snprintf(detail, sizeof(detail), "The check was stopped.");
+            col = amber();
+        } else {
+            snprintf(head, sizeof(head), "Not checked yet");
+            snprintf(detail, sizeof(detail),
+                     "Press Cross to check GitHub for the latest release.");
+            col = text_soft();
+        }
+
+        panel(ix, PANEL_Y + 252, 1000, 250, 18, c(12, 24, 44),
+              c(38, 62, 104), 1);
+        fill_circle(ix + 32, PANEL_Y + 292, 6, col);
+        text("Status", ix + 56, PANEL_Y + 284, 18, dim());
+        text_fit(head, ix + 56, PANEL_Y + 324, 26, col, 900);
+        text_fit(detail, ix + 56, PANEL_Y + 360, 20, dim(), 900);
+        if (url[0] && (phase == UPDATE_CHECK_AVAILABLE ||
+                       phase == UPDATE_CHECK_UP_TO_DATE)) {
+            text("Release page", ix + 56, PANEL_Y + 402, 17, dim());
+            draw_wrapped_text(url, ix + 56, PANEL_Y + 428, 17, text_soft(),
+                              888, 3, 20);
+        } else {
+            text("Installed version", ix + 56, PANEL_Y + 402, 17, dim());
+            char installed[96];
+            snprintf(installed, sizeof(installed), "Tessel %s", current);
+            text(installed, ix + 56, PANEL_Y + 428, 22, text());
+        }
+        text("The check sends no account data or tokens and uses TLS.", ix,
+             PANEL_Y + 542, 21, dim());
+        text("Updates are installed manually from the GitHub release page.", ix,
+             PANEL_Y + 574, 21, dim());
+        char q[96];
+        snprintf(q, sizeof(q), "Quiet startup check: %s",
+                 m.update_quiet_check ? "On" : "Off");
+        text(q, ix, PANEL_Y + 614, 19, dim());
+        glyph_cross(ix + 15, PANEL_Y + 664, 15, blue_hi());
+        text_vc(running ? "Cross  Check again" : "Cross  Check for updates now",
+                ix + 42, PANEL_Y + 664, 21, c(126, 188, 255));
+    }
+
+    void draw_update_quiet_settings(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        bool on = m.update_quiet_check;
+        text("Quiet startup check", ix, PANEL_Y + 96, 42, text());
+        text("Automatically check GitHub for a newer Tessel release when the", ix,
+             PANEL_Y + 156, 22, dim());
+        text("launcher starts. Available updates show a notice; failures stay silent.", ix,
+             PANEL_Y + 188, 22, dim());
+        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+
+        panel(ix, PANEL_Y + 268, 1000, 112, 18,
+              on ? c(14, 40, 32) : c(12, 24, 44),
+              on ? c(34, 94, 68) : c(38, 62, 104), 1);
+        fill_circle(ix + 32, PANEL_Y + 324, 6, on ? green() : muted());
+        text(on ? "On" : "Off", ix + 56, PANEL_Y + 316, 30,
+             on ? green() : text());
+        text(on ? "Available updates appear as a notice when the check finishes."
+                : "Tessel will not check for updates automatically at startup.",
+             ix + 56, PANEL_Y + 352, 20, dim());
+        text("Saved setting", ix, PANEL_Y + 438, 18, dim());
+        text("/data/tessel/update_check.cfg", ix, PANEL_Y + 478, 26, text());
+        text("Changes take effect the next time Tessel starts.", ix,
+             PANEL_Y + 542, 21, dim());
+        text("Checks only contact the official GitHub release API over HTTPS.", ix,
+             PANEL_Y + 574, 21, dim());
+        glyph_cross(ix + 15, PANEL_Y + 648, 15, blue_hi());
+        text_vc("Cross  Toggle quiet startup check", ix + 42, PANEL_Y + 648,
+                21, c(126, 188, 255));
+    }
+
     void draw_settings(const UiModel &m) {
         if (m.sel == 2) {
             draw_diagnostics_settings(m);
@@ -2512,6 +2649,14 @@ private:
         }
         if (m.sel == 7) {
             draw_whats_new_settings(m);
+            return;
+        }
+        if (m.sel == 8) {
+            draw_update_check_settings(m);
+            return;
+        }
+        if (m.sel == 9) {
+            draw_update_quiet_settings(m);
             return;
         }
         int ix = RIGHT_X + 56;
