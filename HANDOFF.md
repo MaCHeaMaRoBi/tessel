@@ -1428,13 +1428,14 @@ UI/update-checker hardware checks (no network/tokens in logs):
    prefilled crash-report issue change is also in the latest local candidate
    build (`IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256
    `54bb5ad5ced78bf03c3b966e87eb85938bc5f4f7e53fbf2aa0ef806a0f664716`,
-   `.work/round6_1.13_ali_candidate.pkg`); console FTP was offline at build
-   time so it still needs upload/install. The earlier uploaded test package
-   remains preserved at `.work/round6_1.13_tested.pkg` (SHA-256
-   `8746168665e7d40b27654c0c9f7bfde3769397fd586172f5f5b9832540e0f3a3`). Build/
-   install the test package (prefer the candidate so crash prefill is included)
-   and/or upload `libSDL3.so` directly, run the Round 6
-   PS4 checks above (menu text-field IME on 1.14 Pre-Release 3/1.14.3-pre1,
+   `.work/round6_1.13_ali_candidate.pkg`) and has been uploaded to the console's
+   `/data/pkg/` with FTP readback SHA-256 verified; install it on PS4 via
+   **Package Installer** (required to update the bundled GLFW shims) before
+   testing. The previous uploaded test package remains preserved at
+   `.work/round6_1.13_tested.pkg` (SHA-256
+   `8746168665e7d40b27654c0c9f7bfde3769397fd586172f5f5b9832540e0f3a3`). Run
+   the Round 6 PS4 checks above
+   (menu text-field IME on 1.14 Pre-Release 3/1.14.3-pre1,
    fresh-profile options/1024 MB RAM on 1.18.2/1.19.4, `24w03a`/`24w14potato`
    freetype sync, version labels/warnings, update checker + `update_check.cfg`,
    `26.1`/`26.2` refusal, `26.3` snapshot module-gap caveat), then compare the
