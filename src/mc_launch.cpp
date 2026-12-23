@@ -449,8 +449,7 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
         return false;
     }
     FILE *f = fopen(path, "rb");
-    if (!f) {
-        if (errno == ENOENT) return true;
+    if (!f && errno != ENOENT) {
         set_err(err, err_sz, "options.txt unreadable");
         return false;
     }
@@ -458,46 +457,53 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
     try {
         std::string data;
         bool read_ok = true;
-        if (fseek(f, 0, SEEK_END) == 0) {
-            long fsz = ftell(f);
-            if (fsz < 0 || (size_t)fsz > kMaxOptions) {
-                fclose(f);
-                f = NULL;
-                set_err(err, err_sz, "options.txt unreadable or too large");
-                return false;
-            }
-            if (fseek(f, 0, SEEK_SET) != 0) {
-                fclose(f);
-                f = NULL;
-                set_err(err, err_sz, "options.txt unreadable");
-                return false;
-            }
-            if (fsz > 0) {
-                data.resize((size_t)fsz);
-                size_t got = fread(&data[0], 1, (size_t)fsz, f);
-                read_ok = (got == (size_t)fsz) && !ferror(f);
-            }
-        } else {
-            // Non-seekable input: stream with a hard cap before buffering.
-            char chunk[4096];
-            size_t n;
-            while ((n = fread(chunk, 1, sizeof(chunk), f)) > 0) {
-                if (data.size() + n > kMaxOptions) {
+        if (f) {
+            if (fseek(f, 0, SEEK_END) == 0) {
+                long fsz = ftell(f);
+                if (fsz < 0 || (size_t)fsz > kMaxOptions) {
                     fclose(f);
                     f = NULL;
                     set_err(err, err_sz, "options.txt unreadable or too large");
                     return false;
                 }
-                data.append(chunk, n);
+                if (fseek(f, 0, SEEK_SET) != 0) {
+                    fclose(f);
+                    f = NULL;
+                    set_err(err, err_sz, "options.txt unreadable");
+                    return false;
+                }
+                if (fsz > 0) {
+                    data.resize((size_t)fsz);
+                    size_t got = fread(&data[0], 1, (size_t)fsz, f);
+                    read_ok = (got == (size_t)fsz) && !ferror(f);
+                }
+            } else {
+                // Non-seekable input: stream with a hard cap before buffering.
+                char chunk[4096];
+                size_t n;
+                while ((n = fread(chunk, 1, sizeof(chunk), f)) > 0) {
+                    if (data.size() + n > kMaxOptions) {
+                        fclose(f);
+                        f = NULL;
+                        set_err(err, err_sz, "options.txt unreadable or too large");
+                        return false;
+                    }
+                    data.append(chunk, n);
+                }
+                read_ok = !ferror(f);
             }
-            read_ok = !ferror(f);
+            fclose(f);
+            f = NULL;
+            if (!read_ok) {
+                set_err(err, err_sz, "options.txt unreadable");
+                return false;
+            }
         }
-        fclose(f);
-        f = NULL;
-        if (!read_ok) {
-            set_err(err, err_sz, "options.txt unreadable");
-            return false;
-        }
+        // If options.txt does not exist yet (new profile/version), fall
+        // through with empty `data` and write our console-friendly defaults
+        // now. Letting the game create it first uses defaults such as 12-16
+        // chunk view distance, fancy graphics and 120 FPS cap, which makes
+        // first launch/world generation very slow on PS4 (notably 1.18.2).
 
         const int nopts = (int)(sizeof(PERF_OPTIONS) / sizeof(PERF_OPTIONS[0]));
         std::vector<bool> seen((size_t)nopts, false);

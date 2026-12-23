@@ -728,6 +728,14 @@ Behavior details:
   estimation is conservative; cached version JSON classification remains
   authoritative on launch/install. Labels are informational and do not change
   native-set selection or existing refusal behavior.
+- **Fresh-profile options fix (1.18.2 hardware testing)**: missing
+  `options.txt` previously made `mc_options_apply_perf()` return without
+  creating the file, so the first launch used Minecraft defaults (12/12 chunks,
+  Fancy, 120 FPS). 1.18.2 took 346,985 ms to prepare spawn and logged repeated
+  `Can't keep up!` (up to 15.6 s / 312 ticks behind). The launcher now creates
+  `/data/tessel/games/<profile>/options.txt` with `renderDistance:6`,
+  `simulationDistance:5`, `maxFps:60`, Fancy visuals kept and plan-aware
+  graphics backend when missing; `tests/mc_launch_test.cpp` covers it.
 - **GLFW 3.3.2 freetype**: `GLFW_332_FILES` now includes
   `libfreetype.so` (shared, `verify_content=true`), using the existing staged
   1.12 `assets/libfreetype.so` (SHA-256

@@ -497,6 +497,13 @@ It reuses the 1.12 staged native PRXs/assets and runtime bundle unchanged.
   No PRX is rebuilt: the existing 1.12 `assets/libfreetype.so` is used and is
   content-verified by SHA-1 on same-version sync like the other small shared
   PRXs; `natives_set_ready()` requires it in the 3.3.2 set.
+- **First-launch performance options fix (hardware testing)**: a new profile
+  with no `options.txt` previously skipped `mc_options_apply_perf()`, so the
+  game created defaults (12–16 chunks, Fancy graphics, 120 FPS cap); 1.18.2 was
+  extremely slow (5m47s spawn generation, repeated `Can't keep up`). The
+  launcher now writes the console profile (`renderDistance:6`,
+  `simulationDistance:5`, `maxFps:60`, Fancy visuals kept, plan-aware graphics
+  backend) atomically when `options.txt` is missing.
 - **Round 6 host tests and CI**: `tests/update_checker_test.cpp` (version/tag/
   release JSON/URL parsing, settings load/save/cycle, request shape/allowlist,
   async states, cancel/stop/restart) and the `tests/http_policy_test.cpp`

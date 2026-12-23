@@ -428,9 +428,22 @@ int main(void) {
         assert(text.find("mipmapLevels:4\n") != std::string::npos);
         assert(text.find("gamma:0.5\n") != std::string::npos);
         assert(text.find("key_key.attack:key.mouse.left\n") != std::string::npos);
-        // Missing options.txt is a no-op (the game creates it on first launch).
-        assert(mc_options_apply_perf((std::string(BASE) + "/no-options.txt").c_str(),
-                                     oerr, sizeof(oerr)));
+        // Missing options.txt is created with console-friendly defaults so
+        // first launch (notably 1.18.2) does not start with 12/16 chunks,
+        // Fancy graphics and a 120 FPS cap.
+        std::string fresh = std::string(BASE) + "/no-options.txt";
+        unlink(fresh.c_str());
+        assert(mc_options_apply_perf(fresh.c_str(), oerr, sizeof(oerr),
+                                     MC_NATIVE_GLFW_321));
+        std::string fresh_text = read_file(fresh.c_str());
+        assert(fresh_text.find("renderDistance:6\n") != std::string::npos);
+        assert(fresh_text.find("simulationDistance:5\n") != std::string::npos);
+        assert(fresh_text.find("maxFps:60\n") != std::string::npos);
+        assert(fresh_text.find("graphicsPreset:\"custom\"\n") != std::string::npos);
+        assert(fresh_text.find("preferredGraphicsBackend:\"opengl\"\n") != std::string::npos);
+        assert(fresh_text.find("ao:true\n") != std::string::npos);
+        assert(fresh_text.find("mipmapLevels:4\n") != std::string::npos);
+        unlink(fresh.c_str());
         unlink(optpath.c_str());
     }
 
