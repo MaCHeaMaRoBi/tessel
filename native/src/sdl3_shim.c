@@ -1062,6 +1062,10 @@ static char g_ime_prefill[IME_MAX_TEXT * 4 + 1];
 static bool g_ime_prefill_have;
 static bool g_ime_capture_active;
 static Uint64 g_ime_capture_start_ns;
+/* Text copied by the menu click probe, reused directly as IME prefill so the
+ * keyboard opens immediately after focus is confirmed (no second capture). */
+static char g_menu_probe_prefill[IME_MAX_TEXT * 4 + 1];
+static bool g_menu_probe_start_ime;
 
 static void ime_ascii_to_utf16(const char *s, uint16_t *out, size_t out_count) {
     if (!out || out_count == 0) return;
@@ -1566,6 +1570,8 @@ static void menu_probe_poll(Uint64 now) {
         if (g_relative_mouse) return;
         g_menu_probe_active = true;
         g_menu_probe_changed = false;
+        g_menu_probe_prefill[0] = '\0';
+        g_menu_probe_start_ime = false;
         g_menu_probe_start_ns = now;
         slog("[sdl] menu click probe: Ctrl+A/C\n");
         set_key(SDL_SCANCODE_LCTRL, true);
@@ -1585,10 +1591,12 @@ static void menu_probe_poll(Uint64 now) {
         if (g_menu_probe_changed) {
             g_menu_probe_active = false;
             g_menu_probe_changed = false;
+            g_menu_probe_start_ime = true;
             slog("[sdl] menu click probe -> StartTextInput\n");
             SDL_StartTextInput(NULL);
         } else if (now - g_menu_probe_start_ns >= 300000000ull) {
             g_menu_probe_active = false;
+            g_menu_probe_prefill[0] = '\0';
             slog("[sdl] menu click probe: no text field\n");
         }
     }
@@ -1723,12 +1731,14 @@ static void pump_pad(void) {
         if (inv_btn != p_triangle) { p_triangle = inv_btn; set_key(SDL_SCANCODE_E, inv_btn); }
         if (cross != p_menu_cross) {
             p_menu_cross = cross;
-            if (!cross && !g_ime_running && !g_ime_pending) {
+            if (cross && !g_ime_running && !g_ime_pending) {
                 g_menu_probe_active = false;
                 g_menu_probe_changed = false;
-                /* Let Minecraft process the click/focus before sending the
-                 * Ctrl+A/C clipboard probe on a following frame. */
-                g_menu_probe_due_ns = now + 100000000ull;
+                g_menu_probe_prefill[0] = '\0';
+                g_menu_probe_start_ime = false;
+                /* Minecraft focuses an EditBox synchronously on the press;
+                 * probe shortly after to confirm it consumes Ctrl+A/C. */
+                g_menu_probe_due_ns = now + 30000000ull;
             }
         }
         /* Menu text fields have no GLFW/SDL text-input-start signal on legacy
@@ -2128,29 +2138,45 @@ static void draw_software_cursor(void) {
 /* ---- text / clipboard ---- */
 bool SDL_StartTextInput(SDL_Window *window) {
     (void)window;
+    bool have_probe_prefill = g_menu_probe_start_ime;
     g_menu_probe_due_ns = 0;
     g_menu_probe_active = false;
     g_menu_probe_changed = false;
+    g_menu_probe_start_ime = false;
     g_text_input_active = true;
     g_ime_needs_neutral = true;
     slog("[sdl] StartTextInput\n");
     if (!g_ime_running && !g_ime_pending) {
         g_ime_pending = true;
-        g_ime_prefill_have = false;
-        g_ime_prefill[0] = '\0';
-        g_ime_capture_active = true;
-        g_ime_capture_start_ns = SDL_GetTicksNS();
-        /* Copy the focused Minecraft EditBox's current text into the shim
-         * clipboard so the PS4 IME can open prefilled and editable. Ctrl+A
-         * also leaves the old text selected, so confirming the IME replaces it
-         * with the edited value instead of appending to it. */
-        set_key(SDL_SCANCODE_LCTRL, true);
-        set_key(SDL_SCANCODE_A, true);
-        set_key(SDL_SCANCODE_A, false);
-        set_key(SDL_SCANCODE_C, true);
-        set_key(SDL_SCANCODE_C, false);
-        set_key(SDL_SCANCODE_LCTRL, false);
-        sync_vk_cursor_state();
+        if (have_probe_prefill) {
+            /* The click probe already sent Ctrl+A/C and Minecraft copied the
+             * focused field's selected text.  Reuse it directly so the IME
+             * opens as soon as the controller is neutral (no second 300 ms
+             * capture wait); Ctrl+A also left the text selected for replace. */
+            snprintf(g_ime_prefill, sizeof(g_ime_prefill), "%s",
+                     g_menu_probe_prefill);
+            g_ime_prefill_have = g_ime_prefill[0] != '\0';
+            g_ime_capture_active = false;
+            g_ime_capture_start_ns = SDL_GetTicksNS();
+            g_menu_probe_prefill[0] = '\0';
+            sync_vk_cursor_state();
+        } else {
+            g_ime_prefill_have = false;
+            g_ime_prefill[0] = '\0';
+            g_ime_capture_active = true;
+            g_ime_capture_start_ns = SDL_GetTicksNS();
+            /* Copy the focused Minecraft EditBox's current text into the shim
+             * clipboard so the PS4 IME can open prefilled and editable. Ctrl+A
+             * also leaves the old text selected, so confirming the IME replaces
+             * it with the edited value instead of appending to it. */
+            set_key(SDL_SCANCODE_LCTRL, true);
+            set_key(SDL_SCANCODE_A, true);
+            set_key(SDL_SCANCODE_A, false);
+            set_key(SDL_SCANCODE_C, true);
+            set_key(SDL_SCANCODE_C, false);
+            set_key(SDL_SCANCODE_LCTRL, false);
+            sync_vk_cursor_state();
+        }
     }
     return true;
 }
@@ -2216,7 +2242,11 @@ bool SDL_HasClipboardText(void) {
 }
 
 bool SDL_SetClipboardText(const char *text) {
-    if (g_menu_probe_active) g_menu_probe_changed = true;
+    if (g_menu_probe_active) {
+        g_menu_probe_changed = true;
+        snprintf(g_menu_probe_prefill, sizeof(g_menu_probe_prefill), "%s",
+                 text ? text : "");
+    }
     if (g_ime_capture_active) {
         snprintf(g_ime_prefill, sizeof(g_ime_prefill), "%s", text ? text : "");
         g_ime_prefill_have = true;
@@ -2274,6 +2304,8 @@ void SDL_Quit(void) {
     g_menu_probe_due_ns = 0;
     g_menu_probe_active = false;
     g_menu_probe_changed = false;
+    g_menu_probe_start_ime = false;
+    g_menu_probe_prefill[0] = '\0';
     g_modstate = (SDL_Keymod)0;
     g_cursor_visible = true;
     free(g_clipboard);
