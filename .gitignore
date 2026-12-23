@@ -18,6 +18,9 @@
 # local reference extracts / temp analysis copies (was /tmp/opencode)
 /.local/
 
+# local scratch work (logs, extracted packages, build notes; replaces /tmp)
+/.work/
+
 # third-party source checkouts kept outside this repo
 /lwjgl3/
 /opk/
