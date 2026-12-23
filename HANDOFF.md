@@ -283,7 +283,7 @@ build.
   `tests/mc_launch_test.cpp`.
 - **Per-profile settings, rename/delete, screenshot viewer**:
   `src/profiles.{cpp,h}`/`src/profile_jvm.h` add per-profile `ram_mb` (512–1536,
-  default 768; UI cycles presets 512/768/1024/1280/1536) and validated extra
+  default 1024 since Round 6 (was 768 in 1.10); UI cycles presets 512/768/1024/1280/1536) and validated extra
   `jvm_args` (<=8 tokens, <=63 chars, reserved heap/classpath/library/OS/module
   flags rejected), persisted as `ram=<name>|<mb>` / `jvm_args=<name>|<args>` in
   `/data/tessel/launch_profiles.cfg` (old 2/4-field lines remain compatible).
@@ -736,6 +736,11 @@ Behavior details:
   `/data/tessel/games/<profile>/options.txt` with `renderDistance:6`,
   `simulationDistance:5`, `maxFps:60`, Fancy visuals kept and plan-aware
   graphics backend when missing; `tests/mc_launch_test.cpp` covers it.
+- **Default profile RAM changed to 1024M**: `PROFILE_RAM_DEFAULT` is now 1024
+  MB (UI presets remain 512/768/1024/1280/1536). Existing profiles without an
+  explicit `ram=` line use 1024 MB on next launch; profiles with an explicit
+  `ram=` keep it. This increases direct-memory use by ~256 MB and needs PS4
+  stability/OOM revalidation (not yet hardware-confirmed).
 - **GLFW 3.3.2 freetype**: `GLFW_332_FILES` now includes
   `libfreetype.so` (shared, `verify_content=true`), using the existing staged
   1.12 `assets/libfreetype.so` (SHA-256
@@ -857,9 +862,9 @@ UI/update-checker hardware checks (no network/tokens in logs):
 - **26.3 OOM/VA crashes resolved on hardware (fixes committed in `89d1949`; shipped in 1.09)**:
   - Original new-world OOM: direct-memory exhaustion (`0x80020023`) because
     the JVM heap/class-space reservations fall back to full direct mappings.
-    `src/mc_launch.cpp` now passes `-Xmx768M`,
+    `src/mc_launch.cpp` originally passed `-Xmx768M` (now default `-Xmx1024M`),
     `-XX:CompressedClassSpaceSize=64m`, `-XX:ReservedCodeCacheSize=128m`,
-    `-XX:MetaspaceSize=192m`. `-Xmx768M` + small class space leave direct
+    `-XX:MetaspaceSize=192m`. `-Xmx768M` + small class space left direct
     headroom; the 128m code cache leaves the process's ~448 MiB flexible
     mapping budget for metaspace growth and thread stacks. Hardware-confirmed
     with 26.3: new world loaded, crafting table placed, ~14 minutes in world
@@ -1238,14 +1243,14 @@ UI/update-checker hardware checks (no network/tokens in logs):
   writes; `invalid_grant` unlinks `account.json`, transient failures preserve
   it. Log files use mode 0644; `diagnostics.cfg` off by default gates both
   modern and legacy native logs (legacy needs rebuilt PRXs).
-- `mc_launch.cpp`: JVM opts include `-Dos.name=FreeBSD`, `-Xmx768M`,
+- `mc_launch.cpp`: JVM opts include `-Dos.name=FreeBSD`, default `-Xmx1024M` (was 768M in 1.09–1.13 pre-Round-6),
   `CompressedClassSpaceSize=64m`, `ReservedCodeCacheSize=128m`,
   `MetaspaceSize=192m`, `-Dmax.bg.threads=3`,
   classpath (non-native jars + client.jar), native/tmp paths, `StackShadowPages=32`,
   `--enable-native-access=ALL-UNNAMED`,
   `--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED`, GC log, brand/version
   (`-Dminecraft.launcher.version=1.13`). Per-profile `ram_mb` (512–1536,
-  default 768) selects `-Xmx<ram>M`; validated per-profile `jvm_args` are
+  default 1024) selects `-Xmx<ram>M`; validated per-profile `jvm_args` are
   inserted before required options (Fabric appends its profile mainClass/JVM
   args afterward). `options.txt` perf profile writes
   `preferredGraphicsBackend:"vulkan"` for modern SDL/legacy 3.2.2 and

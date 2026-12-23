@@ -42,7 +42,7 @@ struct McLaunchSpec {
 };
 
 // Builds JVM options and net.minecraft.client.main.Main arguments.
-// ram_mb (512..1536) selects -Xmx; 0/invalid keeps the default 768M.
+// ram_mb (512..1536) selects -Xmx; 0/invalid keeps the default 1024M.
 // profile_jvm_args is a validated whitespace-separated option list inserted
 // after the base options and before launcher-required classpath/path options.
 void mc_launch_spec(const McAccount *acct, const char *version_id,
