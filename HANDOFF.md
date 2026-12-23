@@ -11,8 +11,8 @@ round-3 work, Round 4 and Round 5 are merged into `main`; `round4` and
 `round5` were fast-forward merged and deleted). Branch `round6` holds the
 **Round 6 test package** at launcher/package version **1.13**, host-tested with
 `make test` and `make check-version` and **pending PS4 hardware confirmation**
-(not released; no package hash yet; no native PRX changes; 1.12 staged assets
-reused unchanged). The current launcher/package version is **1.13** — the
+(not released; no package hash yet; rebuilt shared `libSDL3.so` for the menu
+Touchpad IME trigger; other 1.12 staged assets reused unchanged). The current launcher/package version is **1.13** — the
 **Round 6 test package on branch `round6`**, pending PS4 hardware confirmation.
 **v1.12** remains the latest released/hardware-confirmed package (Round 5;
 SHA-256
@@ -40,7 +40,8 @@ with `make test` and `make check-version` passing; it has 17 new staged GLFW/
 TinyFD PRXs, a rebuilt shared high-priority `libopenal.so`, and launcher/world/
 polish changes. Round 6 is in progress on branch `round6` at launcher/package
 version **1.13** as a **test package pending PS4 hardware confirmation**
-(host-tested, no native PRX changes, 1.12 staged assets reused unchanged).
+(host-tested; rebuilt shared `libSDL3.so` for the menu Touchpad IME trigger,
+other 1.12 staged assets reused unchanged).
 
 ## Tessel repository / deployment status
 
@@ -675,9 +676,11 @@ verified byte-identical to the released package across all 44 files).
 Round 6 is a **test package** on branch `round6` at launcher/package version
 **1.13** (not released). It is host-tested with `make test` and
 `make check-version` and is **pending PS4 hardware confirmation** (no package
-hash yet). It makes **no native PRX changes**: the existing 1.12 staged GLFW/
-TinyFD/modern/legacy PRXs, rebuilt shared `libopenal.so` and runtime bundle are
-reused byte-identical. `main` remains at released/hardware-confirmed **v1.12**.
+hash yet). It rebuilds only the shared `assets/libSDL3.so` for the menu
+Touchpad IME trigger (`native/src/sdl3_shim.c`); the existing 1.12 staged GLFW/
+TinyFD/modern/legacy PRXs, rebuilt shared `libopenal.so`, other assets and
+runtime bundle are reused byte-identical. `main` remains at
+released/hardware-confirmed **v1.12**.
 
 Commits on the branch (plus this docs/test-package version-bump commit):
 
@@ -701,6 +704,21 @@ Commits on the branch (plus this docs/test-package version-bump commit):
   backup), quiet startup check default on and silent offline, manual check
   notices with release URL, no download/install, no tokens/account data, TLS
   verification on, background via `AsyncJob`, Makefile object/test wiring.
+- `d0cea06` `native: open PS4 IME from Touchpad in menus`: `sdl3_shim.c`
+  `pump_pad` menu/cursor branch now uses an unbound Touchpad press to call
+  `SDL_StartTextInput(NULL)` after the focused field's existing text is
+  captured (same Ctrl+A/C + 300 ms neutral wait + prefill flow), so legacy
+  GLFW versions (which have no text-input-start API call) open the PS4 IME in
+  screens such as Add Server and Create World. In-world Touchpad remains `Tab`
+  player list and the legacy GLFW chat/command `T`/`/` trigger is unchanged;
+  `tests/native_ime_trigger_test.py` checks the source wiring and
+  `tests/whats_new_test.cpp` asserts the notes mention Touchpad. Rebuilt
+  `assets/libSDL3.so` (SHA-256
+  `0bf69bc7f48d0fae6c185ee0514fc8c2fb672a9e5f021444b61bf0878991109e`)
+  using the existing Orbis TLS/link recipe and staged it flat; direct FTP
+  upload to `/data/tessel/natives/libSDL3.so` updates the console without a
+  package reinstall (same-version package reinstall does not rewrite the large
+  modern PRX unless its stamp changes).
 
 Behavior details:
 
@@ -741,6 +759,17 @@ Behavior details:
   explicit `ram=` line use 1024 MB on next launch; profiles with an explicit
   `ram=` keep it. This increases direct-memory use by ~256 MB and needs PS4
   stability/OOM revalidation (not yet hardware-confirmed).
+- **Menu IME for GLFW versions (PS4 testing)**: 1.14 Pre-Release 3 and
+  1.14.3-pre1 log checks confirmed launches were clean, but menu text fields
+  (Add Server, Create World name) did not open the PS4 IME. Legacy Minecraft
+  GLFW clients have no `StartTextInput` call; only in-game chat/command keys
+  triggered the shim. `sdl3_shim.c` now opens the IME on a Touchpad press in
+  menu/cursor mode (`[sdl] menu touchpad -> StartTextInput` in `sdl.log` when
+  verbose logging is on), preserving the field prefill/confirm/Return behavior.
+  In-world Touchpad stays `Tab`; no layout mapping changes. Rebuilt shared
+  `assets/libSDL3.so` (SHA-256
+  `0bf69bc7f48d0fae6c185ee0514fc8c2fb672a9e5f021444b61bf0878991109e`);
+  no other PRX changed.
 - **GLFW 3.3.2 freetype**: `GLFW_332_FILES` now includes
   `libfreetype.so` (shared, `verify_content=true`), using the existing staged
   1.12 `assets/libfreetype.so` (SHA-256
@@ -773,27 +802,40 @@ Host verification (run on `round6`):
   `tests/mc_version_test.cpp` + `tests/version_sweep_test.cpp` (confirmed list,
   status labels, manifest estimates, experimental warnings),
   `tests/natives_sync_test.cpp` (3.3.2 freetype mapping), `tests/whats_new_test.cpp`
-  (Round 6 test-package notes), and `tests/version_check_test.py` (new check
-  that README's hardware-confirmed list matches `MC_CONFIRMED_VERSIONS`).
+  (Round 6 test-package notes), `tests/native_ime_trigger_test.py` (menu
+  Touchpad IME trigger and in-world Touchpad/chat triggers), and
+  `tests/version_check_test.py` (new check that README's hardware-confirmed
+  list matches `MC_CONFIRMED_VERSIONS`).
 - `make check-version`: green (`Makefile VERSION = 1.13`; version fallbacks,
   test expectation, README/HANDOFF/native README markers and confirmed-list
   consistency all pass). `.github/workflows/host-tests.yml` unchanged.
 
 Recommended PS4 test order for the 1.13 test package (hardware confirmation):
 
-1. `24w03a` or `24w14potato` (LWJGL `3.3.2`): verify `libfreetype.so` is synced
+1. Menu IME on `1.14 Pre-Release 3` / `1.14.3-pre1` (and other GLFW versions):
+   click/focus Add Server Server Name/Address or Create World name, tap
+   Touchpad, confirm the PS4 system keyboard with R2/Cross, and verify the
+   edited text replaces the field while in-world Touchpad still toggles player
+   list (`Tab`) and D-pad right still opens chat/IME. Check `sdl.log` for
+   `[sdl] menu touchpad -> StartTextInput` and a clean IME result.
+2. `24w03a` or `24w14potato` (LWJGL `3.3.2`): verify `libfreetype.so` is synced
    into `/data/tessel/natives-lwjgl/3.3.2/`, the Experimental warning shows, and
    the game starts/renders text without missing-freetype errors.
-2. `1.20.5` / `1.20.6` (LWJGL `3.3.3`): freetype/family regression check; both
+3. `1.20.5` / `1.20.6` (LWJGL `3.3.3`): freetype/family regression check; both
    are Experimental (not confirmed).
-3. `1.18.2` (legacy `3.2.2`): legacy set regression check (Experimental).
-4. `1.14 Pre-Release 3` (LWJGL `3.1.6`): Experimental boundary check.
-5. `1.19` / `1.19.4` (LWJGL `3.3.1`): Experimental GLFW family check.
-6. `1.14.3-pre1` boundary: `pre1` maps to `3.2.1`, `1.14.3-pre2`/`1.14.3` maps
-   to legacy `3.2.2`; verify status/warning and launch mapping.
-7. `26.1-snapshot-7` (LWJGL `3.3.3`): Experimental warning/launch check; do not
+4. `1.18.2` (legacy `3.2.2`): legacy set regression check on the latest package
+   with the fresh-profile `options.txt` fix and 1024 MB RAM default; verify
+   spawn speed and no OOM.
+5. `1.19.4` (LWJGL `3.3.1`): retest on the latest package with the
+   fresh-profile options fix and 1024 MB RAM; verify speed/no OOM.
+6. `1.14 Pre-Release 3` (LWJGL `3.1.6`): Experimental boundary check plus menu
+   Touchpad IME regression.
+7. `1.14.3-pre1` boundary: `pre1` maps to `3.2.1`, `1.14.3-pre2`/`1.14.3` maps
+   to legacy `3.2.2`; verify status/warning, launch mapping and menu Touchpad
+   IME.
+8. `26.1-snapshot-7` (LWJGL `3.3.3`): Experimental warning/launch check; do not
    test `26.1`/`26.2` releases as supported (must stay `Not supported yet`).
-8. Note the `26.3` snapshot `lwjgl-tinyfd`/`lwjgl-spng` module gap above; do not
+9. Note the `26.3` snapshot `lwjgl-tinyfd`/`lwjgl-spng` module gap above; do not
    record those snapshots as confirmed without staged modules.
 
 UI/update-checker hardware checks (no network/tokens in logs):
@@ -819,8 +861,9 @@ UI/update-checker hardware checks (no network/tokens in logs):
   `main`; see Round 5 above), SHA-256
   `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`.
 - Round 6 is on branch `round6` at launcher/package version **1.13** (test
-  package pending PS4 hardware confirmation; no package hash yet; no native PRX
-  changes; 1.12 staged assets/hashes unchanged).
+  package pending PS4 hardware confirmation; no package hash yet; rebuilt
+  shared `libSDL3.so` for the menu Touchpad IME trigger, other 1.12 staged
+  assets/hashes unchanged).
 - v1.11 (Round 4; SHA-256
   `906d58ac6a5ed283c5151a8fa0dec948da809a32cb0d261b73cedba01fb0dc26`) and
   v1.10/v1.09 remain available for rollback.
@@ -936,9 +979,10 @@ UI/update-checker hardware checks (no network/tokens in logs):
   and `make test` + `make check-version` pass locally. Adds the background
   GitHub release update checker + `update_check.cfg`, version
   Confirmed/Experimental/Not supported labels with experimental launch warnings
-  (single `MC_CONFIRMED_VERSIONS` list), and the GLFW 3.3.2 `libfreetype.so`
-  mapping fix. No native PRX changes; 1.12 staged assets/hashes unchanged.
-  Pending PS4 hardware confirmation (no package hash yet); recommended tests in
+  (single `MC_CONFIRMED_VERSIONS` list), the GLFW 3.3.2 `libfreetype.so`
+  mapping fix, and the rebuilt `libSDL3.so` menu Touchpad IME trigger. Other
+  1.12 staged assets/hashes unchanged. Pending PS4 hardware confirmation (no
+  package hash yet); recommended tests in
   Round 6 above. `26.1`/`26.2` stay Not supported yet after the GLFW 3.4.1
   audit; `26.3` snapshots with unstaged `lwjgl-tinyfd`/`lwjgl-spng` stay a
   known Experimental caveat. Never claim hardware success until the user
@@ -1059,8 +1103,8 @@ UI/update-checker hardware checks (no network/tokens in logs):
   - **1.12 release staged hashes (Round 5 GLFW/TinyFD PRXs and rebuilt
     `libopenal.so`; hardware-confirmed on PS4; existing 1.10/1.11 PRXs above
     remain unchanged except rebuilt `libopenal.so`). Round 6 (1.13 test
-    package) makes no native PRX changes and reuses these exact staged files
-    and hashes unchanged; there are no new PRX hashes for Round 6:**
+    package) rebuilds `assets/libSDL3.so` for the menu Touchpad IME trigger
+    and reuses these other staged files and hashes unchanged:**
     - `assets/libopenal.so` = `ce311979c548c59123eaa523f1922ab752ae46eef33b6105d523a13c7921c877`
     - `assets/liblwjgl316.so` = `a251dba53283121232386d6cfd465d4b7e9f96d6fb8c3ac43bbf03fb4149efed`
     - `assets/liblwjgl_opengl316.so` = `73eb3f7e53842875c00bf687c19d64a09ca085bf926d64386873a160efc4f7b8`
@@ -1079,6 +1123,10 @@ UI/update-checker hardware checks (no network/tokens in logs):
     - `assets/liblwjgl_stb333.so` = `d5423fcfb86d4bb25dbb05f3fab7ddcb209fef8da49df123e45b32f2cd860fb1`
     - `assets/libglfw340.so` = `f8d09f667cd13086a64953dbc7bb4d25d52d86a124de7b2e582f298835c14601`
     - `assets/liblwjgl_tinyfd33.so` = `00e53a5fc99c93f260d13c1cdb65342eed0a9ac8c9d5a94c4580ce7fc2d716e2`
+    - **Round 6 (1.13 test package) rebuilt PRX (pending PS4 hardware
+      confirmation):** `assets/libSDL3.so` =
+      `0bf69bc7f48d0fae6c185ee0514fc8c2fb672a9e5f021444b61bf0878991109e`
+      (replaces the 1.12 `bec8ff...` file; all other hashes above unchanged)
 
 ## Key technical facts
 
@@ -1308,16 +1356,20 @@ UI/update-checker hardware checks (no network/tokens in logs):
   progress/cancel/stop, real-metadata version compatibility sweep (57 entries/
   23 JSONs) and GLFW classification/directories, plan-aware options backend,
   controls/launch, version + README-confirmed-list consistency + CI workflow,
-  musl `__libc`/`__lock` ABI (skips without toolchain), runtime bundle tool and
-  embedded exit-hook class)
+  musl `__libc`/`__lock` ABI (skips without toolchain), runtime bundle tool,
+  embedded exit-hook class and `tests/native_ime_trigger_test.py` menu
+  Touchpad IME trigger)
 - Version check: `python3 tools/check_version.py` or `make check-version`
 - CI: `.github/workflows/host-tests.yml` runs `make test` + version check on
   push/PR/manual dispatch (Ubuntu, clang installed if absent; musl ABI check
   skips without the Orbis toolchain)
 - Console FTP: `curl --ftp-create-dirs -T file ftp://<PS4_IP>:2121/data/.../`
-- Rebuild libSDL3: compile shim to `~/ps4/build-tessel/sdl/sdl3_shim.o.new`,
-  run `bash .work/link_sdl.sh`, upload
-  `~/ps4/build-tessel/sdl/libSDL3.new.prx` to `/data/tessel/natives/libSDL3.so`.
+- Rebuild libSDL3: compile `native/src/sdl3_shim.c` with the documented clang
+  flags to `~/ps4/build-tessel/sdl/sdl3_shim.o.new`, run
+  `bash .work/link_sdl.sh` (or the equivalent objects/archives/Sce libs in
+  `native/README.md`), then upload the patched PRX to
+  `/data/tessel/natives/libSDL3.so`. Round 6's rebuilt PRX is also staged as
+  `assets/libSDL3.so`.
 - Rebuild libvulkan: `ninja -C ~/ps4/src/mesa-ps4/build-orbis
   src/amd/vulkan/libvulkan_radeon.a`, compile `vulkan_shim.c` to
   `.work/vkbuild/vulkan_shim.o`, run
@@ -1327,12 +1379,16 @@ UI/update-checker hardware checks (no network/tokens in logs):
 ## Next steps
 
 1. Round 6 is the **1.13 test package** on branch `round6` pending PS4 hardware
-   confirmation (host-tested with `make test`/`make check-version`; no native
-   PRX changes; no package hash yet). Build/install the test package, run the
-   Round 6 PS4 checks above (priority `24w03a`/`24w14potato` freetype sync,
-   version labels/warnings, update checker + `update_check.cfg`, `26.1`/`26.2`
-   refusal, `26.3` snapshot module-gap caveat), then record the package hash and
-   mark 1.13 released/hardware-confirmed once the user confirms on PS4.
+   confirmation (host-tested with `make test`/`make check-version`; rebuilt
+   shared `libSDL3.so` for the menu Touchpad IME trigger staged in `assets/`,
+   with direct PRX FTP hotfix possible; no release package hash yet). Build/
+   install the test package and/or upload `libSDL3.so` directly, run the Round 6
+   PS4 checks above (menu Touchpad IME on 1.14 Pre-Release 3/1.14.3-pre1,
+   fresh-profile options/1024 MB RAM on 1.18.2/1.19.4, `24w03a`/`24w14potato`
+   freetype sync, version labels/warnings, update checker + `update_check.cfg`,
+   `26.1`/`26.2` refusal, `26.3` snapshot module-gap caveat), then compare the
+   exact tested package with a fresh build and mark 1.13 released/hardware-
+   confirmed once the user approves on PS4.
 2. v1.12 is released and hardware-confirmed on PS4 at launcher/package version
    **1.12** (package SHA-256
    `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`); Round 5

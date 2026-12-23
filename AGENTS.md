@@ -92,13 +92,14 @@
   `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`), and
   `round5` was fast-forward merged and deleted. Round 6 is on branch `round6`
   as the **1.13 test package** (pending PS4 hardware confirmation; no package
-  hash yet; host-tested with `make test`/`make check-version`; no native PRX
-  changes, 1.12 staged assets reused unchanged): background GitHub release
-  update checker + default-on quiet startup check
-  (`/data/tessel/update_check.cfg`, Settings Check for updates/Quiet startup
-  check), Confirmed/Experimental/Not supported version labels with single
-  `MC_CONFIRMED_VERSIONS` list and experimental launch warning, and GLFW 3.3.2
-  `libfreetype.so` mapping fix. `26.1`/`26.2` remain not supported (GLFW 3.4.1
+  hash yet; host-tested with `make test`/`make check-version`; shared
+  `libSDL3.so` rebuilt for the menu Touchpad IME trigger, other 1.12 staged
+  assets reused unchanged): background GitHub release update checker +
+  default-on quiet startup check (`/data/tessel/update_check.cfg`, Settings
+  Check for updates/Quiet startup check), Confirmed/Experimental/Not supported
+  version labels with single `MC_CONFIRMED_VERSIONS` list and experimental
+  launch warning, GLFW 3.3.2 `libfreetype.so` mapping fix, and menu
+  Touchpad-to-IME on legacy GLFW clients. `26.1`/`26.2` remain not supported (GLFW 3.4.1
   mandatory IME/preedit ABI + GLFWVulkan wrappers not implemented; deferred);
   `26.3` snapshots with unstaged `lwjgl-tinyfd`/`lwjgl-spng` remain a known
   Experimental caveat. Round 4 had no native PRX

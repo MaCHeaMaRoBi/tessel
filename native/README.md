@@ -22,10 +22,13 @@ TinyFD 3.3+ APIs for five GLFW native sets; 17 new PRXs plus the rebuilt shared
 `libopenal.so` (high-priority mixer thread) are staged flat in `assets/`
 for the 1.12 release (hardware-confirmed Round 5) while all other existing
 1.10/1.11 PRX hashes remain unchanged. Round 6 (branch `round6`, **test package
-pending PS4 hardware confirmation**) makes no native PRX changes and reuses
-those exact 1.12 staged assets/hashes for package version **1.13** (no new PRX
-hashes); `libfreetype.so` is not rebuilt, only mapped into the GLFW 3.3.2 set
-by launcher `natives_sync`. The 1.12 release package is
+pending PS4 hardware confirmation**) rebuilds only the shared `assets/libSDL3.so`
+(`native/src/sdl3_shim.c`, SHA-256
+`0bf69bc7f48d0fae6c185ee0514fc8c2fb672a9e5f021444b61bf0878991109e`) to open
+the PS4 IME from Touchpad in menus on legacy GLFW clients; all other 1.12
+staged assets/hashes are reused for package version **1.13**. `libfreetype.so`
+is not rebuilt, only mapped into the GLFW 3.3.2 set by launcher `natives_sync`.
+The 1.12 release package is
 `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
 `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`. No PRX
 binaries/assets are tracked in git.
@@ -34,7 +37,7 @@ binaries/assets are tracked in git.
 
 | File | Purpose |
 | --- | --- |
-| `src/sdl3_shim.c` | Real SDL3 core shim: window/display/EGL GL path, event queue, PS4 pad → SDL mouse/keyboard bridge, PS4 system IME keyboard dialog integration, clipboard, Vulkan loader bridge + `tessel_vk_cursor_state` hook |
+| `src/sdl3_shim.c` | Real SDL3 core shim: window/display/EGL GL path, event queue, PS4 pad → SDL mouse/keyboard bridge, PS4 system IME keyboard dialog integration (including menu Touchpad → `SDL_StartTextInput` on legacy GLFW clients), clipboard, Vulkan loader bridge + `tessel_vk_cursor_state` hook |
 | `src/sdl_stubs.c` | Generated link-only SDL3 stubs for the remaining LWJGL SDL symbol set (do not hand-edit; edit only if removing symbols implemented in `sdl3_shim.c`) |
 | `src/vulkan_shim.c` | `libvulkan.so.1` loader entry point over Mesa RADV Orbis (`vk_icdGetInstanceProcAddr`): loader-style `vkEnumerateInstanceLayerProperties`, Mesa logging env, present/submit diagnostics |
 | `src/lwjgl_glue.c` | POSIX dlopen/dlsym/dlclose over Orbis modules, LWJGL library-path override (handle/path registry), Orbis JDK PRX contract hooks |
@@ -77,8 +80,9 @@ Remove stale `.elf/.oelf/.prx` before `create-fself`.
 
 ### `libSDL3.so`
 
-Compile `src/sdl3_shim.c` (and `src/sdl_stubs.c`, normally `-O0` to match the
-existing object) with clang for the Orbis target and include dirs:
+Compile `src/sdl3_shim.c` with `-O2` and the existing `src/sdl_stubs.c` object
+(kept at `-O0` matching its original build) with clang for the Orbis target and
+include dirs:
 
 - `~/ps4/build-tessel/sdl/inc` (host SDL3 3.4.22 headers)
 - `~/ps4/src/mesa-ps4/include` (EGL headers)
@@ -142,9 +146,9 @@ Round 5 except the shared `libopenal.so` rebuilt with the high-priority mixer
 thread for the 1.12 release. Round 5 adds hardware-confirmed GLFW sets under
 separate directories for the tested LWJGL 3 families (1.13.2, 1.14.2, 1.20.1,
 1.20.4 and 1.21.11; below); remaining LWJGL 2/unknown/ambiguous families stay
-unsupported. Round 6 makes no native PRX changes: it only maps the existing
-staged `libfreetype.so` into the GLFW 3.3.2 set too (launcher-side
-`natives_sync`, no PRX rebuild; see Round 6 below).
+unsupported. Round 6 rebuilds the shared `libSDL3.so` for the menu Touchpad IME
+trigger and maps the existing staged `libfreetype.so` into the GLFW 3.3.2 set
+too (launcher-side `natives_sync`, no freetype rebuild; see Round 6 below).
 
 ### GLFW native sets (`natives-lwjgl/3.1.6`, `3.2.1`, `3.3.1`, `3.3.2`, `3.3.3`)
 
@@ -202,6 +206,13 @@ system IME dialog** (`sceImeDialogInit` etc.), not a custom keyboard:
 - While the dialog is up the system intercepts pad input
   (`OrbisPadData.buttons` exposes `0x80000000` Intercepted and masks buttons);
   the shim suppresses game input until the controller is neutral.
+- **Menu Touchpad trigger (Round 6)**: legacy Minecraft GLFW clients have no
+  `SDL_StartTextInput`/GLFW text-input-start call for menu fields. An otherwise
+  unbound Touchpad press in menu/cursor mode (`g_relative_mouse == false`)
+  calls `SDL_StartTextInput(NULL)` for the focused `EditBox`, using the same
+  Ctrl+A/C clipboard prefill and neutral wait. In-world gameplay Touchpad still
+  maps to `Tab` (player list); chat/command still opens the IME from D-pad
+  right/`T` or `/` in `glfw_shim.c`.
 - **Package `param.sfo` must have `ATTRIBUTE = 2` (bit 1, `enter_button_cross`).**
   With `ATTRIBUTE = 0` the common dialog falls back to the console-region default
   and Circle becomes Enter / Cross Back even when
@@ -381,16 +392,22 @@ backup behavior are hardware-confirmed on PS4 in the 1.12 release.
 
 ## Round 6 (1.13 test package on `round6`, pending PS4 hardware confirmation)
 
-Round 6 makes **no changes under `native/src`** and requires **no rebuilt or
-relinked PRXs**. The 1.12 staged PRX set/assets and hashes above (including the
-rebuilt shared `libopenal.so`, the 17 GLFW/TinyFD PRXs and all existing
-1.10/1.11 assets) are reused byte-identical; there are no new native PRX hashes
-for Round 6. Launcher-side `src/natives_sync.cpp` now maps the existing staged
+Round 6 changes `native/src/sdl3_shim.c` and rebuilds only the shared
+`assets/libSDL3.so` for the menu Touchpad IME trigger (SHA-256
+`0bf69bc7f48d0fae6c185ee0514fc8c2fb672a9e5f021444b61bf0878991109e`; built
+with the `libSDL3.so` Orbis recipe above using current `sdl_stubs.o`,
+`orbis_tls.o.new`, `orbis_contract.o`, crtlib/Mesa/compat archives and Sce
+libs; staged flat). All other 1.12 staged PRX set/assets and hashes above
+(including the rebuilt shared `libopenal.so`, the 17 GLFW/TinyFD PRXs and all
+existing 1.10/1.11 assets) are reused byte-identical. The updated
+`libSDL3.so` can also be uploaded directly to `/data/tessel/natives/libSDL3.so`
+because same-version package reinstall does not rewrite large modern PRXs.
+Launcher-side `src/natives_sync.cpp` now maps the existing staged
 `assets/libfreetype.so` into `/data/tessel/natives-lwjgl/3.3.2/` as well
 (previously only 3.3.3 had it), fixing missing freetype for LWJGL 3.3.2
 snapshots (`24w03a`..`24w14potato`). It uses the existing 1.12 `libfreetype.so`
 (SHA-256 `64895115a391a70a78caf335424a8fe4b3cb837809dd04484152bdad15159061`,
-unchanged) as a content-verified shared PRX; no PRX rebuild is needed.
+unchanged) as a content-verified shared PRX; no freetype rebuild is needed.
 
 `26.1`/`26.2` feasibility summary (Area 1 audit): both require LWJGL `3.4.1`
 with GLFW, including mandatory GLFW 3.4.1 IME/preedit ABI and `GLFWVulkan`
@@ -450,5 +467,6 @@ ENOSYS stub. Host builds use POSIX `statvfs`, and the pure parser is covered by
   mapping, native-set sync/readiness, plan-aware OpenGL vs
   Vulkan options profile, auth refresh/backoff, relaunch decision table, async
   worker cancellation/generation, `fs_util.h` atomic temp/stat helpers,
-  `tests/musl_libc_abi.py` (toolchain-gated) and
-  `tests/version_check_test.py` + `tools/check_version.py` (CI parity).
+  `tests/native_ime_trigger_test.py` (menu Touchpad IME trigger and preserved
+  in-world Touchpad/chat triggers), `tests/musl_libc_abi.py` (toolchain-gated)
+  and `tests/version_check_test.py` + `tools/check_version.py` (CI parity).
