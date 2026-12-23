@@ -708,7 +708,8 @@ Commits on the branch (plus this docs/test-package version-bump commit):
 - `d0cea06` `native: open PS4 IME from Touchpad in menus` + `7551a2f`
   `native: auto-open IME when clicking menu text fields` + `b2fc650`
   `native: open menu IME immediately after click probe` + `db17c05`
-  `native: open IME on I-beam text-field click`: `sdl3_shim.c` handles legacy
+  `native: open IME on I-beam text-field click` + `a28a945`
+  `native: fix I-beam cursor token encoding`: `sdl3_shim.c` handles legacy
   GLFW clients by scheduling a Ctrl+A/C probe on the menu/cursor Cross press
   (+30 ms) and reusing probe-captured text as IME prefill when an EditBox
   consumes the clipboard path. For modern GLFW clients (`26.1-snapshot-7`,
@@ -716,7 +717,9 @@ Commits on the branch (plus this docs/test-package version-bump commit):
   `glfwCreateStandardCursor`/`glfwSetCursor`), `glfw_shim.c` keeps shape-aware
   cursor tokens and opens the IME with `SDL_StartTextInput` immediately after
   Minecraft's synchronous click/focus callback when a Cross click is over an
-  I-beam field in cursor mode. Clicking Add Server's address or a Create World
+  I-beam field in cursor mode. (The first I-beam build accidentally masked the
+  token's upper shape bits so `ibeam` stayed 0; fixed with full-width
+  `0x100000 + shape` tokens.) Clicking Add Server's address or a Create World
   name field therefore opens the PS4 IME automatically; Touchpad press remains
   a manual fallback (`[sdl] menu touchpad -> StartTextInput`), and in-world
   Touchpad/chat triggers are unchanged. `tests/native_ime_trigger_test.py`
