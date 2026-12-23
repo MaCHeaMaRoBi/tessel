@@ -885,6 +885,16 @@ static bool g_text_input_active;
 static bool g_ime_running;
 static bool g_ime_pending;
 static bool g_ime_needs_neutral;
+/* Menu click -> text-field probe.  Legacy GLFW Minecraft clients have no
+ * text-input-start API; after a Cross click in menu/cursor mode we send the
+ * focused EditBox's Ctrl+A/C selection/copy, and if Minecraft calls the
+ * clipboard (even for an empty field) we open the IME via SDL_StartTextInput.
+ * This lets clicking Add Server's address or a world-name field pop the PS4
+ * keyboard automatically. */
+static Uint64 g_menu_probe_due_ns;
+static bool g_menu_probe_active;
+static bool g_menu_probe_changed;
+static Uint64 g_menu_probe_start_ns;
 static char *g_clipboard;
 static int g_pad_fd = -1;
 static bool g_pad_tried;
@@ -917,14 +927,17 @@ static bool g_sprint_toggle_on;
  * transitions). */
 static bool p_cross, p_circle, p_square, p_triangle, p_options;
 static bool p_up, p_down, p_left, p_right, p_l1, p_r1;
-static bool p_l3, p_r3, p_touch;
+static bool p_l3, p_r3, p_touch, p_menu_cross;
 static Uint64 l1_repeat_ns, r1_repeat_ns;
 
 static void reset_pad_edges(void) {
     p_cross = p_circle = p_square = p_triangle = p_options = false;
     p_up = p_down = p_left = p_right = p_l1 = p_r1 = false;
-    p_l3 = p_r3 = p_touch = false;
+    p_l3 = p_r3 = p_touch = p_menu_cross = false;
     l1_repeat_ns = r1_repeat_ns = 0;
+    g_menu_probe_due_ns = 0;
+    g_menu_probe_active = false;
+    g_menu_probe_changed = false;
 }
 
 static char *ctl_trim(char *s) {
@@ -1541,6 +1554,46 @@ static float stick_curve(float v, float dz) {
     return v < 0.0f ? -c : c;
 }
 
+static void menu_probe_poll(Uint64 now) {
+    if (g_ime_running || g_ime_pending) {
+        g_menu_probe_due_ns = 0;
+        g_menu_probe_active = false;
+        g_menu_probe_changed = false;
+        return;
+    }
+    if (g_menu_probe_due_ns && now >= g_menu_probe_due_ns) {
+        g_menu_probe_due_ns = 0;
+        if (g_relative_mouse) return;
+        g_menu_probe_active = true;
+        g_menu_probe_changed = false;
+        g_menu_probe_start_ns = now;
+        slog("[sdl] menu click probe: Ctrl+A/C\n");
+        set_key(SDL_SCANCODE_LCTRL, true);
+        set_key(SDL_SCANCODE_A, true);
+        set_key(SDL_SCANCODE_A, false);
+        set_key(SDL_SCANCODE_C, true);
+        set_key(SDL_SCANCODE_C, false);
+        set_key(SDL_SCANCODE_LCTRL, false);
+        return;
+    }
+    if (g_menu_probe_active) {
+        if (g_relative_mouse) {
+            g_menu_probe_active = false;
+            g_menu_probe_changed = false;
+            return;
+        }
+        if (g_menu_probe_changed) {
+            g_menu_probe_active = false;
+            g_menu_probe_changed = false;
+            slog("[sdl] menu click probe -> StartTextInput\n");
+            SDL_StartTextInput(NULL);
+        } else if (now - g_menu_probe_start_ns >= 300000000ull) {
+            g_menu_probe_active = false;
+            slog("[sdl] menu click probe: no text field\n");
+        }
+    }
+}
+
 static void pump_pad(void) {
     load_pad_controls();
     if (!g_pad_tried) {
@@ -1579,6 +1632,7 @@ static void pump_pad(void) {
     }
     g_pad_last_ns = now;
     if (dt > 0.1f) dt = 0.1f;
+    menu_probe_poll(now);
     if (g_ime_running || g_ime_pending) {
         /* The system IME panel owns the controller while it is up (or about to
          * open).  Release anything the game still thinks is held, and don't let
@@ -1667,11 +1721,20 @@ static void pump_pad(void) {
         if (options != p_options) { p_options = options; set_key(SDL_SCANCODE_ESCAPE, options); }
         if (off_btn != p_square) { p_square = off_btn; set_key(SDL_SCANCODE_F, off_btn); }
         if (inv_btn != p_triangle) { p_triangle = inv_btn; set_key(SDL_SCANCODE_E, inv_btn); }
+        if (cross != p_menu_cross) {
+            p_menu_cross = cross;
+            if (!cross && !g_ime_running && !g_ime_pending) {
+                g_menu_probe_active = false;
+                g_menu_probe_changed = false;
+                /* Let Minecraft process the click/focus before sending the
+                 * Ctrl+A/C clipboard probe on a following frame. */
+                g_menu_probe_due_ns = now + 100000000ull;
+            }
+        }
         /* Menu text fields have no GLFW/SDL text-input-start signal on legacy
-         * GLFW clients.  Touchpad is unbound in menus, so use its press to
-         * open the PS4 system IME for the focused field (already pre-filled
-         * via the Ctrl+A/C capture in SDL_StartTextInput).  In-world gameplay
-         * keeps Touchpad = Tab below. */
+         * GLFW clients.  Keep Touchpad as an explicit manual fallback for the
+         * focused field (the click probe above is the primary auto-open).
+         * In-world gameplay keeps Touchpad = Tab below. */
         if (touch != p_touch) {
             p_touch = touch;
             if (touch && !g_ime_running && !g_ime_pending) {
@@ -2065,6 +2128,9 @@ static void draw_software_cursor(void) {
 /* ---- text / clipboard ---- */
 bool SDL_StartTextInput(SDL_Window *window) {
     (void)window;
+    g_menu_probe_due_ns = 0;
+    g_menu_probe_active = false;
+    g_menu_probe_changed = false;
     g_text_input_active = true;
     g_ime_needs_neutral = true;
     slog("[sdl] StartTextInput\n");
@@ -2101,6 +2167,9 @@ bool SDL_TextInputActive(SDL_Window *window) {
 
 bool SDL_StopTextInput(SDL_Window *window) {
     (void)window;
+    g_menu_probe_due_ns = 0;
+    g_menu_probe_active = false;
+    g_menu_probe_changed = false;
     g_text_input_active = false;
     slog("[sdl] StopTextInput\n");
     g_ime_capture_active = false;
@@ -2147,6 +2216,7 @@ bool SDL_HasClipboardText(void) {
 }
 
 bool SDL_SetClipboardText(const char *text) {
+    if (g_menu_probe_active) g_menu_probe_changed = true;
     if (g_ime_capture_active) {
         snprintf(g_ime_prefill, sizeof(g_ime_prefill), "%s", text ? text : "");
         g_ime_prefill_have = true;
@@ -2201,6 +2271,9 @@ void SDL_Quit(void) {
     g_ime_prefill_have = false;
     g_ime_prefill[0] = '\0';
     g_sprint_toggle_on = false;
+    g_menu_probe_due_ns = 0;
+    g_menu_probe_active = false;
+    g_menu_probe_changed = false;
     g_modstate = (SDL_Keymod)0;
     g_cursor_visible = true;
     free(g_clipboard);

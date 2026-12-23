@@ -86,6 +86,22 @@ def main() -> int:
     assert "touch != p_touch" in menu_block
     assert "SDL_StartTextInput(NULL)" in menu_block
     assert "SDL_SCANCODE_TAB, touch" not in menu_block
+    assert "cross != p_menu_cross" in menu_block
+    assert "g_menu_probe_due_ns = now + 100000000ull" in menu_block
+    # The menu click probe must inject Ctrl+A/C and convert a Minecraft
+    # clipboard write into SDL_StartTextInput for the focused text field.
+    probe_pos = sdl.find("static void menu_probe_poll")
+    assert probe_pos >= 0
+    probe_end = sdl.find("static void pump_pad", probe_pos)
+    assert probe_end > probe_pos
+    probe_block = sdl[probe_pos:probe_end]
+    assert "set_key(SDL_SCANCODE_LCTRL, true)" in probe_block
+    assert "set_key(SDL_SCANCODE_A, true)" in probe_block
+    assert "set_key(SDL_SCANCODE_C, true)" in probe_block
+    assert "menu click probe -> StartTextInput" in sdl_src
+    assert "SDL_StartTextInput(NULL)" in probe_block
+    assert "g_menu_probe_changed = true" in sdl
+    assert "menu_probe_poll(now)" in sdl
 
     # Find the following else (in-world) block of the same if/else.
     after_menu = menu_brace + len(menu_block)
