@@ -93,7 +93,7 @@
   `round5` was fast-forward merged and deleted. Round 6 is on branch `round6`
   as the **1.13 test package** (pending PS4 hardware confirmation; no package
   hash yet; host-tested with `make test`/`make check-version`; shared
-  `libSDL3.so` rebuilt for the menu Touchpad IME trigger, other 1.12 staged
+  `libSDL3.so` rebuilt for the menu text-field IME trigger, other 1.12 staged
   assets reused unchanged): background GitHub release update checker +
   default-on quiet startup check (`/data/tessel/update_check.cfg`, Settings
   Check for updates/Quiet startup check), Confirmed/Experimental/Not supported

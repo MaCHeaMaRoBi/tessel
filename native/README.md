@@ -24,8 +24,9 @@ for the 1.12 release (hardware-confirmed Round 5) while all other existing
 1.10/1.11 PRX hashes remain unchanged. Round 6 (branch `round6`, **test package
 pending PS4 hardware confirmation**) rebuilds only the shared `assets/libSDL3.so`
 (`native/src/sdl3_shim.c`, SHA-256
-`0bf69bc7f48d0fae6c185ee0514fc8c2fb672a9e5f021444b61bf0878991109e`) to open
-the PS4 IME from Touchpad in menus on legacy GLFW clients; all other 1.12
+`0a7204b0ba8ce0f7ea027e119347af2fd172d8560420581f99ba033dbc2e0f8a`) to auto-open
+the PS4 IME when clicking menu text fields on legacy GLFW clients (Touchpad
+remains a fallback); all other 1.12
 staged assets/hashes are reused for package version **1.13**. `libfreetype.so`
 is not rebuilt, only mapped into the GLFW 3.3.2 set by launcher `natives_sync`.
 The 1.12 release package is
@@ -37,7 +38,7 @@ binaries/assets are tracked in git.
 
 | File | Purpose |
 | --- | --- |
-| `src/sdl3_shim.c` | Real SDL3 core shim: window/display/EGL GL path, event queue, PS4 pad → SDL mouse/keyboard bridge, PS4 system IME keyboard dialog integration (including menu Touchpad → `SDL_StartTextInput` on legacy GLFW clients), clipboard, Vulkan loader bridge + `tessel_vk_cursor_state` hook |
+| `src/sdl3_shim.c` | Real SDL3 core shim: window/display/EGL GL path, event queue, PS4 pad → SDL mouse/keyboard bridge, PS4 system IME keyboard dialog integration (including menu text-field click clipboard probe and Touchpad fallback → `SDL_StartTextInput` on legacy GLFW clients), clipboard, Vulkan loader bridge + `tessel_vk_cursor_state` hook |
 | `src/sdl_stubs.c` | Generated link-only SDL3 stubs for the remaining LWJGL SDL symbol set (do not hand-edit; edit only if removing symbols implemented in `sdl3_shim.c`) |
 | `src/vulkan_shim.c` | `libvulkan.so.1` loader entry point over Mesa RADV Orbis (`vk_icdGetInstanceProcAddr`): loader-style `vkEnumerateInstanceLayerProperties`, Mesa logging env, present/submit diagnostics |
 | `src/lwjgl_glue.c` | POSIX dlopen/dlsym/dlclose over Orbis modules, LWJGL library-path override (handle/path registry), Orbis JDK PRX contract hooks |
@@ -146,7 +147,7 @@ Round 5 except the shared `libopenal.so` rebuilt with the high-priority mixer
 thread for the 1.12 release. Round 5 adds hardware-confirmed GLFW sets under
 separate directories for the tested LWJGL 3 families (1.13.2, 1.14.2, 1.20.1,
 1.20.4 and 1.21.11; below); remaining LWJGL 2/unknown/ambiguous families stay
-unsupported. Round 6 rebuilds the shared `libSDL3.so` for the menu Touchpad IME
+unsupported. Round 6 rebuilds the shared `libSDL3.so` for the menu text-field IME
 trigger and maps the existing staged `libfreetype.so` into the GLFW 3.3.2 set
 too (launcher-side `natives_sync`, no freetype rebuild; see Round 6 below).
 
@@ -206,13 +207,16 @@ system IME dialog** (`sceImeDialogInit` etc.), not a custom keyboard:
 - While the dialog is up the system intercepts pad input
   (`OrbisPadData.buttons` exposes `0x80000000` Intercepted and masks buttons);
   the shim suppresses game input until the controller is neutral.
-- **Menu Touchpad trigger (Round 6)**: legacy Minecraft GLFW clients have no
-  `SDL_StartTextInput`/GLFW text-input-start call for menu fields. An otherwise
-  unbound Touchpad press in menu/cursor mode (`g_relative_mouse == false`)
-  calls `SDL_StartTextInput(NULL)` for the focused `EditBox`, using the same
-  Ctrl+A/C clipboard prefill and neutral wait. In-world gameplay Touchpad still
-  maps to `Tab` (player list); chat/command still opens the IME from D-pad
-  right/`T` or `/` in `glfw_shim.c`.
+- **Menu text-field click trigger (Round 6)**: legacy Minecraft GLFW clients
+  have no `SDL_StartTextInput`/GLFW text-input-start call for menu fields. On a
+  menu/cursor Cross click, `sdl3_shim.c` waits 100 ms for focus, sends a
+  Ctrl+A/C probe, and if Minecraft's `EditBox` writes its selected text through
+  the clipboard callback (`SDL_SetClipboardText`), calls
+  `SDL_StartTextInput(NULL)` automatically with the prefill capture and neutral
+  wait. An unbound Touchpad press in menu/cursor mode remains a manual
+  fallback (`[sdl] menu touchpad -> StartTextInput`). In-world gameplay
+  Touchpad still maps to `Tab` (player list); chat/command still opens the IME
+  from D-pad right/`T` or `/` in `glfw_shim.c`.
 - **Package `param.sfo` must have `ATTRIBUTE = 2` (bit 1, `enter_button_cross`).**
   With `ATTRIBUTE = 0` the common dialog falls back to the console-region default
   and Circle becomes Enter / Cross Back even when
@@ -393,8 +397,8 @@ backup behavior are hardware-confirmed on PS4 in the 1.12 release.
 ## Round 6 (1.13 test package on `round6`, pending PS4 hardware confirmation)
 
 Round 6 changes `native/src/sdl3_shim.c` and rebuilds only the shared
-`assets/libSDL3.so` for the menu Touchpad IME trigger (SHA-256
-`0bf69bc7f48d0fae6c185ee0514fc8c2fb672a9e5f021444b61bf0878991109e`; built
+`assets/libSDL3.so` for the menu text-field click/Touchpad IME trigger (SHA-256
+`0a7204b0ba8ce0f7ea027e119347af2fd172d8560420581f99ba033dbc2e0f8a`; built
 with the `libSDL3.so` Orbis recipe above using current `sdl_stubs.o`,
 `orbis_tls.o.new`, `orbis_contract.o`, crtlib/Mesa/compat archives and Sce
 libs; staged flat). All other 1.12 staged PRX set/assets and hashes above
@@ -467,6 +471,6 @@ ENOSYS stub. Host builds use POSIX `statvfs`, and the pure parser is covered by
   mapping, native-set sync/readiness, plan-aware OpenGL vs
   Vulkan options profile, auth refresh/backoff, relaunch decision table, async
   worker cancellation/generation, `fs_util.h` atomic temp/stat helpers,
-  `tests/native_ime_trigger_test.py` (menu Touchpad IME trigger and preserved
-  in-world Touchpad/chat triggers), `tests/musl_libc_abi.py` (toolchain-gated)
+  `tests/native_ime_trigger_test.py` (menu click/Touchpad IME trigger and
+  preserved in-world Touchpad/chat triggers), `tests/musl_libc_abi.py` (toolchain-gated)
   and `tests/version_check_test.py` + `tools/check_version.py` (CI parity).

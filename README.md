@@ -49,7 +49,7 @@ release is **v1.11**.
 (not released; no package hash yet). Round 6 adds the background GitHub release
 update checker, `Confirmed`/`Experimental`/`Not supported yet` version labels
 with the single authoritative `MC_CONFIRMED_VERSIONS` list, the GLFW 3.3.2
-`libfreetype.so` mapping fix, and a menu Touchpad IME trigger in the rebuilt
+`libfreetype.so` mapping fix, and a menu text-field IME trigger in the rebuilt
 `libSDL3.so`; all other 1.12 staged assets are reused unchanged. See Round 6
 below.
 
@@ -443,7 +443,7 @@ byte-identical to the released package across all 44 files).
 
 Round 6 is the **1.13 test package** on branch `round6` (not released). It is
 covered by `make test` and `make check-version`, rebuilds the shared
-`libSDL3.so` for the menu-Touchpad IME trigger, and is **pending PS4 hardware
+`libSDL3.so` for the menu text-field IME trigger, and is **pending PS4 hardware
 confirmation** (no package hash yet). All other 1.12 staged native PRXs/assets
 and the runtime bundle are reused unchanged. **v1.12** remains the latest
 released/hardware-confirmed package.
@@ -499,14 +499,17 @@ released/hardware-confirmed package.
   No PRX is rebuilt for freetype: the existing 1.12 `assets/libfreetype.so` is
   used and is content-verified by SHA-1 on same-version sync like the other
   small shared PRXs; `natives_set_ready()` requires it in the 3.3.2 set.
-- **Menu IME for legacy GLFW versions**: `native/src/sdl3_shim.c` now treats an
-  otherwise-unbound Touchpad press in menu/cursor mode as `SDL_StartTextInput`
-  for the focused text field, so 1.14/1.18/1.19/1.20-era GLFW clients open the
-  default PS4 system keyboard on screens such as Add Server and Create World
-  (editing existing text still pre-fills the field). In-world Touchpad remains
-  player list (`Tab`), and the legacy GLFW chat/command `T`/`/` trigger is
-  unchanged. The shared `assets/libSDL3.so` is rebuilt (SHA-256
-  `0bf69bc7f48d0fae6c185ee0514fc8c2fb672a9e5f021444b61bf0878991109e`);
+- **Menu IME for legacy GLFW versions**: `native/src/sdl3_shim.c` now detects
+  a click that focuses a menu text field by sending the focused EditBox's
+  Ctrl+A/C selection/copy probe on a following frame and, when Minecraft calls
+  its clipboard path, opening the IME automatically via `SDL_StartTextInput`.
+  Clicking Add Server's address or a Create World name field therefore pops the
+  default PS4 system keyboard without any extra button (editing existing text
+  still pre-fills the field). Touchpad in menu/cursor mode remains an optional
+  manual fallback; in-world Touchpad stays player list (`Tab`), and the legacy
+  GLFW chat/command `T`/`/` trigger is unchanged. The shared
+  `assets/libSDL3.so` is rebuilt (SHA-256
+  `0a7204b0ba8ce0f7ea027e119347af2fd172d8560420581f99ba033dbc2e0f8a`);
   `tests/native_ime_trigger_test.py` checks the source wiring.
 - **First-launch performance options fix (hardware testing)**: a new profile
   with no `options.txt` previously skipped `mc_options_apply_perf()`, so the
@@ -523,7 +526,7 @@ released/hardware-confirmed package.
   `MC_CONFIRMED_VERSIONS`, status labels, manifest-only estimates and the
   experimental warning; `tests/natives_sync_test.cpp` asserts the 3.3.2
   freetype mapping; `tests/whats_new_test.cpp` checks the Round 6 test-package
-  notes; `tests/native_ime_trigger_test.py` checks the menu-Touchpad IME trigger
+  notes; `tests/native_ime_trigger_test.py` checks the menu text-field IME trigger
   and preserved in-world chat/Tab mappings. `tools/check_version.py` now also
   verifies the README
   hardware-confirmed list matches `MC_CONFIRMED_VERSIONS`;
@@ -550,7 +553,7 @@ Known limitations:
 - Round-6 changes above (background GitHub release update checker with quiet
   startup toggle, version status labels/experimental launch warning, the
   GLFW 3.3.2 `libfreetype.so` mapping fix and the rebuilt `libSDL3.so`
-  menu-Touchpad IME trigger) are covered by `make test` and `make check-version`
+  menu text-field IME trigger) are covered by `make test` and `make check-version`
   in the **1.13** test package on `round6` and are **pending PS4 hardware
   confirmation** (not released; no package hash yet). Other staged PRXs/assets
   remain the 1.12 files unchanged.
@@ -786,7 +789,7 @@ Known limitations:
   allowlist), `mc_version_test.cpp`/`version_sweep_test.cpp` (status
   labels/experimental warning), `natives_sync_test.cpp` (3.3.2 freetype),
   `whats_new_test.cpp` (test-package notes), `native_ime_trigger_test.py`
-  (menu Touchpad IME trigger vs in-world Touchpad/chat triggers) and
+  (menu text-field IME trigger vs in-world Touchpad/chat triggers) and
   `tools/check_version.py`/`version_check_test.py` (README confirmed list vs
   `MC_CONFIRMED_VERSIONS`).
 - `tools/check_version.py` + `make check-version` — release-version consistency
@@ -867,7 +870,7 @@ staged `assets/` files for the GLFW families (`liblwjgl316*`,
 opengl/stb companions, plus `libglfw340.so` and `liblwjgl_tinyfd33.so`) and the
 rebuilt shared `libopenal.so`; all other existing 1.10/1.11 PRXs remain staged
 byte-identical. Round 6 (1.13 test package) rebuilds only the shared
-`libSDL3.so` for the menu Touchpad IME trigger and reuses the other staged PRXs
+`libSDL3.so` for the menu text-field IME trigger and reuses the other staged PRXs
 and runtime bundle unchanged. Minecraft
 game files are never bundled: they are downloaded from Mojang's official servers,
 either from **Versions** or automatically when pressing **Play**/ **Play Offline**
@@ -885,7 +888,7 @@ default-on **Settings → Quiet startup check** (`/data/tessel/update_check.cfg`
 silent offline), `Confirmed`/`Experimental`/`Not supported yet` version labels
 with the single `MC_CONFIRMED_VERSIONS` list and experimental launch warning,
 the GLFW 3.3.2 `libfreetype.so` sync mapping fix, and the rebuilt `libSDL3.so`
-menu Touchpad IME trigger. `26.1`/`26.2` remain not supported after the audit
+menu text-field IME trigger. `26.1`/`26.2` remain not supported after the audit
 (GLFW 3.4.1 IME/preedit ABI + GLFWVulkan wrappers not implemented; `26.1`
 FFM/unsafe risk). Other Round 6 assets reuse the 1.12 staged PRXs and runtime
 bundle unchanged; `make` remains a serial PS4 package build.
@@ -1128,9 +1131,9 @@ the PS4 pad):
 
 - Menus/cursor mode: left stick or D-pad moves the pointer; Cross = left
   click/confirm; Circle = right click; Options = Escape; Triangle = inventory
-  (`E`); Square = swap off-hand (`F`); L1/R1 = scroll wheel; Touchpad = open
-  the PS4 system keyboard for the focused text field (useful on GLFW versions
-  that have no automatic text-input-start signal).
+  (`E`); Square = swap off-hand (`F`); L1/R1 = scroll wheel. Clicking a text
+  field opens the PS4 system keyboard automatically; Touchpad also opens it for
+  the focused field as a manual fallback on GLFW versions.
   In the launcher itself Circle goes back from subpages.
 - In-world (`relative mouse` mode), matching the PS4 console controller layout:
   left stick = move (WASD); right stick = camera look with fine-aim curve;
@@ -1158,10 +1161,10 @@ the PS4 pad):
   When editing an existing field (server name/address, etc.) the IME opens
   prefilled with the field's current text so it can be edited/backspaced, and
   confirming replaces the field with the edited value; R2 confirm also sends
-  Enter (sending chat/closing the chat box). Click/focus the text field, then
-  tap **Touchpad** to open the keyboard in menus on legacy GLFW versions
-  (in-game chat also opens it from D-pad right / `T`). Controlled by
-  `native/src/sdl3_shim.c`.
+  Enter (sending chat/closing the chat box). Clicking a text field opens the
+  keyboard automatically in menus on legacy GLFW versions; tapping **Touchpad**
+  with the field focused also opens it if needed (in-game chat opens the
+  keyboard from D-pad right / `T`). Controlled by `native/src/sdl3_shim.c`.
 
 ## Logs on the console
 
@@ -1170,7 +1173,7 @@ are off by default. The legacy `glfw.log`, `dlopen.log`, `openal.log` and
 `jit.log` files use the same diagnostics gate and are also off by default in
 the bundled 1.10-gated PRXs (reused unchanged by 1.11 and the 1.12 release
 except the rebuilt shared `libopenal.so`; Round 5 adds the new GLFW/TinyFD
-PRXs and Round 6 rebuilds `libSDL3.so` for the menu Touchpad IME trigger while
+PRXs and Round 6 rebuilds `libSDL3.so` for the menu text-field IME trigger while
 other PRXs stay unchanged). Round 6's update checker logs
 only quiet/manual check start/result/error status summaries in `launcher.log`
 (version/status lines; no tokens/account data, and the API request sends none).
@@ -1268,6 +1271,6 @@ confirmed support for 1.13.2/1.14.2/1.20.1/1.20.4/1.21.11, PS4-testing
 crash-noise filtering and high-priority OpenAL mixer fixes). Round 6 (1.13 test
 package) adds the background GitHub release update checker + quiet startup
 toggle, version status labels/experimental launch warning, and the GLFW 3.3.2
-`libfreetype.so` mapping fix and the rebuilt `libSDL3.so` menu Touchpad IME
+`libfreetype.so` mapping fix and the rebuilt `libSDL3.so` menu text-field IME
 trigger (other PRXs/assets unchanged); `26.1`/`26.2` remain not supported after
 the GLFW 3.4.1 audit.
