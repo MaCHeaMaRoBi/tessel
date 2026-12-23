@@ -518,6 +518,19 @@ unchanged. **v1.12** remains the latest released/hardware-confirmed package.
   `assets/libglfw322.so` (`0e4bf6cbb3ad825360d9d49ebf65ca9d6fe2b60260ce7ecfcd3b4c97a564bd06`),
   `assets/libglfw340.so` (`6ec3ae1c579781e4bbd7eeebf07a447fc79ec6ce02dd0910ac668c1905b68ad3`);
   `tests/native_ime_trigger_test.py` checks the source wiring.
+- **Prefilled redacted GitHub bug report**: `src/crash_report.{cpp,h}` adds
+  `crash_build_issue_url()`. **Settings → Crash report** → **Cross** now opens
+  a bounded (`<= 1800` bytes) GitHub new-issue URL with `title` and `body`
+  prefilled from the viewer's already-redacted launch error/crash summary/log
+  lines plus Tessel and Minecraft versions; **Settings → Report a bug** opens
+  a generic template with the Tessel version. Fields are re-redacted and
+  scrubbed of email addresses, IPv4 addresses and absolute filesystem paths;
+  profile names/IDs, game directories and log paths are not included. Titles
+  are capped at 110 bytes, body lines at 170 bytes (at most 30), UTF-8-safe and
+  percent-encoded; the launcher log records only the base URL and byte length,
+  never the query text. The prefilled-issue idea was inspired by AliLauncher's
+  crash-report issue flow (MIT, AliHashemYT); this implementation is
+  independent Tessel code and no AliLauncher code is bundled.
 - **First-launch performance options fix (hardware testing)**: a new profile
   with no `options.txt` previously skipped `mc_options_apply_perf()`, so the
   game created defaults (12–16 chunks, Fancy graphics, 120 FPS cap); 1.18.2 was
@@ -532,8 +545,11 @@ unchanged. **v1.12** remains the latest released/hardware-confirmed package.
   `tests/mc_version_test.cpp`/`tests/version_sweep_test.cpp` cover
   `MC_CONFIRMED_VERSIONS`, status labels, manifest-only estimates and the
   experimental warning; `tests/natives_sync_test.cpp` asserts the 3.3.2
-  freetype mapping; `tests/whats_new_test.cpp` checks the Round 6 test-package
-  notes; `tests/native_ime_trigger_test.py` checks the menu text-field IME trigger
+  freetype mapping; `tests/crash_report_test.cpp` covers the bounded prefilled
+  issue URL (title/body encoding, 30-line/170-byte/110-byte/1800-byte caps,
+  token/path/email/IPv4 scrubbing, generic and UTF-8 cases, small buffers);
+  `tests/whats_new_test.cpp` checks the Round 6 test-package notes;
+  `tests/native_ime_trigger_test.py` checks the menu text-field IME trigger
   and preserved in-world chat/Tab mappings. `tools/check_version.py` now also
   verifies the README
   hardware-confirmed list matches `MC_CONFIRMED_VERSIONS`;
@@ -1068,8 +1084,10 @@ selects a `Fabric <version>` profile (user mods go in its `mods/` folder);
 the result/release URL; **Settings → Quiet startup check** toggles the default-on
 background startup check (`/data/tessel/update_check.cfg`); **Settings → What's
 new** reopens the release notes; **Settings → Report a bug** opens the GitHub
-new-issue page in the PS4 web browser. Opening Play/Play Offline on an
-unsupported version shows `Minecraft <version> is not supported yet (...)`
+new-issue page in the PS4 web browser with a generic Tessel-version template
+(Crash report prefill opens from the crash viewer). Opening Play/Play Offline
+on an unsupported version shows
+`Minecraft <version> is not supported yet (...)`
 without launching, opening the crash viewer or incrementing the profile play
 count; an Experimental version logs/shows the one-line
 `Experimental: Minecraft <id> is not hardware-confirmed on PS4.` launch warning.
@@ -1101,11 +1119,12 @@ Round 4–6 launcher pages:
   folder. It never deletes existing mods and downloads no other mods.
 - **Crash report** (Settings): scroll the redacted summary of the active
   profile's `logs/latest.log` and newest `crash-reports/*.txt` with the
-  D-pad/stick; **Cross** opens the GitHub bug report page and **Circle** goes
+  D-pad/stick; **Cross** opens a prefilled GitHub issue with the redacted
+  summary (bounded/encoded, paths/emails/IPs scrubbed) and **Circle** goes
   back. The report also opens automatically after a failed launch or when the
   previous launch marker shows crash evidence. Displayed log/crash paths can be
-  copied into a bug report; tokens/account secrets are redacted and account
-  files are never read.
+  copied if needed; tokens/account secrets are redacted and account files are
+  never read.
 - **Back up settings** (Settings): **Export settings** writes
   `/data/tessel/settings_backup.cfg` (controls, diagnostic logging and launch
   profiles including play stats and `profile.color=` for non-default colors
@@ -1186,8 +1205,9 @@ other PRXs stay unchanged). Round 6's update checker logs
 only quiet/manual check start/result/error status summaries in `launcher.log`
 (version/status lines; no tokens/account data, and the API request sends none).
 **Settings → Crash report** shows a bounded, redacted summary of the active
-profile's `<game_dir>/logs/latest.log` and newest `crash-reports/*.txt` and
-provides the paths to paste into a bug report; it never reads `account.json`,
+profile's `<game_dir>/logs/latest.log` and newest `crash-reports/*.txt`; the
+viewer's Cross action prefills a bounded, redacted GitHub issue (path/email/IP
+scrubbed) while full log paths remain copyable; it never reads `account.json`,
 `settings.cfg`, `launcher.log` or `java.log`. Enable **Settings → Diagnostic logging** in the launcher,
 relaunch Minecraft, then fetch them:
 

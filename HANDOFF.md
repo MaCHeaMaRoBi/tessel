@@ -790,6 +790,19 @@ Behavior details:
   `assets/libglfw322.so` (`0e4bf6cbb3ad825360d9d49ebf65ca9d6fe2b60260ce7ecfcd3b4c97a564bd06`)
   and `assets/libglfw340.so` (`6ec3ae1c579781e4bbd7eeebf07a447fc79ec6ce02dd0910ac668c1905b68ad3`);
   other PRXs unchanged.
+- **Prefilled redacted crash-report issue**: `src/crash_report.{cpp,h}` adds
+  `crash_build_issue_url()`; **Settings → Crash report → Cross** opens a
+  bounded `<= 1800`-byte GitHub new-issue URL with `title`/`body` prefilled
+  from the viewer's redacted launch error, crash summary/log lines and
+  Tessel/Minecraft versions; **Settings → Report a bug** opens the generic
+  Tessel-version template. Fields are re-redacted and scrubbed of emails,
+  IPv4 addresses and absolute paths; profile names/IDs, game dirs and log
+  paths are omitted; title cap 110 bytes, 30 lines max/170 bytes each,
+  UTF-8-safe percent-encoding; `launcher.log` logs only the base URL and
+  length. Idea inspired by AliLauncher's CrashReport flow (MIT); independent
+  code, no AliLauncher code copied. `tests/crash_report_test.cpp`
+  (`test_issue_url`) covers caps/encoding/scrubbing/generic/UTF-8/small-buffer
+  cases; `tests/whats_new_test.cpp` asserts the Round 6 note.
 - **GLFW 3.3.2 freetype**: `GLFW_332_FILES` now includes
   `libfreetype.so` (shared, `verify_content=true`), using the existing staged
   1.12 `assets/libfreetype.so` (SHA-256
@@ -822,10 +835,12 @@ Host verification (run on `round6`):
   `tests/mc_version_test.cpp` + `tests/version_sweep_test.cpp` (confirmed list,
   status labels, manifest estimates, experimental warnings),
   `tests/natives_sync_test.cpp` (3.3.2 freetype mapping), `tests/whats_new_test.cpp`
-  (Round 6 test-package notes), `tests/native_ime_trigger_test.py` (menu
-  click/Touchpad IME trigger and in-world Touchpad/chat triggers), and
-  `tests/version_check_test.py` (new check that README's hardware-confirmed
-  list matches `MC_CONFIRMED_VERSIONS`).
+  (Round 6 test-package notes), `tests/crash_report_test.cpp`
+  (`test_issue_url`: bounded prefilled redacted GitHub issue URL),
+  `tests/native_ime_trigger_test.py` (menu click/Touchpad IME trigger and
+  in-world Touchpad/chat triggers), and `tests/version_check_test.py` (new
+  check that README's hardware-confirmed list matches
+  `MC_CONFIRMED_VERSIONS`).
 - `make check-version`: green (`Makefile VERSION = 1.13`; version fallbacks,
   test expectation, README/HANDOFF/native README markers and confirmed-list
   consistency all pass). `.github/workflows/host-tests.yml` unchanged.
@@ -1377,8 +1392,9 @@ UI/update-checker hardware checks (no network/tokens in logs):
   background GitHub update checker parsing/allowlist/settings/worker states,
   confirmed-version list/status labels/experimental warnings, settings backup
   allowlist/roundtrip/rollback incl. `profile.color`, screenshots list/fit,
-  resource packs list/options toggle/backup, crash report redaction/load/marker,
-  world level parser, worlds listing/v2 hash manifest/sidecar/verify/safety
+  resource packs list/options toggle/backup, crash report redaction/load/marker
+  plus bounded prefilled GitHub issue URL/title/body encoding/path-email-IP
+  scrubbing, world level parser, worlds listing/v2 hash manifest/sidecar/verify/safety
   backups/legacy warning/free-space parser, background world manager stages/
   progress/cancel/stop, real-metadata version compatibility sweep (57 entries/
   23 JSONs) and GLFW classification/directories, plan-aware options backend,
@@ -1408,8 +1424,16 @@ UI/update-checker hardware checks (no network/tokens in logs):
 1. Round 6 is the **1.13 test package** on branch `round6` pending PS4 hardware
    confirmation (host-tested with `make test`/`make check-version`; rebuilt
    shared `libSDL3.so` for the menu text-field IME trigger staged in `assets/`,
-   with direct PRX FTP hotfix possible; no release package hash yet). Build/
-   install the test package and/or upload `libSDL3.so` directly, run the Round 6
+   with direct PRX FTP hotfix possible; no release package hash yet). The
+   prefilled crash-report issue change is also in the latest local candidate
+   build (`IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256
+   `54bb5ad5ced78bf03c3b966e87eb85938bc5f4f7e53fbf2aa0ef806a0f664716`,
+   `.work/round6_1.13_ali_candidate.pkg`); console FTP was offline at build
+   time so it still needs upload/install. The earlier uploaded test package
+   remains preserved at `.work/round6_1.13_tested.pkg` (SHA-256
+   `8746168665e7d40b27654c0c9f7bfde3769397fd586172f5f5b9832540e0f3a3`). Build/
+   install the test package (prefer the candidate so crash prefill is included)
+   and/or upload `libSDL3.so` directly, run the Round 6
    PS4 checks above (menu text-field IME on 1.14 Pre-Release 3/1.14.3-pre1,
    fresh-profile options/1024 MB RAM on 1.18.2/1.19.4, `24w03a`/`24w14potato`
    freetype sync, version labels/warnings, update checker + `update_check.cfg`,

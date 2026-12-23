@@ -45,6 +45,7 @@ static const RawNote kNotes[] = {
     {WHATS_NEW_BULLET, "New profiles get console-friendly options on first launch."},
     {WHATS_NEW_BULLET, "Default profile memory is now 1024 MB (was 768 MB)."},
     {WHATS_NEW_BULLET, "Clicking a menu text field opens the PS4 keyboard (Touchpad too)."},
+    {WHATS_NEW_BULLET, "Crash report > Report a bug prefills a redacted GitHub issue."},
     {WHATS_NEW_BULLET, "Fixes missing freetype on 24w03a through 24w14potato."},
     {WHATS_NEW_BLANK, ""},
 

@@ -1021,6 +1021,309 @@ bool crash_report_load(const char *game_dir, const char *profile,
 }
 
 // ---------------------------------------------------------------------------
+// Prefilled GitHub issue URL
+// ---------------------------------------------------------------------------
+
+static bool issue_url_unreserved(unsigned char c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+           (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_' ||
+           c == '~';
+}
+
+static void issue_url_encode(std::string &out, const std::string &in) {
+    static const char hex[] = "0123456789ABCDEF";
+    for (unsigned char c : in) {
+        if (issue_url_unreserved(c)) {
+            out.push_back((char)c);
+        } else {
+            out.push_back('%');
+            out.push_back(hex[c >> 4]);
+            out.push_back(hex[c & 0x0f]);
+        }
+    }
+}
+
+static size_t issue_utf8_cut(const std::string &s, size_t max_bytes) {
+    if (max_bytes >= s.size()) return s.size();
+    size_t n = max_bytes;
+    while (n > 0 && ((unsigned char)s[n] & 0xC0) == 0x80) n--;
+    return n;
+}
+
+static bool issue_boundary(unsigned char c) {
+    return c == ' ' || c == '\t' || c == '(' || c == ')' || c == '[' ||
+           c == ']' || c == '{' || c == '}' || c == '"' || c == '\'' ||
+           c == ',' || c == ';' || c == ':' || c == '=';
+}
+
+static bool issue_email_char(unsigned char c, bool local) {
+    if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+        (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '+' ||
+        c == '-')
+        return true;
+    return local && c == '%';
+}
+
+static bool issue_ipv4_at(const std::string &s, size_t i, size_t *end_out) {
+    size_t p = i;
+    for (int g = 0; g < 4; g++) {
+        size_t start = p;
+        int val = 0;
+        while (p < s.size() && s[p] >= '0' && s[p] <= '9' &&
+               p - start < 3) {
+            val = val * 10 + (s[p] - '0');
+            p++;
+        }
+        if (p == start || val > 255) return false;
+        if (g < 3) {
+            if (p >= s.size() || s[p] != '.') return false;
+            p++;
+        }
+    }
+    if (p < s.size() &&
+        ((s[p] >= '0' && s[p] <= '9') || s[p] == '.'))
+        return false;
+    if (end_out) *end_out = p;
+    return true;
+}
+
+static bool issue_path_char(unsigned char c) {
+    return c > 0x20 && c != 0x7f && c != '"' && c != '\'' && c != ')' &&
+           c != ']' && c != '}' && c != ',' && c != ';' && c != '<' &&
+           c != '>' && c != '|';
+}
+
+// Extra privacy scrub applied only to issue-URL text: removes email
+// addresses, IPv4 addresses and absolute filesystem paths in addition to the
+// viewer's token/account redaction, so a prefilled public issue does not leak
+// console paths or unrelated identifiers.
+static std::string issue_scrub_extras(const std::string &s) {
+    static const char *path_roots[] = {
+        "/data/", "/app0/", "/tmp/", "/home/", "/mnt/",
+        "/var/", "/usr/", "/etc/", "/sdcard/",
+    };
+    std::string out;
+    out.reserve(s.size());
+    size_t i = 0;
+    while (i < s.size()) {
+        if (issue_email_char((unsigned char)s[i], true)) {
+            size_t at = i;
+            while (at < s.size() &&
+                   issue_email_char((unsigned char)s[at], true))
+                at++;
+            if (at > i && at < s.size() && s[at] == '@') {
+                size_t j = at + 1;
+                bool dot = false;
+                while (j < s.size() &&
+                       (issue_email_char((unsigned char)s[j], false) ||
+                        s[j] == '.')) {
+                    if (s[j] == '.') dot = true;
+                    j++;
+                }
+                if (j > at + 1 && dot && j - (at + 1) <= 253 &&
+                    (j == s.size() ||
+                     !issue_email_char((unsigned char)s[j], true))) {
+                    out += "<redacted>";
+                    i = j;
+                    continue;
+                }
+            }
+        }
+        if (s[i] >= '0' && s[i] <= '9' &&
+            (i == 0 ||
+             (!(s[i - 1] >= '0' && s[i - 1] <= '9') && s[i - 1] != '.'))) {
+            size_t end = 0;
+            if (issue_ipv4_at(s, i, &end)) {
+                out += "<redacted>";
+                i = end;
+                continue;
+            }
+        }
+        if (s[i] == '/' && i + 1 < s.size() && s[i + 1] != '/' &&
+            (i == 0 || issue_boundary((unsigned char)s[i - 1]))) {
+            size_t j = i + 1;
+            while (j < s.size() && issue_path_char((unsigned char)s[j]))
+                j++;
+            std::string tok = s.substr(i, j - i);
+            bool is_path = tok.find('/', 1) != std::string::npos;
+            if (!is_path) {
+                for (const char *root : path_roots) {
+                    if (tok.compare(0, strlen(root), root) == 0) {
+                        is_path = true;
+                        break;
+                    }
+                }
+            }
+            if (is_path) {
+                out += "<path>";
+                i = j;
+                continue;
+            }
+        }
+        out.push_back(s[i]);
+        i++;
+    }
+    return out;
+}
+
+static void issue_collapse_spaces(std::string &s) {
+    std::string out;
+    out.reserve(s.size());
+    bool space = false;
+    for (unsigned char c : s) {
+        if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+            space = true;
+        } else {
+            if (space && !out.empty()) out.push_back(' ');
+            space = false;
+            out.push_back((char)c);
+        }
+    }
+    s.swap(out);
+}
+
+static std::string issue_clean_text(const char *in, size_t max_bytes) {
+    if (!in || !in[0] || max_bytes == 0) return std::string();
+    char clean[1024];
+    if (!crash_redact_line(in, NULL, 0, clean, sizeof(clean))) return std::string();
+    std::string s = issue_scrub_extras(clean);
+    issue_collapse_spaces(s);
+    s.resize(issue_utf8_cut(s, max_bytes));
+    while (!s.empty() && s.back() == ' ') s.pop_back();
+    return s;
+}
+
+bool crash_build_issue_url(const CrashReportView *view,
+                           const char *launcher_version, char *out,
+                           size_t out_sz) {
+    if (!out || out_sz == 0) return false;
+    out[0] = '\0';
+    const std::string base(CRASH_ISSUE_URL);
+    size_t cap = out_sz - 1;
+    if (cap > CRASH_ISSUE_URL_MAX) cap = CRASH_ISSUE_URL_MAX;
+    if (cap < base.size() + 16) return false;
+
+    std::string lv = issue_clean_text(
+        (launcher_version && launcher_version[0]) ? launcher_version
+                                                  : "unknown",
+        24);
+    if (lv.empty()) lv = "unknown";
+    std::string mcver;
+    if (view && view->version[0])
+        mcver = issue_clean_text(view->version, 40);
+
+    std::string problem;
+    if (view) {
+        if (view->launch_error[0])
+            problem = issue_clean_text(view->launch_error, 96);
+        if (problem.empty() && view->crash_summary[0])
+            problem = issue_clean_text(view->crash_summary, 96);
+        if (problem.empty() && view->latest_summary[0])
+            problem = issue_clean_text(view->latest_summary, 96);
+        if (problem.empty()) {
+            for (int i = 0; i < view->line_count && i < CRASH_MAX_LINES;
+                 i++) {
+                if (view->lines[i].kind != CRASH_LINE_ERROR &&
+                    view->lines[i].kind != CRASH_LINE_HEADER)
+                    continue;
+                std::string c = issue_clean_text(view->lines[i].text, 96);
+                if (c.empty() || c == "Launch failed" || c == "Latest log" ||
+                    c == "Crash report" ||
+                    c.rfind("Crash report:", 0) == 0)
+                    continue;
+                problem = c;
+                break;
+            }
+        }
+    }
+
+    std::string title;
+    if (!problem.empty() && !mcver.empty())
+        title = "Crash in Minecraft " + mcver + ": " + problem;
+    else if (!problem.empty())
+        title = "Crash: " + problem;
+    else if (!mcver.empty())
+        title = "Crash in Minecraft " + mcver;
+    else
+        title = "Tessel " + lv + " bug report";
+    title.resize(issue_utf8_cut(title, CRASH_ISSUE_TITLE_MAX));
+    while (!title.empty() && title.back() == ' ') title.pop_back();
+
+    std::string url(base);
+    url += "?title=";
+    issue_url_encode(url, title);
+    if (url.size() >= cap) return false;
+
+    std::vector<std::string> summary_lines;
+    if (view) {
+        for (int i = 0;
+             i < view->line_count && i < CRASH_MAX_LINES &&
+             (int)summary_lines.size() < CRASH_ISSUE_MAX_LINES;
+             i++) {
+            std::string line =
+                issue_clean_text(view->lines[i].text, CRASH_ISSUE_LINE_MAX);
+            if (line.empty()) continue;
+            summary_lines.push_back(line);
+        }
+    }
+    bool have_crash = !summary_lines.empty();
+
+    std::vector<std::string> body_lines;
+    body_lines.push_back("Tessel " + lv + " on PS4");
+    if (!mcver.empty()) body_lines.push_back("Minecraft " + mcver);
+    body_lines.push_back("");
+    if (have_crash) {
+        body_lines.push_back("What I was doing / expected:");
+        body_lines.push_back("(Add a short note here.)");
+        body_lines.push_back("");
+        body_lines.push_back("Redacted crash/log summary:");
+        body_lines.push_back("```");
+        for (const std::string &line : summary_lines)
+            body_lines.push_back(line);
+        body_lines.push_back("```");
+    } else {
+        body_lines.push_back("What happened:");
+        body_lines.push_back("(Describe the problem and what you expected.)");
+        body_lines.push_back("");
+        body_lines.push_back("Steps to reproduce:");
+        body_lines.push_back("1. ");
+    }
+
+    if (url.size() + 6 <= cap) {
+        url += "&body=";
+        bool first = true;
+        size_t content_end =
+            have_crash ? body_lines.size() - 1 : body_lines.size();
+        // Reserve room for the closing fence ("\n```" -> %0A%60%60%60).
+        const size_t closing_fence_encoded = 3 + 3 * 3;
+        for (size_t i = 0; i < content_end; i++) {
+            std::string enc;
+            if (!first) enc += "%0A";
+            issue_url_encode(enc, body_lines[i]);
+            size_t limit = cap;
+            if (have_crash) {
+                if (limit > closing_fence_encoded)
+                    limit -= closing_fence_encoded;
+                else
+                    limit = 0;
+            }
+            if (url.size() + enc.size() > limit) break;
+            url += enc;
+            first = false;
+        }
+        if (have_crash) {
+            std::string close_enc = "%0A";
+            issue_url_encode(close_enc, "```");
+            if (url.size() + close_enc.size() <= cap) url += close_enc;
+        }
+    }
+    if (url.size() > cap) return false;
+    memcpy(out, url.data(), url.size());
+    out[url.size()] = '\0';
+    return true;
+}
+
+// ---------------------------------------------------------------------------
 // Launch marker persistence
 // ---------------------------------------------------------------------------
 

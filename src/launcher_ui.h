@@ -62,8 +62,7 @@ enum Action {
     A_UPDATE_CHECK, A_UPDATE_QUIET_CYCLE
 };
 
-static const char BUG_REPORT_URL[] =
-    "https://github.com/MaCHeaMaRoBi/tessel/issues/new";
+static const char BUG_REPORT_URL[] = CRASH_ISSUE_URL;
 
 struct Item { const char *label; Action action; };
 
@@ -2104,7 +2103,7 @@ private:
         text("Report a bug", ix, PANEL_Y + 96, 42, text());
         text("Found a problem? Open a GitHub issue and describe what happened.", ix,
              PANEL_Y + 156, 22, dim());
-        text("Include the steps to reproduce it, what you expected, and any error message.", ix,
+        text("Crash report prefills a redacted summary; add steps and expected results.", ix,
              PANEL_Y + 188, 22, dim());
         rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
 
@@ -2190,10 +2189,11 @@ private:
 
         panel(LEFT_X, 468, LEFT_W, 190, 18, c(12, 24, 44), c(38, 62, 104),
               1);
-        text("Log paths", LEFT_X + 30, 512, 22, text());
-        text("Full paths are shown on the right. Copy them", LEFT_X + 30,
+        text("Prefilled bug report", LEFT_X + 30, 512, 22, text());
+        text("Cross fills a redacted summary into GitHub.", LEFT_X + 30,
              548, 18, dim());
-        text("into your GitHub bug report.", LEFT_X + 30, 576, 18, dim());
+        text("Full paths stay on the right if needed.", LEFT_X + 30,
+             576, 18, dim());
         glyph_cross(LEFT_X + 30, 622, 15, blue_hi());
         text_vc("Cross  Report a bug on GitHub", LEFT_X + 56, 622, 20,
                 c(126, 188, 255));

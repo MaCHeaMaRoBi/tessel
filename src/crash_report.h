@@ -25,6 +25,12 @@
 #define CRASH_LATEST_MAX_BYTES (256 * 1024)
 #define CRASH_REPORT_MAX_BYTES (512 * 1024)
 
+#define CRASH_ISSUE_URL "https://github.com/MaCHeaMaRoBi/tessel/issues/new"
+#define CRASH_ISSUE_URL_MAX 1800
+#define CRASH_ISSUE_TITLE_MAX 110
+#define CRASH_ISSUE_LINE_MAX 170
+#define CRASH_ISSUE_MAX_LINES 30
+
 enum CrashLineKind {
     CRASH_LINE_HEADER = 0,
     CRASH_LINE_ERROR = 1,
@@ -112,3 +118,14 @@ bool crash_marker_clear(const char *path);
 
 // Scroll clamp for the viewer (offset in logical display lines).
 int crash_scroll_clamp(int total_lines, int visible_lines, int offset);
+
+// Builds a bounded, prefilled GitHub new-issue URL (title=...&body=...)
+// from a CrashReportView and launcher version. The view may be NULL for a
+// generic bug report. Every included field is sanitized/redacted again
+// (defense in depth), absolute paths/emails/IP addresses are scrubbed, and
+// event/game paths and profile identifiers are omitted. Output is always
+// <= CRASH_ISSUE_URL_MAX bytes (or shorter when out_sz is smaller); returns
+// false and leaves out empty on invalid arguments or an unusably small buffer.
+bool crash_build_issue_url(const CrashReportView *view,
+                           const char *launcher_version, char *out,
+                           size_t out_sz);

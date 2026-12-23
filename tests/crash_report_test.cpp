@@ -1,10 +1,12 @@
 #include "crash_report.h"
 
 #include <cassert>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <dirent.h>
+#include <string>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -564,6 +566,179 @@ static void test_marker(const char *root) {
     assert(crash_marker_clear(path));
 }
 
+static int hex_digit(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+}
+
+static std::string url_decode(const char *url) {
+    std::string out;
+    assert(url != NULL);
+    for (size_t i = 0; url[i]; i++) {
+        unsigned char c = (unsigned char)url[i];
+        if (c == '%') {
+            assert(url[i + 1] && url[i + 2]);
+            int hi = hex_digit(url[i + 1]);
+            int lo = hex_digit(url[i + 2]);
+            assert(hi >= 0 && lo >= 0);
+            out.push_back((char)((hi << 4) | lo));
+            i += 2;
+        } else {
+            assert(c > 0x20 && c < 0x7f);
+            assert(c != ' ' && c != '\n' && c != '\r' && c != '\t');
+            out.push_back((char)c);
+        }
+    }
+    return out;
+}
+
+static void test_issue_url(void) {
+    const char base[] = CRASH_ISSUE_URL;
+    CrashReportView v;
+    memset(&v, 0, sizeof(v));
+    v.launch_failed = 1;
+    snprintf(v.profile, sizeof(v.profile), "SecretPlayer");
+    snprintf(v.version, sizeof(v.version), "26.4.1");
+    snprintf(v.game_dir, sizeof(v.game_dir), "/data/tessel/games/SecretPlayer");
+    snprintf(v.launch_error, sizeof(v.launch_error),
+             "JNI_CreateJavaVM failed accessToken=secret123 user@example.com 192.168.1.44 /data/tessel/games/SecretPlayer/saves/My World/level.dat profile-id-xyz");
+    snprintf(v.crash_summary, sizeof(v.crash_summary),
+             "Description: Rendering overlay");
+    v.line_count = 6;
+    const char *raw_lines[] = {
+        "Launch failed",
+        "java.lang.NullPointerException: boom",
+        "at net.minecraft.client.gui.Gui.render(Gui.java:123)",
+        "accessToken=secret123 user@example.com 192.168.1.44 /data/tessel/games/SecretPlayer/saves/My World/level.dat",
+        "Caused by: java.io.IOException: disk full",
+        "controls\x1b[31m\tand\nnewlines",
+    };
+    for (int i = 0; i < v.line_count; i++)
+        snprintf(v.lines[i].text, sizeof(v.lines[i].text), "%s", raw_lines[i]);
+    v.lines[0].kind = CRASH_LINE_HEADER;
+    v.lines[1].kind = CRASH_LINE_ERROR;
+    v.lines[2].kind = CRASH_LINE_BODY;
+    v.lines[3].kind = CRASH_LINE_BODY;
+    v.lines[4].kind = CRASH_LINE_ERROR;
+    v.lines[5].kind = CRASH_LINE_BODY;
+
+    char url[CRASH_ISSUE_URL_MAX + 1];
+    assert(crash_build_issue_url(&v, "1.13", url, sizeof(url)));
+    size_t n = strlen(url);
+    assert(n > strlen(base) + 16 && n <= CRASH_ISSUE_URL_MAX);
+    assert(strncmp(url, base, strlen(base)) == 0);
+    assert(strncmp(url + strlen(base), "?title=", 7) == 0);
+    assert(strstr(url, "&body=") != NULL);
+    assert(strchr(url, ' ') == NULL && strchr(url, '\n') == NULL &&
+           strchr(url, '\r') == NULL && strchr(url, '\t') == NULL);
+    assert(strstr(url, "secret123") == NULL);
+    assert(strstr(url, "user@example.com") == NULL);
+    assert(strstr(url, "192.168.1.44") == NULL);
+    assert(strstr(url, "SecretPlayer") == NULL);
+    assert(strstr(url, "profile-id-xyz") == NULL);
+    assert(strstr(url, "/data/tessel") == NULL);
+    for (size_t i = 0; i < n; i++) {
+        if (url[i] == '%')
+            assert(i + 2 < n && hex_digit(url[i + 1]) >= 0 &&
+                   hex_digit(url[i + 2]) >= 0);
+        else
+            assert((unsigned char)url[i] > 0x20 &&
+                   (unsigned char)url[i] < 0x7f);
+    }
+
+    std::string decoded = url_decode(url);
+    assert(decoded.rfind(std::string(base) + "?title=", 0) == 0);
+    size_t body_pos = decoded.find("&body=");
+    assert(body_pos != std::string::npos);
+    std::string title = decoded.substr(strlen(base) + 7,
+                                       body_pos - (strlen(base) + 7));
+    std::string body = decoded.substr(body_pos + 6);
+    assert(title.find("Crash in Minecraft 26.4.1:") == 0);
+    assert(title.find("accessToken=<redacted>") != std::string::npos);
+    assert(title.find("secret123") == std::string::npos);
+    assert(title.find("user@example.com") == std::string::npos);
+    assert(title.find("192.168.1.44") == std::string::npos);
+    assert(title.find("/data/tessel") == std::string::npos);
+    assert(title.size() <= CRASH_ISSUE_TITLE_MAX);
+    assert(body.find("Tessel 1.13 on PS4") != std::string::npos);
+    assert(body.find("Minecraft 26.4.1") != std::string::npos);
+    assert(body.find("Redacted crash/log summary:") != std::string::npos);
+    assert(body.find("```") != std::string::npos);
+    assert(body.find("NullPointerException: boom") != std::string::npos);
+    assert(body.find("<redacted>") != std::string::npos);
+    assert(body.find("<path>") != std::string::npos);
+    assert(body.find("secret123") == std::string::npos);
+    assert(body.find("user@example.com") == std::string::npos);
+    assert(body.find("192.168.1.44") == std::string::npos);
+    assert(body.find("/data/tessel") == std::string::npos);
+    assert(body.find("My World") == std::string::npos);
+    assert(body.find('\x1b') == std::string::npos);
+    assert(body.back() == '`');
+
+    // Null/generic view still yields a version-prefilled issue URL.
+    assert(crash_build_issue_url(NULL, "1.13", url, sizeof(url)));
+    decoded = url_decode(url);
+    assert(decoded.rfind(std::string(base) +
+                             "?title=Tessel 1.13 bug report&body=Tessel 1.13 on PS4",
+                         0) == 0);
+    assert(decoded.find("What happened:") != std::string::npos);
+    assert(decoded.find("Steps to reproduce:") != std::string::npos);
+
+    // View without lines/services still has a useful title and body.
+    CrashReportView empty;
+    memset(&empty, 0, sizeof(empty));
+    snprintf(empty.version, sizeof(empty.version), "1.20.1");
+    assert(crash_build_issue_url(&empty, "1.13", url, sizeof(url)));
+    decoded = url_decode(url);
+    assert(decoded.find("?title=Crash in Minecraft 1.20.1&body=") !=
+           std::string::npos);
+    assert(decoded.find("What happened:") != std::string::npos);
+    assert(decoded.find("Redacted crash/log summary:") == std::string::npos);
+
+    // Long/multi-line input remains bounded, validly encoded and prefixed.
+    CrashReportView many;
+    memset(&many, 0, sizeof(many));
+    snprintf(many.version, sizeof(many.version), "26.4.1");
+    snprintf(many.launch_error, sizeof(many.launch_error), "boom");
+    many.line_count = CRASH_MAX_LINES;
+    for (int i = 0; i < CRASH_MAX_LINES; i++) {
+        many.lines[i].kind = (i % 2) ? CRASH_LINE_ERROR : CRASH_LINE_BODY;
+        snprintf(many.lines[i].text, sizeof(many.lines[i].text),
+                 "line %d: <tag> & stuff ?x=1 caf\xc3\xa9 padding padding padding padding",
+                 i);
+    }
+    assert(crash_build_issue_url(&many, "1.13", url, sizeof(url)));
+    n = strlen(url);
+    assert(n > strlen(base) && n <= CRASH_ISSUE_URL_MAX);
+    assert(strncmp(url, base, strlen(base)) == 0);
+    for (size_t i = 0; i < n; i++) {
+        if (url[i] == '%')
+            assert(i + 2 < n && hex_digit(url[i + 1]) >= 0 &&
+                   hex_digit(url[i + 2]) >= 0);
+        else
+            assert((unsigned char)url[i] > 0x20 &&
+                   (unsigned char)url[i] < 0x7f);
+    }
+    decoded = url_decode(url);
+    assert(decoded.find("line 0: <tag> & stuff ?x=1") != std::string::npos);
+    assert(decoded.find("caf\xc3\xa9") != std::string::npos);
+
+    // Small buffers are respected; unusable buffers fail with empty output.
+    char small[160];
+    small[0] = 'x';
+    assert(crash_build_issue_url(NULL, "1.13", small, sizeof(small)));
+    assert(strlen(small) < sizeof(small));
+    assert(strncmp(small, base, strlen(base)) == 0);
+    char tiny[8];
+    tiny[0] = 'x';
+    assert(!crash_build_issue_url(NULL, "1.13", tiny, sizeof(tiny)));
+    assert(tiny[0] == '\0');
+    assert(!crash_build_issue_url(NULL, "1.13", NULL, 0));
+    assert(!crash_build_issue_url(&v, "1.13", tiny, 0));
+}
+
 static void test_scroll_clamp(void) {
     assert(crash_scroll_clamp(0, 10, 0) == 0);
     assert(crash_scroll_clamp(5, 10, 3) == 0);
@@ -584,6 +759,7 @@ int main(void) {
     test_latest_tail_and_truncation(root);
     test_benign_log_noise(root);
     test_marker(root);
+    test_issue_url();
     test_scroll_clamp();
     char cmd[600];
     snprintf(cmd, sizeof(cmd), "rm -rf %s", root);

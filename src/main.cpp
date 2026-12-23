@@ -1245,12 +1245,20 @@ static void poll_update_check(char *status, size_t status_sz) {
     }
 }
 
-static void open_bug_report(char *status, size_t status_sz) {
-    logf("bug report: opening %s", BUG_REPORT_URL);
-    int32_t b_rc = tessel_launch_web_browser(BUG_REPORT_URL, NULL);
+static void open_bug_report(const CrashReportView *crash, char *status,
+                            size_t status_sz) {
+    char url[CRASH_ISSUE_URL_MAX + 1];
+    bool prefilled = crash_build_issue_url(crash, TESSEL_VERSION, url,
+                                           sizeof(url));
+    if (!prefilled) snprintf(url, sizeof(url), "%s", BUG_REPORT_URL);
+    logf("bug report: opening %s (%u bytes, crash_data=%d)",
+         BUG_REPORT_URL, (unsigned)strlen(url), crash ? 1 : 0);
+    int32_t b_rc = tessel_launch_web_browser(url, NULL);
     logf("bug report: LaunchWebBrowser rc=0x%08x", (unsigned)b_rc);
     if (b_rc == 0)
-        snprintf(status, status_sz, "Opened GitHub bug report page");
+        snprintf(status, status_sz,
+                 prefilled && crash ? "Opened prefilled GitHub bug report"
+                                    : "Opened GitHub bug report page");
     else
         snprintf(status, status_sz,
                  "Could not open browser; visit github.com/MaCHeaMaRoBi/tessel/issues/new");
@@ -2328,7 +2336,7 @@ int main(void) {
             }
         } else if (in.cross) {
             if (page == P_CRASH_REPORT) {
-                open_bug_report(status, sizeof(status));
+                open_bug_report(&g_crash_view, status, sizeof(status));
                 goto drawn;
             }
             if (page == P_WHATS_NEW) {
@@ -2885,7 +2893,7 @@ int main(void) {
                     break;
                 }
                 case A_REPORT_BUG:
-                    open_bug_report(status, sizeof(status));
+                    open_bug_report(NULL, status, sizeof(status));
                     break;
                 case A_OPEN_CRASH_REPORT: {
                     const LaunchProfile *ap = profiles_active(&g_profiles);
