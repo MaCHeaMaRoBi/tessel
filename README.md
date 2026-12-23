@@ -499,17 +499,17 @@ released/hardware-confirmed package.
   No PRX is rebuilt for freetype: the existing 1.12 `assets/libfreetype.so` is
   used and is content-verified by SHA-1 on same-version sync like the other
   small shared PRXs; `natives_set_ready()` requires it in the 3.3.2 set.
-- **Menu IME for legacy GLFW versions**: `native/src/sdl3_shim.c` now detects
-  a click that focuses a menu text field by sending the focused EditBox's
-  Ctrl+A/C selection/copy probe on a following frame and, when Minecraft calls
-  its clipboard path, opening the IME automatically via `SDL_StartTextInput`.
-  Clicking Add Server's address or a Create World name field therefore pops the
-  default PS4 system keyboard without any extra button (editing existing text
-  still pre-fills the field). Touchpad in menu/cursor mode remains an optional
+- **Menu IME for legacy GLFW versions**: `native/src/sdl3_shim.c` probes on the
+  menu Cross press (30 ms later) with Ctrl+A/C; if the newly focused EditBox
+  writes its selected text through Minecraft's clipboard path, the captured
+  text is reused directly as IME prefill and the IME opens as soon as Cross is
+  released (no second 300 ms capture wait). Clicking Add Server's address or a
+  Create World name field therefore pops the default PS4 system keyboard
+  without any extra button. Touchpad in menu/cursor mode remains an optional
   manual fallback; in-world Touchpad stays player list (`Tab`), and the legacy
   GLFW chat/command `T`/`/` trigger is unchanged. The shared
   `assets/libSDL3.so` is rebuilt (SHA-256
-  `0a7204b0ba8ce0f7ea027e119347af2fd172d8560420581f99ba033dbc2e0f8a`);
+  `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`);
   `tests/native_ime_trigger_test.py` checks the source wiring.
 - **First-launch performance options fix (hardware testing)**: a new profile
   with no `options.txt` previously skipped `mc_options_apply_perf()`, so the

@@ -24,7 +24,7 @@ for the 1.12 release (hardware-confirmed Round 5) while all other existing
 1.10/1.11 PRX hashes remain unchanged. Round 6 (branch `round6`, **test package
 pending PS4 hardware confirmation**) rebuilds only the shared `assets/libSDL3.so`
 (`native/src/sdl3_shim.c`, SHA-256
-`0a7204b0ba8ce0f7ea027e119347af2fd172d8560420581f99ba033dbc2e0f8a`) to auto-open
+`d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`) to auto-open
 the PS4 IME when clicking menu text fields on legacy GLFW clients (Touchpad
 remains a fallback); all other 1.12
 staged assets/hashes are reused for package version **1.13**. `libfreetype.so`
@@ -209,14 +209,16 @@ system IME dialog** (`sceImeDialogInit` etc.), not a custom keyboard:
   the shim suppresses game input until the controller is neutral.
 - **Menu text-field click trigger (Round 6)**: legacy Minecraft GLFW clients
   have no `SDL_StartTextInput`/GLFW text-input-start call for menu fields. On a
-  menu/cursor Cross click, `sdl3_shim.c` waits 100 ms for focus, sends a
-  Ctrl+A/C probe, and if Minecraft's `EditBox` writes its selected text through
-  the clipboard callback (`SDL_SetClipboardText`), calls
-  `SDL_StartTextInput(NULL)` automatically with the prefill capture and neutral
-  wait. An unbound Touchpad press in menu/cursor mode remains a manual
-  fallback (`[sdl] menu touchpad -> StartTextInput`). In-world gameplay
-  Touchpad still maps to `Tab` (player list); chat/command still opens the IME
-  from D-pad right/`T` or `/` in `glfw_shim.c`.
+  menu/cursor Cross press, `sdl3_shim.c` schedules a Ctrl+A/C probe 30 ms
+  later; Minecraft focuses the clicked EditBox synchronously. If the EditBox
+  writes its selected text through the clipboard callback
+  (`SDL_SetClipboardText`), the captured text is reused directly as IME
+  prefill and `SDL_StartTextInput(NULL)` opens the IME immediately once the
+  controller is neutral (no second capture wait). An unbound Touchpad press in
+  menu/cursor mode remains a manual fallback (`[sdl] menu touchpad ->
+  StartTextInput`). In-world gameplay Touchpad still maps to `Tab` (player
+  list); chat/command still opens the IME from D-pad right/`T` or `/` in
+  `glfw_shim.c`.
 - **Package `param.sfo` must have `ATTRIBUTE = 2` (bit 1, `enter_button_cross`).**
   With `ATTRIBUTE = 0` the common dialog falls back to the console-region default
   and Circle becomes Enter / Cross Back even when
@@ -398,7 +400,7 @@ backup behavior are hardware-confirmed on PS4 in the 1.12 release.
 
 Round 6 changes `native/src/sdl3_shim.c` and rebuilds only the shared
 `assets/libSDL3.so` for the menu text-field click/Touchpad IME trigger (SHA-256
-`0a7204b0ba8ce0f7ea027e119347af2fd172d8560420581f99ba033dbc2e0f8a`; built
+`d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`; built
 with the `libSDL3.so` Orbis recipe above using current `sdl_stubs.o`,
 `orbis_tls.o.new`, `orbis_contract.o`, crtlib/Mesa/compat archives and Sce
 libs; staged flat). All other 1.12 staged PRX set/assets and hashes above

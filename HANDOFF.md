@@ -705,20 +705,23 @@ Commits on the branch (plus this docs/test-package version-bump commit):
   notices with release URL, no download/install, no tokens/account data, TLS
   verification on, background via `AsyncJob`, Makefile object/test wiring.
 - `d0cea06` `native: open PS4 IME from Touchpad in menus` + `7551a2f`
-  `native: auto-open IME when clicking menu text fields`: `sdl3_shim.c`
-  handles legacy GLFW clients (which have no text-input-start API call) by
-  observing a menu/cursor Cross click, waiting 100 ms for Minecraft to process
-  focus, then probing Ctrl+A/C through the game's clipboard callback; a
-  clipboard write proves an `EditBox` is focused and triggers
-  `SDL_StartTextInput(NULL)` with the existing Ctrl+A/C prefill/capture flow.
-  Clicking Add Server's address or a Create World name field therefore opens
-  the PS4 IME automatically. Touchpad press in menu mode remains an explicit
-  manual fallback (`[sdl] menu touchpad -> StartTextInput`); in-world Touchpad
-  remains `Tab` player list and the legacy GLFW chat/command `T`/`/` trigger is
-  unchanged. `tests/native_ime_trigger_test.py` checks the source wiring and
+  `native: auto-open IME when clicking menu text fields` + `b2fc650`
+  `native: open menu IME immediately after click probe`:
+  `sdl3_shim.c` handles legacy GLFW clients (which have no text-input-start
+  API call) by scheduling a Ctrl+A/C probe on the menu/cursor Cross press
+  (+30 ms), while Minecraft focuses the clicked EditBox synchronously. A
+  clipboard write proves an `EditBox` is focused; the probe-captured selected
+  text is copied directly into the IME prefill buffer and
+  `SDL_StartTextInput(NULL)` opens the IME immediately once Cross is released
+  (no second 300 ms capture wait). Clicking Add Server's address or a Create
+  World name field therefore opens the PS4 IME automatically. Touchpad press
+  in menu mode remains an explicit manual fallback (`[sdl] menu touchpad ->
+  StartTextInput`); in-world Touchpad remains `Tab` player list and the legacy
+  GLFW chat/command `T`/`/` trigger is unchanged.
+  `tests/native_ime_trigger_test.py` checks the source wiring and
   `tests/whats_new_test.cpp` asserts the notes mention Touchpad. Rebuilt
   `assets/libSDL3.so` (SHA-256
-  `0a7204b0ba8ce0f7ea027e119347af2fd172d8560420581f99ba033dbc2e0f8a`)
+  `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`)
   using the existing Orbis TLS/link recipe and staged it flat; direct FTP
   upload to `/data/tessel/natives/libSDL3.so` updates the console without a
   package reinstall (same-version package reinstall does not rewrite the large
@@ -769,13 +772,14 @@ Behavior details:
   Legacy Minecraft GLFW clients have no `StartTextInput` call; only in-game
   chat/command keys triggered the shim. The first Touchpad-only fallback was
   not discoverable (26.1-snapshot-7 log had no menu touchpad trigger), so
-  `sdl3_shim.c` now probes Ctrl+A/C after a menu Cross click and auto-opens the
-  IME (`[sdl] menu click probe -> StartTextInput` in `sdl.log` when verbose
-  logging is on) when an EditBox consumes the clipboard path. Touchpad remains
-  a manual fallback; preserving field prefill/confirm/Return behavior. In-world
-  Touchpad stays `Tab`; no layout mapping changes. Rebuilt shared
-  `assets/libSDL3.so` (SHA-256
-  `0a7204b0ba8ce0f7ea027e119347af2fd172d8560420581f99ba033dbc2e0f8a`);
+  `sdl3_shim.c` now probes Ctrl+A/C 30 ms after a menu Cross press and
+  auto-opens the IME (`[sdl] menu click probe -> StartTextInput` in `sdl.log`
+  when verbose logging is on) when an EditBox consumes the clipboard path; the
+  probe-captured text becomes prefill directly and the IME opens on controller
+  neutral without the extra capture wait. Touchpad remains a manual fallback;
+  preserving field prefill/confirm/Return behavior. In-world Touchpad stays
+  `Tab`; no layout mapping changes. Rebuilt shared `assets/libSDL3.so` (SHA-256
+  `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`);
   no other PRX changed.
 - **GLFW 3.3.2 freetype**: `GLFW_332_FILES` now includes
   `libfreetype.so` (shared, `verify_content=true`), using the existing staged
@@ -1134,7 +1138,7 @@ UI/update-checker hardware checks (no network/tokens in logs):
     - `assets/liblwjgl_tinyfd33.so` = `00e53a5fc99c93f260d13c1cdb65342eed0a9ac8c9d5a94c4580ce7fc2d716e2`
     - **Round 6 (1.13 test package) rebuilt PRX (pending PS4 hardware
       confirmation):** `assets/libSDL3.so` =
-      `0a7204b0ba8ce0f7ea027e119347af2fd172d8560420581f99ba033dbc2e0f8a`
+      `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`
       (replaces the 1.12 `bec8ff...` file; all other hashes above unchanged)
 
 ## Key technical facts
