@@ -22,11 +22,13 @@ TinyFD 3.3+ APIs for five GLFW native sets; 17 new PRXs plus the rebuilt shared
 `libopenal.so` (high-priority mixer thread) are staged flat in `assets/`
 for the 1.12 release (hardware-confirmed Round 5) while all other existing
 1.10/1.11 PRX hashes remain unchanged. Round 6 (branch `round6`, **test package
-pending PS4 hardware confirmation**) rebuilds only the shared `assets/libSDL3.so`
-(`native/src/sdl3_shim.c`, SHA-256
-`d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`) to auto-open
-the PS4 IME when clicking menu text fields on legacy GLFW clients (Touchpad
-remains a fallback); all other 1.12
+pending PS4 hardware confirmation**) rebuilds `assets/libSDL3.so` plus
+`assets/libglfw322.so`/`assets/libglfw340.so` (`native/src/sdl3_shim.c` and
+`native/src/glfw_shim.c`: SHA-256 `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`,
+`ce432688fb307b18b5fa7d0f901ef303b44e98ab71fddd5001552e6470e2ea6a`,
+`b77a9127eb5842676d01e2cc6ee993ad1c4bb9a01ef42ace292c30db1e497d0d`) to
+auto-open the PS4 IME when clicking menu text fields on GLFW clients (modern
+I-beam click plus legacy clipboard probe/Touchpad fallback); all other 1.12
 staged assets/hashes are reused for package version **1.13**. `libfreetype.so`
 is not rebuilt, only mapped into the GLFW 3.3.2 set by launcher `natives_sync`.
 The 1.12 release package is
@@ -42,7 +44,7 @@ binaries/assets are tracked in git.
 | `src/sdl_stubs.c` | Generated link-only SDL3 stubs for the remaining LWJGL SDL symbol set (do not hand-edit; edit only if removing symbols implemented in `sdl3_shim.c`) |
 | `src/vulkan_shim.c` | `libvulkan.so.1` loader entry point over Mesa RADV Orbis (`vk_icdGetInstanceProcAddr`): loader-style `vkEnumerateInstanceLayerProperties`, Mesa logging env, present/submit diagnostics |
 | `src/lwjgl_glue.c` | POSIX dlopen/dlsym/dlclose over Orbis modules, LWJGL library-path override (handle/path registry), Orbis JDK PRX contract hooks |
-| `src/glfw_shim.c` | GLFW 3.3 C ABI shim over the libSDL3 PRX, used by legacy LWJGL 3.2.2 clients (1.16.5-era) instead of modern SDL3 bindings; loaded as `libglfw.so` in the per-version legacy native directory. Compile-time `TESSEL_GLFW_EXTENDED` adds the GLFW 3.3+/3.4 API subset (`glfwInitAllocator`, `glfwInitVulkanLoader`, `glfwGetCocoaWindow`, title storage/query, `GLFW_NO_API` handling, version reported as 3.4.0) only for the `libglfw340.so` build; the legacy `libglfw322.so` build and behavior remain unchanged. The extended subset does not implement GLFW 3.4.1 mandatory IME/preedit ABI or `GLFWVulkan` wrappers, so 26.1/26.2 remain unsupported |
+| `src/glfw_shim.c` | GLFW 3.3 C ABI shim over the libSDL3 PRX, used by legacy LWJGL 3.2.2 clients (1.16.5-era) instead of modern SDL3 bindings; loaded as `libglfw.so` in the per-version legacy native directory. Shape-aware `glfwCreateStandardCursor`/`glfwSetCursor` tokens detect the I-beam over editable EditBoxes and open the PS4 IME on click (Round 6). Compile-time `TESSEL_GLFW_EXTENDED` adds the GLFW 3.3+/3.4 API subset (`glfwInitAllocator`, `glfwInitVulkanLoader`, `glfwGetCocoaWindow`, title storage/query, `GLFW_NO_API` handling, version reported as 3.4.0) only for the `libglfw340.so` build; the legacy `libglfw322.so` build's other behavior remains unchanged. The extended subset does not implement GLFW 3.4.1 mandatory IME/preedit ABI or `GLFWVulkan` wrappers, so 26.1/26.2 remain unsupported |
 | `src/tinyfd_shim.c` | Minimal TinyFileDialogs JNI stub for legacy LWJGL 3.2.2 clients. Compile-time `TESSEL_TINYFD_33` adds the LWJGL 3.3+ `ntinyfd_getGlobalChar`/`getGlobalInt`/`setGlobalInt` JNI surface only for the `liblwjgl_tinyfd33.so` build; the legacy `liblwjgl_tinyfd322.so` build and JNI surface remain unchanged |
 | `src/lwjgl316_threadlocal.c` | Owned JNI replacement for LWJGL 3.1.6's JVMTI-dependent `ThreadLocalUtil` native surface, compiled only into `liblwjgl316.so`: `jvmtiGetJNIFunctionTable` allocates a copy of the current JNIEnv function table using `GetVersion`-derived sizing (same layout LWJGL 3.2.1+ uses) and `jvmtiDeallocate` frees it, avoiding the NULL JVMTI environment on the Orbis JDK |
 | `src/dyncall_wx_orbis.c` | Orbis executable-memory allocator for legacy dyncall callbacks |
@@ -398,16 +400,26 @@ backup behavior are hardware-confirmed on PS4 in the 1.12 release.
 
 ## Round 6 (1.13 test package on `round6`, pending PS4 hardware confirmation)
 
-Round 6 changes `native/src/sdl3_shim.c` and rebuilds only the shared
-`assets/libSDL3.so` for the menu text-field click/Touchpad IME trigger (SHA-256
-`d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`; built
-with the `libSDL3.so` Orbis recipe above using current `sdl_stubs.o`,
-`orbis_tls.o.new`, `orbis_contract.o`, crtlib/Mesa/compat archives and Sce
-libs; staged flat). All other 1.12 staged PRX set/assets and hashes above
-(including the rebuilt shared `libopenal.so`, the 17 GLFW/TinyFD PRXs and all
-existing 1.10/1.11 assets) are reused byte-identical. The updated
-`libSDL3.so` can also be uploaded directly to `/data/tessel/natives/libSDL3.so`
-because same-version package reinstall does not rewrite large modern PRXs.
+Round 6 changes `native/src/sdl3_shim.c` and `native/src/glfw_shim.c`, and
+rebuilds `assets/libSDL3.so`, `assets/libglfw322.so` and
+`assets/libglfw340.so` for the menu text-field click/Touchpad IME trigger. The
+GLFW shims implement shape-aware standard cursor tokens and open the PS4 IME
+directly when a Cross click lands on an I-beam-hovered EditBox (modern GLFW
+clients such as `26.1-snapshot-7`); the SDL3 shim keeps the Ctrl+A/C click
+probe and Touchpad fallback. SHA-256 hashes: `libSDL3.so` =
+`d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`,
+`libglfw322.so` =
+`ce432688fb307b18b5fa7d0f901ef303b44e98ab71fddd5001552e6470e2ea6a`,
+`libglfw340.so` =
+`b77a9127eb5842676d01e2cc6ee993ad1c4bb9a01ef42ace292c30db1e497d0d`; built
+with the Orbis recipes above and staged flat. All other 1.12 staged PRX
+set/assets and hashes above (including the rebuilt shared `libopenal.so`, the
+other GLFW/TinyFD PRXs and all existing 1.10/1.11 assets) are reused
+byte-identical. The updated `libSDL3.so` can also be uploaded directly to
+`/data/tessel/natives/libSDL3.so` because same-version package reinstall does
+not rewrite large modern PRXs; the optional GLFW sets are content-verified on
+same-version sync, so reinstalling the updated 1.13 package updates
+`libglfw322.so`/`libglfw340.so` in the GLFW directories.
 Launcher-side `src/natives_sync.cpp` now maps the existing staged
 `assets/libfreetype.so` into `/data/tessel/natives-lwjgl/3.3.2/` as well
 (previously only 3.3.3 had it), fixing missing freetype for LWJGL 3.3.2

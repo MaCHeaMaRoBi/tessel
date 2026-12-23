@@ -11,8 +11,8 @@ round-3 work, Round 4 and Round 5 are merged into `main`; `round4` and
 `round5` were fast-forward merged and deleted). Branch `round6` holds the
 **Round 6 test package** at launcher/package version **1.13**, host-tested with
 `make test` and `make check-version` and **pending PS4 hardware confirmation**
-(not released; no package hash yet; rebuilt shared `libSDL3.so` for the menu
-text-field IME trigger; other 1.12 staged assets reused unchanged). The current launcher/package version is **1.13** — the
+(not released; no package hash yet; rebuilt `libSDL3.so` and GLFW shim PRXs for
+the menu text-field IME trigger; other 1.12 staged assets reused unchanged). The current launcher/package version is **1.13** — the
 **Round 6 test package on branch `round6`**, pending PS4 hardware confirmation.
 **v1.12** remains the latest released/hardware-confirmed package (Round 5;
 SHA-256
@@ -40,8 +40,8 @@ with `make test` and `make check-version` passing; it has 17 new staged GLFW/
 TinyFD PRXs, a rebuilt shared high-priority `libopenal.so`, and launcher/world/
 polish changes. Round 6 is in progress on branch `round6` at launcher/package
 version **1.13** as a **test package pending PS4 hardware confirmation**
-(host-tested; rebuilt shared `libSDL3.so` for the menu text-field IME trigger,
-other 1.12 staged assets reused unchanged).
+(host-tested; rebuilt `libSDL3.so` and GLFW shim PRXs for the menu text-field
+IME trigger, other 1.12 staged assets reused unchanged).
 
 ## Tessel repository / deployment status
 
@@ -676,10 +676,11 @@ verified byte-identical to the released package across all 44 files).
 Round 6 is a **test package** on branch `round6` at launcher/package version
 **1.13** (not released). It is host-tested with `make test` and
 `make check-version` and is **pending PS4 hardware confirmation** (no package
-hash yet). It rebuilds only the shared `assets/libSDL3.so` for the menu
-text-field IME trigger (`native/src/sdl3_shim.c`); the existing 1.12 staged GLFW/
-TinyFD/modern/legacy PRXs, rebuilt shared `libopenal.so`, other assets and
-runtime bundle are reused byte-identical. `main` remains at
+hash yet). It rebuilds `assets/libSDL3.so` for the menu text-field click probe and
+`assets/libglfw322.so`/`assets/libglfw340.so` for the modern I-beam cursor
+click trigger (`native/src/glfw_shim.c`); the other 1.12 staged GLFW/TinyFD/
+modern/legacy PRXs, rebuilt shared `libopenal.so`, other assets and runtime
+bundle are reused byte-identical. `main` remains at
 released/hardware-confirmed **v1.12**.
 
 Commits on the branch (plus this docs/test-package version-bump commit):
@@ -706,26 +707,29 @@ Commits on the branch (plus this docs/test-package version-bump commit):
   verification on, background via `AsyncJob`, Makefile object/test wiring.
 - `d0cea06` `native: open PS4 IME from Touchpad in menus` + `7551a2f`
   `native: auto-open IME when clicking menu text fields` + `b2fc650`
-  `native: open menu IME immediately after click probe`:
-  `sdl3_shim.c` handles legacy GLFW clients (which have no text-input-start
-  API call) by scheduling a Ctrl+A/C probe on the menu/cursor Cross press
-  (+30 ms), while Minecraft focuses the clicked EditBox synchronously. A
-  clipboard write proves an `EditBox` is focused; the probe-captured selected
-  text is copied directly into the IME prefill buffer and
-  `SDL_StartTextInput(NULL)` opens the IME immediately once Cross is released
-  (no second 300 ms capture wait). Clicking Add Server's address or a Create
-  World name field therefore opens the PS4 IME automatically. Touchpad press
-  in menu mode remains an explicit manual fallback (`[sdl] menu touchpad ->
-  StartTextInput`); in-world Touchpad remains `Tab` player list and the legacy
-  GLFW chat/command `T`/`/` trigger is unchanged.
-  `tests/native_ime_trigger_test.py` checks the source wiring and
-  `tests/whats_new_test.cpp` asserts the notes mention Touchpad. Rebuilt
-  `assets/libSDL3.so` (SHA-256
-  `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`)
-  using the existing Orbis TLS/link recipe and staged it flat; direct FTP
-  upload to `/data/tessel/natives/libSDL3.so` updates the console without a
-  package reinstall (same-version package reinstall does not rewrite the large
-  modern PRX unless its stamp changes).
+  `native: open menu IME immediately after click probe` + `db17c05`
+  `native: open IME on I-beam text-field click`: `sdl3_shim.c` handles legacy
+  GLFW clients by scheduling a Ctrl+A/C probe on the menu/cursor Cross press
+  (+30 ms) and reusing probe-captured text as IME prefill when an EditBox
+  consumes the clipboard path. For modern GLFW clients (`26.1-snapshot-7`,
+  which requests the standard I-beam cursor for editable EditBoxes via
+  `glfwCreateStandardCursor`/`glfwSetCursor`), `glfw_shim.c` keeps shape-aware
+  cursor tokens and opens the IME with `SDL_StartTextInput` immediately after
+  Minecraft's synchronous click/focus callback when a Cross click is over an
+  I-beam field in cursor mode. Clicking Add Server's address or a Create World
+  name field therefore opens the PS4 IME automatically; Touchpad press remains
+  a manual fallback (`[sdl] menu touchpad -> StartTextInput`), and in-world
+  Touchpad/chat triggers are unchanged. `tests/native_ime_trigger_test.py`
+  checks the source wiring and `tests/whats_new_test.cpp` asserts the notes
+  mention Touchpad. Rebuilt `assets/libSDL3.so` (SHA-256
+  `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`),
+  `assets/libglfw322.so` (`ce432688fb307b18b5fa7d0f901ef303b44e98ab71fddd5001552e6470e2ea6a`)
+  and `assets/libglfw340.so` (`b77a9127eb5842676d01e2cc6ee993ad1c4bb9a01ef42ace292c30db1e497d0d`)
+  using existing Orbis recipes and staged them flat. `libSDL3.so` can be
+  updated by direct FTP; `libglfw340.so` is part of the content-verified
+  optional GLFW sets, so the updated 1.13 package must be reinstalled for the
+  launcher to sync it into `/data/tessel/natives-lwjgl/3.3.x/libglfw.so`
+  (direct FTP alone would be replaced by the old package asset on next launch).
 
 Behavior details:
 
@@ -771,16 +775,18 @@ Behavior details:
   menu text fields (Add Server, Create World name) did not open the PS4 IME.
   Legacy Minecraft GLFW clients have no `StartTextInput` call; only in-game
   chat/command keys triggered the shim. The first Touchpad-only fallback was
-  not discoverable (26.1-snapshot-7 log had no menu touchpad trigger), so
-  `sdl3_shim.c` now probes Ctrl+A/C 30 ms after a menu Cross press and
-  auto-opens the IME (`[sdl] menu click probe -> StartTextInput` in `sdl.log`
-  when verbose logging is on) when an EditBox consumes the clipboard path; the
-  probe-captured text becomes prefill directly and the IME opens on controller
-  neutral without the extra capture wait. Touchpad remains a manual fallback;
-  preserving field prefill/confirm/Return behavior. In-world Touchpad stays
-  `Tab`; no layout mapping changes. Rebuilt shared `assets/libSDL3.so` (SHA-256
-  `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`);
-  no other PRX changed.
+  not discoverable (26.1-snapshot-7 log had no menu touchpad trigger).
+  `sdl3_shim.c` probes Ctrl+A/C 30 ms after a menu Cross press
+  (`[sdl] menu click probe -> StartTextInput`), while `glfw_shim.c` detects
+  modern GLFW I-beam cursor requests and opens the IME directly on the I-beam
+  click (`[glfw] I-beam field click -> SDL_StartTextInput`). Touchpad remains
+  a manual fallback; field prefill/confirm/Return behavior is preserved.
+  In-world Touchpad stays `Tab`; no layout mapping changes. Rebuilt
+  `assets/libSDL3.so` (SHA-256
+  `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`),
+  `assets/libglfw322.so` (`ce432688fb307b18b5fa7d0f901ef303b44e98ab71fddd5001552e6470e2ea6a`)
+  and `assets/libglfw340.so` (`b77a9127eb5842676d01e2cc6ee993ad1c4bb9a01ef42ace292c30db1e497d0d`);
+  other PRXs unchanged.
 - **GLFW 3.3.2 freetype**: `GLFW_332_FILES` now includes
   `libfreetype.so` (shared, `verify_content=true`), using the existing staged
   1.12 `assets/libfreetype.so` (SHA-256
@@ -824,13 +830,16 @@ Host verification (run on `round6`):
 Recommended PS4 test order for the 1.13 test package (hardware confirmation):
 
 1. Menu IME on `26.1-snapshot-7`, `1.14 Pre-Release 3` / `1.14.3-pre1` (and
-   other GLFW versions): click Add Server Server Name/Address or Create World
-   name (no Touchpad needed), confirm the PS4 system keyboard opens
-   automatically with R2/Cross, and verify the edited text replaces the field
-   while in-world Touchpad still toggles player list (`Tab`) and D-pad right
-   still opens chat/IME. Check `sdl.log` for `[sdl] menu click probe ->
-   StartTextInput` and a clean IME result. Touchpad with a focused field is an
-   optional fallback (`[sdl] menu touchpad -> StartTextInput`).
+   other GLFW versions): **reinstall the updated 1.13 package** (required to
+   update the content-verified optional `libglfw340.so`/`libglfw322.so` sets),
+   then click Add Server Server Name/Address or Create World name (no Touchpad
+   needed), confirm the PS4 system keyboard opens automatically with R2/Cross,
+   and verify the edited text replaces the field while in-world Touchpad still
+   toggles player list (`Tab`) and D-pad right still opens chat/IME. Check
+   `glfw.log` for `[glfw] I-beam field click -> SDL_StartTextInput`, `sdl.log`
+   for `[sdl] menu click probe -> StartTextInput` (older clients), and a clean
+   IME result. Touchpad with a focused field is an optional fallback
+   (`[sdl] menu touchpad -> StartTextInput`).
 2. `24w03a` or `24w14potato` (LWJGL `3.3.2`): verify `libfreetype.so` is synced
    into `/data/tessel/natives-lwjgl/3.3.2/`, the Experimental warning shows, and
    the game starts/renders text without missing-freetype errors.
@@ -1136,10 +1145,12 @@ UI/update-checker hardware checks (no network/tokens in logs):
     - `assets/liblwjgl_stb333.so` = `d5423fcfb86d4bb25dbb05f3fab7ddcb209fef8da49df123e45b32f2cd860fb1`
     - `assets/libglfw340.so` = `f8d09f667cd13086a64953dbc7bb4d25d52d86a124de7b2e582f298835c14601`
     - `assets/liblwjgl_tinyfd33.so` = `00e53a5fc99c93f260d13c1cdb65342eed0a9ac8c9d5a94c4580ce7fc2d716e2`
-    - **Round 6 (1.13 test package) rebuilt PRX (pending PS4 hardware
-      confirmation):** `assets/libSDL3.so` =
-      `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`
-      (replaces the 1.12 `bec8ff...` file; all other hashes above unchanged)
+    - **Round 6 (1.13 test package) rebuilt PRXs (pending PS4 hardware
+      confirmation):**
+      - `assets/libSDL3.so` = `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97` (replaces 1.12 `bec8ff...`)
+      - `assets/libglfw322.so` = `ce432688fb307b18b5fa7d0f901ef303b44e98ab71fddd5001552e6470e2ea6a` (replaces 1.12 `cabcaf...`)
+      - `assets/libglfw340.so` = `b77a9127eb5842676d01e2cc6ee993ad1c4bb9a01ef42ace292c30db1e497d0d` (replaces 1.12 `f8d09f...`)
+      all other hashes above unchanged.
 
 ## Key technical facts
 

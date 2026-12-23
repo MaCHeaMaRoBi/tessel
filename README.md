@@ -49,9 +49,10 @@ release is **v1.11**.
 (not released; no package hash yet). Round 6 adds the background GitHub release
 update checker, `Confirmed`/`Experimental`/`Not supported yet` version labels
 with the single authoritative `MC_CONFIRMED_VERSIONS` list, the GLFW 3.3.2
-`libfreetype.so` mapping fix, and a menu text-field IME trigger in the rebuilt
-`libSDL3.so`; all other 1.12 staged assets are reused unchanged. See Round 6
-below.
+`libfreetype.so` mapping fix, and built-in menu text-field IME opening (I-beam
+click for 26.x GLFW, clipboard click probe for older GLFW, Touchpad fallback)
+in rebuilt `libSDL3.so`/`libglfw322.so`/`libglfw340.so`; other 1.12 staged
+assets are reused unchanged. See Round 6 below.
 
 ### Round 2 hardening (released in 1.09, hardware-confirmed)
 
@@ -442,11 +443,11 @@ byte-identical to the released package across all 44 files).
 ### Round 6 (1.13 test package on `round6`, pending PS4 hardware confirmation)
 
 Round 6 is the **1.13 test package** on branch `round6` (not released). It is
-covered by `make test` and `make check-version`, rebuilds the shared
-`libSDL3.so` for the menu text-field IME trigger, and is **pending PS4 hardware
-confirmation** (no package hash yet). All other 1.12 staged native PRXs/assets
-and the runtime bundle are reused unchanged. **v1.12** remains the latest
-released/hardware-confirmed package.
+covered by `make test` and `make check-version`, rebuilds `libSDL3.so` plus the
+GLFW shim PRXs (`libglfw322.so`/`libglfw340.so`) for menu text-field IME
+opening, and is **pending PS4 hardware confirmation** (no package hash yet).
+All other 1.12 staged native PRXs/assets and the runtime bundle are reused
+unchanged. **v1.12** remains the latest released/hardware-confirmed package.
 
 - **Background GitHub release update checker**: `src/update_checker.{cpp,h}`
   checks only
@@ -499,17 +500,23 @@ released/hardware-confirmed package.
   No PRX is rebuilt for freetype: the existing 1.12 `assets/libfreetype.so` is
   used and is content-verified by SHA-1 on same-version sync like the other
   small shared PRXs; `natives_set_ready()` requires it in the 3.3.2 set.
-- **Menu IME for legacy GLFW versions**: `native/src/sdl3_shim.c` probes on the
-  menu Cross press (30 ms later) with Ctrl+A/C; if the newly focused EditBox
-  writes its selected text through Minecraft's clipboard path, the captured
-  text is reused directly as IME prefill and the IME opens as soon as Cross is
-  released (no second 300 ms capture wait). Clicking Add Server's address or a
-  Create World name field therefore pops the default PS4 system keyboard
-  without any extra button. Touchpad in menu/cursor mode remains an optional
-  manual fallback; in-world Touchpad stays player list (`Tab`), and the legacy
-  GLFW chat/command `T`/`/` trigger is unchanged. The shared
-  `assets/libSDL3.so` is rebuilt (SHA-256
-  `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`);
+- **Menu IME for GLFW versions**: modern GLFW clients such as
+  `26.1-snapshot-7` request the standard I-beam cursor while hovering an
+  editable `EditBox`; `native/src/glfw_shim.c` now keeps shape-aware
+  `glfwCreateStandardCursor` tokens and, on a Cross click over an I-beam field
+  in cursor mode, calls `SDL_StartTextInput` immediately after Minecraft's
+  synchronous click/focus callback. For older GLFW clients without cursor
+  shape signals, `native/src/sdl3_shim.c` probes on the menu Cross press
+  (30 ms later) with Ctrl+A/C; if the newly focused EditBox writes its selected
+  text through Minecraft's clipboard path, the captured text is reused directly
+  as IME prefill and the IME opens as soon as Cross is released. Clicking Add
+  Server's address or a Create World name field therefore pops the default PS4
+  system keyboard without any extra button. Touchpad in menu/cursor mode
+  remains an optional manual fallback; in-world Touchpad stays player list
+  (`Tab`), and the legacy GLFW chat/command `T`/`/` trigger is unchanged.
+  Rebuilt PRXs: `assets/libSDL3.so` (`d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`),
+  `assets/libglfw322.so` (`ce432688fb307b18b5fa7d0f901ef303b44e98ab71fddd5001552e6470e2ea6a`),
+  `assets/libglfw340.so` (`b77a9127eb5842676d01e2cc6ee993ad1c4bb9a01ef42ace292c30db1e497d0d`);
   `tests/native_ime_trigger_test.py` checks the source wiring.
 - **First-launch performance options fix (hardware testing)**: a new profile
   with no `options.txt` previously skipped `mc_options_apply_perf()`, so the
@@ -870,8 +877,8 @@ staged `assets/` files for the GLFW families (`liblwjgl316*`,
 opengl/stb companions, plus `libglfw340.so` and `liblwjgl_tinyfd33.so`) and the
 rebuilt shared `libopenal.so`; all other existing 1.10/1.11 PRXs remain staged
 byte-identical. Round 6 (1.13 test package) rebuilds only the shared
-`libSDL3.so` for the menu text-field IME trigger and reuses the other staged PRXs
-and runtime bundle unchanged. Minecraft
+`libSDL3.so` plus `libglfw322.so`/`libglfw340.so` for the menu text-field IME
+trigger and reuses the other staged PRXs and runtime bundle unchanged. Minecraft
 game files are never bundled: they are downloaded from Mojang's official servers,
 either from **Versions** or automatically when pressing **Play**/ **Play Offline**
 for a version that is not installed yet. Fabric Loader files are downloaded only
@@ -888,7 +895,8 @@ default-on **Settings → Quiet startup check** (`/data/tessel/update_check.cfg`
 silent offline), `Confirmed`/`Experimental`/`Not supported yet` version labels
 with the single `MC_CONFIRMED_VERSIONS` list and experimental launch warning,
 the GLFW 3.3.2 `libfreetype.so` sync mapping fix, and the rebuilt `libSDL3.so`
-menu text-field IME trigger. `26.1`/`26.2` remain not supported after the audit
+plus `libglfw322.so`/`libglfw340.so` menu text-field IME trigger. `26.1`/`26.2`
+remain not supported after the audit
 (GLFW 3.4.1 IME/preedit ABI + GLFWVulkan wrappers not implemented; `26.1`
 FFM/unsafe risk). Other Round 6 assets reuse the 1.12 staged PRXs and runtime
 bundle unchanged; `make` remains a serial PS4 package build.
