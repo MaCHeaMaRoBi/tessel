@@ -191,6 +191,7 @@ struct UiModel {
     const McVersion *versions;
     int version_count;
     bool versions_loaded;
+    bool show_snapshots;
     const AuthStatus *auth;
     bool install_busy;
     const InstallStatus *install;
@@ -2011,6 +2012,9 @@ private:
                     snprintf(pline, sizeof(pline), "Play launches " MC_VERSION_ID ".");
                 text_fit(pline, ix, PANEL_Y + 640, 20, dim(), 1000);
             }
+            text(m.show_snapshots ? "Square  Hide snapshots"
+                                  : "Square  Show snapshots",
+                 ix, PANEL_Y + 680, 20, c(126, 188, 255));
         } else {
             bool empty = (m.version_count <= 0);
             text(empty ? "No versions loaded" : "Version library", ix, PANEL_Y + 96, 42, text());
@@ -2044,6 +2048,9 @@ private:
                 draw_install_progress_box(m, ix, PANEL_Y + 452, 1000, 142,
                                           "Install in progress");
             }
+            text(m.show_snapshots ? "Square  Hide snapshots"
+                                  : "Square  Show snapshots",
+                 ix, PANEL_Y + 640, 20, c(126, 188, 255));
         }
     }
 

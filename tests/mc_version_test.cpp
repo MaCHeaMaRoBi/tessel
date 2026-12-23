@@ -428,6 +428,15 @@ int main(void) {
         assert(!mc_version_is_confirmed(NULL));
         assert(!mc_version_is_confirmed(""));
 
+        // Versions page hides snapshots by default; Square toggle shows all.
+        assert(!mc_version_visible_for_ui("snapshot", false));
+        assert(mc_version_visible_for_ui("snapshot", true));
+        assert(mc_version_visible_for_ui("release", false));
+        assert(mc_version_visible_for_ui("release", true));
+        assert(mc_version_visible_for_ui("old_alpha", false));
+        assert(mc_version_visible_for_ui(NULL, false));
+        assert(mc_version_visible_for_ui(NULL, true));
+
         assert(strcmp(mc_version_status_label(MC_VERSION_STATUS_CONFIRMED),
                       "Confirmed") == 0);
         assert(strcmp(mc_version_status_label(MC_VERSION_STATUS_EXPERIMENTAL),

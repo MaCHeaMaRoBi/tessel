@@ -34,6 +34,7 @@ static const RawNote kNotes[] = {
     {WHATS_NEW_HEADING, "Versions"},
     {WHATS_NEW_BULLET, "Versions show Confirmed, Experimental or Not supported yet."},
     {WHATS_NEW_BULLET, "Experimental versions show a launch warning."},
+    {WHATS_NEW_BULLET, "Square shows snapshots on the Versions page."},
     {WHATS_NEW_BULLET, "Confirmed list: 26.4.1, 26.3, 1.16.5, 1.13.2,"},
     {WHATS_NEW_BODY, "  1.14.2, 1.20.1, 1.20.4 and 1.21.11."},
     {WHATS_NEW_BULLET, "26.1 and 26.2 remain not supported yet."},

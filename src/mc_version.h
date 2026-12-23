@@ -125,6 +125,9 @@ enum McVersionStatus {
 };
 
 bool mc_version_is_confirmed(const char *id);
+// True when a manifest entry should be visible in the Versions UI for the
+// current Show snapshots preference (default hides snapshot entries only).
+bool mc_version_visible_for_ui(const char *type, bool show_snapshots);
 // Conservative manifest-only family estimate for a Mojang version ID/type.
 // Mirrors the native-family ranges used by version_native_classify() without
 // needing the version JSON; unknown/ambiguous IDs never map to a supported set.

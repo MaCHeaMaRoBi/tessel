@@ -1022,7 +1022,9 @@ version installed from **Versions**; each profile keeps its own game folder
 under `/data/tessel/games/`, except the default 26.4.1 profile which keeps
 `/data/tessel/game`); **Accounts** runs Microsoft device-code sign-in;
 **Versions** downloads and installs verified game files and shows each version's
-`Confirmed`, `Experimental` or `Not supported yet` label (unsupported versions or
+`Confirmed`, `Experimental` or `Not supported yet` label; **Square** toggles
+snapshot entries on/off (hidden by default; snapshots such as `24w03a` are
+Experimental). Unsupported versions or
 missing native sets show a clear message and are not downloaded/launched);
 **Settings → Install Fabric** installs Fabric Loader for the active version and
 selects a `Fabric <version>` profile (user mods go in its `mods/` folder);

@@ -92,7 +92,7 @@ static McVersion g_manifest_versions[MAX_LOADED_VERSIONS]; // full manifest for 
 static int g_version_count = 0;
 static int g_manifest_version_count = 0;
 static bool g_versions_loaded = false;
-static bool g_versions_filtered = false;
+static bool g_show_snapshots = false;
 
 // Background job state. Worker-written result fields are only read by the UI
 // thread after AsyncJob::poll() observes completion (acquire/release).
@@ -142,14 +142,13 @@ static int g_net_rc = -1;
 static bool g_net_active = false;
 
 static void filter_versions_for_ui(void) {
-    if (g_versions_filtered) return;
     int kept = 0;
     for (int i = 0; i < g_manifest_version_count && kept < MAX_LOADED_VERSIONS; i++) {
-        if (strcmp(g_manifest_versions[i].type, "snapshot") != 0)
+        if (mc_version_visible_for_ui(g_manifest_versions[i].type,
+                                      g_show_snapshots))
             g_versions[kept++] = g_manifest_versions[i];
     }
     g_version_count = kept;
-    g_versions_filtered = true;
 }
 
 static int find_manifest_version(const char *id, McVersion *out) {
@@ -532,11 +531,13 @@ struct Input {
     int nav;
     bool cross;
     bool circle;
+    bool square;
 
     // Raw state from the polling thread.
     int raw_nav;
     bool raw_cross;
     bool raw_circle;
+    bool raw_square;
 
     // Queued events drained by the UI loop so fast taps are not lost if a
     // frame takes longer than the gap between press and release.
@@ -557,16 +558,16 @@ struct Input {
         stickDir = 0;
         stickNextMs = 0;
         nav = 0;
-        cross = circle = false;
+        cross = circle = square = false;
         raw_nav = 0;
-        raw_cross = raw_circle = false;
+        raw_cross = raw_circle = raw_square = false;
         qh = qn = 0;
         stop_flag.store(false);
     }
 
     void poll_once() {
         raw_nav = 0;
-        raw_cross = raw_circle = false;
+        raw_cross = raw_circle = raw_square = false;
         if (fd < 0) {
             stick_y.store(128);
             prev = 0;
@@ -614,12 +615,13 @@ struct Input {
 
         raw_cross = (pressed & ORBIS_PAD_BUTTON_CROSS) != 0;
         raw_circle = (pressed & ORBIS_PAD_BUTTON_CIRCLE) != 0;
+        raw_square = (pressed & ORBIS_PAD_BUTTON_SQUARE) != 0;
     }
 
     void run() {
         while (!stop_flag.load(std::memory_order_relaxed)) {
             poll_once();
-            if (raw_nav != 0 || raw_cross || raw_circle) {
+            if (raw_nav != 0 || raw_cross || raw_circle || raw_square) {
                 std::lock_guard<std::mutex> lk(qlock);
                 if (raw_nav != 0 && qn < QN) {
                     q[(qh + qn) % QN] = raw_nav;
@@ -631,6 +633,10 @@ struct Input {
                 }
                 if (raw_circle && qn < QN) {
                     q[(qh + qn) % QN] = 3;
+                    qn++;
+                }
+                if (raw_square && qn < QN) {
+                    q[(qh + qn) % QN] = 4;
                     qn++;
                 }
             }
@@ -651,7 +657,7 @@ struct Input {
 
     void poll() {
         nav = 0;
-        cross = circle = false;
+        cross = circle = square = false;
         std::lock_guard<std::mutex> lk(qlock);
         while (qn > 0) {
             int e = q[qh];
@@ -660,6 +666,7 @@ struct Input {
             if (e == -1 || e == 1) nav += e;
             else if (e == 2) cross = true;
             else if (e == 3) circle = true;
+            else if (e == 4) square = true;
         }
 
         // Left stick is sampled once per UI frame (not queued by the polling
@@ -710,6 +717,7 @@ static uint32_t input_stop_for_ime(Input *in) {
                 break;
             }
             uint32_t mask = ORBIS_PAD_BUTTON_CROSS | ORBIS_PAD_BUTTON_CIRCLE |
+                            ORBIS_PAD_BUTTON_SQUARE |
                             ORBIS_PAD_BUTTON_UP | ORBIS_PAD_BUTTON_DOWN;
             if ((pd.buttons & mask) == 0) break;
             sceKernelUsleep(10000);
@@ -722,7 +730,7 @@ static void input_restart_after_dialog(Input *in, uint32_t prev_buttons) {
     in->prev = prev_buttons;
     in->qh = in->qn = 0;
     in->nav = 0;
-    in->cross = in->circle = false;
+    in->cross = in->circle = in->square = false;
     in->stickDir = 0;
     in->stickNextMs = 0;
     in->stick_y.store(128);
@@ -1469,7 +1477,6 @@ static void poll_manifest(char *status, size_t status_sz) {
     for (int i = 0; i < n; i++) g_versions[i] = g_manifest_versions[i];
     g_version_count = n;
     g_versions_loaded = true;
-    g_versions_filtered = false;
     filter_versions_for_ui();
     if (g_pending_manifest_play) {
         char vid[64];
@@ -1489,8 +1496,8 @@ static void poll_manifest(char *status, size_t status_sz) {
         snprintf(status, status_sz, "Downloading client.jar for %s...", vid);
         return;
     }
-    snprintf(status, status_sz, "Loaded %d versions (snapshots hidden)",
-             g_version_count);
+    snprintf(status, status_sz, "Loaded %d versions (snapshots %s)",
+             g_version_count, g_show_snapshots ? "shown" : "hidden");
 }
 
 static bool start_client_download(const McVersion *v, bool auto_launch, bool offline) {
@@ -2170,6 +2177,16 @@ int main(void) {
             }
         } else {
         in.poll();
+        if (page == P_VERSIONS && in.square) {
+            g_show_snapshots = !g_show_snapshots;
+            filter_versions_for_ui();
+            sel = 0;
+            snprintf(status, sizeof(status), "Versions: snapshots %s (%d shown)",
+                     g_show_snapshots ? "shown" : "hidden", g_version_count);
+            logf("versions: show_snapshots=%d count=%d",
+                 g_show_snapshots ? 1 : 0, g_version_count);
+            goto drawn;
+        }
 
         if (g_world_job_active) {
             if (in.circle &&
@@ -2787,8 +2804,10 @@ int main(void) {
                     }
                     if (g_versions_loaded) {
                         filter_versions_for_ui();
-                        snprintf(status, sizeof(status), "Loaded %d versions (snapshots hidden)",
-                                 g_version_count);
+                        snprintf(status, sizeof(status),
+                                 "Loaded %d versions (snapshots %s)",
+                                 g_version_count,
+                                 g_show_snapshots ? "shown" : "hidden");
                     }
                     page = P_VERSIONS;
                     sel = 0;
@@ -3005,6 +3024,7 @@ drawn:
         model.versions = g_versions;
         model.version_count = g_version_count;
         model.versions_loaded = g_versions_loaded;
+        model.show_snapshots = g_show_snapshots;
         model.auth = &auth_view;
         model.install_busy = install_busy();
         model.install = &install_view;

@@ -444,6 +444,11 @@ bool mc_version_is_confirmed(const char *id) {
     return false;
 }
 
+bool mc_version_visible_for_ui(const char *type, bool show_snapshots) {
+    if (show_snapshots) return true;
+    return !type || strcmp(type, "snapshot") != 0;
+}
+
 static char mc_ascii_lower(char c) {
     return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
 }

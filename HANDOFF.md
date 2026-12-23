@@ -715,6 +715,12 @@ Behavior details:
   are silent in the UI. Manual checks show checking/available/up-to-date/failed/
   cancelled and the release URL in the Settings page. The checker is stopped in
   `stop_all_background_jobs()` before launch/teardown.
+- **Snapshots in Versions**: `Versions` hides snapshot entries by default
+  (`filter_versions_for_ui` uses `mc_version_visible_for_ui`); **Square** on the
+  Versions page toggles Show/Hide snapshots so experimental snapshots such as
+  `24w03a`/`24w14potato` can be selected, labeled Experimental with the launch
+  warning. Input queue tracks Square release/press edges (no behavior change
+  elsewhere).
 - **Version status**: only the eight `MC_CONFIRMED_VERSIONS` IDs are
   `Confirmed`; other IDs mapping to a supported native family are `Experimental`
   with the warning `Experimental: Minecraft <id> is not hardware-confirmed on
@@ -780,7 +786,8 @@ Recommended PS4 test order for the 1.13 test package (hardware confirmation):
 UI/update-checker hardware checks (no network/tokens in logs):
 
 - Versions page: labels under each entry match the 8-ID confirmed list and
-  Experimental/Not supported classifications; version detail status line.
+  Experimental/Not supported classifications; version detail status line; Square
+  toggles snapshots so `24w03a`/`24w14potato` etc. are reachable.
 - Profile detail/Play panel/loading screen/log: one-line
   `Experimental: Minecraft <id> is not hardware-confirmed on PS4.` warning for
   Experimental versions only; confirmed versions have no warning.
@@ -994,7 +1001,7 @@ UI/update-checker hardware checks (no network/tokens in logs):
   `~/ps4/src/lwjgl3`; OpenOrbis kit link script:
   `~/ps4/src/opk/cmake/orbis-tls.ld`.
 - Local analysis extracts are in `.local/opencode` (gitignored); scratch work is
-  in `/tmp/opencode`.
+  in `.work` (gitignored; use this instead of `/tmp`).
 - PS4 FTP: `<PS4_IP>:2121`, anonymous. Root is `/`; package dir
   `/data/pkg/IV0000-TESS00001_00-TESSEL0000000000.pkg`; runtime data
   `/data/tessel/`. Use `curl --ftp-create-dirs -T file ftp://...`. Do not change
@@ -1079,13 +1086,13 @@ UI/update-checker hardware checks (no network/tokens in logs):
   `clang --target=x86_64-pc-freebsd12-elf --sysroot=$TC -fPIC -funwind-tables -O2`
   and include dirs `~/ps4/build-tessel/sdl/inc`, `~/ps4/src/mesa-ps4/include`,
   repo `orbis-compat/include`, `-isystem $TC/include`; `sdl_stubs.c` uses the same
-  flags (-O0 matching existing object). Link script `/tmp/opencode/link_sdl.sh`
+  flags (-O0 matching existing object). Link script `.work/link_sdl.sh`
   (also copied logic in `native/README.md`) combines shim/stubs, `orbis_tls.o.new`,
   `orbis_contract.o`, compat `crtlib.o`, Mesa archives, `--whole-archive
   libvulkan_radeon.a`, and libs `-lc -lc++ -lc++abi -lkernel -lSceNet
   -lSceGnmDriver -lSceVideoOut -lScePad -lSceUserService -lSceImeDialog -lSceIme
   -lSceCommonDialog -lSceSysmodule -lSceSystemService`.
-- `libvulkan` build: `/tmp/opencode/vkbuild/link_vulkan.sh` links
+- `libvulkan` build: `.work/vkbuild/link_vulkan.sh` links
   `vkbuild/vulkan_shim.o`, `orbis_tls.o.new`, `orbis_contract.o`, `crtlib.o`, Mesa
   addrlib/amd_common/zlib/orbis-compat + `--whole-archive libvulkan_radeon.a`
   + Sce libs. `vulkan_shim.c` provides loader-style
@@ -1296,12 +1303,12 @@ UI/update-checker hardware checks (no network/tokens in logs):
   skips without the Orbis toolchain)
 - Console FTP: `curl --ftp-create-dirs -T file ftp://<PS4_IP>:2121/data/.../`
 - Rebuild libSDL3: compile shim to `~/ps4/build-tessel/sdl/sdl3_shim.o.new`,
-  run `bash /tmp/opencode/link_sdl.sh`, upload
+  run `bash .work/link_sdl.sh`, upload
   `~/ps4/build-tessel/sdl/libSDL3.new.prx` to `/data/tessel/natives/libSDL3.so`.
 - Rebuild libvulkan: `ninja -C ~/ps4/src/mesa-ps4/build-orbis
   src/amd/vulkan/libvulkan_radeon.a`, compile `vulkan_shim.c` to
-  `/tmp/opencode/vkbuild/vulkan_shim.o`, run
-  `bash /tmp/opencode/vkbuild/link_vulkan.sh`, upload `libvulkan.prx` to
+  `.work/vkbuild/vulkan_shim.o`, run
+  `bash .work/vkbuild/link_vulkan.sh`, upload `libvulkan.prx` to
   `/data/tessel/natives/libvulkan.so.1`.
 
 ## Next steps

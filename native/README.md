@@ -85,7 +85,7 @@ existing object) with clang for the Orbis target and include dirs:
 - `<repo>/orbis-compat/include` (orbis_log.h etc.)
 - `-isystem $TC/include`
 
-The link (see host `/tmp/opencode/link_sdl.sh`; recreate if missing) combines:
+The link (see host `.work/link_sdl.sh`; recreate if missing) combines:
 
 - `sdl/sdl3_shim.o.new`, `sdl/sdl_stubs.o`, `core/orbis_tls.o.new`,
   `core/orbis_contract.o`, `$ORBISCOMPAT/build/crt/crtlib.o`
@@ -110,7 +110,7 @@ Link `vulkan_shim.o` + `orbis_tls.o.new` + `orbis_contract.o` + compat
 -lc++abi -lkernel -lSceNet -lSceGnmDriver -lSceVideoOut -lScePad
 -lSceUserService`), patch TLS relocs and `create-fself`. Upload
 `libvulkan.prx` to `/data/tessel/natives/libvulkan.so.1`. See host
-`/tmp/opencode/vkbuild/link_vulkan.sh` for the current recipe.
+`.work/vkbuild/link_vulkan.sh` for the current recipe.
 
 ### Other PRXs
 
