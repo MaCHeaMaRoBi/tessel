@@ -134,6 +134,13 @@ def main() -> int:
     assert "SDL_SCANCODE_SLASH" in chat_region
     assert "SDL_StartTextInput" in chat_region
     assert "action == GLFW_PRESS" in chat_region
+    # Modern GLFW clients (26.x) expose hovered EditBoxes via the standard
+    # I-beam cursor; clicking one must open the IME directly in glfw_shim.
+    assert "GLFW_IBEAM_CURSOR" in glfw
+    assert "is_ibeam_cursor" in glfw
+    assert "I-beam field click -> SDL_StartTextInput" in glfw_src
+    assert "w->ibeam" in glfw
+    assert "SDL_StartTextInput(w->sdl)" in glfw
 
     print("native_ime_trigger_test OK")
     return 0

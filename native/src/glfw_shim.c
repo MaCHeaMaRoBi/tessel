@@ -421,6 +421,7 @@ typedef struct GWindow {
     char title[256];
 #endif
     int cursor_mode;
+    int ibeam;
     double cursor_x, cursor_y;
     int cursor_entered;
     void *user_ptr;
@@ -450,6 +451,13 @@ static GWindow *g_main_window;
 static bool g_initialized;
 static SDL_Cursor *g_sdl_cursor;
 static GLFWcursor *g_cursor_token = (GLFWcursor *)(intptr_t)1;
+#define GLFW_STD_CURSOR_BASE 0x10000
+static GLFWcursor *std_cursor_token(int shape) {
+    return (GLFWcursor *)(intptr_t)(GLFW_STD_CURSOR_BASE + (shape & 0xffff));
+}
+static bool is_ibeam_cursor(GLFWcursor *cursor) {
+    return (intptr_t)cursor == (intptr_t)(GLFW_STD_CURSOR_BASE + GLFW_IBEAM_CURSOR);
+}
 static GLFWmonitor *g_monitor_token = (GLFWmonitor *)(intptr_t)1;
 static char g_clipboard[4096];
 static uint64_t g_time_offset_ns;
@@ -1176,6 +1184,17 @@ static void handle_event(const SDL_Event *ev) {
                      button_log, btn, action, w->mouse_cb != NULL);
             int mods = mods_from_sdl(sdl.SDL_GetModState ? sdl.SDL_GetModState() : 0);
             if (w->mouse_cb) w->mouse_cb((GLFWwindow *)w, btn, action, mods);
+            /* Modern GLFW Minecraft (e.g. 26.1) requests the standard I-beam
+             * cursor while hovering an editable EditBox (glfwSetCursor).  The
+             * click has just focused the field synchronously; open the PS4 IME
+             * immediately without waiting for the generic click probe or
+             * Touchpad. */
+            if (action == GLFW_PRESS && btn == GLFW_MOUSE_BUTTON_LEFT &&
+                w->cursor_mode != GLFW_CURSOR_DISABLED && w->ibeam &&
+                sdl.SDL_StartTextInput) {
+                flog("[glfw] I-beam field click -> SDL_StartTextInput\n");
+                sdl.SDL_StartTextInput(w->sdl);
+            }
             break;
         }
         case SDL_EVENT_MOUSE_WHEEL: {
@@ -1309,13 +1328,16 @@ GLFWcursor *glfwCreateCursor(const GLFWimage *image, int xhot, int yhot) {
     return g_cursor_token;
 }
 GLFWcursor *glfwCreateStandardCursor(int shape) {
-    (void)shape;
-    return g_cursor_token;
+    flog("[glfw] CreateStandardCursor shape=0x%x\n", (unsigned)shape);
+    return std_cursor_token(shape);
 }
 void glfwDestroyCursor(GLFWcursor *cursor) { (void)cursor; }
 void glfwSetCursor(GLFWwindow *window, GLFWcursor *cursor) {
     GWindow *w = as_gw(window);
-    if (!w || !sdl.SDL_SetCursor) return;
+    if (!w) return;
+    w->ibeam = is_ibeam_cursor(cursor) ? 1 : 0;
+    flog("[glfw] SetCursor ibeam=%d\n", w->ibeam);
+    if (!sdl.SDL_SetCursor) return;
     if (cursor) {
         if (!g_sdl_cursor && sdl.SDL_CreateSystemCursor)
             g_sdl_cursor = sdl.SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
