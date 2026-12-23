@@ -95,6 +95,7 @@ int main(void) {
     bool saw_freetype_fix = false;
     bool saw_test_package = false;
     bool saw_snapshots = false;
+    bool saw_menu_ime = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -111,6 +112,7 @@ int main(void) {
         if (strstr(ln.text, "libfreetype.so")) saw_freetype_fix = true;
         if (strstr(ln.text, "test package")) saw_test_package = true;
         if (strstr(ln.text, "snapshots")) saw_snapshots = true;
+        if (strstr(ln.text, "Touchpad")) saw_menu_ime = true;
     }
     assert(saw_version);
     assert(saw_update_check);
@@ -119,6 +121,7 @@ int main(void) {
     assert(saw_freetype_fix);
     assert(saw_test_package);
     assert(saw_snapshots);
+    assert(saw_menu_ime);
     WhatsNewView v2;
     whats_new_build_view(NULL, &v2);
     assert(v2.line_count > 0);

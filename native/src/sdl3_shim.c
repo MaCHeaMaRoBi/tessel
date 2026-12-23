@@ -1667,6 +1667,18 @@ static void pump_pad(void) {
         if (options != p_options) { p_options = options; set_key(SDL_SCANCODE_ESCAPE, options); }
         if (off_btn != p_square) { p_square = off_btn; set_key(SDL_SCANCODE_F, off_btn); }
         if (inv_btn != p_triangle) { p_triangle = inv_btn; set_key(SDL_SCANCODE_E, inv_btn); }
+        /* Menu text fields have no GLFW/SDL text-input-start signal on legacy
+         * GLFW clients.  Touchpad is unbound in menus, so use its press to
+         * open the PS4 system IME for the focused field (already pre-filled
+         * via the Ctrl+A/C capture in SDL_StartTextInput).  In-world gameplay
+         * keeps Touchpad = Tab below. */
+        if (touch != p_touch) {
+            p_touch = touch;
+            if (touch && !g_ime_running && !g_ime_pending) {
+                slog("[sdl] menu touchpad -> StartTextInput\n");
+                SDL_StartTextInput(NULL);
+            }
+        }
         if (up != p_up) p_up = up;
         if (down != p_down) p_down = down;
         if (left != p_left) p_left = left;

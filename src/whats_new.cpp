@@ -44,6 +44,7 @@ static const RawNote kNotes[] = {
     {WHATS_NEW_BULLET, "GLFW 3.3.2 profiles now include libfreetype.so."},
     {WHATS_NEW_BULLET, "New profiles get console-friendly options on first launch."},
     {WHATS_NEW_BULLET, "Default profile memory is now 1024 MB (was 768 MB)."},
+    {WHATS_NEW_BULLET, "Menu text fields open the PS4 keyboard with Touchpad."},
     {WHATS_NEW_BULLET, "Fixes missing freetype on 24w03a through 24w14potato."},
     {WHATS_NEW_BLANK, ""},
 
