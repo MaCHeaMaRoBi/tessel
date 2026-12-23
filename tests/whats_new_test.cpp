@@ -97,6 +97,7 @@ int main(void) {
     bool saw_snapshots = false;
     bool saw_menu_ime = false;
     bool saw_crash_prefill = false;
+    bool saw_new_confirmed = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -115,6 +116,7 @@ int main(void) {
         if (strstr(ln.text, "snapshots")) saw_snapshots = true;
         if (strstr(ln.text, "Touchpad")) saw_menu_ime = true;
         if (strstr(ln.text, "prefills a redacted")) saw_crash_prefill = true;
+        if (strstr(ln.text, "Newly confirmed")) saw_new_confirmed = true;
     }
     assert(saw_version);
     assert(saw_update_check);
@@ -125,6 +127,7 @@ int main(void) {
     assert(saw_snapshots);
     assert(saw_menu_ime);
     assert(saw_crash_prefill);
+    assert(saw_new_confirmed);
     WhatsNewView v2;
     whats_new_build_view(NULL, &v2);
     assert(v2.line_count > 0);

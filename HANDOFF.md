@@ -749,17 +749,27 @@ Behavior details:
   `stop_all_background_jobs()` before launch/teardown.
 - **Snapshots in Versions**: `Versions` hides snapshot entries by default
   (`filter_versions_for_ui` uses `mc_version_visible_for_ui`); **Square** on the
-  Versions page toggles Show/Hide snapshots so experimental snapshots such as
-  `24w03a`/`24w14potato` can be selected, labeled Experimental with the launch
-  warning. Input queue tracks Square release/press edges (no behavior change
-  elsewhere).
-- **Version status**: only the eight `MC_CONFIRMED_VERSIONS` IDs are
-  `Confirmed`; other IDs mapping to a supported native family are `Experimental`
-  with the warning `Experimental: Minecraft <id> is not hardware-confirmed on
-  PS4.`; unsupported/unknown families are `Not supported yet`. Manifest-only
+  Versions page toggles Show/Hide snapshots so snapshot entries such as
+  `24w03a`/`24w14potato` can be selected, labeled Confirmed/Experimental as
+  applicable with the launch warning for Experimental versions. Input queue
+  tracks Square release/press edges (no behavior change elsewhere).
+- **Version status**: `MC_CONFIRMED_VERSIONS` now has 15 hardware-confirmed IDs
+  (`26.4.1`, `26.3`, `1.16.5`, `1.13.2`, `1.14.2`, `1.20.1`, `1.20.4`,
+  `1.21.11`, `24w03a`, `1.20.5`, `1.18.2`, `1.19.4`, `1.14 Pre-Release 3`,
+  `1.14.3-pre1`, `26.1-snapshot-7`); only those IDs are `Confirmed`. Other IDs
+  mapping to a supported native family are `Experimental` with the warning
+  `Experimental: Minecraft <id> is not hardware-confirmed on PS4.`;
+  unsupported/unknown families are `Not supported yet`. Manifest-only
   estimation is conservative; cached version JSON classification remains
   authoritative on launch/install. Labels are informational and do not change
   native-set selection or existing refusal behavior.
+- **Same-version native content verification**: `src/natives_sync.cpp` now
+  verifies every mapped native file by size + SHA-1 on a same-version sync too
+  (required modern/legacy sets and optional GLFW sets), instead of trusting the
+  version stamp. Reinstalling the same-version 1.13 package therefore refreshes
+  stale installed copies such as `/data/tessel/natives-lwjgl/3.2.2/libglfw.so`,
+  and `tests/natives_sync_test.cpp` covers same-size content mismatches for
+  modern, legacy 3.2.2 (including `libglfw.so`), and optional sets.
 - **Fresh-profile options fix (1.18.2 hardware testing)**: missing
   `options.txt` previously made `mc_options_apply_perf()` return without
   creating the file, so the first launch used Minecraft defaults (12/12 chunks,
@@ -834,7 +844,9 @@ Host verification (run on `round6`):
   `tests/http_policy_test.cpp` (dedicated update allowlist/release URL),
   `tests/mc_version_test.cpp` + `tests/version_sweep_test.cpp` (confirmed list,
   status labels, manifest estimates, experimental warnings),
-  `tests/natives_sync_test.cpp` (3.3.2 freetype mapping), `tests/whats_new_test.cpp`
+  `tests/natives_sync_test.cpp` (same-version content verification for modern,
+  legacy 3.2.2 `libglfw.so`, optional sets and 3.3.2 freetype mapping),
+  `tests/whats_new_test.cpp`
   (Round 6 test-package notes), `tests/crash_report_test.cpp`
   (`test_issue_url`: bounded prefilled redacted GitHub issue URL),
   `tests/native_ime_trigger_test.py` (menu click/Touchpad IME trigger and
@@ -880,7 +892,7 @@ Recommended PS4 test order for the 1.13 test package (hardware confirmation):
 
 UI/update-checker hardware checks (no network/tokens in logs):
 
-- Versions page: labels under each entry match the 8-ID confirmed list and
+- Versions page: labels under each entry match the 15-ID confirmed list and
   Experimental/Not supported classifications; version detail status line; Square
   toggles snapshots so `24w03a`/`24w14potato` etc. are reachable.
 - Profile detail/Play panel/loading screen/log: one-line
@@ -1019,14 +1031,14 @@ UI/update-checker hardware checks (no network/tokens in logs):
   and `make test` + `make check-version` pass locally. Adds the background
   GitHub release update checker + `update_check.cfg`, version
   Confirmed/Experimental/Not supported labels with experimental launch warnings
-  (single `MC_CONFIRMED_VERSIONS` list), the GLFW 3.3.2 `libfreetype.so`
-  mapping fix, and the rebuilt `libSDL3.so` menu text-field IME trigger. Other
-  1.12 staged assets/hashes unchanged. Pending PS4 hardware confirmation (no
-  package hash yet); recommended tests in
-  Round 6 above. `26.1`/`26.2` stay Not supported yet after the GLFW 3.4.1
-  audit; `26.3` snapshots with unstaged `lwjgl-tinyfd`/`lwjgl-spng` stay a
-  known Experimental caveat. Never claim hardware success until the user
-  confirms on PS4.
+  (single 15-ID `MC_CONFIRMED_VERSIONS` list), the GLFW 3.3.2 `libfreetype.so`
+  mapping fix, same-version native content verification for all sets, and the
+  rebuilt `libSDL3.so` menu text-field IME trigger. Other 1.12 staged
+  assets/hashes unchanged. Latest retest package pending PS4 hardware
+  confirmation; see Round 6/NEXT STEPS above. `26.1`/`26.2` stay Not supported
+  yet after the GLFW 3.4.1 audit; `26.3` snapshots with unstaged
+  `lwjgl-tinyfd`/`lwjgl-spng` stay a known Experimental caveat. Never claim
+  hardware success until the user confirms on PS4.
 - **1.12 release (hardware-confirmed; historical)**: version 1.12 is bumped
   consistently in the Makefile/tests/docs and `make test` + `make check-version`
   pass on `main`. Includes What's new + `/data/tessel/whats_new.cfg`, profile
@@ -1425,20 +1437,20 @@ UI/update-checker hardware checks (no network/tokens in logs):
    confirmation (host-tested with `make test`/`make check-version`; rebuilt
    shared `libSDL3.so` for the menu text-field IME trigger staged in `assets/`,
    with direct PRX FTP hotfix possible; no release package hash yet). The
-   prefilled crash-report issue change is also in the latest local candidate
-   build (`IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256
-   `54bb5ad5ced78bf03c3b966e87eb85938bc5f4f7e53fbf2aa0ef806a0f664716`,
-   `.work/round6_1.13_ali_candidate.pkg`) and has been uploaded to the console's
-   `/data/pkg/` with FTP readback SHA-256 verified; install it on PS4 via
-   **Package Installer** (required to update the bundled GLFW shims) before
-   testing. The previous uploaded test package remains preserved at
-   `.work/round6_1.13_tested.pkg` (SHA-256
-   `8746168665e7d40b27654c0c9f7bfde3769397fd586172f5f5b9832540e0f3a3`). Run
-   the Round 6 PS4 checks above
-   (menu text-field IME on 1.14 Pre-Release 3/1.14.3-pre1,
-   fresh-profile options/1024 MB RAM on 1.18.2/1.19.4, `24w03a`/`24w14potato`
-   freetype sync, version labels/warnings, update checker + `update_check.cfg`,
-   `26.1`/`26.2` refusal, `26.3` snapshot module-gap caveat), then compare the
+   prefilled crash-report issue change and same-version native content
+   verification are in the latest uploaded retest package
+   (`IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256
+   `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`,
+   `.work/round6_1.13_uploaded.pkg`) with FTP readback SHA-256 verified.
+   Reinstall it on PS4 via **Package Installer**, confirm the new confirmed
+   versions show as Confirmed and that every file in `/data/tessel/natives*/`
+   matches `assets/` (including `/data/tessel/natives-lwjgl/3.2.2/libglfw.so`
+   now matching `assets/libglfw322.so`). The previously uploaded package is
+   preserved at `.work/round6_1.13_ali_candidate.pkg` (SHA-256
+   `54bb5ad5ced78bf03c3b966e87eb85938bc5f4f7e53fbf2aa0ef806a0f664716`), and
+   `.work/round6_1.13_tested.pkg` remains the earlier test build (SHA-256
+   `8746168665e7d40b27654c0c9f7bfde3769397fd586172f5f5b9832540e0f3a3`).
+   Stop and wait for user retest before merge/push/release; then compare the
    exact tested package with a fresh build and mark 1.13 released/hardware-
    confirmed once the user approves on PS4.
 2. v1.12 is released and hardware-confirmed on PS4 at launcher/package version

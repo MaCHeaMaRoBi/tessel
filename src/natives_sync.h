@@ -5,7 +5,11 @@
 
 // Copies the native PRX bundle shipped in the package from src_dir
 // (/app0/assets) into dst_dir (/data/tessel/natives) when the
-// version stamp differs or any destination file is missing.
+// version stamp differs, any destination file is missing, or any mapped
+// destination's size/content differs from the bundled source. Content is
+// verified for every active set on same-version sync too, so a same-version
+// reinstall replaces stale PRXs in required (modern/legacy) and optional GLFW
+// sets alike.
 // Modern SDL and legacy 3.2.2 sets are always required. Experimental GLFW
 // family sets are additive: they are synced only when all of their unique
 // base assets exist in src_dir; a missing optional set is skipped without

@@ -144,30 +144,37 @@ int main(void) {
     assert(strcmp(missing, "liblwjgl.so") == 0);
     assert(!natives_set_ready(dst, MC_NATIVE_UNSUPPORTED_GLFW, missing, sizeof(missing)));
 
-    // Same version and all files present: skip without overwriting.
-    snprintf(p, sizeof(p), "%s/libSDL3.so", dst);
-    write_file(p, "changed");
+    // Same version and all files present with matching content: skip.
     assert(natives_sync_bundle(src, dst, "1.05", err, sizeof(err)) == 0);
-    assert(file_is(p, "changed"));
 
-    // Missing modern file recopies modern only; a local legacy edit stays.
-    snprintf(p, sizeof(p), "%s-lwjgl/3.2.2/liblwjgl.so", dst);
-    write_file(p, "legacy-local");
+    // Same-version content mismatch in a required modern PRX is repaired.
     snprintf(p, sizeof(p), "%s/libSDL3.so", dst);
-    remove(p);
+    write_file(p, "libSDL3.sX"); // same size, different content
     assert(natives_sync_bundle(src, dst, "1.05", err, sizeof(err)) == 1);
     assert(file_is(p, "libSDL3.so"));
-    snprintf(p, sizeof(p), "%s-lwjgl/3.2.2/liblwjgl.so", dst);
-    assert(file_is(p, "legacy-local"));
-    // Missing legacy file recopies legacy only; a local modern edit stays.
+    assert(natives_sync_bundle(src, dst, "1.05", err, sizeof(err)) == 0);
+
+    // Same-version content mismatch in the required legacy 3.2.2 GLFW shim is
+    // also repaired, not skipped by the version stamp.
+    char legacy_glfw[520];
+    snprintf(legacy_glfw, sizeof(legacy_glfw), "%s-lwjgl/3.2.2/libglfw.so", dst);
+    write_file(legacy_glfw, "libglfw322.sX"); // same size, different content
+    assert(natives_sync_bundle(src, dst, "1.05", err, sizeof(err)) == 1);
+    assert(file_is(legacy_glfw, "libglfw322.so"));
+    assert(natives_sync_bundle(src, dst, "1.05", err, sizeof(err)) == 0);
+
+    // Missing modern and legacy files are repaired on the same version while
+    // matching sets are left untouched.
     snprintf(p, sizeof(p), "%s/libSDL3.so", dst);
-    write_file(p, "modern-local");
+    remove(p);
     snprintf(p, sizeof(p), "%s-lwjgl/3.2.2/libGL.so.1", dst);
     remove(p);
     assert(natives_sync_bundle(src, dst, "1.05", err, sizeof(err)) == 1);
-    assert(file_is(p, "libGL.so.1"));
     snprintf(p, sizeof(p), "%s/libSDL3.so", dst);
-    assert(file_is(p, "modern-local"));
+    assert(file_is(p, "libSDL3.so"));
+    snprintf(p, sizeof(p), "%s-lwjgl/3.2.2/libGL.so.1", dst);
+    assert(file_is(p, "libGL.so.1"));
+    assert(natives_sync_bundle(src, dst, "1.05", err, sizeof(err)) == 0);
 
     // Missing optional files/directories are preserved when no new assets are
     // staged; user-supplied files in an optional family directory stay intact.
@@ -289,41 +296,49 @@ int main(void) {
     assert(file_is(legacy_openal, "libopenal.so"));
     assert(file_is(glfw_openal, "libopenal.so"));
     assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
-    // Large modern/legacy PRXs are still stamp-skipped on the same version.
+    // Large required modern and legacy PRXs are also content-verified on the
+    // same version, so stale copies are replaced rather than stamp-skipped.
     snprintf(p, sizeof(p), "%s/libSDL3.so", fdst);
-    write_file(p, "modern-large-local");
+    write_file(p, "libSDL3.sX"); // same size, different content
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
+    assert(file_is(p, "libSDL3.so"));
+    snprintf(p, sizeof(p), "%s-lwjgl/3.2.2/liblwjgl.so", fdst);
+    write_file(p, "liblwjgl322.sX"); // same size, different content
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
+    assert(file_is(p, "liblwjgl322.so"));
     assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
-    assert(file_is(p, "modern-large-local"));
-    write_file(p, "libSDL3.so");
-    // Deleting an optional mapped file triggers repair of that set only; local
-    // edits to modern and legacy 3.2.2 files are never touched.
+
+    // Extra user files inside a family directory are preserved while mapped
+    // optional files are repaired.
+    snprintf(p, sizeof(p), "%s-lwjgl/3.3.3/user-extra.txt", fdst);
+    write_file(p, "keep-gfx");
+    char keep_extra[520];
+    snprintf(keep_extra, sizeof(keep_extra), "%s", p);
+    snprintf(p, sizeof(p), "%s-lwjgl/3.3.3/libfreetype.so", fdst);
+    remove(p);
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
+    assert(file_is(p, "libfreetype.so"));
+    assert(file_is(keep_extra, "keep-gfx"));
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
+
+    // Missing legacy file and stale modern file are both repaired.
     char modern_edit[520], legacy_edit[520];
     snprintf(modern_edit, sizeof(modern_edit), "%s/libSDL3.so", fdst);
     write_file(modern_edit, "modern-local");
     snprintf(legacy_edit, sizeof(legacy_edit), "%s-lwjgl/3.2.2/liblwjgl.so", fdst);
     write_file(legacy_edit, "legacy-local");
-    snprintf(p, sizeof(p), "%s-lwjgl/3.3.3/libfreetype.so", fdst);
-    remove(p);
-    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
-    assert(file_is(p, "libfreetype.so"));
-    assert(file_is(modern_edit, "modern-local"));
-    assert(file_is(legacy_edit, "legacy-local"));
-    // Extra user files inside a family directory are preserved.
-    snprintf(p, sizeof(p), "%s-lwjgl/3.3.3/user-extra.txt", fdst);
-    write_file(p, "keep-gfx");
-    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
-    // Missing legacy file repairs legacy only; modern edit still untouched.
     snprintf(p, sizeof(p), "%s-lwjgl/3.2.2/libGL.so.1", fdst);
     remove(p);
     assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
     assert(file_is(p, "libGL.so.1"));
-    assert(file_is(modern_edit, "modern-local"));
+    assert(file_is(modern_edit, "libSDL3.so"));
+    assert(file_is(legacy_edit, "liblwjgl322.so"));
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
     // New package version recopies active sets (existing behavior).
     assert(natives_sync_bundle(fsrc, fdst, "1.01", err, sizeof(err)) == 1);
     assert(file_is(modern_edit, "libSDL3.so"));
     assert(file_is(legacy_edit, "liblwjgl322.so"));
-    snprintf(p, sizeof(p), "%s-lwjgl/3.3.3/user-extra.txt", fdst);
-    assert(file_is(p, "keep-gfx"));
+    assert(file_is(keep_extra, "keep-gfx"));
 
     // Invalid inputs and overlong paths fail cleanly.
     char e2[192] = "";

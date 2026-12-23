@@ -142,13 +142,14 @@ int main(void) {
     assert(strcmp(find_version(entries, "3D Shareware v1.34")->type, "snapshot") == 0);
 
     // Manifest-only status must agree with the authoritative hardware-confirmed
-    // list and the real version-JSON classification families. Exactly the eight
-    // README-confirmed IDs are Confirmed; every other manifest entry is
-    // Experimental (mapped family) or Not supported yet.
+    // list and the real version-JSON classification families. Exactly the
+    // README-confirmed IDs present in this fixture are Confirmed; every other
+    // manifest entry is Experimental (mapped family) or Not supported yet.
     {
         static const char *const CONFIRMED[] = {
             "26.4.1", "26.3", "1.16.5", "1.13.2",
             "1.14.2", "1.20.1", "1.20.4", "1.21.11",
+            "1.18.2", "1.19.4", "1.14 Pre-Release 3",
         };
         int confirmed_seen = 0;
         for (int i = 0; i < n; i++) {
@@ -168,7 +169,7 @@ int main(void) {
             if (!mc_native_plan_supported(ip))
                 assert(st == MC_VERSION_STATUS_NOT_SUPPORTED);
         }
-        assert(confirmed_seen == 8);
+        assert(confirmed_seen == 11);
         for (size_t i = 0; i < sizeof(CONFIRMED) / sizeof(CONFIRMED[0]); i++) {
             const McVersion *cv = find_version(entries, CONFIRMED[i]);
             assert(cv != NULL);

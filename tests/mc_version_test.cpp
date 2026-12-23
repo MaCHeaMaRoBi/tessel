@@ -410,6 +410,8 @@ int main(void) {
         static const char *const want_confirmed[] = {
             "26.4.1", "26.3", "1.16.5", "1.13.2",
             "1.14.2", "1.20.1", "1.20.4", "1.21.11",
+            "24w03a", "1.20.5", "1.18.2", "1.19.4",
+            "1.14 Pre-Release 3", "1.14.3-pre1", "26.1-snapshot-7",
         };
         assert(MC_CONFIRMED_VERSION_COUNT ==
                sizeof(want_confirmed) / sizeof(want_confirmed[0]));

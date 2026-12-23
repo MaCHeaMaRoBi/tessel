@@ -54,6 +54,7 @@ The **v1.12** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with
 - **Clearer version labels** — `Confirmed`, `Experimental` and `Not supported yet`, including an on-screen warning before launching Experimental versions.
 - **Menu keyboard support** — clicking an editable text field opens the PS4 system keyboard in modern and legacy GLFW menus; Touchpad remains a fallback.
 - **Prefilled crash reports** — **Settings → Crash report → Cross** opens a bounded, redacted GitHub issue draft; nothing is submitted automatically.
+- **Newly confirmed versions** — `24w03a`, `1.20.5`, `1.18.2`, `1.19.4`, `1.14 Pre-Release 3`, `1.14.3-pre1` and `26.1-snapshot-7` are now hardware-confirmed.
 - **Better first-launch defaults** — new profiles get console-friendly `options.txt` settings and a 1024 MB default Java heap.
 - **GLFW 3.3.2 fix** — `libfreetype.so` is synced for 1.20.2–1.20.4-era versions and matching snapshots.
 
@@ -67,19 +68,19 @@ Tessel labels every Minecraft version so you know what to expect:
 
 ### Confirmed on PS4
 
-- **Hardware-confirmed (matches `MC_CONFIRMED_VERSIONS`):** 26.4.1, 26.3, 1.16.5, 1.13.2, 1.14.2, 1.20.1, 1.20.4, 1.21.11
+- **Hardware-confirmed (matches `MC_CONFIRMED_VERSIONS`):** 26.4.1, 26.3, 1.16.5, 1.13.2, 1.14.2, 1.20.1, 1.20.4, 1.21.11, 24w03a, 1.20.5, 1.18.2, 1.19.4, 1.14 Pre-Release 3, 1.14.3-pre1, 26.1-snapshot-7
 
-| Native family | Confirmed Minecraft version | Notes |
+| Native family | Confirmed Minecraft versions | Notes |
 | :--- | :--- | :--- |
 | Modern SDL3 | 26.4.1, 26.3 | RenderPearl Vulkan / RADV path; `/data/tessel/natives/` |
-| Legacy LWJGL 3.2.2 | 1.16.5 | Exact LWJGL 3.2.2 set; `/data/tessel/natives-lwjgl/3.2.2/` |
-| LWJGL 3.1.6 (GLFW) | 1.13.2 | OpenGL backend; `/data/tessel/natives-lwjgl/3.1.6/` |
-| LWJGL 3.2.1 (GLFW) | 1.14.2 | OpenGL backend; `/data/tessel/natives-lwjgl/3.2.1/` |
-| LWJGL 3.3.1 (GLFW) | 1.20.1 | OpenGL backend; `/data/tessel/natives-lwjgl/3.3.1/` |
-| LWJGL 3.3.2 (GLFW) | 1.20.4 | OpenGL backend; `/data/tessel/natives-lwjgl/3.3.2/` |
-| LWJGL 3.3.3 (GLFW) | 1.21.11 | OpenGL backend; `/data/tessel/natives-lwjgl/3.3.3/` |
+| Legacy LWJGL 3.2.2 | 1.16.5, 1.18.2 | Exact LWJGL 3.2.2 set; `/data/tessel/natives-lwjgl/3.2.2/` |
+| LWJGL 3.1.6 (GLFW) | 1.13.2, 1.14 Pre-Release 3 | OpenGL backend; `/data/tessel/natives-lwjgl/3.1.6/` |
+| LWJGL 3.2.1 (GLFW) | 1.14.2, 1.14.3-pre1 | OpenGL backend; `/data/tessel/natives-lwjgl/3.2.1/` |
+| LWJGL 3.3.1 (GLFW) | 1.20.1, 1.19.4 | OpenGL backend; `/data/tessel/natives-lwjgl/3.3.1/` |
+| LWJGL 3.3.2 (GLFW) | 1.20.4, 24w03a | OpenGL backend; `/data/tessel/natives-lwjgl/3.3.2/` |
+| LWJGL 3.3.3 (GLFW) | 1.21.11, 1.20.5, 26.1-snapshot-7 | OpenGL backend; `/data/tessel/natives-lwjgl/3.3.3/` |
 
-**Experimental** covers other versions that map to a supported native family — for example `1.13`/`1.13.1`, 1.14 pre-releases, 1.14.4–1.18.2, 1.19–1.20.2, 1.20.5–1.21.11-era versions and matching snapshots. They show `Experimental: Minecraft <id> is not hardware-confirmed on PS4.` when launched.
+**Experimental** covers other versions that map to a supported native family — for example `1.13`/`1.13.1`, `1.14 Pre-Release 1`, `1.14.4`, `1.15.2`, `1.17.1`, `1.19`, `1.20.2`, `1.20.6`, `1.21.4`, `24w14potato` and matching snapshots. They show `Experimental: Minecraft <id> is not hardware-confirmed on PS4.` when launched.
 
 **Not supported yet** includes LWJGL 2 versions (1.12.2 and earlier, including alpha/beta), old LWJGL 3.1.2 snapshots, the LWJGL 3.3.6 outlier (`25w43a`), LWJGL 3.4.1 GLFW builds (`26.1`, `26.2`, `26.3-snapshot-1`–`3`), and unknown or ambiguous families.
 

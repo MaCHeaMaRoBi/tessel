@@ -432,6 +432,13 @@ const char *const MC_CONFIRMED_VERSIONS[] = {
     "1.20.1",
     "1.20.4",
     "1.21.11",
+    "24w03a",
+    "1.20.5",
+    "1.18.2",
+    "1.19.4",
+    "1.14 Pre-Release 3",
+    "1.14.3-pre1",
+    "26.1-snapshot-7",
 };
 const size_t MC_CONFIRMED_VERSION_COUNT =
     sizeof(MC_CONFIRMED_VERSIONS) / sizeof(MC_CONFIRMED_VERSIONS[0]);

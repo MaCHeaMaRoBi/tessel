@@ -15,9 +15,10 @@ from pathlib import Path
 VERSION_RE = re.compile(r"^\d+\.\d{2}$")
 
 # README's authoritative hardware-confirmed list and the C array it mirrors.
+# Version IDs may contain spaces (for example "1.14 Pre-Release 3").
 README_CONFIRMED_RE = re.compile(
     r"\*\*Hardware-confirmed \(matches `MC_CONFIRMED_VERSIONS`\):\*\* "
-    r"([0-9A-Za-z._-]+(?:, [0-9A-Za-z._-]+)*)"
+    r"([0-9A-Za-z._ -]+(?:, [0-9A-Za-z._ -]+)*)"
 )
 MC_CONFIRMED_RE = re.compile(
     r"const char \*const MC_CONFIRMED_VERSIONS\[\]\s*=\s*\{(.*?)\};",

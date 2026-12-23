@@ -415,11 +415,12 @@ probe and Touchpad fallback. SHA-256 hashes: `libSDL3.so` =
 with the Orbis recipes above and staged flat. All other 1.12 staged PRX
 set/assets and hashes above (including the rebuilt shared `libopenal.so`, the
 other GLFW/TinyFD PRXs and all existing 1.10/1.11 assets) are reused
-byte-identical. The updated `libSDL3.so` can also be uploaded directly to
-`/data/tessel/natives/libSDL3.so` because same-version package reinstall does
-not rewrite large modern PRXs; the optional GLFW sets are content-verified on
-same-version sync, so reinstalling the updated 1.13 package updates
-`libglfw322.so`/`libglfw340.so` in the GLFW directories.
+byte-identical. All native sets (modern, legacy 3.2.2 and optional GLFW sets)
+are content-verified by size/SHA-1 on same-version sync after the retest fix,
+so reinstalling the updated 1.13 package refreshes stale copies such as
+`libSDL3.so` and `libglfw322.so`/`libglfw340.so` (including
+`/data/tessel/natives-lwjgl/3.2.2/libglfw.so`); direct PRX FTP upload remains
+possible for hotfixes.
 Launcher-side `src/natives_sync.cpp` now maps the existing staged
 `assets/libfreetype.so` into `/data/tessel/natives-lwjgl/3.3.2/` as well
 (previously only 3.3.3 had it), fixing missing freetype for LWJGL 3.3.2
