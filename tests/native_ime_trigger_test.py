@@ -138,6 +138,8 @@ def main() -> int:
     # I-beam cursor; clicking one must open the IME directly in glfw_shim.
     assert "GLFW_IBEAM_CURSOR" in glfw
     assert "is_ibeam_cursor" in glfw
+    assert "GLFW_STD_CURSOR_BASE 0x100000" in glfw_src
+    assert "(unsigned)shape" in glfw
     assert "I-beam field click -> SDL_StartTextInput" in glfw_src
     assert "w->ibeam" in glfw
     assert "SDL_StartTextInput(w->sdl)" in glfw

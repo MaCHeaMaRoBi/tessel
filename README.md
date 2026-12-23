@@ -515,8 +515,8 @@ unchanged. **v1.12** remains the latest released/hardware-confirmed package.
   remains an optional manual fallback; in-world Touchpad stays player list
   (`Tab`), and the legacy GLFW chat/command `T`/`/` trigger is unchanged.
   Rebuilt PRXs: `assets/libSDL3.so` (`d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`),
-  `assets/libglfw322.so` (`ce432688fb307b18b5fa7d0f901ef303b44e98ab71fddd5001552e6470e2ea6a`),
-  `assets/libglfw340.so` (`b77a9127eb5842676d01e2cc6ee993ad1c4bb9a01ef42ace292c30db1e497d0d`);
+  `assets/libglfw322.so` (`0e4bf6cbb3ad825360d9d49ebf65ca9d6fe2b60260ce7ecfcd3b4c97a564bd06`),
+  `assets/libglfw340.so` (`6ec3ae1c579781e4bbd7eeebf07a447fc79ec6ce02dd0910ac668c1905b68ad3`);
   `tests/native_ime_trigger_test.py` checks the source wiring.
 - **First-launch performance options fix (hardware testing)**: a new profile
   with no `options.txt` previously skipped `mc_options_apply_perf()`, so the

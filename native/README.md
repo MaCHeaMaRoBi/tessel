@@ -25,8 +25,8 @@ for the 1.12 release (hardware-confirmed Round 5) while all other existing
 pending PS4 hardware confirmation**) rebuilds `assets/libSDL3.so` plus
 `assets/libglfw322.so`/`assets/libglfw340.so` (`native/src/sdl3_shim.c` and
 `native/src/glfw_shim.c`: SHA-256 `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`,
-`ce432688fb307b18b5fa7d0f901ef303b44e98ab71fddd5001552e6470e2ea6a`,
-`b77a9127eb5842676d01e2cc6ee993ad1c4bb9a01ef42ace292c30db1e497d0d`) to
+`0e4bf6cbb3ad825360d9d49ebf65ca9d6fe2b60260ce7ecfcd3b4c97a564bd06`,
+`6ec3ae1c579781e4bbd7eeebf07a447fc79ec6ce02dd0910ac668c1905b68ad3`) to
 auto-open the PS4 IME when clicking menu text fields on GLFW clients (modern
 I-beam click plus legacy clipboard probe/Touchpad fallback); all other 1.12
 staged assets/hashes are reused for package version **1.13**. `libfreetype.so`
@@ -409,9 +409,9 @@ clients such as `26.1-snapshot-7`); the SDL3 shim keeps the Ctrl+A/C click
 probe and Touchpad fallback. SHA-256 hashes: `libSDL3.so` =
 `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`,
 `libglfw322.so` =
-`ce432688fb307b18b5fa7d0f901ef303b44e98ab71fddd5001552e6470e2ea6a`,
+`0e4bf6cbb3ad825360d9d49ebf65ca9d6fe2b60260ce7ecfcd3b4c97a564bd06`,
 `libglfw340.so` =
-`b77a9127eb5842676d01e2cc6ee993ad1c4bb9a01ef42ace292c30db1e497d0d`; built
+`6ec3ae1c579781e4bbd7eeebf07a447fc79ec6ce02dd0910ac668c1905b68ad3`; built
 with the Orbis recipes above and staged flat. All other 1.12 staged PRX
 set/assets and hashes above (including the rebuilt shared `libopenal.so`, the
 other GLFW/TinyFD PRXs and all existing 1.10/1.11 assets) are reused

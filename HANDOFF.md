@@ -723,8 +723,8 @@ Commits on the branch (plus this docs/test-package version-bump commit):
   checks the source wiring and `tests/whats_new_test.cpp` asserts the notes
   mention Touchpad. Rebuilt `assets/libSDL3.so` (SHA-256
   `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`),
-  `assets/libglfw322.so` (`ce432688fb307b18b5fa7d0f901ef303b44e98ab71fddd5001552e6470e2ea6a`)
-  and `assets/libglfw340.so` (`b77a9127eb5842676d01e2cc6ee993ad1c4bb9a01ef42ace292c30db1e497d0d`)
+  `assets/libglfw322.so` (`0e4bf6cbb3ad825360d9d49ebf65ca9d6fe2b60260ce7ecfcd3b4c97a564bd06`)
+  and `assets/libglfw340.so` (`6ec3ae1c579781e4bbd7eeebf07a447fc79ec6ce02dd0910ac668c1905b68ad3`)
   using existing Orbis recipes and staged them flat. `libSDL3.so` can be
   updated by direct FTP; `libglfw340.so` is part of the content-verified
   optional GLFW sets, so the updated 1.13 package must be reinstalled for the
@@ -784,8 +784,8 @@ Behavior details:
   In-world Touchpad stays `Tab`; no layout mapping changes. Rebuilt
   `assets/libSDL3.so` (SHA-256
   `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`),
-  `assets/libglfw322.so` (`ce432688fb307b18b5fa7d0f901ef303b44e98ab71fddd5001552e6470e2ea6a`)
-  and `assets/libglfw340.so` (`b77a9127eb5842676d01e2cc6ee993ad1c4bb9a01ef42ace292c30db1e497d0d`);
+  `assets/libglfw322.so` (`0e4bf6cbb3ad825360d9d49ebf65ca9d6fe2b60260ce7ecfcd3b4c97a564bd06`)
+  and `assets/libglfw340.so` (`6ec3ae1c579781e4bbd7eeebf07a447fc79ec6ce02dd0910ac668c1905b68ad3`);
   other PRXs unchanged.
 - **GLFW 3.3.2 freetype**: `GLFW_332_FILES` now includes
   `libfreetype.so` (shared, `verify_content=true`), using the existing staged
@@ -1148,8 +1148,8 @@ UI/update-checker hardware checks (no network/tokens in logs):
     - **Round 6 (1.13 test package) rebuilt PRXs (pending PS4 hardware
       confirmation):**
       - `assets/libSDL3.so` = `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97` (replaces 1.12 `bec8ff...`)
-      - `assets/libglfw322.so` = `ce432688fb307b18b5fa7d0f901ef303b44e98ab71fddd5001552e6470e2ea6a` (replaces 1.12 `cabcaf...`)
-      - `assets/libglfw340.so` = `b77a9127eb5842676d01e2cc6ee993ad1c4bb9a01ef42ace292c30db1e497d0d` (replaces 1.12 `f8d09f...`)
+      - `assets/libglfw322.so` = `0e4bf6cbb3ad825360d9d49ebf65ca9d6fe2b60260ce7ecfcd3b4c97a564bd06` (replaces 1.12 `cabcaf...`)
+      - `assets/libglfw340.so` = `6ec3ae1c579781e4bbd7eeebf07a447fc79ec6ce02dd0910ac668c1905b68ad3` (replaces 1.12 `f8d09f...`)
       all other hashes above unchanged.
 
 ## Key technical facts

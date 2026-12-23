@@ -451,9 +451,9 @@ static GWindow *g_main_window;
 static bool g_initialized;
 static SDL_Cursor *g_sdl_cursor;
 static GLFWcursor *g_cursor_token = (GLFWcursor *)(intptr_t)1;
-#define GLFW_STD_CURSOR_BASE 0x10000
+#define GLFW_STD_CURSOR_BASE 0x100000
 static GLFWcursor *std_cursor_token(int shape) {
-    return (GLFWcursor *)(intptr_t)(GLFW_STD_CURSOR_BASE + (shape & 0xffff));
+    return (GLFWcursor *)(intptr_t)(GLFW_STD_CURSOR_BASE + (unsigned)shape);
 }
 static bool is_ibeam_cursor(GLFWcursor *cursor) {
     return (intptr_t)cursor == (intptr_t)(GLFW_STD_CURSOR_BASE + GLFW_IBEAM_CURSOR);
