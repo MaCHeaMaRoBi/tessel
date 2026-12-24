@@ -112,7 +112,7 @@ static const NativeFileMap GLFW_341_FILES[] = {
     {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so", false},
     {"libfreetype.so", "libfreetype.so", false},
     {"libGL.so.1", "libGL.so.1", false},
-    {"libopenal.so", "libopenal.so", false},
+    {"libopenal341.so", "libopenal.so", false},
     {"libjnidispatch.so", "libjnidispatch.so", false},
     {"libvulkan.so.1", "libvulkan.so.1", false},
     {"liblwjgl_vma.so", "liblwjgl_vma.so", false},

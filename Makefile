@@ -62,7 +62,7 @@ NATIVE_NAMES := libSDL3.so libvulkan.so.1 liblwjgl.so liblwjgl_vma.so \
                 liblwjgl333.so liblwjgl_opengl333.so liblwjgl_stb333.so \
                 libglfw340.so liblwjgl_tinyfd33.so \
                 liblwjgl341.so liblwjgl_opengl341.so liblwjgl_stb341.so \
-                libglfw341.so
+                libglfw341.so libopenal341.so
 NATIVE_FILES := $(addprefix assets/,$(NATIVE_NAMES))
 RUNTIME_BUNDLE := assets/jre-runtime.bundle
 ASSETS     := assets/font.ttf assets/OFL.txt LICENSE THIRD_PARTY_NOTICES.md $(NATIVE_FILES) $(RUNTIME_BUNDLE)

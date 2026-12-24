@@ -16,7 +16,7 @@ static const char *OLD_NAMES[] = {
     "liblwjgl322.so", "liblwjgl_opengl322.so", "liblwjgl_stb322.so",
     "liblwjgl_tinyfd322.so", "libglfw322.so",
 };
-// Version-specific assets for the five experimental GLFW families.
+// Version-specific assets for the six experimental GLFW families.
 static const char *NEW_NAMES[] = {
     "liblwjgl316.so", "liblwjgl_opengl316.so", "liblwjgl_stb316.so",
     "liblwjgl321.so", "liblwjgl_opengl321.so", "liblwjgl_stb321.so",
@@ -25,6 +25,7 @@ static const char *NEW_NAMES[] = {
     "liblwjgl333.so", "liblwjgl_opengl333.so", "liblwjgl_stb333.so",
     "liblwjgl341.so", "liblwjgl_opengl341.so", "liblwjgl_stb341.so",
     "libglfw340.so", "libglfw341.so", "liblwjgl_tinyfd33.so",
+    "libopenal341.so",
 };
 static const char *OLD_MODERN[] = {
     "libSDL3.so", "libvulkan.so.1", "liblwjgl.so", "liblwjgl_vma.so",
@@ -88,6 +89,11 @@ static const char *GLFW_341[][2] = {
     {"libglfw341.so", "libglfw.so"},
     {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so"},
     {"libfreetype.so", "libfreetype.so"},
+    {"libopenal341.so", "libopenal.so"},
+};
+static const char *GLFW_341_SHARED[][2] = {
+    {"libGL.so.1", "libGL.so.1"},
+    {"libjnidispatch.so", "libjnidispatch.so"},
 };
 static const char *GLFW_341_VULKAN[][2] = {
     {"libvulkan.so.1", "libvulkan.so.1"},
@@ -313,10 +319,10 @@ int main(void) {
                    sizeof(SHARED3)/sizeof(SHARED3[0]));
     assert_mapping(fdst, "-lwjgl/3.4.1", GLFW_341,
                    sizeof(GLFW_341)/sizeof(GLFW_341[0]));
+    assert_mapping(fdst, "-lwjgl/3.4.1", GLFW_341_SHARED,
+                   sizeof(GLFW_341_SHARED)/sizeof(GLFW_341_SHARED[0]));
     assert_mapping(fdst, "-lwjgl/3.4.1", GLFW_341_VULKAN,
                    sizeof(GLFW_341_VULKAN)/sizeof(GLFW_341_VULKAN[0]));
-    assert_mapping(fdst, "-lwjgl/3.4.1", SHARED3,
-                   sizeof(SHARED3)/sizeof(SHARED3[0]));
     const McNativePlan supported_plans[] = {
         MC_NATIVE_MODERN_SDL, MC_NATIVE_LEGACY_322, MC_NATIVE_GLFW_316,
         MC_NATIVE_GLFW_321, MC_NATIVE_GLFW_331, MC_NATIVE_GLFW_332,
@@ -366,7 +372,7 @@ int main(void) {
     assert(file_is(modern_openal, "libopenal.so"));
     assert(file_is(legacy_openal, "libopenal.so"));
     assert(file_is(glfw_openal, "libopenal.so"));
-    assert(file_is(glfw341_openal, "libopenal.so"));
+    assert(file_is(glfw341_openal, "libopenal341.so"));
     assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
     // Large required modern and legacy PRXs are also content-verified on the
     // same version, so stale copies are replaced rather than stamp-skipped.

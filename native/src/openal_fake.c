@@ -996,6 +996,36 @@ const char *alcGetString(void *dev, int param) {
     }
 }
 
+int alcReopenDeviceSOFT(void *dev, const char *name, const int *attrs) {
+    (void)name;
+    (void)attrs;
+    if (!dev) return AL_FALSE;
+    /* Single PS4 audio backend: keep the existing output device. */
+    return AL_TRUE;
+}
+
+/* ALC_SOFT_system_events hooks for LWJGL 3.4.1's CallbackDeviceTracker.
+ * Report events as unsupported so Minecraft falls back to its polling
+ * tracker; the entry points must still exist or LWJGL capability calls
+ * dereference a null function pointer. */
+int alcEventIsSupportedSOFT(int event_type, int device_type) {
+    (void)event_type;
+    (void)device_type;
+    return 6618; /* ALC_EVENT_NOT_SUPPORTED_SOFT */
+}
+
+int alcEventControlSOFT(int count, const int *events, int enable) {
+    (void)count;
+    (void)events;
+    (void)enable;
+    return AL_FALSE;
+}
+
+void alcEventCallbackSOFT(void *callback, void *userptr) {
+    (void)callback;
+    (void)userptr;
+}
+
 const char *alcGetStringiSOFT(void *dev, int param, int index) {
     (void)dev;
     if (param == ALC_HRTF_SPECIFIER_SOFT) {
@@ -1950,6 +1980,7 @@ long alAuxiliaryEffectSlotStopvSOFT(void) { return 0; }
 long alBuffer3f(void) { return 0; }
 long alBuffer3i(void) { return 0; }
 long alBufferCallbackSOFT(void) { return 0; }
+long alBufferDataStatic(void) { return 0; }
 long alBufferf(void) { return 0; }
 long alBufferfv(void) { return 0; }
 long alBufferi(void) { return 0; }
@@ -1971,6 +2002,9 @@ long alcIsRenderFormatSupportedSOFT(void) { return 0; }
 long alcLoopbackOpenDeviceSOFT(void) { return 0; }
 long alcRenderSamplesSOFT(void) { return 0; }
 long alcSetThreadContext(void) { return 0; }
+long alDebugMessageCallbackEXT(void) { return 0; }
+long alDebugMessageControlEXT(void) { return 0; }
+long alDebugMessageInsertEXT(void) { return 0; }
 long alDeferUpdatesSOFT(void) { return 0; }
 long alDeleteAuxiliaryEffectSlots(void) { return 0; }
 long alDeleteEffects(void) { return 0; }
@@ -1999,6 +2033,7 @@ long alGetBuffer3PtrSOFT(void) { return 0; }
 long alGetBufferPtrSOFT(void) { return 0; }
 long alGetBufferPtrvSOFT(void) { return 0; }
 long alGetBufferSamplesSOFT(void) { return 0; }
+long alGetDebugMessageLogEXT(void) { return 0; }
 long alGetEffectf(void) { return 0; }
 long alGetEffectfv(void) { return 0; }
 long alGetEffecti(void) { return 0; }
@@ -2010,7 +2045,10 @@ long alGetFilteriv(void) { return 0; }
 long alGetInteger64SOFT(void) { return 0; }
 long alGetInteger64vSOFT(void) { return 0; }
 long alGetPointerSOFT(void) { return 0; }
+long alGetPointerEXT(void) { return 0; }
 long alGetPointervSOFT(void) { return 0; }
+long alGetPointervEXT(void) { return 0; }
+long alGetObjectLabelEXT(void) { return 0; }
 long alGetSource3dSOFT(void) { return 0; }
 long alGetSource3i64SOFT(void) { return 0; }
 long alGetSourcedSOFT(void) { return 0; }
@@ -2023,11 +2061,16 @@ long alIsBufferFormatSupportedSOFT(void) { return 0; }
 long alIsEffect(void) { return 0; }
 long alIsFilter(void) { return 0; }
 long alMapBufferSOFT(void) { return 0; }
+long alObjectLabelEXT(void) { return 0; }
+long alPopDebugGroupEXT(void) { return 0; }
 long alProcessUpdatesSOFT(void) { return 0; }
+long alPushDebugGroupEXT(void) { return 0; }
 long alSource3i64SOFT(void) { return 0; }
 long alSourcedSOFT(void) { return 0; }
 long alSourcedvSOFT(void) { return 0; }
 long alSourcei64vSOFT(void) { return 0; }
+long alSourcePlayAtTimeSOFT(void) { return 0; }
+long alSourcePlayAtTimevSOFT(void) { return 0; }
 long alSourceQueueBufferLayersSOFT(void) { return 0; }
 void alSpeedOfSound(float f) {
     if (!isfinite(f) || f <= 0.0f) { state_lock(); al_error(AL_INVALID_VALUE); state_unlock(); return; }
@@ -2054,6 +2097,7 @@ static void *find_sym(const char *name) {
         { "alBuffer3i", (void *)alBuffer3i },
         { "alBufferCallbackSOFT", (void *)alBufferCallbackSOFT },
         { "alBufferData", (void *)alBufferData },
+        { "alBufferDataStatic", (void *)alBufferDataStatic },
         { "alBufferf", (void *)alBufferf },
         { "alBufferfv", (void *)alBufferfv },
         { "alBufferi", (void *)alBufferi },
@@ -2072,6 +2116,9 @@ static void *find_sym(const char *name) {
         { "alcDestroyContext", (void *)alcDestroyContext },
         { "alcDevicePauseSOFT", (void *)alcDevicePauseSOFT },
         { "alcDeviceResumeSOFT", (void *)alcDeviceResumeSOFT },
+        { "alcEventCallbackSOFT", (void *)alcEventCallbackSOFT },
+        { "alcEventControlSOFT", (void *)alcEventControlSOFT },
+        { "alcEventIsSupportedSOFT", (void *)alcEventIsSupportedSOFT },
         { "alcGetContextsDevice", (void *)alcGetContextsDevice },
         { "alcGetCurrentContext", (void *)alcGetCurrentContext },
         { "alcGetEnumValue", (void *)alcGetEnumValue },
@@ -2089,10 +2136,14 @@ static void *find_sym(const char *name) {
         { "alcMakeContextCurrent", (void *)alcMakeContextCurrent },
         { "alcOpenDevice", (void *)alcOpenDevice },
         { "alcProcessContext", (void *)alcProcessContext },
-        { "alcRenderSamplesSOFT", (void *)alcRenderSamplesSOFT },
+        { "alcReopenDeviceSOFT", (void *)alcReopenDeviceSOFT },
         { "alcResetDeviceSOFT", (void *)alcResetDeviceSOFT },
         { "alcSetThreadContext", (void *)alcSetThreadContext },
         { "alcSuspendContext", (void *)alcSuspendContext },
+        { "alcRenderSamplesSOFT", (void *)alcRenderSamplesSOFT },
+        { "alDebugMessageCallbackEXT", (void *)alDebugMessageCallbackEXT },
+        { "alDebugMessageControlEXT", (void *)alDebugMessageControlEXT },
+        { "alDebugMessageInsertEXT", (void *)alDebugMessageInsertEXT },
         { "alDeferUpdatesSOFT", (void *)alDeferUpdatesSOFT },
         { "alDeleteAuxiliaryEffectSlots", (void *)alDeleteAuxiliaryEffectSlots },
         { "alDeleteBuffers", (void *)alDeleteBuffers },
@@ -2138,6 +2189,7 @@ static void *find_sym(const char *name) {
         { "alGetBufferSamplesSOFT", (void *)alGetBufferSamplesSOFT },
         { "alGetDouble", (void *)alGetDouble },
         { "alGetDoublev", (void *)alGetDoublev },
+        { "alGetDebugMessageLogEXT", (void *)alGetDebugMessageLogEXT },
         { "alGetEffectf", (void *)alGetEffectf },
         { "alGetEffectfv", (void *)alGetEffectfv },
         { "alGetEffecti", (void *)alGetEffecti },
@@ -2160,7 +2212,10 @@ static void *find_sym(const char *name) {
         { "alGetListenerfv", (void *)alGetListenerfv },
         { "alGetListeneri", (void *)alGetListeneri },
         { "alGetListeneriv", (void *)alGetListeneriv },
+        { "alGetObjectLabelEXT", (void *)alGetObjectLabelEXT },
+        { "alGetPointerEXT", (void *)alGetPointerEXT },
         { "alGetPointerSOFT", (void *)alGetPointerSOFT },
+        { "alGetPointervEXT", (void *)alGetPointervEXT },
         { "alGetPointervSOFT", (void *)alGetPointervSOFT },
         { "alGetProcAddress", (void *)alGetProcAddress },
         { "alGetSource3dSOFT", (void *)alGetSource3dSOFT },
@@ -2192,7 +2247,10 @@ static void *find_sym(const char *name) {
         { "alListeneri", (void *)alListeneri },
         { "alListeneriv", (void *)alListeneriv },
         { "alMapBufferSOFT", (void *)alMapBufferSOFT },
+        { "alObjectLabelEXT", (void *)alObjectLabelEXT },
+        { "alPopDebugGroupEXT", (void *)alPopDebugGroupEXT },
         { "alProcessUpdatesSOFT", (void *)alProcessUpdatesSOFT },
+        { "alPushDebugGroupEXT", (void *)alPushDebugGroupEXT },
         { "alsoft_get_version", (void *)alsoft_get_version },
         { "alSource3dSOFT", (void *)alSource3dSOFT },
         { "alSource3f", (void *)alSource3f },
@@ -2209,6 +2267,8 @@ static void *find_sym(const char *name) {
         { "alSourcePause", (void *)alSourcePause },
         { "alSourcePausev", (void *)alSourcePausev },
         { "alSourcePlay", (void *)alSourcePlay },
+        { "alSourcePlayAtTimeSOFT", (void *)alSourcePlayAtTimeSOFT },
+        { "alSourcePlayAtTimevSOFT", (void *)alSourcePlayAtTimevSOFT },
         { "alSourcePlayv", (void *)alSourcePlayv },
         { "alSourceQueueBufferLayersSOFT", (void *)alSourceQueueBufferLayersSOFT },
         { "alSourceQueueBuffers", (void *)alSourceQueueBuffers },
@@ -2266,6 +2326,19 @@ int main(void) {
     assert(alcIsExtensionPresent(dev, "ALC_ENUMERATE_ALL_EXT") == AL_FALSE);
     assert(alcIsExtensionPresent(dev, "ALC_SOFT_system_events") == AL_FALSE);
     assert(alcIsExtensionPresent(dev, "ALC_SOFT_HRTF") == AL_TRUE);
+    /* LWJGL 3.4.1 resolves these unconditionally; 26.1's audio device tracker
+     * calls alcEventIsSupportedSOFT and must fall back to polling cleanly. */
+    assert(alcEventIsSupportedSOFT(6612, 6614) == 6618);
+    assert(alcEventControlSOFT(0, NULL, AL_FALSE) == AL_FALSE);
+    alcEventCallbackSOFT(NULL, NULL);
+    assert(alcReopenDeviceSOFT(dev, NULL, NULL) == AL_TRUE);
+    assert(alcGetProcAddress(dev, "alcEventIsSupportedSOFT") != NULL);
+    assert(alcGetProcAddress(dev, "alcEventControlSOFT") != NULL);
+    assert(alcGetProcAddress(dev, "alcEventCallbackSOFT") != NULL);
+    assert(alcGetProcAddress(dev, "alcReopenDeviceSOFT") != NULL);
+    assert(alGetProcAddress("alBufferDataStatic") != NULL);
+    assert(alGetProcAddress("alSourcePlayAtTimeSOFT") != NULL);
+    assert(alGetProcAddress("alDebugMessageCallbackEXT") != NULL);
     assert(strstr(alcGetString(dev, ALC_EXTENSIONS), "ALC_SOFT_HRTF") != NULL);
     assert(strcmp(alcGetString(dev, ALC_DEFAULT_DEVICE_SPECIFIER), "PS4 Audio") == 0);
     assert(strcmp(alcGetString(dev, ALC_DEVICE_SPECIFIER), "PS4 Audio") == 0);
