@@ -131,18 +131,26 @@ def test_site_mutations(tmp):
         "**Hardware-confirmed (matches `MC_CONFIRMED_VERSIONS`):** "
         "26.4.1, 26.3, 1.16.5, 1.13.2, 1.14.2, 1.20.1, 1.20.4, 1.21.11, "
         "24w03a, 1.20.5, 1.18.2, 1.19.4, 1.14 Pre-Release 3, 1.14.3-pre1, "
-        "26.1-snapshot-7",
+        "26.1-snapshot-7, 26.1, 26.2",
         "**Hardware-confirmed (matches `MC_CONFIRMED_VERSIONS`):** "
         "26.4.1, 26.3, 1.16.5, 1.13.2, 1.14.2, 1.20.1, 1.20.4, 1.21.11, "
-        "24w03a, 1.20.5, 1.18.2, 1.19.4, 1.14 Pre-Release 3, 1.14.3-pre1",
+        "24w03a, 1.20.5, 1.18.2, 1.19.4, 1.14 Pre-Release 3, 1.14.3-pre1, "
+        "26.1-snapshot-7",
         "confirmed versions",
     )
     mutate_and_expect_fail(
         root,
         "src/mc_version.cpp",
-        '    "26.1-snapshot-7",\n};',
-        '    "26.1-snapshot-7",\n    "1.21.4",\n};',
+        '    "26.2",\n};',
+        '    "26.2",\n    "1.21.4",\n};',
         "confirmed versions",
+    )
+    mutate_and_expect_fail(
+        root,
+        "tools/check_version.py",
+        '    "26.1", "26.2",\n]',
+        '    "26.1",\n]',
+        "expected confirmed versions",
     )
 
 

@@ -67,7 +67,7 @@ Tessel labels every Minecraft version so you know what to expect:
 
 ### Confirmed on PS4
 
-- **Hardware-confirmed (matches `MC_CONFIRMED_VERSIONS`):** 26.4.1, 26.3, 1.16.5, 1.13.2, 1.14.2, 1.20.1, 1.20.4, 1.21.11, 24w03a, 1.20.5, 1.18.2, 1.19.4, 1.14 Pre-Release 3, 1.14.3-pre1, 26.1-snapshot-7
+- **Hardware-confirmed (matches `MC_CONFIRMED_VERSIONS`):** 26.4.1, 26.3, 1.16.5, 1.13.2, 1.14.2, 1.20.1, 1.20.4, 1.21.11, 24w03a, 1.20.5, 1.18.2, 1.19.4, 1.14 Pre-Release 3, 1.14.3-pre1, 26.1-snapshot-7, 26.1, 26.2
 
 | Native family | Confirmed Minecraft versions | Notes |
 | :--- | :--- | :--- |
@@ -78,13 +78,14 @@ Tessel labels every Minecraft version so you know what to expect:
 | LWJGL 3.3.1 (GLFW) | 1.20.1, 1.19.4 | OpenGL backend; `/data/tessel/natives-lwjgl/3.3.1/` |
 | LWJGL 3.3.2 (GLFW) | 1.20.4, 24w03a | OpenGL backend; `/data/tessel/natives-lwjgl/3.3.2/` |
 | LWJGL 3.3.3 (GLFW) | 1.21.11, 1.20.5, 26.1-snapshot-7 | OpenGL backend; `/data/tessel/natives-lwjgl/3.3.3/` |
+| LWJGL 3.4.1 (GLFW) | 26.1, 26.2 | 26.1 OpenGL / 26.2 Vulkan; `/data/tessel/natives-lwjgl/3.4.1/` |
 
-**Experimental** covers other versions that map to a supported native family — for example `1.13`/`1.13.1`, `1.14 Pre-Release 1`, `1.14.4`, `1.15.2`, `1.17.1`, `1.19`, `1.20.2`, `1.20.6`, `1.21.4`, `24w14potato` and matching snapshots. They show `Experimental: Minecraft <id> is not hardware-confirmed on PS4.` when launched. **`26.1` (OpenGL) and `26.2` (Vulkan)** now map to the new experimental LWJGL 3.4.1 native set (`/data/tessel/natives-lwjgl/3.4.1/`), together with `26.1-snapshot-8+`, `26w14a` and matching `26.2` snapshots/pre-releases; they remain Experimental until tested on PS4.
+**Experimental** covers other versions that map to a supported native family — for example `1.13`/`1.13.1`, `1.14 Pre-Release 1`, `1.14.4`, `1.15.2`, `1.17.1`, `1.19`, `1.20.2`, `1.20.6`, `1.21.4`, `24w14potato`, `26.1-snapshot-8+`, `26w14a`, matching `26.2` snapshots/pre-releases and matching snapshots. They show `Experimental: Minecraft <id> is not hardware-confirmed on PS4.` when launched.
 
 **Not supported yet** includes LWJGL 2 versions (1.12.2 and earlier, including alpha/beta), old LWJGL 3.1.2 snapshots, the LWJGL 3.3.6 outlier (`25w43a`), `26.3-snapshot-1`–`3`, and unknown or ambiguous families.
 
 > [!NOTE]
-> `26.1`/`26.2` use the new staged GLFW 3.4.1/GLFWVulkan shim set and need PS4 hardware confirmation before becoming Confirmed. `26.3` snapshots that add unstaged `lwjgl-tinyfd`/`lwjgl-spng` modules are a known experimental caveat; `26.3-snapshot-1`–`3` stay refused.
+> `26.1` (OpenGL) and `26.2` (Vulkan) use the staged GLFW 3.4.1/GLFWVulkan shim set and are hardware-confirmed on PS4 in 1.14. `26.3` snapshots that add unstaged `lwjgl-tinyfd`/`lwjgl-spng` modules are a known experimental caveat; `26.3-snapshot-1`–`3` stay refused.
 
 ## 🚀 Quick start
 

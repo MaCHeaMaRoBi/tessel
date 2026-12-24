@@ -95,8 +95,9 @@ int main(void) {
     bool saw_261_262 = false;
     bool saw_glfwvulkan = false;
     bool saw_runtime = false;
-    bool saw_test_package = false;
-    bool saw_experimental_pending = false;
+    bool saw_confirmed = false;
+    bool saw_openal_fix = false;
+    bool saw_force_vulkan = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -109,16 +110,18 @@ int main(void) {
         if (strstr(ln.text, "26.1") && strstr(ln.text, "26.2")) saw_261_262 = true;
         if (strstr(ln.text, "GLFWVulkan")) saw_glfwvulkan = true;
         if (strstr(ln.text, "sun.misc.Unsafe")) saw_runtime = true;
-        if (strstr(ln.text, "test package")) saw_test_package = true;
-        if (strstr(ln.text, "remain Experimental")) saw_experimental_pending = true;
+        if (strstr(ln.text, "Confirmed")) saw_confirmed = true;
+        if (strstr(ln.text, "OpenAL")) saw_openal_fix = true;
+        if (strstr(ln.text, "launch argument")) saw_force_vulkan = true;
     }
     assert(saw_version);
     assert(saw_glfw341);
     assert(saw_261_262);
     assert(saw_glfwvulkan);
     assert(saw_runtime);
-    assert(saw_test_package);
-    assert(saw_experimental_pending);
+    assert(saw_confirmed);
+    assert(saw_openal_fix);
+    assert(saw_force_vulkan);
     WhatsNewView v2;
     whats_new_build_view(NULL, &v2);
     assert(v2.line_count > 0);

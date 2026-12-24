@@ -16,6 +16,13 @@ VERSION_RE = re.compile(r"^\d+\.\d{2}$")
 
 # README's authoritative hardware-confirmed list and the C array it mirrors.
 # Version IDs may contain spaces (for example "1.14 Pre-Release 3").
+EXPECTED_CONFIRMED_VERSIONS = [
+    "26.4.1", "26.3", "1.16.5", "1.13.2",
+    "1.14.2", "1.20.1", "1.20.4", "1.21.11",
+    "24w03a", "1.20.5", "1.18.2", "1.19.4",
+    "1.14 Pre-Release 3", "1.14.3-pre1", "26.1-snapshot-7",
+    "26.1", "26.2",
+]
 README_CONFIRMED_RE = re.compile(
     r"\*\*Hardware-confirmed \(matches `MC_CONFIRMED_VERSIONS`\):\*\* "
     r"([0-9A-Za-z._ -]+(?:, [0-9A-Za-z._ -]+)*)"
@@ -190,6 +197,22 @@ def check_root(root):
                         False,
                         site,
                         f"README list {readme_list!r} != MC_CONFIRMED_VERSIONS {mc_list!r}",
+                    )
+                )
+            if mc_list == EXPECTED_CONFIRMED_VERSIONS:
+                results.append(
+                    (
+                        True,
+                        "tools/check_version.py (expected confirmed versions)",
+                        ", ".join(mc_list),
+                    )
+                )
+            else:
+                results.append(
+                    (
+                        False,
+                        "tools/check_version.py (expected confirmed versions)",
+                        f"MC_CONFIRMED_VERSIONS {mc_list!r} != expected {EXPECTED_CONFIRMED_VERSIONS!r}",
                     )
                 )
 

@@ -15,32 +15,29 @@ struct RawNote {
     const char *text;
 };
 
-// Brief, pre-wrapped Round 7 release notes (1.14 test package). Lines are
+// Brief, pre-wrapped Round 7 release notes (1.14). Lines are
 // ASCII and fit the right-panel body width. Version comes from TESSEL_VERSION
 // at runtime via the {VERSION} placeholder (never hard-coded here).
 static const RawNote kNotes[] = {
     {WHATS_NEW_HEADING, "What's new in Tessel {VERSION}"},
-    {WHATS_NEW_BODY, "This test package adds Experimental support for Minecraft"},
-    {WHATS_NEW_BODY, "26.1 and 26.2 through a new GLFW 3.4.1 native set."},
+    {WHATS_NEW_BODY, "Minecraft 26.1 and 26.2 are now Confirmed on PS4."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "26.1 / 26.2 (Experimental)"},
-    {WHATS_NEW_BULLET, "GLFW 3.4.1 shim adds the IME/preedit ABI."},
-    {WHATS_NEW_BULLET, "26.1 uses the OpenGL backend and its menu IME."},
+    {WHATS_NEW_HEADING, "26.1 / 26.2"},
+    {WHATS_NEW_BULLET, "New GLFW 3.4.1 native set; 26.1 uses OpenGL."},
     {WHATS_NEW_BULLET, "26.2 uses GLFWVulkan on the RADV/headless WSI."},
-    {WHATS_NEW_BULLET, "Both share the new 3.4.1 native set; not Confirmed."},
-    {WHATS_NEW_BULLET, "26.3 snapshot 1-3 and unsupported families stay refused."},
+    {WHATS_NEW_BULLET, "GLFW 3.4.1 shim adds the IME/preedit ABI."},
+    {WHATS_NEW_BULLET, "Newly confirmed: 26.1 and 26.2."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "Native and runtime"},
-    {WHATS_NEW_BULLET, "New staged PRXs: liblwjgl341, opengl/stb, libglfw341."},
-    {WHATS_NEW_BULLET, "Existing confirmed native PRXs are unchanged."},
+    {WHATS_NEW_HEADING, "Fixes and runtime"},
+    {WHATS_NEW_BULLET, "LWJGL 3.4.1 OpenAL event/reopen symbols added."},
+    {WHATS_NEW_BULLET, "26.2 launches forced to Vulkan by launch argument."},
     {WHATS_NEW_BULLET, "Java 25 launches allow sun.misc.Unsafe memory access."},
     {WHATS_NEW_BLANK, ""},
 
     {WHATS_NEW_HEADING, "Notes"},
-    {WHATS_NEW_BULLET, "26.1 and 26.2 remain Experimental until PS4 testing."},
-    {WHATS_NEW_BULLET, "This is a test package pending PS4 hardware confirmation."},
+    {WHATS_NEW_BULLET, "26.3 snapshot 1-3 and unsupported families stay refused."},
     {WHATS_NEW_BULLET, "See Settings > Check for updates for release details."},
 };
 

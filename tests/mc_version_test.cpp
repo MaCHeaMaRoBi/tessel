@@ -457,6 +457,7 @@ int main(void) {
             "1.14.2", "1.20.1", "1.20.4", "1.21.11",
             "24w03a", "1.20.5", "1.18.2", "1.19.4",
             "1.14 Pre-Release 3", "1.14.3-pre1", "26.1-snapshot-7",
+            "26.1", "26.2",
         };
         assert(MC_CONFIRMED_VERSION_COUNT ==
                sizeof(want_confirmed) / sizeof(want_confirmed[0]));
@@ -610,24 +611,28 @@ int main(void) {
         assert(mc_version_status_from_plan("1.20.1", MC_NATIVE_GLFW_331) ==
                MC_VERSION_STATUS_CONFIRMED);
 
-        // 26.1 and 26.2 are mapped to the new GLFW 3.4.1 set but are not
-        // confirmed yet.
+        // 26.1 and 26.2 are mapped to the GLFW 3.4.1 set and confirmed.
         char wmsg[192] = "stale";
-        assert(!mc_version_is_confirmed("26.1"));
+        assert(mc_version_is_confirmed("26.1"));
         assert(mc_version_status_for_id("26.1", "release") ==
-               MC_VERSION_STATUS_EXPERIMENTAL);
-        assert(mc_version_experimental_warning("26.1", wmsg, sizeof(wmsg)));
-        assert(strncmp(wmsg, "Experimental:", 13) == 0);
-        assert(strstr(wmsg, "26.1") != NULL);
+               MC_VERSION_STATUS_CONFIRMED);
+        assert(!mc_version_experimental_warning("26.1", wmsg, sizeof(wmsg)));
+        assert(wmsg[0] == '\0');
         strcpy(wmsg, "stale");
-        assert(!mc_version_is_confirmed("26.2"));
+        assert(mc_version_is_confirmed("26.2"));
         assert(mc_version_status_for_id("26.2", "release") ==
-               MC_VERSION_STATUS_EXPERIMENTAL);
-        assert(mc_version_experimental_warning("26.2", wmsg, sizeof(wmsg)));
-        assert(strncmp(wmsg, "Experimental:", 13) == 0);
-        assert(strstr(wmsg, "26.2") != NULL);
+               MC_VERSION_STATUS_CONFIRMED);
+        assert(!mc_version_experimental_warning("26.2", wmsg, sizeof(wmsg)));
+        assert(wmsg[0] == '\0');
         assert(mc_version_status_for_id("26.3-snapshot-1", "snapshot") ==
                MC_VERSION_STATUS_NOT_SUPPORTED);
+        // 26.1/26.2 snapshots and point releases remain Experimental.
+        assert(!mc_version_is_confirmed("26.1-snapshot-11"));
+        assert(mc_version_status_for_id("26.1-snapshot-11", "snapshot") ==
+               MC_VERSION_STATUS_EXPERIMENTAL);
+        assert(!mc_version_is_confirmed("26.2-snapshot-1"));
+        assert(mc_version_status_for_id("26.2-snapshot-1", "snapshot") ==
+               MC_VERSION_STATUS_EXPERIMENTAL);
 
         strcpy(wmsg, "stale");
         assert(mc_version_experimental_warning("1.21.4", wmsg,
