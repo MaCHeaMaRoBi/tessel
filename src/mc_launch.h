@@ -62,6 +62,10 @@ bool mc_launch_parse_jvm_args(const char *args, std::vector<std::string> *out,
 // mipmaps, filtering). Missing options.txt is not an error; the game creates
 // one and the next launch patches it. The default modern SDL plan (and the
 // hardware-confirmed legacy 3.2.2 set) keeps preferredGraphicsBackend=vulkan;
-// experimental GLFW plans select opengl so they try the GLFW/OpenGL path.
+// experimental GLFW plans (including MC_NATIVE_GLFW_341 / 26.1-stage GLFW 3.4.1)
+// select opengl so they try the GLFW/OpenGL path. version_id is optional and
+// ignored in Stage A; it is reserved for Stage B so MC_NATIVE_GLFW_341 can
+// select Vulkan for 26.2 while keeping 26.1 on OpenGL without a new plan.
 bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
-                           McNativePlan plan = MC_NATIVE_MODERN_SDL);
+                           McNativePlan plan = MC_NATIVE_MODERN_SDL,
+                           const char *version_id = NULL);

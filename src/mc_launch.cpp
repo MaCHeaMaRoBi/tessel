@@ -422,27 +422,34 @@ static const char *const PERF_OPTIONS[][2] = {
     {"maxAnisotropyBit", "1"},
 };
 
-static bool plan_prefers_opengl(McNativePlan plan) {
+static bool plan_prefers_opengl(McNativePlan plan, const char *version_id) {
+    // Stage A: MC_NATIVE_GLFW_341 (26.1-era GLFW 3.4.1) prefers OpenGL and
+    // ignores version_id. Stage B can switch on version_id here to select
+    // Vulkan for 26.2 while keeping 26.1 on OpenGL with the same plan.
+    (void)version_id;
     switch (plan) {
         case MC_NATIVE_GLFW_316:
         case MC_NATIVE_GLFW_321:
         case MC_NATIVE_GLFW_331:
         case MC_NATIVE_GLFW_332:
         case MC_NATIVE_GLFW_333:
+        case MC_NATIVE_GLFW_341:
             return true;
         default:
             return false;
     }
 }
 
-static const char *perf_option_value(int i, McNativePlan plan) {
+static const char *perf_option_value(int i, McNativePlan plan,
+                                     const char *version_id) {
     if (strcmp(PERF_OPTIONS[i][0], "preferredGraphicsBackend") == 0)
-        return plan_prefers_opengl(plan) ? "\"opengl\"" : "\"vulkan\"";
+        return plan_prefers_opengl(plan, version_id) ? "\"opengl\""
+                                                    : "\"vulkan\"";
     return PERF_OPTIONS[i][1];
 }
 
 bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
-                           McNativePlan plan) {
+                           McNativePlan plan, const char *version_id) {
     if (!path || !path[0]) {
         set_err(err, err_sz, "options path missing");
         return false;
@@ -522,7 +529,7 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
                     if (key == PERF_OPTIONS[i][0]) {
                         line = key;
                         line.push_back(':');
-                        line += perf_option_value(i, plan);
+                        line += perf_option_value(i, plan, version_id);
                         seen[(size_t)i] = true;
                         break;
                     }
@@ -535,7 +542,7 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
             if (!seen[(size_t)i]) {
                 out += PERF_OPTIONS[i][0];
                 out.push_back(':');
-                out += perf_option_value(i, plan);
+                out += perf_option_value(i, plan, version_id);
                 out.push_back('\n');
             }
         }

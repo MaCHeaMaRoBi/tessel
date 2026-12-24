@@ -232,15 +232,18 @@ bool version_native_classify(const char *json, McNativeClassification *out) {
     static const char CORE[] = "org.lwjgl:lwjgl:";
     static const char GLFW[] = "org.lwjgl:lwjgl-glfw:";
     static const char SDL[] = "org.lwjgl:lwjgl-sdl:";
+    static const char VULKAN[] = "org.lwjgl:lwjgl-vulkan:";
     static const char LEGACY2[] = "org.lwjgl.lwjgl:lwjgl:";
     const size_t core_len = sizeof(CORE) - 1;
     const size_t glfw_len = sizeof(GLFW) - 1;
     const size_t sdl_len = sizeof(SDL) - 1;
+    const size_t vulkan_len = sizeof(VULKAN) - 1;
     const size_t legacy2_len = sizeof(LEGACY2) - 1;
 
     bool have_lwjgl = false;
     bool have_glfw = false;
     bool have_sdl = false;
+    bool have_lwjgl_vulkan = false;
     bool have_lwjgl2 = false;
     const cJSON *libs = cJSON_GetObjectItemCaseSensitive(root, "libraries");
     if (cJSON_IsArray(libs)) {
@@ -262,6 +265,8 @@ bool version_native_classify(const char *json, McNativeClassification *out) {
                 have_glfw = true;
             } else if (strncmp(n, SDL, sdl_len) == 0) {
                 have_sdl = true;
+            } else if (strncmp(n, VULKAN, vulkan_len) == 0) {
+                have_lwjgl_vulkan = true;
             } else if (strncmp(n, LEGACY2, legacy2_len) == 0) {
                 have_lwjgl2 = true;
             }
@@ -298,6 +303,9 @@ bool version_native_classify(const char *json, McNativeClassification *out) {
             out->plan = MC_NATIVE_GLFW_332;
         else if (strcmp(out->lwjgl_version, "3.3.3") == 0)
             out->plan = MC_NATIVE_GLFW_333;
+        else if (strcmp(out->lwjgl_version, "3.4.1") == 0 &&
+                 !have_lwjgl_vulkan)
+            out->plan = MC_NATIVE_GLFW_341;
         else
             out->plan = MC_NATIVE_UNSUPPORTED_GLFW;
     } else {
@@ -323,6 +331,7 @@ bool mc_native_plan_supported(McNativePlan plan) {
         case MC_NATIVE_GLFW_331:
         case MC_NATIVE_GLFW_332:
         case MC_NATIVE_GLFW_333:
+        case MC_NATIVE_GLFW_341:
             return true;
         default:
             return false;
@@ -338,6 +347,7 @@ const char *mc_native_plan_name(McNativePlan plan) {
         case MC_NATIVE_GLFW_331: return "glfw-3.3.1";
         case MC_NATIVE_GLFW_332: return "glfw-3.3.2";
         case MC_NATIVE_GLFW_333: return "glfw-3.3.3";
+        case MC_NATIVE_GLFW_341: return "glfw-3.4.1";
         case MC_NATIVE_UNSUPPORTED_LWJGL2: return "unsupported-lwjgl2";
         case MC_NATIVE_UNSUPPORTED_GLFW: return "unsupported-glfw";
         default: return "unsupported-unknown";
@@ -357,6 +367,7 @@ const char *mc_native_plan_label(McNativePlan plan) {
         case MC_NATIVE_GLFW_331: return "GLFW 3.3.1";
         case MC_NATIVE_GLFW_332: return "GLFW 3.3.2";
         case MC_NATIVE_GLFW_333: return "GLFW 3.3.3";
+        case MC_NATIVE_GLFW_341: return "GLFW 3.4.1";
         case MC_NATIVE_UNSUPPORTED_LWJGL2: return "LWJGL 2 (unsupported)";
         case MC_NATIVE_UNSUPPORTED_GLFW: return "GLFW (unsupported)";
         default: return "unknown (unsupported)";
@@ -376,6 +387,7 @@ bool mc_native_plan_dir(McNativePlan plan, const char *natives_root,
         case MC_NATIVE_GLFW_331: suffix = "-lwjgl/3.3.1"; break;
         case MC_NATIVE_GLFW_332: suffix = "-lwjgl/3.3.2"; break;
         case MC_NATIVE_GLFW_333: suffix = "-lwjgl/3.3.3"; break;
+        case MC_NATIVE_GLFW_341: suffix = "-lwjgl/3.4.1"; break;
         default: return false;
     }
     int n = snprintf(out, out_sz, "%s%s", natives_root, suffix);
@@ -575,7 +587,11 @@ static McNativePlan plan_from_weekly_id(const char *id, int year, int week) {
         if (week == 43) return MC_NATIVE_UNSUPPORTED_GLFW;
         return MC_NATIVE_GLFW_333;
     }
-    if (year == 26) return MC_NATIVE_UNSUPPORTED_GLFW;  // 26w14a: 3.4.1 GLFW
+    if (year == 26) {
+        // 26w14a is the 26.1-era snapshot using the LWJGL 3.4.1 GLFW set.
+        if (strcmp(id, "26w14a") == 0) return MC_NATIVE_GLFW_341;
+        return MC_NATIVE_UNSUPPORTED_GLFW;
+    }
     return MC_NATIVE_UNSUPPORTED_UNKNOWN;
 }
 
@@ -653,11 +669,18 @@ static McNativePlan plan_from_dotted_id(const int *p, int np,
         int snap = 0;
         bool have_snap = suffix_tag_number(suffix, "snapshot", &snap);
         if (minor == 1) {
-            if (np == 2 && have_snap && snap >= 1 && snap <= 7)
-                return MC_NATIVE_GLFW_333;
-            return MC_NATIVE_UNSUPPORTED_GLFW;  // 3.4.1 GLFW
+            if (np == 2 && have_snap) {
+                if (snap >= 1 && snap <= 7) return MC_NATIVE_GLFW_333;
+                if (snap >= 8) return MC_NATIVE_GLFW_341;
+                return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+            }
+            if (np == 3) {
+                if (p[2] >= 1 && p[2] <= 2) return MC_NATIVE_GLFW_341;
+                return MC_NATIVE_UNSUPPORTED_UNKNOWN;
+            }
+            return MC_NATIVE_GLFW_341;  // 26.1 release/pre/rc: 3.4.1 GLFW
         }
-        if (minor == 2) return MC_NATIVE_UNSUPPORTED_GLFW;  // 3.4.1 GLFW
+        if (minor == 2) return MC_NATIVE_UNSUPPORTED_GLFW;  // Stage B: Vulkan
         if (minor == 3) {
             if (np == 2 && have_snap) {
                 if (snap >= 1 && snap <= 3) return MC_NATIVE_UNSUPPORTED_GLFW;

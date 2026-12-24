@@ -1036,7 +1036,7 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
     snprintf(opt_path, sizeof(opt_path), "%s/options.txt", game_dir);
     char opt_err[128] = "";
     if (!mc_options_apply_perf(opt_path, opt_err, sizeof(opt_err),
-                               native_set.info.plan))
+                               native_set.info.plan, version_id))
         logf("options patch: %s", opt_err);
     mc_launch_spec(acct, version_id, asset_index, cp_str.c_str(),
                    game_dir, assets_dir, natives_dir, tmp_dir, spec, offline,

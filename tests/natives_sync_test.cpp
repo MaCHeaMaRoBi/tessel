@@ -23,7 +23,8 @@ static const char *NEW_NAMES[] = {
     "liblwjgl331.so", "liblwjgl_opengl331.so", "liblwjgl_stb331.so",
     "liblwjgl332.so", "liblwjgl_opengl332.so", "liblwjgl_stb332.so",
     "liblwjgl333.so", "liblwjgl_opengl333.so", "liblwjgl_stb333.so",
-    "libglfw340.so", "liblwjgl_tinyfd33.so",
+    "liblwjgl341.so", "liblwjgl_opengl341.so", "liblwjgl_stb341.so",
+    "libglfw340.so", "libglfw341.so", "liblwjgl_tinyfd33.so",
 };
 static const char *OLD_MODERN[] = {
     "libSDL3.so", "libvulkan.so.1", "liblwjgl.so", "liblwjgl_vma.so",
@@ -77,6 +78,14 @@ static const char *GLFW_333[][2] = {
     {"liblwjgl_opengl333.so", "liblwjgl_opengl.so"},
     {"liblwjgl_stb333.so", "liblwjgl_stb.so"},
     {"libglfw340.so", "libglfw.so"},
+    {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so"},
+    {"libfreetype.so", "libfreetype.so"},
+};
+static const char *GLFW_341[][2] = {
+    {"liblwjgl341.so", "liblwjgl.so"},
+    {"liblwjgl_opengl341.so", "liblwjgl_opengl.so"},
+    {"liblwjgl_stb341.so", "liblwjgl_stb.so"},
+    {"libglfw341.so", "libglfw.so"},
     {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so"},
     {"libfreetype.so", "libfreetype.so"},
 };
@@ -137,10 +146,13 @@ int main(void) {
                    sizeof(LEGACY_PAIRS)/sizeof(LEGACY_PAIRS[0]));
     snprintf(p, sizeof(p), "%s-lwjgl/3.1.6", dst); assert(!path_exists(p));
     snprintf(p, sizeof(p), "%s-lwjgl/3.3.1", dst); assert(!path_exists(p));
+    snprintf(p, sizeof(p), "%s-lwjgl/3.4.1", dst); assert(!path_exists(p));
     char missing[64] = "";
     assert(natives_set_ready(dst, MC_NATIVE_MODERN_SDL, missing, sizeof(missing)));
     assert(natives_set_ready(dst, MC_NATIVE_LEGACY_322, missing, sizeof(missing)));
     assert(!natives_set_ready(dst, MC_NATIVE_GLFW_333, missing, sizeof(missing)));
+    assert(strcmp(missing, "liblwjgl.so") == 0);
+    assert(!natives_set_ready(dst, MC_NATIVE_GLFW_341, missing, sizeof(missing)));
     assert(strcmp(missing, "liblwjgl.so") == 0);
     assert(!natives_set_ready(dst, MC_NATIVE_UNSUPPORTED_GLFW, missing, sizeof(missing)));
 
@@ -213,6 +225,33 @@ int main(void) {
     assert(strstr(err, "bundled native missing") != NULL);
     assert(strstr(err, "libglfw340.so") != NULL);
 
+    // Partial GLFW 3.4.1 set (some probes present) fails loudly without
+    // copying anything or writing the stamp; complete probes with a missing
+    // shared asset also fails loudly and names it.
+    {
+        char p341src[320], p341dst[320];
+        snprintf(p341src, sizeof(p341src), "%s/partial341_src", root);
+        snprintf(p341dst, sizeof(p341dst), "%s/partial341_dst", root);
+        mkdir_p(p341src);
+        for (size_t i = 0; i < sizeof(OLD_NAMES)/sizeof(OLD_NAMES[0]); i++)
+            write_named(p341src, OLD_NAMES[i]);
+        write_named(p341src, "liblwjgl341.so");
+        assert(natives_sync_bundle(p341src, p341dst, "1.00", err, sizeof(err)) == -1);
+        assert(strstr(err, "bundled native missing") != NULL);
+        assert(strstr(err, "341") != NULL);
+        snprintf(p, sizeof(p), "%s/libSDL3.so", p341dst);
+        assert(!path_exists(p));
+        snprintf(p, sizeof(p), "%s/.tessel_natives_version", p341dst);
+        assert(!path_exists(p));
+        write_named(p341src, "liblwjgl_opengl341.so");
+        write_named(p341src, "liblwjgl_stb341.so");
+        assert(natives_sync_bundle(p341src, p341dst, "1.00", err, sizeof(err)) == -1);
+        assert(strstr(err, "bundled native missing") != NULL);
+        assert(strstr(err, "libglfw341.so") != NULL);
+        snprintf(p, sizeof(p), "%s-lwjgl/3.4.1", p341dst);
+        assert(!path_exists(p));
+    }
+
     // A lone shared new asset (no complete family probes) is skipped cleanly.
     char lone_dst[320];
     snprintf(lone_dst, sizeof(lone_dst), "%s/lone_dst", root);
@@ -222,8 +261,11 @@ int main(void) {
     for (size_t i = 0; i < sizeof(OLD_NAMES)/sizeof(OLD_NAMES[0]); i++)
         write_named(lsrc, OLD_NAMES[i]);
     write_named(lsrc, "libglfw340.so");
+    write_named(lsrc, "libglfw341.so");
     assert(natives_sync_bundle(lsrc, lone_dst, "1.00", err, sizeof(err)) == 1);
     snprintf(p, sizeof(p), "%s-lwjgl/3.3.1", lone_dst);
+    assert(!path_exists(p));
+    snprintf(p, sizeof(p), "%s-lwjgl/3.4.1", lone_dst);
     assert(!path_exists(p));
 
     // Complete new asset bundle: map all five experimental sets plus modern
@@ -263,10 +305,14 @@ int main(void) {
                    sizeof(GLFW_333)/sizeof(GLFW_333[0]));
     assert_mapping(fdst, "-lwjgl/3.3.3", SHARED3,
                    sizeof(SHARED3)/sizeof(SHARED3[0]));
+    assert_mapping(fdst, "-lwjgl/3.4.1", GLFW_341,
+                   sizeof(GLFW_341)/sizeof(GLFW_341[0]));
+    assert_mapping(fdst, "-lwjgl/3.4.1", SHARED3,
+                   sizeof(SHARED3)/sizeof(SHARED3[0]));
     const McNativePlan supported_plans[] = {
         MC_NATIVE_MODERN_SDL, MC_NATIVE_LEGACY_322, MC_NATIVE_GLFW_316,
         MC_NATIVE_GLFW_321, MC_NATIVE_GLFW_331, MC_NATIVE_GLFW_332,
-        MC_NATIVE_GLFW_333,
+        MC_NATIVE_GLFW_333, MC_NATIVE_GLFW_341,
     };
     for (size_t i = 0; i < sizeof(supported_plans)/sizeof(supported_plans[0]); i++)
         assert(natives_set_ready(fdst, supported_plans[i], missing, sizeof(missing)));
@@ -281,20 +327,31 @@ int main(void) {
     assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
     assert(file_is(p, "liblwjgl316.so"));
     assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
+    // A stale GLFW 3.4.1 core PRX is also detected and repaired on the same
+    // version.
+    snprintf(p, sizeof(p), "%s-lwjgl/3.4.1/liblwjgl.so", fdst);
+    write_file(p, "liblwjgl341.sX");
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
+    assert(file_is(p, "liblwjgl341.so"));
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
     // A stale shared PRX with the same size but different content (e.g. a
     // rebuilt high-priority libopenal.so in a same-version package) is
     // detected and repaired in both required and experimental sets.
     char modern_openal[520], legacy_openal[520], glfw_openal[520];
+    char glfw341_openal[520];
     snprintf(modern_openal, sizeof(modern_openal), "%s/libopenal.so", fdst);
     snprintf(legacy_openal, sizeof(legacy_openal), "%s-lwjgl/3.2.2/libopenal.so", fdst);
     snprintf(glfw_openal, sizeof(glfw_openal), "%s-lwjgl/3.3.1/libopenal.so", fdst);
+    snprintf(glfw341_openal, sizeof(glfw341_openal), "%s-lwjgl/3.4.1/libopenal.so", fdst);
     write_file(modern_openal, "libopenal.sX");
     write_file(legacy_openal, "libopenal.sY");
     write_file(glfw_openal, "libopenal.sZ");
+    write_file(glfw341_openal, "libopenal.sW");
     assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
     assert(file_is(modern_openal, "libopenal.so"));
     assert(file_is(legacy_openal, "libopenal.so"));
     assert(file_is(glfw_openal, "libopenal.so"));
+    assert(file_is(glfw341_openal, "libopenal.so"));
     assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
     // Large required modern and legacy PRXs are also content-verified on the
     // same version, so stale copies are replaced rather than stamp-skipped.
@@ -319,6 +376,17 @@ int main(void) {
     assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
     assert(file_is(p, "libfreetype.so"));
     assert(file_is(keep_extra, "keep-gfx"));
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
+
+    // Missing mapped GLFW 3.4.1 file makes readiness fail with its basename
+    // and is repaired by the same-version sync.
+    snprintf(p, sizeof(p), "%s-lwjgl/3.4.1/liblwjgl_tinyfd.so", fdst);
+    remove(p);
+    assert(!natives_set_ready(fdst, MC_NATIVE_GLFW_341, missing, sizeof(missing)));
+    assert(strcmp(missing, "liblwjgl_tinyfd.so") == 0);
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
+    assert(file_is(p, "liblwjgl_tinyfd33.so"));
+    assert(natives_set_ready(fdst, MC_NATIVE_GLFW_341, missing, sizeof(missing)));
     assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
 
     // Missing legacy file and stale modern file are both repaired.

@@ -367,6 +367,30 @@ int main(void) {
             "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.3.3\"},"
             "{\"name\":\"org.lwjgl:lwjgl-glfw:3.3.3\"}]}", &ci));
         assert(ci.plan == MC_NATIVE_GLFW_333);
+        // Extract LWJGL 3.4.1 + GLFW without lwjgl-vulkan: Stage A GLFW 3.4.1.
+        assert(version_native_classify(
+            "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_GLFW_341);
+        assert(strcmp(ci.windowing, "glfw") == 0);
+        assert(strcmp(mc_native_plan_name(ci.plan), "glfw-3.4.1") == 0);
+        assert(strcmp(mc_native_plan_label(ci.plan), "GLFW 3.4.1") == 0);
+        assert(mc_native_plan_supported(ci.plan));
+        // lwjgl-vulkan present (rules-allowed) stays unsupported in Stage A.
+        assert(version_native_classify(
+            "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-vulkan:3.4.1\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_UNSUPPORTED_GLFW);
+        assert(!mc_native_plan_supported(ci.plan));
+        // Non-matching lwjgl-vulkan rules are ignored for Linux x86_64.
+        assert(version_native_classify(
+            "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-vulkan:3.4.1\","
+            "\"rules\":[{\"action\":\"allow\",\"os\":{\"name\":\"osx\"}}]}]}",
+            &ci));
+        assert(ci.plan == MC_NATIVE_GLFW_341);
         assert(version_native_classify(
             "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.3.6\"},"
             "{\"name\":\"org.lwjgl:lwjgl-glfw:3.3.6\"}]}", &ci));
@@ -496,7 +520,14 @@ int main(void) {
             {"25w14craftmine", "snapshot", MC_NATIVE_GLFW_333},
             {"25w42a", "snapshot", MC_NATIVE_GLFW_333},
             {"25w44a", "snapshot", MC_NATIVE_GLFW_333},
+            {"26.1-snapshot-1", "snapshot", MC_NATIVE_GLFW_333},
             {"26.1-snapshot-7", "snapshot", MC_NATIVE_GLFW_333},
+            {"26.1-snapshot-8", "snapshot", MC_NATIVE_GLFW_341},
+            {"26.1-snapshot-11", "snapshot", MC_NATIVE_GLFW_341},
+            {"26.1", "release", MC_NATIVE_GLFW_341},
+            {"26.1.1", "release", MC_NATIVE_GLFW_341},
+            {"26.1.2", "release", MC_NATIVE_GLFW_341},
+            {"26w14a", "snapshot", MC_NATIVE_GLFW_341},
             {"26.3-snapshot-4", "snapshot", MC_NATIVE_MODERN_SDL},
             {"26.3-snapshot-10", "snapshot", MC_NATIVE_MODERN_SDL},
             {"26.3-pre-1", "snapshot", MC_NATIVE_MODERN_SDL},
@@ -520,12 +551,6 @@ int main(void) {
             {"1.13-pre2", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
             {"1.13-pre3", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
             {"25w43a", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
-            {"26.1", "release", MC_NATIVE_UNSUPPORTED_GLFW},
-            {"26.1.1", "release", MC_NATIVE_UNSUPPORTED_GLFW},
-            {"26.1.2", "release", MC_NATIVE_UNSUPPORTED_GLFW},
-            {"26.1-snapshot-8", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
-            {"26.1-snapshot-11", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
-            {"26w14a", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
             {"26.2", "release", MC_NATIVE_UNSUPPORTED_GLFW},
             {"26.2-snapshot-1", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
             {"26.2-pre-1", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
@@ -562,7 +587,16 @@ int main(void) {
         assert(mc_version_status_from_plan("1.20.1", MC_NATIVE_GLFW_331) ==
                MC_VERSION_STATUS_CONFIRMED);
 
+        // 26.1 is mapped to the new GLFW 3.4.1 set but is not confirmed yet.
         char wmsg[192] = "stale";
+        assert(!mc_version_is_confirmed("26.1"));
+        assert(mc_version_status_for_id("26.1", "release") ==
+               MC_VERSION_STATUS_EXPERIMENTAL);
+        assert(mc_version_experimental_warning("26.1", wmsg, sizeof(wmsg)));
+        assert(strncmp(wmsg, "Experimental:", 13) == 0);
+        assert(strstr(wmsg, "26.1") != NULL);
+
+        strcpy(wmsg, "stale");
         assert(mc_version_experimental_warning("1.21.4", wmsg,
                                                sizeof(wmsg)));
         assert(strncmp(wmsg, "Experimental:", 13) == 0);

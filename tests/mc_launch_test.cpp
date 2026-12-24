@@ -453,7 +453,7 @@ int main(void) {
     {
         const McNativePlan glfw_plans[] = {
             MC_NATIVE_GLFW_316, MC_NATIVE_GLFW_321, MC_NATIVE_GLFW_331,
-            MC_NATIVE_GLFW_332, MC_NATIVE_GLFW_333,
+            MC_NATIVE_GLFW_332, MC_NATIVE_GLFW_333, MC_NATIVE_GLFW_341,
         };
         std::string p = std::string(BASE) + "/options_plan.txt";
         char e[128] = "";
@@ -468,6 +468,15 @@ int main(void) {
             assert(text.find("graphicsPreset:\"custom\"\n") != std::string::npos);
             assert(text.find("renderDistance:6\n") != std::string::npos);
         }
+        // Stage A GLFW 3.4.1 plan selects OpenGL when version_id is passed.
+        write_file(p.c_str(), "preferredGraphicsBackend:\"vulkan\"\n");
+        assert(mc_options_apply_perf(p.c_str(), e, sizeof(e),
+                                     MC_NATIVE_GLFW_341, "26.1"));
+        std::string glfw341_text = read_file(p.c_str());
+        assert(glfw341_text.find("preferredGraphicsBackend:\"opengl\"\n") !=
+               std::string::npos);
+        assert(glfw341_text.find("preferredGraphicsBackend:\"vulkan\"") ==
+               std::string::npos);
         write_file(p.c_str(), "preferredGraphicsBackend:\"opengl\"\n");
         assert(mc_options_apply_perf(p.c_str(), e, sizeof(e), MC_NATIVE_MODERN_SDL));
         std::string text = read_file(p.c_str());

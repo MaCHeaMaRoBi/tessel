@@ -24,6 +24,13 @@ typedef struct VkAllocationCallbacks VkAllocationCallbacks;
 
 #include "tessel_diag.h"
 
+/* The GLFW 3.4.1 IME/preedit ABI lives on top of the extended 3.4 API
+ * surface.  Keep it opt-in so the legacy 3.2.2 and 3.4.0 builds are
+ * unchanged. */
+#if defined(TESSEL_GLFW_341) && !defined(TESSEL_GLFW_EXTENDED)
+#define TESSEL_GLFW_EXTENDED
+#endif
+
 #define GLFW_LOG_PATH "/data/tessel/glfw.log"
 #define SDL3_PATH "/data/tessel/natives/libSDL3.so"
 
@@ -242,6 +249,34 @@ static void set_error(int code, const char *desc) {
 #define VK_ERROR_INITIALIZATION_FAILED (-3)
 #endif
 
+#ifdef TESSEL_GLFW_341
+/* LWJGL 3.4.1 / GLFW 3.4.1 IME and preedit ABI additions.  The host GLFW
+ * header does not declare these, so keep the minimal owned ABI here. */
+#ifndef GLFW_IME
+#define GLFW_IME 0x33007
+#endif
+#ifndef GLFW_MANAGE_PREEDIT_CANDIDATE
+#define GLFW_MANAGE_PREEDIT_CANDIDATE 0x50004
+#endif
+
+typedef void (*GLFWpreeditfun)(GLFWwindow*, int preedit_count,
+                               unsigned int* preedit_string, int block_count,
+                               int* block_sizes, int focused_block, int caret);
+typedef void (*GLFWimestatusfun)(GLFWwindow*);
+typedef void (*GLFWpreeditcandidatefun)(GLFWwindow*, int candidates_count,
+                                        int selected_index, int page_start,
+                                        int page_size);
+
+GLFWpreeditfun glfwSetPreeditCallback(GLFWwindow* window, GLFWpreeditfun cbfun);
+GLFWimestatusfun glfwSetIMEStatusCallback(GLFWwindow* window, GLFWimestatusfun cbfun);
+GLFWpreeditcandidatefun glfwSetPreeditCandidateCallback(GLFWwindow* window,
+                                                        GLFWpreeditcandidatefun cbfun);
+void glfwGetPreeditCursorRectangle(GLFWwindow* window, int* x, int* y, int* w, int* h);
+void glfwSetPreeditCursorRectangle(GLFWwindow* window, int x, int y, int w, int h);
+void glfwResetPreeditText(GLFWwindow* window);
+unsigned int* glfwGetPreeditCandidate(GLFWwindow* window, int index, int* textCount);
+#endif
+
 /* ---- key/button mapping ---- */
 static int sdl_scancode_to_key(SDL_Scancode sc) {
     if (sc >= SDL_SCANCODE_A && sc <= SDL_SCANCODE_Z)
@@ -443,6 +478,13 @@ typedef struct GWindow {
     GLFWcursorenterfun cursor_enter_cb;
     GLFWscrollfun scroll_cb;
     GLFWdropfun drop_cb;
+#ifdef TESSEL_GLFW_341
+    int ime;
+    int preedit_x, preedit_y, preedit_w, preedit_h;
+    GLFWpreeditfun preedit_cb;
+    GLFWimestatusfun ime_status_cb;
+    GLFWpreeditcandidatefun preedit_candidate_cb;
+#endif
 } GWindow;
 
 static GWindow *g_windows[MAX_GLFW_WINDOWS];
@@ -617,16 +659,22 @@ void *glfwGetCocoaWindow(GLFWwindow *window) { (void)window; return NULL; }
 
 void glfwGetVersion(int *major, int *minor, int *rev) {
     if (major) *major = 3;
-#ifdef TESSEL_GLFW_EXTENDED
+#if defined(TESSEL_GLFW_341)
     if (minor) *minor = 4;
+    if (rev) *rev = 1;
+#elif defined(TESSEL_GLFW_EXTENDED)
+    if (minor) *minor = 4;
+    if (rev) *rev = 0;
 #else
     if (minor) *minor = 3;
-#endif
     if (rev) *rev = 0;
+#endif
 }
 
 const char *glfwGetVersionString(void) {
-#ifdef TESSEL_GLFW_EXTENDED
+#ifdef TESSEL_GLFW_341
+    return "3.4.1 PS4 Tessel";
+#elif defined(TESSEL_GLFW_EXTENDED)
     return "3.4.0 PS4 Tessel";
 #else
     return "3.3.0 PS4 Tessel";
@@ -788,6 +836,13 @@ GLFWwindow *glfwCreateWindow(int width, int height, const char *title, GLFWmonit
     w->focused = g_hints.focused == GLFW_TRUE;
     w->maximized = g_hints.maximized == GLFW_TRUE;
     w->cursor_mode = GLFW_CURSOR_NORMAL;
+#ifdef TESSEL_GLFW_341
+    w->ime = GLFW_FALSE;
+    w->preedit_x = 0;
+    w->preedit_y = real_h;
+    w->preedit_w = 0;
+    w->preedit_h = 0;
+#endif
     w->cursor_x = real_w / 2.0;
     w->cursor_y = real_h / 2.0;
     w->monitor = monitor;
@@ -1224,6 +1279,9 @@ int glfwGetInputMode(GLFWwindow *window, int mode) {
     if (!w) return 0;
     switch (mode) {
         case GLFW_CURSOR: return w->cursor_mode;
+#ifdef TESSEL_GLFW_341
+        case GLFW_IME: return w->ime;
+#endif
         case GLFW_STICKY_KEYS: return GLFW_FALSE;
         case GLFW_STICKY_MOUSE_BUTTONS: return GLFW_FALSE;
         case GLFW_LOCK_KEY_MODS: return GLFW_FALSE;
@@ -1235,6 +1293,17 @@ void glfwSetInputMode(GLFWwindow *window, int mode, int value) {
     GWindow *w = as_gw(window);
     flog("[glfw] SetInputMode mode=0x%x value=%d\n", (unsigned)mode, value);
     if (!w) return;
+#ifdef TESSEL_GLFW_341
+    if (mode == GLFW_IME) {
+        int enabled = value ? GLFW_TRUE : GLFW_FALSE;
+        if (w->ime != enabled) {
+            w->ime = enabled;
+            flog("[glfw] IME mode=%d\n", enabled);
+            if (w->ime_status_cb) w->ime_status_cb((GLFWwindow *)w);
+        }
+        return;
+    }
+#endif
     if (mode == GLFW_CURSOR) {
         w->cursor_mode = value;
         if (w->sdl) {
@@ -1344,6 +1413,60 @@ void glfwSetCursor(GLFWwindow *window, GLFWcursor *cursor) {
         if (g_sdl_cursor) sdl.SDL_SetCursor(g_sdl_cursor);
     }
 }
+
+#ifdef TESSEL_GLFW_341
+/* ---- GLFW 3.4.1 IME/preedit ABI (Stage A) ---- */
+GLFWpreeditfun glfwSetPreeditCallback(GLFWwindow *window, GLFWpreeditfun cbfun) {
+    GWindow *w = as_gw(window);
+    if (!w) return NULL;
+    GLFWpreeditfun prev = w->preedit_cb;
+    w->preedit_cb = cbfun;
+    return prev;
+}
+
+GLFWimestatusfun glfwSetIMEStatusCallback(GLFWwindow *window, GLFWimestatusfun cbfun) {
+    GWindow *w = as_gw(window);
+    if (!w) return NULL;
+    GLFWimestatusfun prev = w->ime_status_cb;
+    w->ime_status_cb = cbfun;
+    return prev;
+}
+
+GLFWpreeditcandidatefun glfwSetPreeditCandidateCallback(GLFWwindow *window,
+                                                        GLFWpreeditcandidatefun cbfun) {
+    GWindow *w = as_gw(window);
+    if (!w) return NULL;
+    GLFWpreeditcandidatefun prev = w->preedit_candidate_cb;
+    w->preedit_candidate_cb = cbfun;
+    return prev;
+}
+
+void glfwGetPreeditCursorRectangle(GLFWwindow *window, int *x, int *y, int *w, int *h) {
+    GWindow *gw = as_gw(window);
+    if (x) *x = gw ? gw->preedit_x : 0;
+    if (y) *y = gw ? gw->preedit_y : 0;
+    if (w) *w = gw ? gw->preedit_w : 0;
+    if (h) *h = gw ? gw->preedit_h : 0;
+}
+
+void glfwSetPreeditCursorRectangle(GLFWwindow *window, int x, int y, int w, int h) {
+    GWindow *gw = as_gw(window);
+    if (!gw) return;
+    gw->preedit_x = x;
+    gw->preedit_y = y;
+    gw->preedit_w = w;
+    gw->preedit_h = h;
+}
+
+void glfwResetPreeditText(GLFWwindow *window) { (void)window; }
+
+unsigned int *glfwGetPreeditCandidate(GLFWwindow *window, int index, int *textCount) {
+    (void)window;
+    (void)index;
+    if (textCount) *textCount = 0;
+    return NULL;
+}
+#endif
 
 /* ---- joystick/gamepad: PS4 pad is bridged to mouse/keyboard in libSDL3 ---- */
 int glfwJoystickPresent(int jid) { (void)jid; return GLFW_FALSE; }

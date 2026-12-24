@@ -101,6 +101,18 @@ static const NativeFileMap GLFW_333_FILES[] = {
     {"libjnidispatch.so", "libjnidispatch.so", false},
 };
 
+static const NativeFileMap GLFW_341_FILES[] = {
+    {"liblwjgl341.so", "liblwjgl.so", true},
+    {"liblwjgl_opengl341.so", "liblwjgl_opengl.so", true},
+    {"liblwjgl_stb341.so", "liblwjgl_stb.so", true},
+    {"libglfw341.so", "libglfw.so", false},
+    {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so", false},
+    {"libfreetype.so", "libfreetype.so", false},
+    {"libGL.so.1", "libGL.so.1", false},
+    {"libopenal.so", "libopenal.so", false},
+    {"libjnidispatch.so", "libjnidispatch.so", false},
+};
+
 struct NativeSet {
     McNativePlan plan;
     bool required;
@@ -117,8 +129,16 @@ static const NativeSet NATIVE_SETS[] = {
     {MC_NATIVE_GLFW_331, false, GLFW_331_FILES, FILE_COUNT(GLFW_331_FILES)},
     {MC_NATIVE_GLFW_332, false, GLFW_332_FILES, FILE_COUNT(GLFW_332_FILES)},
     {MC_NATIVE_GLFW_333, false, GLFW_333_FILES, FILE_COUNT(GLFW_333_FILES)},
+    {MC_NATIVE_GLFW_341, false, GLFW_341_FILES, FILE_COUNT(GLFW_341_FILES)},
 };
 #undef FILE_COUNT
+
+// Fixed per-set working arrays in natives_sync_bundle() must stay at least as
+// large as NATIVE_SETS. Keep headroom for future native families.
+static const int kNativeSetCapacity = 16;
+static_assert(sizeof(NATIVE_SETS) / sizeof(NATIVE_SETS[0]) <=
+                  (size_t)kNativeSetCapacity,
+              "bump kNativeSetCapacity in natives_sync.cpp");
 
 static const NativeSet *set_for_plan(McNativePlan plan) {
     for (size_t i = 0; i < sizeof(NATIVE_SETS) / sizeof(NATIVE_SETS[0]); i++)
@@ -329,9 +349,9 @@ int natives_sync_bundle(const char *src_dir, const char *dst_dir,
     }
 
     const int n_sets = (int)(sizeof(NATIVE_SETS) / sizeof(NATIVE_SETS[0]));
-    int state[8];
-    bool needs_copy[8];
-    if (n_sets > (int)(sizeof(state) / sizeof(state[0]))) {
+    int state[kNativeSetCapacity];
+    bool needs_copy[kNativeSetCapacity];
+    if (n_sets > kNativeSetCapacity) {
         set_err(err, err_sz, "native set table too large");
         return -1;
     }

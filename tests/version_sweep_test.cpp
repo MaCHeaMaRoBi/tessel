@@ -85,7 +85,7 @@ static const VersionCase CASES[] = {
     {"26.3-snapshot-4", "3.4.1", MC_NATIVE_MODERN_SDL, "/data/tessel/natives", "33", 68, 0, 12, true},
     {"26.3-snapshot-1", "3.4.1", MC_NATIVE_UNSUPPORTED_GLFW, "", "33", 68, 0, 12, true},
     {"26.2", "3.4.1", MC_NATIVE_UNSUPPORTED_GLFW, "", "32", 68, 0, 12, true},
-    {"26.1", "3.4.1", MC_NATIVE_UNSUPPORTED_GLFW, "", "30", 61, 0, 9, true},
+    {"26.1", "3.4.1", MC_NATIVE_GLFW_341, "/data/tessel/natives-lwjgl/3.4.1", "30", 61, 0, 9, true},
     {"25w43a", "3.3.6", MC_NATIVE_UNSUPPORTED_GLFW, "", "28", 63, 0, 9, true},
     {"1.21.4", "3.3.3", MC_NATIVE_GLFW_333, "/data/tessel/natives-lwjgl/3.3.3", "19", 70, 0, 9, true},
     {"1.20.4", "3.3.2", MC_NATIVE_GLFW_332, "/data/tessel/natives-lwjgl/3.3.2", "12", 52, 0, 7, true},
@@ -177,7 +177,7 @@ int main(void) {
                    MC_VERSION_STATUS_CONFIRMED);
         }
         const char *unsupported_manifest[] = {
-            "25w43a", "26.1", "26.2", "26.3-snapshot-1",
+            "25w43a", "26.2", "26.3-snapshot-1",
             "18w01a", "1.12.2", "a1.2.6", "1.7.10",
         };
         for (size_t i = 0; i < sizeof(unsupported_manifest) /
@@ -188,7 +188,7 @@ int main(void) {
                    MC_VERSION_STATUS_NOT_SUPPORTED);
         }
         const char *experimental_manifest[] = {
-            "26.4.1-rc-4", "26.4-pre-3", "26.3-snapshot-4",
+            "26.4.1-rc-4", "26.4-pre-3", "26.3-snapshot-4", "26.1",
             "1.21.4", "1.14.4", "1.14 Pre-Release 1", "24w14potato",
             "3D Shareware v1.34", "1.20.6",
         };
@@ -333,6 +333,11 @@ int main(void) {
     assert(version_native_plan(
                "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
                "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"}]}") ==
+           MC_NATIVE_GLFW_341);
+    assert(version_native_plan(
+               "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
+               "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"},"
+               "{\"name\":\"org.lwjgl:lwjgl-vulkan:3.4.1\"}]}") ==
            MC_NATIVE_UNSUPPORTED_GLFW);
     assert(version_native_plan(
                "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.3.6\"},"
@@ -392,6 +397,7 @@ int main(void) {
             {MC_NATIVE_GLFW_331, "-lwjgl/3.3.1", "glfw-3.3.1"},
             {MC_NATIVE_GLFW_332, "-lwjgl/3.3.2", "glfw-3.3.2"},
             {MC_NATIVE_GLFW_333, "-lwjgl/3.3.3", "glfw-3.3.3"},
+            {MC_NATIVE_GLFW_341, "-lwjgl/3.4.1", "glfw-3.4.1"},
         };
         for (size_t i = 0; i < sizeof(D) / sizeof(D[0]); i++) {
             char buf[128], want[128];
