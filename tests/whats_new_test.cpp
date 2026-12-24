@@ -87,18 +87,16 @@ int main(void) {
     // Bounded, pre-wrapped view with runtime version placeholder.
     WhatsNewView v;
     memset(&v, 0x5a, sizeof(v));
-    whats_new_build_view("1.15", &v);
-    assert(strcmp(v.version, "1.15") == 0);
+    whats_new_build_view("1.16", &v);
+    assert(strcmp(v.version, "1.16") == 0);
     assert(v.line_count > 0 && v.line_count <= WHATS_NEW_MAX_LINES);
-    bool saw_version = false;
-    bool saw_glfw341 = false;
-    bool saw_261_262 = false;
-    bool saw_glfwvulkan = false;
-    bool saw_runtime = false;
-    bool saw_confirmed = false;
-    bool saw_openal_fix = false;
-    bool saw_force_vulkan = false;
-    bool saw_qr = false;
+    bool saw_profile_perms = false;
+    bool saw_modrinth = false;
+    bool saw_sodium = false;
+    bool saw_ime = false;
+    bool saw_optifine = false;
+    bool saw_vulkan = false;
+    bool saw_existing = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -106,25 +104,21 @@ int main(void) {
         for (const unsigned char *p = (const unsigned char *)ln.text; *p; p++) {
             assert(*p >= 0x20 && *p <= 0x7e);
         }
-        if (strstr(ln.text, "1.14")) saw_version = true;
-        if (strstr(ln.text, "LWJGL 2.9.x")) saw_glfw341 = true;
-        if (strstr(ln.text, "1.6.4") && strstr(ln.text, "1.12.2")) saw_261_262 = true;
-        if (strstr(ln.text, "bridge PRX")) saw_glfwvulkan = true;
-        if (strstr(ln.text, "AWT toolkit")) saw_runtime = true;
-        if (strstr(ln.text, "Confirmed")) saw_confirmed = true;
-        if (strstr(ln.text, "virtual assets")) saw_openal_fix = true;
-        if (strstr(ln.text, "metadata drives")) saw_force_vulkan = true;
-        if (strstr(ln.text, "QR code")) saw_qr = true;
+        if (strstr(ln.text, "0777")) saw_profile_perms = true;
+        if (strstr(ln.text, "Modrinth")) saw_modrinth = true;
+        if (strstr(ln.text, "Sodium + Iris")) saw_sodium = true;
+        if (strstr(ln.text, "IME chat confirm")) saw_ime = true;
+        if (strstr(ln.text, "OptiFine")) saw_optifine = true;
+        if (strstr(ln.text, "Vulkan")) saw_vulkan = true;
+        if (strstr(ln.text, "Existing confirmed")) saw_existing = true;
     }
-    assert(saw_version);
-    assert(saw_glfw341);
-    assert(saw_261_262);
-    assert(saw_glfwvulkan);
-    assert(saw_runtime);
-    assert(saw_confirmed);
-    assert(saw_openal_fix);
-    assert(saw_force_vulkan);
-    assert(saw_qr);
+    assert(saw_profile_perms);
+    assert(saw_modrinth);
+    assert(saw_sodium);
+    assert(saw_ime);
+    assert(saw_optifine);
+    assert(saw_vulkan);
+    assert(saw_existing);
     WhatsNewView v2;
     whats_new_build_view(NULL, &v2);
     assert(v2.line_count > 0);

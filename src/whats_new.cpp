@@ -15,36 +15,37 @@ struct RawNote {
     const char *text;
 };
 
-// Brief, pre-wrapped Round 8 release notes (1.15). Lines are
+// Brief, pre-wrapped Round 9 release notes (1.16). Lines are
 // ASCII and fit the right-panel body width. Version comes from TESSEL_VERSION
 // at runtime via the {VERSION} placeholder (never hard-coded here).
 static const RawNote kNotes[] = {
     {WHATS_NEW_HEADING, "What's new in Tessel {VERSION}"},
-    {WHATS_NEW_BODY, "Minecraft 1.6.4, 1.7.10 and 1.12.2 are Confirmed on PS4."},
+    {WHATS_NEW_BODY, "Profile folders, mod browsing and chat input updates."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "LWJGL 2.9.x"},
-    {WHATS_NEW_BULLET, "New optional native set for 1.6.4-1.12.2 releases."},
-    {WHATS_NEW_BULLET, "Official Mojang LWJGL jars remain unchanged."},
-    {WHATS_NEW_BULLET, "Owned bridge PRX and compat jar over the SDL3 stack."},
-    {WHATS_NEW_BULLET, "Confirmed on PS4: 1.6.4, 1.7.10 and 1.12.2."},
+    {WHATS_NEW_HEADING, "Profile folders"},
+    {WHATS_NEW_BULLET, "Profile game folders and subfolders use 0777."},
+    {WHATS_NEW_BULLET, "Launcher-created files use 0666 for FTP access."},
+    {WHATS_NEW_BULLET, "Existing profile folders migrate once at launch."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "Legacy launch and assets"},
-    {WHATS_NEW_BULLET, "Version metadata drives mainClass and arguments."},
-    {WHATS_NEW_BULLET, "Custom AWT toolkit restores clipboard/IME support."},
-    {WHATS_NEW_BULLET, "Minecraft 1.6.4 virtual assets are materialized."},
+    {WHATS_NEW_HEADING, "Modrinth"},
+    {WHATS_NEW_BULLET, "Browse Mods, Shaders and Resource packs in Profiles."},
+    {WHATS_NEW_BULLET, "Search with the default PS4 keyboard."},
+    {WHATS_NEW_BULLET, "Verified installs and manifest-owned removal."},
+    {WHATS_NEW_BULLET, "Optional one-tap Sodium + Iris for OpenGL Fabric."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "Fixes and reports"},
-    {WHATS_NEW_BULLET, "Crash report page adds a GitHub issues QR code."},
-    {WHATS_NEW_BULLET, "1.12.2 input, menu IME, chat and exit fixes."},
+    {WHATS_NEW_HEADING, "IME chat confirm (opt-in)"},
+    {WHATS_NEW_BULLET, "Off by default: confirmed input stays unchanged."},
+    {WHATS_NEW_BULLET, "Controls > IME chat confirm mode keeps chat open."},
+    {WHATS_NEW_BULLET, "R3 = Tab, D-pad Up/Down, R2 = Enter when active."},
     {WHATS_NEW_BLANK, ""},
 
     {WHATS_NEW_HEADING, "Notes"},
-    {WHATS_NEW_BULLET, "1.6.2 and earlier, alpha/beta and snapshots stay refused."},
-    {WHATS_NEW_BULLET, "Other 1.6.4-1.12.2 releases remain Experimental."},
-    {WHATS_NEW_BULLET, "Existing 1.14 confirmed versions and PRXs are unchanged."},
+    {WHATS_NEW_BULLET, "OptiFine is not supported; use Sodium and Iris."},
+    {WHATS_NEW_BULLET, "Vulkan versions are not supported for shaders."},
+    {WHATS_NEW_BULLET, "Existing confirmed versions and PRXs are unchanged."},
 };
 
 static bool parse_version(const char *s, unsigned long *major,
