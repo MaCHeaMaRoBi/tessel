@@ -6,6 +6,7 @@
 #include "log.h"
 #include "mc_version.h"
 #include "profiles.h"
+#include "profile_perms.h"
 #include "sha1.h"
 
 #include <cerrno>
@@ -406,14 +407,18 @@ static bool ensure_mods_folder(void) {
     snprintf(p.loader, sizeof(p.loader), "fabric");
     snprintf(p.fabric_loader, sizeof(p.fabric_loader), "%s",
              g_st.loader_version);
-    char gd[256], mods[320];
+    char gd[256];
     if (!profiles_game_dir(&p, gd, sizeof(gd))) return false;
-    if (snprintf(mods, sizeof(mods), "%s/mods", gd) >= (int)sizeof(mods))
+    char perr[160] = "";
+    if (!profile_perms_ensure_dir("/data/tessel", gd, NULL, perr,
+                                  sizeof(perr)) ||
+        !profile_perms_ensure_dir("/data/tessel", gd, "mods", perr,
+                                  sizeof(perr))) {
+        logf("fabric: mods folder error: %s",
+             perr[0] ? perr : "profile path invalid");
         return false;
-    if (strncmp(gd, "/data/tessel/games/", 19) == 0)
-        mkdir_ok("/data/tessel/games");
-    if (!mkdir_ok(gd)) return false;
-    return mkdir_ok(mods);
+    }
+    return true;
 }
 
 static int fabric_step(void) {

@@ -1,4 +1,5 @@
 #include "resource_packs.h"
+#include "fs_util.h"
 
 #include <cassert>
 #include <cstdio>
@@ -242,6 +243,9 @@ int main(void) {
     snprintf(bak, sizeof(bak), "%s/options.txt.bak", game);
     assert(read_file(bak) == orig_lf);
     assert(!has_tmp_leftover(game));
+    unsigned short fpm = 0;
+    assert(tessel_stat_mode(opts, &fpm) && (fpm & 0777) == 0666);
+    assert(tessel_stat_mode(bak, &fpm) && (fpm & 0777) == 0666);
 
     // Enabling appends canonical "file/<name>" at the end and keeps no-final-
     // newline; backup rolls to the state immediately before this edit.

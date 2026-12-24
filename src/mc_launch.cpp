@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <new>
 #include <vector>
 #include <dirent.h>
@@ -183,8 +184,7 @@ bool mc_classpath_build(const char *libs_dir, const char *client_jar,
     }
     closedir(root);
 
-    struct stat st;
-    if (stat(client_jar, &st) != 0 || !S_ISREG(st.st_mode)) {
+    if (!tessel_is_regular(client_jar)) {
         set_err(err, err_sz, "client.jar missing for this version");
         return false;
     }
@@ -245,8 +245,7 @@ bool mc_classpath_build_version(const char *libs_dir, const char *version_json_p
         return false;
     }
 
-    struct stat st;
-    if (stat(client_jar, &st) != 0 || !S_ISREG(st.st_mode)) {
+    if (!tessel_is_regular(client_jar)) {
         set_err(err, err_sz, "client.jar missing for this version");
         return false;
     }
@@ -284,7 +283,7 @@ bool mc_classpath_build_version(const char *libs_dir, const char *version_json_p
             if (seen[j] == full) { dup = true; break; }
         }
         if (dup) continue;
-        if (stat(full.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) {
+        if (!tessel_is_regular(full.c_str())) {
             char msg[192];
             snprintf(msg, sizeof(msg), "missing library: %.140s", libs[i].path);
             set_err(err, err_sz, msg);
@@ -1036,10 +1035,39 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
         set_err(err, err_sz, "options path missing");
         return false;
     }
-    FILE *f = fopen(path, "rb");
-    if (!f && errno != ENOENT) {
-        set_err(err, err_sz, "options.txt unreadable");
-        return false;
+    FILE *f = NULL;
+    {
+        unsigned short pmode = 0;
+        if (tessel_lstat_mode(path, &pmode)) {
+            if (!S_ISREG((mode_t)pmode)) {
+                set_err(err, err_sz, "options.txt is not a regular file");
+                return false;
+            }
+            int flags = O_RDONLY;
+#ifdef O_NOFOLLOW
+            flags |= O_NOFOLLOW;
+#endif
+#ifdef O_NONBLOCK
+            flags |= O_NONBLOCK;
+#endif
+#ifdef O_CLOEXEC
+            flags |= O_CLOEXEC;
+#endif
+            int fd = open(path, flags);
+            if (fd < 0) {
+                set_err(err, err_sz, "options.txt unreadable");
+                return false;
+            }
+            f = fdopen(fd, "rb");
+            if (!f) {
+                close(fd);
+                set_err(err, err_sz, "options.txt unreadable");
+                return false;
+            }
+        } else if (errno != ENOENT) {
+            set_err(err, err_sz, "options.txt unreadable");
+            return false;
+        }
     }
     const size_t kMaxOptions = 4 * 1024 * 1024;
     try {
@@ -1130,7 +1158,7 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
         }
 
         char tmp[560];
-        int tfd = tessel_open_atomic_temp(path, tmp, sizeof(tmp), 0644);
+        int tfd = tessel_open_atomic_temp(path, tmp, sizeof(tmp), 0666);
         if (tfd < 0) {
             set_err(err, err_sz, "options temp file unwritable");
             return false;

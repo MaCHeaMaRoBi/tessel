@@ -7,9 +7,13 @@ int http_init(void);
 void http_shutdown(void);
 
 // GET `url`. The body is written to `out_path` when non-NULL.
+// `out_mode` is the exact permission mode used for an output file (the 3-arg
+// wrapper http_get uses 0644 for launcher install assets).
 // Returns 0 on a 2xx response with a clean read, -1 otherwise.
 // `status` gets the HTTP status (0 if none), `bytes` the body length,
 // `err` the first negative Sce return code (0 if none).
+int http_get_mode(const char *url, const char *out_path, unsigned out_mode,
+                  int *status, size_t *bytes, int *err);
 int http_get(const char *url, const char *out_path, int *status, size_t *bytes, int *err);
 
 // GET or POST `url`, buffering the response body (also on non-2xx, since OAuth

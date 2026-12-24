@@ -40,6 +40,7 @@ OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/http_p
               $(INTDIR)/auth.o $(INTDIR)/auth_codec.o $(INTDIR)/auth_refresh.o $(INTDIR)/sha1.o $(INTDIR)/mc_version.o \
               $(INTDIR)/mc_download.o $(INTDIR)/mc_install.o $(INTDIR)/cJSON.o $(INTDIR)/graphics.o \
               $(INTDIR)/text_render.o $(INTDIR)/controls.o $(INTDIR)/profiles.o \
+              $(INTDIR)/profile_perms.o \
               $(INTDIR)/diagnostics.o $(INTDIR)/settings_backup.o $(INTDIR)/launcher_ime.o $(INTDIR)/natives_sync.o \
               $(INTDIR)/runtime_sync.o $(INTDIR)/fabric_codec.o $(INTDIR)/fabric.o \
               $(INTDIR)/fabric_api.o \
@@ -81,7 +82,7 @@ prepare:
 sce_sys/icon0.png: assets/icon0.png | prepare
 	cp $< $@
 
-$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h src/crash_report.h src/qr_code.h src/worlds.h src/world_manager.h src/whats_new.h src/update_checker.h | prepare
+$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/profile_perms.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h src/crash_report.h src/qr_code.h src/worlds.h src/world_manager.h src/whats_new.h src/update_checker.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/loading_screen.o: src/loading_screen.cpp src/loading_screen.h src/log.h Makefile | prepare
@@ -93,7 +94,10 @@ $(INTDIR)/relaunch.o: src/relaunch.cpp src/relaunch.h src/log.h Makefile | prepa
 $(INTDIR)/controls.o: src/controls.cpp src/controls.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-$(INTDIR)/profiles.o: src/profiles.cpp src/profiles.h src/profile_jvm.h src/fabric_codec.h src/fs_util.h src/mc_install.h src/mc_version.h Makefile | prepare
+$(INTDIR)/profiles.o: src/profiles.cpp src/profiles.h src/profile_jvm.h src/profile_perms.h src/fabric_codec.h src/fs_util.h src/mc_install.h src/mc_version.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/profile_perms.o: src/profile_perms.cpp src/profile_perms.h src/fs_util.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/screenshots.o: src/screenshots.cpp src/screenshots.h src/fs_util.h Makefile | prepare
@@ -123,7 +127,7 @@ $(INTDIR)/disk_space.o: src/disk_space.cpp src/disk_space.h Makefile | prepare
 $(INTDIR)/world_level.o: src/world_level.cpp src/world_level.h src/fs_util.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-$(INTDIR)/worlds.o: src/worlds.cpp src/worlds.h src/world_level.h src/fs_util.h Makefile | prepare
+$(INTDIR)/worlds.o: src/worlds.cpp src/worlds.h src/world_level.h src/fs_util.h src/profile_perms.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/world_manager.o: src/world_manager.cpp src/world_manager.h src/worlds.h src/world_level.h src/async_job.h src/disk_space.h src/log.h Makefile | prepare
@@ -147,10 +151,10 @@ $(INTDIR)/runtime_sync.o: src/runtime_sync.cpp src/runtime_sync.h Makefile | pre
 $(INTDIR)/fabric_codec.o: src/fabric_codec.cpp src/fabric_codec.h src/http_policy.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-$(INTDIR)/fabric.o: src/fabric.cpp src/fabric.h src/fabric_codec.h src/async_job.h src/fs_util.h src/http.h src/http_policy.h src/log.h src/mc_version.h src/profiles.h src/sha1.h Makefile | prepare
+$(INTDIR)/fabric.o: src/fabric.cpp src/fabric.h src/fabric_codec.h src/async_job.h src/fs_util.h src/http.h src/http_policy.h src/log.h src/mc_version.h src/profiles.h src/profile_perms.h src/sha1.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-$(INTDIR)/fabric_api.o: src/fabric_api.cpp src/fabric_api.h src/fabric.h src/fabric_codec.h src/async_job.h src/fs_util.h src/http.h src/http_policy.h src/log.h src/mc_version.h src/profiles.h src/sha1.h Makefile | prepare
+$(INTDIR)/fabric_api.o: src/fabric_api.cpp src/fabric_api.h src/fabric.h src/fabric_codec.h src/async_job.h src/fs_util.h src/http.h src/http_policy.h src/log.h src/mc_version.h src/profiles.h src/profile_perms.h src/sha1.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(NATIVE_FILES) $(RUNTIME_BUNDLE):
@@ -248,24 +252,24 @@ test:
 		tests/world_level_test.cpp src/world_level.cpp
 	./$(INTDIR)/test_world_level
 	clang++ -std=c++17 -Wall -Wextra -DTESSEL_HOST_TEST -Isrc -o $(INTDIR)/test_worlds \
-		tests/worlds_test.cpp src/worlds.cpp src/world_level.cpp src/disk_space.cpp src/sha1.cpp
+		tests/worlds_test.cpp src/worlds.cpp src/world_level.cpp src/disk_space.cpp src/profile_perms.cpp src/sha1.cpp
 	./$(INTDIR)/test_worlds
 	clang++ -std=c++17 -Wall -Wextra -DTESSEL_HOST_TEST -Isrc -pthread -o $(INTDIR)/test_world_manager \
 		tests/world_manager_test.cpp src/world_manager.cpp src/worlds.cpp src/world_level.cpp \
-		src/disk_space.cpp src/async_job.cpp src/sha1.cpp
+		src/disk_space.cpp src/profile_perms.cpp src/async_job.cpp src/sha1.cpp
 	./$(INTDIR)/test_world_manager
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_profiles \
-		tests/profiles_test.cpp src/profiles.cpp src/fabric_codec.cpp src/mc_install.cpp src/async_job.cpp \
+		tests/profiles_test.cpp src/profiles.cpp src/profile_perms.cpp src/fabric_codec.cpp src/mc_install.cpp src/async_job.cpp \
 		src/mc_version.cpp src/http_policy.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_profiles
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_settings_backup \
 		tests/settings_backup_test.cpp src/settings_backup.cpp src/controls.cpp \
-		src/diagnostics.cpp src/profiles.cpp src/fabric_codec.cpp src/mc_install.cpp src/async_job.cpp \
+		src/diagnostics.cpp src/profiles.cpp src/profile_perms.cpp src/fabric_codec.cpp src/mc_install.cpp src/async_job.cpp \
 		src/mc_version.cpp src/http_policy.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_settings_backup
 	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_install_marker \
 		tests/install_marker_test.cpp src/mc_install.cpp src/async_job.cpp src/mc_version.cpp \
-		src/http_policy.cpp src/sha1.cpp src/profiles.cpp src/fabric_codec.cpp $(INTDIR)/cJSON_host.o
+		src/http_policy.cpp src/sha1.cpp src/profiles.cpp src/profile_perms.cpp src/fabric_codec.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_install_marker
 	clang++ -std=c++17 -Wall -Wextra -Isrc -pthread -o $(INTDIR)/test_async_job \
 		tests/async_job_test.cpp src/async_job.cpp
@@ -292,6 +296,9 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_fs_util \
 		tests/fs_util_test.cpp
 	./$(INTDIR)/test_fs_util
+	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_profile_perms \
+		tests/profile_perms_test.cpp src/profile_perms.cpp
+	./$(INTDIR)/test_profile_perms
 	clang++ -std=c++17 -Wall -Wextra -Inative/src -Isrc -o $(INTDIR)/test_native_diag \
 		tests/native_diag_test.cpp src/diagnostics.cpp
 	./$(INTDIR)/test_native_diag

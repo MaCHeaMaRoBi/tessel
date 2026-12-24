@@ -1,8 +1,10 @@
 #include "profiles.h"
+#include "profile_perms.h"
 #include "http.h"
 #include "log.h"
 #include "mc_install.h"
 #include "mc_version.h"
+#include "fs_util.h"
 
 #include <cassert>
 #include <cstdio>
@@ -448,6 +450,10 @@ int main(void) {
         fclose(mf);
         assert(access(mold, F_OK) != 0);
         // Existing destination folder blocks a move instead of merging data.
+        unsigned short moved_mode = 0;
+        assert(tessel_lstat_mode(mnew, &moved_mode) &&
+               S_ISDIR((mode_t)moved_mode));
+        assert((moved_mode & 0777) == 0777);
         mkdir_p(mold);
         assert(!profiles_move_game_dir(mroot, &pold, &pnew, rerr, sizeof(rerr)));
         assert(access(mold, F_OK) == 0);
@@ -467,6 +473,78 @@ int main(void) {
         char dnewdir[384];
         assert(profiles_game_dir_in(droot, &dnew, dnewdir, sizeof(dnewdir)));
         assert(access(dnewdir, F_OK) == 0);
+
+        // One-time permission migration over existing profile game folders:
+        // dirs 0777, files 0666, symlinks skipped, stamp written once.
+        char mig_root[256];
+        snprintf(mig_root, sizeof(mig_root), "%s/perm_root", ROOT);
+        mkdir_p(mig_root);
+        char mig_game[320], mig_dir[384], mig_file[448], mig_named[384],
+            mig_named_dir[448], mig_named_file[512], mig_ext[384],
+            mig_ext_file[448], mig_stamp[384];
+        snprintf(mig_game, sizeof(mig_game), "%s/game", mig_root);
+        snprintf(mig_dir, sizeof(mig_dir), "%s/saves", mig_game);
+        snprintf(mig_file, sizeof(mig_file), "%s/options.txt", mig_game);
+        snprintf(mig_named, sizeof(mig_named), "%s/games/Migrate_Me", mig_root);
+        snprintf(mig_named_dir, sizeof(mig_named_dir), "%s/mods", mig_named);
+        snprintf(mig_named_file, sizeof(mig_named_file), "%s/mod.jar", mig_named_dir);
+        snprintf(mig_ext, sizeof(mig_ext), "%s/perm_ext", ROOT);
+        snprintf(mig_ext_file, sizeof(mig_ext_file), "%s/outside.txt", mig_ext);
+        snprintf(mig_stamp, sizeof(mig_stamp), "%s/.tessel_profile_perms_version",
+                 mig_root);
+        mkdir_p(mig_game);
+        chmod(mig_game, 0755);
+        mkdir_p(mig_dir);
+        chmod(mig_dir, 0750);
+        write_file(mig_file, "opt");
+        chmod(mig_file, 0600);
+        mkdir_p(mig_named_dir);
+        chmod(mig_named_dir, 0755);
+        write_file(mig_named_file, "jar");
+        chmod(mig_named_file, 0600);
+        mkdir_p(mig_ext);
+        chmod(mig_ext, 0755);
+        write_file(mig_ext_file, "outside");
+        chmod(mig_ext_file, 0644);
+        char mig_link[512];
+        snprintf(mig_link, sizeof(mig_link), "%s/link.txt", mig_game);
+        assert(symlink(mig_ext_file, mig_link) == 0);
+        ProfileStore mig_s;
+        profiles_defaults(&mig_s);
+        assert(profiles_add(&mig_s, "Migrate Me", "1.20.1"));
+        bool migrated = false;
+        assert(profiles_migrate_permissions(mig_root, &mig_s, mig_stamp,
+                                            &migrated, rerr, sizeof(rerr)));
+        assert(migrated);
+        unsigned short pm = 0;
+        assert(tessel_lstat_mode(mig_game, &pm) && (pm & 0777) == 0777);
+        assert(tessel_lstat_mode(mig_dir, &pm) && (pm & 0777) == 0777);
+        assert(tessel_lstat_mode(mig_file, &pm) && (pm & 0777) == 0666);
+        assert(tessel_lstat_mode(mig_named, &pm) && (pm & 0777) == 0777);
+        assert(tessel_lstat_mode(mig_named_dir, &pm) && (pm & 0777) == 0777);
+        assert(tessel_lstat_mode(mig_named_file, &pm) && (pm & 0777) == 0666);
+        assert(tessel_lstat_mode(mig_ext_file, &pm) && (pm & 0777) == 0644);
+        assert(tessel_lstat_mode(mig_stamp, &pm) && (pm & 0777) == 0644);
+        // Second run sees the stamp and is a no-op.
+        assert(profiles_migrate_permissions(mig_root, &mig_s, mig_stamp,
+                                            &migrated, rerr, sizeof(rerr)));
+        assert(!migrated);
+        // Failed migration (symlinked profile folder) does not write a stamp.
+        char bad_root[256], bad_stamp[384], bad_games[320], bad_link[384];
+        snprintf(bad_root, sizeof(bad_root), "%s/perm_bad_root", ROOT);
+        snprintf(bad_stamp, sizeof(bad_stamp), "%s/stamp", bad_root);
+        snprintf(bad_games, sizeof(bad_games), "%s/games", bad_root);
+        snprintf(bad_link, sizeof(bad_link), "%s/BadProfile", bad_games);
+        mkdir_p(bad_root);
+        mkdir_p(bad_games);
+        assert(symlink(mig_ext, bad_link) == 0);
+        ProfileStore bad_s;
+        profiles_defaults(&bad_s);
+        assert(profiles_add(&bad_s, "BadProfile", "1.20.1"));
+        assert(!profiles_migrate_permissions(bad_root, &bad_s, bad_stamp,
+                                             &migrated, rerr, sizeof(rerr)));
+        assert(!migrated);
+        assert(access(bad_stamp, F_OK) != 0);
 
         // Delete: active fallback, last-profile protection, tombstone prevents
         // auto re-add, and explicit upsert/clear re-enables auto sync.

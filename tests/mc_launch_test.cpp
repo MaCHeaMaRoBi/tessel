@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "mc_launch.h"
+#include "fs_util.h"
 
 static const char *BASE = "/tmp/tessel_launch_test";
 
@@ -431,6 +432,9 @@ int main(void) {
             "key_key.attack:key.mouse.left\n");
         char oerr[128] = "";
         assert(mc_options_apply_perf(optpath.c_str(), oerr, sizeof(oerr)));
+        unsigned short optmode = 0;
+        assert(tessel_stat_mode(optpath.c_str(), &optmode) &&
+               (optmode & 0777) == 0666);
         FILE *of = fopen(optpath.c_str(), "rb");
         assert(of);
         char obuf[8192];
@@ -459,6 +463,8 @@ int main(void) {
         unlink(fresh.c_str());
         assert(mc_options_apply_perf(fresh.c_str(), oerr, sizeof(oerr),
                                      MC_NATIVE_GLFW_321));
+        assert(tessel_stat_mode(fresh.c_str(), &optmode) &&
+               (optmode & 0777) == 0666);
         std::string fresh_text = read_file(fresh.c_str());
         assert(fresh_text.find("renderDistance:6\n") != std::string::npos);
         assert(fresh_text.find("simulationDistance:5\n") != std::string::npos);
@@ -847,6 +853,24 @@ int main(void) {
         rmdir((utmp + "/lwjgl2-unsealed").c_str());
         rmdir(utmp.c_str());
         rmdir(udir.c_str());
+    }
+    // Symlinked options.txt is rejected without following or replacing it.
+    {
+        std::string target = std::string(BASE) + "/options_target.txt";
+        std::string link = std::string(BASE) + "/options_link.txt";
+        write_file(target.c_str(), "gamma:0.5\n");
+        chmod(target.c_str(), 0644);
+        unlink(link.c_str());
+        assert(symlink(target.c_str(), link.c_str()) == 0);
+        char e[128] = "";
+        assert(!mc_options_apply_perf(link.c_str(), e, sizeof(e)));
+        unsigned short tm = 0;
+        assert(tessel_stat_mode(target.c_str(), &tm) && (tm & 0777) == 0644);
+        assert(read_file(target.c_str()) == "gamma:0.5\n");
+        unsigned short lm = 0;
+        assert(tessel_lstat_mode(link.c_str(), &lm) && S_ISLNK((mode_t)lm));
+        unlink(link.c_str());
+        unlink(target.c_str());
     }
 
     unlink(accpath.c_str());

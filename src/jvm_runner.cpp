@@ -404,7 +404,12 @@ int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
         }
     }
     logf("jvm: invoking %s.main (t=%.0fms)", main_class, mono_ms() - t0);
+    // Minecraft (and its mods) creates profile game folders/files at launch.
+    // A permissive umask makes those dirs 0777 and files 0666 for FTP access.
+    // Keep it scoped to Main.main so launcher/JVM log files retain their modes.
+    mode_t old_umask = umask(0);
     env->CallStaticVoidMethod(cls, mid, jargv);
+    umask(old_umask);
     bool threw = env->ExceptionCheck() != 0;
     if (threw) {
         env->ExceptionDescribe();

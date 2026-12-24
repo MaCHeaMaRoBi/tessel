@@ -1,5 +1,6 @@
 #include "worlds.h"
 #include "disk_space.h"
+#include "fs_util.h"
 #include "sha1.h"
 
 #include <cassert>
@@ -713,9 +714,30 @@ int main(void) {
         assert(read_file(regfile.c_str()) == "1234567890");
         assert(access((std::string(alpha) + "/new.txt").c_str(), F_OK) != 0);
         assert(access((std::string(alpha) + "/extra.txt").c_str(), F_OK) == 0);
+        // Restored dirs/files under the profile game folder use 0777/0666.
+        unsigned short mds = 0;
+        assert(tessel_lstat_mode(alpha, &mds) && (mds & 0777) == 0777);
+        assert(tessel_lstat_mode(saves, &mds) && (mds & 0777) == 0777);
+        std::string a_region = std::string(alpha) + "/region";
+        assert(tessel_lstat_mode(a_region.c_str(), &mds) &&
+               (mds & 0777) == 0777);
+        assert(tessel_lstat_mode(regfile.c_str(), &mds) &&
+               (mds & 0777) == 0666);
+        std::string a_extra = std::string(alpha) + "/extra.txt";
+        assert(tessel_lstat_mode(a_extra.c_str(), &mds) &&
+               (mds & 0777) == 0666);
         // Backup itself still exists; safety backup has old sentinel content.
         assert(worlds_list_backups(backups, "Alpha", &bl) >= 4);
         std::string sid_dir = std::string(backups) + "/" + sid;
+        // Backup tree outside profile game folders stays 0755/0644.
+        assert(tessel_lstat_mode(sid_dir.c_str(), &mds) &&
+               (mds & 0777) == 0755);
+        std::string sid_world = sid_dir + "/world";
+        assert(tessel_lstat_mode(sid_world.c_str(), &mds) &&
+               (mds & 0777) == 0755);
+        std::string sid_new = sid_world + "/new.txt";
+        assert(tessel_lstat_mode(sid_new.c_str(), &mds) &&
+               (mds & 0777) == 0644);
         assert(read_file((sid_dir + "/world/region/r.0.0.mca").c_str()) == "MODIFIED");
         assert(read_file((sid_dir + "/world/new.txt").c_str()) == "new");
         std::string sm = read_file((sid_dir + "/manifest.txt").c_str());

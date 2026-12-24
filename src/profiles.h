@@ -109,6 +109,13 @@ bool profiles_set_color(ProfileStore *s, int index, int color_id);
 bool profiles_rename(ProfileStore *s, int index, const char *new_name,
                      char *err, size_t err_sz);
 bool profiles_remove(ProfileStore *s, int index);
+// One-time migration of existing profile game folders (directories 0777,
+// launcher-created files 0666) with symlink-safe path validation. Writes
+// stamp_path only after the migration succeeds; *migrated_out is true when it
+// ran and stamped.
+bool profiles_migrate_permissions(const char *data_root, const ProfileStore *s,
+                                  const char *stamp_path, bool *migrated_out,
+                                  char *err, size_t err_sz);
 bool profiles_is_tombstoned(const ProfileStore *s, const char *version);
 bool profiles_clear_tombstone(ProfileStore *s, const char *version);
 bool profiles_add_tombstone(ProfileStore *s, const char *version);

@@ -303,7 +303,7 @@ static void fsync_parent_dir(const char *path) {
 
 static bool atomic_write_bytes(const char *path, const char *data, size_t len) {
     char tmp[1200];
-    int fd = tessel_open_atomic_temp(path, tmp, sizeof(tmp), 0644);
+    int fd = tessel_open_atomic_temp(path, tmp, sizeof(tmp), 0666);
     if (fd < 0) return false;
     FILE *f = fdopen(fd, "wb");
     if (!f) {
@@ -420,6 +420,12 @@ bool resource_packs_set_enabled(const char *game_dir, const char *pack_name,
     if (!game_dir || !game_dir[0] ||
         !resource_packs_valid_name(pack_name)) {
         set_err(err, err_sz, "invalid resource pack name");
+        return false;
+    }
+    unsigned short gmode = 0;
+    if (!tessel_lstat_mode(game_dir, &gmode) ||
+        S_ISLNK((mode_t)gmode) || !S_ISDIR((mode_t)gmode)) {
+        set_err(err, err_sz, "profile game folder is not a real directory");
         return false;
     }
     bool is_zip = false;

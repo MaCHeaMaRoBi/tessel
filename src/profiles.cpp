@@ -3,8 +3,10 @@
 #include "fs_util.h"
 #include "mc_install.h"
 #include "mc_version.h"
+#include "profile_perms.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -510,8 +512,10 @@ bool profiles_sync_installed(ProfileStore *s, const char *versions_dir) {
         char dir[512];
         if (snprintf(dir, sizeof(dir), "%s/%s", versions_dir, e->d_name) >= (int)sizeof(dir))
             continue;
-        struct stat st;
-        if (stat(dir, &st) == 0 && S_ISDIR(st.st_mode)) ids.push_back(e->d_name);
+        unsigned short dir_mode = 0;
+        if (tessel_lstat_mode(dir, &dir_mode) &&
+            S_ISDIR((mode_t)dir_mode))
+            ids.push_back(e->d_name);
     }
     closedir(d);
     std::sort(ids.begin(), ids.end());
@@ -669,28 +673,111 @@ bool profiles_move_game_dir(const char *data_root, const LaunchProfile *old_p,
         return false;
     }
     if (strcmp(old_dir, new_dir) == 0) return true;
-    struct stat st;
-    if (stat(old_dir, &st) != 0) return true; // nothing to move yet
-    if (!S_ISDIR(st.st_mode)) {
+    unsigned short smode = 0;
+    if (!tessel_lstat_mode(old_dir, &smode)) return true; // nothing to move yet
+    if (!S_ISDIR((mode_t)smode)) {
         if (err && err_sz) snprintf(err, err_sz, "profile game folder is not a directory");
         return false;
     }
-    if (stat(new_dir, &st) == 0) {
+    smode = 0;
+    if (tessel_lstat_mode(new_dir, &smode)) {
         if (err && err_sz) snprintf(err, err_sz, "destination game folder already exists");
+        return false;
+    } else if (errno != ENOENT) {
+        if (err && err_sz) snprintf(err, err_sz, "destination game folder path invalid");
         return false;
     }
     // Create the one-level parent (<root>/games) when moving between default
-    // and named profile folders.
+    // and named profile folders. Existing parent is validated as a real dir.
     char parent[512];
     snprintf(parent, sizeof(parent), "%s", new_dir);
     char *slash = strrchr(parent, '/');
     if (slash && slash != parent) {
         *slash = '\0';
-        if (stat(parent, &st) != 0) mkdir(parent, 0755);
+        char perr[160] = "";
+        if (!profile_perms_ensure_dir_under(data_root, parent, 0755, true,
+                                            false, perr, sizeof(perr))) {
+            if (err && err_sz)
+                snprintf(err, err_sz, "profile parent folder invalid: %s",
+                         perr[0] ? perr : "unsafe path");
+            return false;
+        }
     }
     if (rename(old_dir, new_dir) != 0) {
         if (err && err_sz) snprintf(err, err_sz, "could not move profile game folder");
         return false;
     }
+    char merr[160] = "";
+    if (!profile_perms_ensure_dir(data_root, new_dir, NULL, merr,
+                                  sizeof(merr))) {
+        // Restore the old location if tightening the moved folder fails.
+        (void)rename(new_dir, old_dir);
+        if (err && err_sz)
+            snprintf(err, err_sz, "could not set profile game folder permissions");
+        return false;
+    }
+    return true;
+}
+
+bool profiles_migrate_permissions(const char *data_root, const ProfileStore *s,
+                                  const char *stamp_path, bool *migrated_out,
+                                  char *err, size_t err_sz) {
+    if (migrated_out) *migrated_out = false;
+    if (err && err_sz) err[0] = '\0';
+    if (!data_root || !data_root[0] || !s || !stamp_path || !stamp_path[0]) {
+        if (err && err_sz) snprintf(err, err_sz, "permission migration inputs missing");
+        return false;
+    }
+    if (profile_perms_stamp_matches(stamp_path, PROFILE_PERMS_STAMP_VERSION))
+        return true;
+    char root[480];
+    size_t rn = strlen(data_root);
+    while (rn > 1 && data_root[rn - 1] == '/') rn--;
+    if (rn == 0 || rn >= sizeof(root)) {
+        if (err && err_sz) snprintf(err, err_sz, "data root path invalid");
+        return false;
+    }
+    memcpy(root, data_root, rn);
+    root[rn] = '\0';
+    char dirs[MAX_LAUNCH_PROFILES + 1][256];
+    int ndirs = 0;
+    int n = snprintf(dirs[ndirs], sizeof(dirs[ndirs]), "%s/game", root);
+    if (n <= 0 || (size_t)n >= sizeof(dirs[ndirs])) {
+        if (err && err_sz) snprintf(err, err_sz, "profile game folder path too long");
+        return false;
+    }
+    ndirs++;
+    for (int i = 0; i < s->count; i++) {
+        char gd[256];
+        if (!profiles_game_dir_in(root, &s->items[i], gd, sizeof(gd))) {
+            if (err && err_sz) snprintf(err, err_sz, "profile game folder path invalid");
+            return false;
+        }
+        bool dup = false;
+        for (int j = 0; j < ndirs; j++) {
+            if (strcmp(dirs[j], gd) == 0) {
+                dup = true;
+                break;
+            }
+        }
+        if (dup) continue;
+        if (ndirs >= MAX_LAUNCH_PROFILES + 1) break;
+        snprintf(dirs[ndirs++], sizeof(dirs[0]), "%s", gd);
+    }
+    for (int i = 0; i < ndirs; i++) {
+        char merr[160] = "";
+        if (!profile_perms_migrate_root(data_root, dirs[i], true, merr,
+                                        sizeof(merr))) {
+            if (err && err_sz)
+                snprintf(err, err_sz, "migration failed for %.180s: %s", dirs[i],
+                         merr[0] ? merr : "permission error");
+            return false;
+        }
+    }
+    if (!profile_perms_stamp_write(stamp_path, PROFILE_PERMS_STAMP_VERSION)) {
+        if (err && err_sz) snprintf(err, err_sz, "could not write migration stamp");
+        return false;
+    }
+    if (migrated_out) *migrated_out = true;
     return true;
 }

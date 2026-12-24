@@ -1,5 +1,6 @@
 #include "worlds.h"
 #include "fs_util.h"
+#include "profile_perms.h"
 #include "sha1.h"
 
 #include <algorithm>
@@ -175,15 +176,39 @@ bool read_file_small(const char *path, char *out, size_t cap, size_t *out_len) {
     return true;
 }
 
-bool ensure_real_dir(const char *path) {
+bool set_dir_mode_nofollow(const char *path, unsigned mode) {
+    int flags = O_RDONLY;
+#ifdef O_NOFOLLOW
+    flags |= O_NOFOLLOW;
+#endif
+#ifdef O_DIRECTORY
+    flags |= O_DIRECTORY;
+#endif
+#ifdef O_CLOEXEC
+    flags |= O_CLOEXEC;
+#endif
+    int fd = open(path, flags);
+    if (fd < 0) return false;
+    bool ok = fchmod(fd, (mode_t)mode) == 0;
+    if (close(fd) != 0) ok = false;
+    return ok;
+}
+
+bool ensure_real_dir_mode(const char *path, unsigned mode) {
     if (!path || !path[0]) return false;
-    if (mkdir(path, 0755) != 0 && errno != EEXIST) return false;
-    chmod(path, 0755);
+    unsigned short mode_bits = 0;
+    if (!lstat_mode(path, &mode_bits)) {
+        if (errno != ENOENT) return false;
+        if (mkdir(path, (mode_t)mode) != 0 && errno != EEXIST) return false;
+        if (!lstat_mode(path, &mode_bits)) return false;
+    }
+    if (!S_ISDIR((mode_t)mode_bits)) return false; // rejects symlinks
+    if (!set_dir_mode_nofollow(path, mode)) return false;
     return real_dir(path);
 }
 
-bool ensure_real_dir_str(const std::string &path) {
-    return ensure_real_dir(path.c_str());
+bool ensure_real_dir(const char *path) {
+    return ensure_real_dir_mode(path, 0755);
 }
 
 bool is_unreserved(unsigned char c) {
@@ -591,7 +616,7 @@ bool choice_id_path(const char *backup_root, long long now_unix, int suffix,
 }
 
 bool staging_path(const char *parent, const char *tag, std::string *out,
-                  unsigned *seq) {
+                  unsigned *seq, unsigned mode) {
     for (int tries = 0; tries < 64; tries++) {
         unsigned n = __atomic_add_fetch(seq, 1u, __ATOMIC_RELAXED);
         char tail[96];
@@ -600,8 +625,11 @@ bool staging_path(const char *parent, const char *tag, std::string *out,
         if (w <= 0 || (size_t)w >= sizeof(tail)) return false;
         std::string candidate(parent);
         candidate += tail;
-        if (mkdir(candidate.c_str(), 0755) == 0) {
-            chmod(candidate.c_str(), 0755);
+        if (mkdir(candidate.c_str(), (mode_t)mode) == 0) {
+            if (!set_dir_mode_nofollow(candidate.c_str(), mode)) {
+                (void)rmdir(candidate.c_str());
+                return false;
+            }
             if (out) *out = candidate;
             return true;
         }
@@ -727,6 +755,9 @@ struct CopyCtx {
     bool collect_hashes;
     bool reject_nonregular;
     std::vector<ManifestEntry> *entries;
+    const char *copy_root;
+    unsigned dir_mode;
+    unsigned file_mode;
 };
 
 bool copy_file_no_follow(const std::string &src, const std::string &dst,
@@ -752,13 +783,13 @@ bool copy_file_no_follow(const std::string &src, const std::string &dst,
 #ifdef O_NOFOLLOW
     dflags |= O_NOFOLLOW;
 #endif
-    int dfd = open(dst.c_str(), dflags, 0644);
+    int dfd = open(dst.c_str(), dflags, (mode_t)ctx->file_mode);
     if (dfd < 0) {
         close(sfd);
         set_err(err, err_sz, "could not create backup file");
         return false;
     }
-    if (fchmod(dfd, 0644) != 0) {
+    if (fchmod(dfd, (mode_t)ctx->file_mode) != 0) {
         close(sfd);
         close(dfd);
         unlink(dst.c_str());
@@ -865,7 +896,13 @@ bool copy_tree(const std::string &src, const std::string &dst,
         set_err(err, err_sz, "cancelled");
         return false;
     }
-    if (!ensure_real_dir_str(dst)) {
+    if (!ctx->copy_root || !ctx->dir_mode || !ctx->file_mode) {
+        set_err(err, err_sz, "copy mode policy missing");
+        return false;
+    }
+    if (!profile_perms_ensure_dir_under(ctx->copy_root, dst.c_str(),
+                                        ctx->dir_mode, true, true, err,
+                                        err_sz)) {
         set_err(err, err_sz, "could not create destination folder");
         return false;
     }
@@ -997,7 +1034,7 @@ bool create_backup_internal(const char *game_dir, const char *world_folder,
 
     static unsigned seq = 0;
     std::string staging;
-    if (!staging_path(backup_root, "backup", &staging, &seq)) {
+    if (!staging_path(backup_root, "backup", &staging, &seq, 0755)) {
         set_err(err, err_sz, "could not create backup staging folder");
         return false;
     }
@@ -1021,6 +1058,9 @@ bool create_backup_internal(const char *game_dir, const char *world_folder,
     ctx.collect_hashes = true;
     ctx.reject_nonregular = false;
     ctx.entries = &entries;
+    ctx.copy_root = staging.c_str();
+    ctx.dir_mode = 0755;
+    ctx.file_mode = 0644;
     bool ok = true;
     int copy_stage = origin == WORLD_BACKUP_ORIGIN_MANUAL
                          ? WORLD_STAGE_COPY
@@ -1514,12 +1554,15 @@ bool worlds_backup_restore(const char *game_dir, const char *world_folder,
     }
     unsigned short smode = 0;
     if (!tessel_lstat_mode(saves, &smode)) {
-        if (errno != ENOENT || !ensure_real_dir(saves)) {
+        if (errno != ENOENT || !ensure_real_dir_mode(saves, PROFILE_GAME_DIR_MODE)) {
             set_err(err, err_sz, "could not create saves folder");
             return false;
         }
     } else if (!S_ISDIR((mode_t)smode)) {
         set_err(err, err_sz, "saves path is not a directory");
+        return false;
+    } else if (!ensure_real_dir_mode(saves, PROFILE_GAME_DIR_MODE)) {
+        set_err(err, err_sz, "could not set saves folder permissions");
         return false;
     }
     unsigned short tmode = 0;
@@ -1562,7 +1605,8 @@ bool worlds_backup_restore(const char *game_dir, const char *world_folder,
     }
     static unsigned seq = 0;
     std::string staging;
-    if (!staging_path(saves, "restore", &staging, &seq)) {
+    if (!staging_path(saves, "restore", &staging, &seq,
+                      PROFILE_GAME_DIR_MODE)) {
         set_err(err, err_sz, "could not create restore staging folder");
         return false;
     }
@@ -1585,6 +1629,9 @@ bool worlds_backup_restore(const char *game_dir, const char *world_folder,
     ctx.collect_hashes = !legacy;
     ctx.reject_nonregular = true;
     ctx.entries = &got_entries;
+    ctx.copy_root = staging.c_str();
+    ctx.dir_mode = PROFILE_GAME_DIR_MODE;
+    ctx.file_mode = PROFILE_GAME_FILE_MODE;
     bool ok = copy_tree(payload, staging, "", &ctx, err, err_sz, 0);
     free(copy_buf);
     if (ok && !legacy) {
@@ -1636,7 +1683,7 @@ bool worlds_backup_restore(const char *game_dir, const char *world_folder,
     std::string old;
     bool existed_swap = existed;
     if (existed_swap) {
-        if (!staging_path(saves, "old", &old, &seq)) {
+        if (!staging_path(saves, "old", &old, &seq, PROFILE_GAME_DIR_MODE)) {
             set_err(err, err_sz, "could not create restore rollback folder");
             remove_tree(staging, 0);
             return false;

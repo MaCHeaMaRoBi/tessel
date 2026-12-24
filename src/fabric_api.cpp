@@ -7,6 +7,7 @@
 #include "log.h"
 #include "mc_version.h"
 #include "profiles.h"
+#include "profile_perms.h"
 #include "sha1.h"
 
 #include <cerrno>
@@ -28,27 +29,6 @@ static AsyncJob g_fabric_api_job;
 
 static void set_err(char *err, size_t sz, const char *msg) {
     if (err && sz) snprintf(err, sz, "%s", msg);
-}
-
-static bool mkdir_ok(const char *path) {
-    return mkdir(path, 0755) == 0 || errno == EEXIST;
-}
-
-static bool mkdir_parents(const char *file_path) {
-    char dir[700];
-    if (snprintf(dir, sizeof(dir), "%s", file_path) >= (int)sizeof(dir))
-        return false;
-    char *slash = strrchr(dir, '/');
-    if (!slash) return true;
-    *slash = '\0';
-    for (char *p = dir + 1; *p; p++) {
-        if (*p == '/') {
-            *p = '\0';
-            if (!mkdir_ok(dir)) return false;
-            *p = '/';
-        }
-    }
-    return mkdir_ok(dir);
 }
 
 static void fsync_parent_dir(const char *path) {
@@ -269,7 +249,8 @@ static void fabric_api_worker(AsyncJob &job, uint64_t gen) {
     }
     if (api_cancelled(job, gen)) goto cancelled;
 
-    // Resolve <profile_game_dir>/mods for this profile/version.
+    // Resolve <profile_game_dir>/mods for this profile/version and validate
+    // the launcher-created jar destination through the path-safe helper.
     {
         LaunchProfile lp;
         memset(&lp, 0, sizeof(lp));
@@ -277,19 +258,25 @@ static void fabric_api_worker(AsyncJob &job, uint64_t gen) {
         snprintf(lp.version, sizeof(lp.version), "%s", g_st.mc_version);
         snprintf(lp.loader, sizeof(lp.loader), "fabric");
         char game_dir[256] = "";
+        char rel[384] = "";
         if (!profiles_game_dir(&lp, game_dir, sizeof(game_dir)) ||
             snprintf(mods_dir, sizeof(mods_dir), "%s/mods", game_dir) >=
                 (int)sizeof(mods_dir) ||
-            snprintf(dest, sizeof(dest), "%s/%s", mods_dir, target_name) >=
-                (int)sizeof(dest) ||
-            !http_part_path(dest, part, sizeof(part))) {
+            snprintf(rel, sizeof(rel), "mods/%s", target_name) >=
+                (int)sizeof(rel)) {
             fail("Fabric API destination path too long");
             goto finished;
         }
-    }
-    if (!mkdir_parents(dest) || !tessel_is_dir(mods_dir)) {
-        fail("Could not create Fabric mods folder");
-        goto finished;
+        char perr[160] = "";
+        if (!profile_perms_prepare_file("/data/tessel", game_dir, rel, dest,
+                                        sizeof(dest), perr, sizeof(perr))) {
+            fail(perr[0] ? perr : "Could not create Fabric mods folder");
+            goto finished;
+        }
+        if (!http_part_path(dest, part, sizeof(part))) {
+            fail("Fabric API destination path too long");
+            goto finished;
+        }
     }
     if (!is_existing_regular(dest, &dest_exists)) {
         fail("Fabric API destination is not a regular file");
@@ -330,7 +317,8 @@ static void fabric_api_worker(AsyncJob &job, uint64_t gen) {
     {
         int st = 0, neterr = 0;
         size_t bytes = 0;
-        int rc = http_get(jar_url, part, &st, &bytes, &neterr);
+        int rc = http_get_mode(jar_url, part, PROFILE_GAME_FILE_MODE, &st,
+                               &bytes, &neterr);
         if (rc != 0) {
             logf("fabric api download failed http=%d err=0x%08x url=%s", st,
                  (unsigned)neterr, jar_url);

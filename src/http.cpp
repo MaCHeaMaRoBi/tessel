@@ -193,8 +193,10 @@ void http_shutdown(void) {
     http_cleanup();
 }
 
-int http_get(const char *url, const char *out_path, int *status, size_t *bytes, int *err) {
+int http_get_mode(const char *url, const char *out_path, unsigned out_mode,
+                  int *status, size_t *bytes, int *err) {
     std::lock_guard<std::recursive_mutex> lock(g_http_mutex);
+    unsigned file_mode = out_mode ? (out_mode & 0777u) : 0644u;
     if (status) *status = 0;
     if (bytes) *bytes = 0;
     if (err) *err = 0;
@@ -367,9 +369,9 @@ int http_get(const char *url, const char *out_path, int *status, size_t *bytes, 
 #ifdef O_NOFOLLOW
             flags |= O_NOFOLLOW;
 #endif
-            int ofd = open(out_path, flags, 0644);
+            int ofd = open(out_path, flags, (mode_t)file_mode);
             if (ofd < 0) { local_err = HTTP_ERR_IO; goto done; }
-            if (fchmod(ofd, 0644) != 0) {
+            if (fchmod(ofd, (mode_t)file_mode) != 0) {
                 close(ofd);
                 local_err = HTTP_ERR_IO;
                 goto done;
@@ -434,6 +436,10 @@ done:
         if (tpl >= 0) sceHttpDeleteTemplate(tpl);
     }
     return result;
+}
+
+int http_get(const char *url, const char *out_path, int *status, size_t *bytes, int *err) {
+    return http_get_mode(url, out_path, 0644, status, bytes, err);
 }
 
 int http_request(bool post, const char *url, const char *body,

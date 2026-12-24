@@ -37,6 +37,7 @@
 #include "relaunch.h"
 #include "controls.h"
 #include "profiles.h"
+#include "profile_perms.h"
 #include "diagnostics.h"
 #include "settings_backup.h"
 #include "launcher_ime.h"
@@ -105,12 +106,6 @@ static void configure_ps4_dns(void) {
     else
         logf("dns config: init=0x%x primary=%d secondary=%d",
              (unsigned)irc, prc, src);
-}
-
-static bool mkdir_ok(const char *path) {
-    if (mkdir(path, 0755) == 0 || errno == EEXIST) return true;
-    logf("mkdir %s failed errno=%d", path, errno);
-    return false;
 }
 
 static const int MAX_LOADED_VERSIONS = 1200;
@@ -1105,26 +1100,37 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
             return false;
         }
     }
-    if (strncmp(game_dir, "/data/tessel/games/", 19) == 0) {
-        if (!mkdir_ok("/data/tessel/games")) {
-            snprintf(err, err_sz, "could not create profile game folder");
+    char perr[160] = "";
+    if (!profile_perms_ensure_dir("/data/tessel", game_dir, NULL, perr,
+                                  sizeof(perr))) {
+        snprintf(err, err_sz, "could not create profile game folder: %s",
+                 perr[0] ? perr : "invalid path");
+        logf("play: %s", err);
+        return false;
+    }
+    static const char *const PROFILE_SUBDIRS[] = {
+        "mods", "resourcepacks", "shaderpacks", "saves",
+        "screenshots", "config", "logs",
+    };
+    for (size_t i = 0;
+         i < sizeof(PROFILE_SUBDIRS) / sizeof(PROFILE_SUBDIRS[0]); i++) {
+        if (!profile_perms_ensure_dir("/data/tessel", game_dir,
+                                      PROFILE_SUBDIRS[i], perr, sizeof(perr))) {
+            snprintf(err, err_sz, "could not create profile %s folder: %s",
+                     PROFILE_SUBDIRS[i], perr[0] ? perr : "invalid path");
+            logf("play: %s", err);
             return false;
         }
     }
-    if (!mkdir_ok(game_dir)) {
-        snprintf(err, err_sz, "could not create profile game folder");
+    char opt_path[320];
+    if (!profile_perms_prepare_file("/data/tessel", game_dir, "options.txt",
+                                    opt_path, sizeof(opt_path), perr,
+                                    sizeof(perr))) {
+        snprintf(err, err_sz, "profile options path invalid: %s",
+                 perr[0] ? perr : "invalid path");
+        logf("play: %s", err);
         return false;
     }
-    char logs_dir[256];
-    snprintf(logs_dir, sizeof(logs_dir), "%s/logs", game_dir);
-    mkdir_ok(logs_dir);
-    if (is_fabric) {
-        char mods_dir[256];
-        snprintf(mods_dir, sizeof(mods_dir), "%s/mods", game_dir);
-        mkdir_ok(mods_dir);
-    }
-    char opt_path[320];
-    snprintf(opt_path, sizeof(opt_path), "%s/options.txt", game_dir);
     char opt_err[128] = "";
     if (!mc_options_apply_perf(opt_path, opt_err, sizeof(opt_err),
                                native_set.info.plan, version_id))
@@ -1932,6 +1938,21 @@ int main(void) {
              g_update_check_settings.quiet_check ? 1 : 0);
     profiles_load(PROFILE_CFG, &g_profiles);
     profiles_sync_and_save();
+    {
+        static const char PERMS_STAMP[] =
+            "/data/tessel/.tessel_profile_perms_version";
+        char merr[192] = "";
+        bool migrated = false;
+        if (profiles_migrate_permissions("/data/tessel", &g_profiles,
+                                         PERMS_STAMP, &migrated, merr,
+                                         sizeof(merr))) {
+            if (migrated)
+                logf("profiles: migrated existing game folder permissions");
+        } else {
+            logf("profiles: permission migration incomplete: %s",
+                 merr[0] ? merr : "unknown error");
+        }
+    }
     {
         const LaunchProfile *ap = profiles_active(&g_profiles);
         logf("profiles: count=%d active=%s version=%s", g_profiles.count,
@@ -2838,6 +2859,12 @@ int main(void) {
                                            sizeof(gd))) {
                         snprintf(status, sizeof(status),
                                  "Resource packs: profile folder invalid");
+                    } else if (!profile_perms_ensure_dir("/data/tessel", gd,
+                                                         NULL, rerr,
+                                                         sizeof(rerr))) {
+                        snprintf(status, sizeof(status),
+                                 "Resource packs: invalid profile folder: %s",
+                                 rerr[0] ? rerr : "unsafe path");
                     } else if (!resource_packs_set_enabled(gd, pname, enable, rerr,
                                                            sizeof(rerr))) {
                         snprintf(status, sizeof(status),
