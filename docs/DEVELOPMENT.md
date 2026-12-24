@@ -571,19 +571,22 @@ separate commits so either can be dropped.
   (`1c0ed9ac7e939d670b8ca827f0f08f2a4dfd36352c98cd713b3a9a3eeccaf4bd`) built
   from `glfw_shim.c` with `-DTESSEL_GLFW_341`, and
   `assets/libopenal341.so`
-  (`18d81a08e2f1383e5d1afcaffaed76dc7999d2982fc26fccd124ccebf8342dce`) built
+  (`da6153ec9a6353308358c72bffa1b25bb77db319294222f1b07cb2ef36765425`) built
   from `openal_fake.c` for the 3.4.1 ALC/AL capability surface (mapped only to
   the 3.4.1 set; shared `libopenal.so` untouched). `Makefile` `NATIVE_NAMES`
   adds the five assets; all existing `assets/` PRXs remain byte-identical.
-- **OpenAL 3.4.1 capability entry points (`966b096`)**: the first PS4 26.1
-  test reached `SoundEngine` then crashed with a null pointer in
+- **OpenAL 3.4.1 capability entry points (`966b096` + `79ff5d2`)**: the first
+  PS4 26.1 test reached `SoundEngine` then crashed with a null pointer in
   `SOFTSystemEvents.alcEventIsSupportedSOFT` because LWJGL 3.4.1 expects ALC
   event/reopen functions and several optional AL extension symbols not in the
-  older `openal_fake.c`. `native/src/openal_fake.c` adds `alcEventIsSupportedSOFT`
-  (returns `ALC_EVENT_NOT_SUPPORTED_SOFT` so Minecraft uses polling),
+  older `openal_fake.c`; the follow-up test still crashed because LWJGL only
+  fills those extension pointers when `ALC_SOFT_system_events` is advertised.
+  `native/src/openal_fake.c` adds `alcEventIsSupportedSOFT` (returns
+  `ALC_EVENT_NOT_SUPPORTED_SOFT` so Minecraft uses polling),
   `alcEventControlSOFT`, `alcEventCallbackSOFT`, `alcReopenDeviceSOFT` and the
-  missing optional AL stubs, with host-test coverage. It is staged as a new
-  `assets/libopenal341.so` (`18d81a08e2f1383e5d1afcaffaed76dc7999d2982fc26fccd124ccebf8342dce`)
+  missing optional AL stubs, advertises `ALC_SOFT_system_events` alongside
+  `ALC_SOFT_HRTF`, and has host-test coverage. It is staged as a new
+  `assets/libopenal341.so` (`da6153ec9a6353308358c72bffa1b25bb77db319294222f1b07cb2ef36765425`)
   mapped only into the 3.4.1 set as `libopenal.so`; the existing shared
   `assets/libopenal.so` and all confirmed sets remain unchanged.
 - **Tests/version**: `tests/native_glfw341_test.py` checks the guarded

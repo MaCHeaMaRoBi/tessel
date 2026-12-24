@@ -418,7 +418,7 @@ worktree; **hardware-confirmed in the 1.12 release**):
 | `liblwjgl_opengl341.so` | `5b4acb5253aa5ed405d557ce4a5709cacb4b18916cb58ae7cf40efc0e9c2954e` | Round 7: 3.4.1 opengl |
 | `liblwjgl_stb341.so` | `a1e1151b3014fa09ff212e09cfa2bb36c51d350ff40d506eee7095abbfaf55fa` | Round 7: 3.4.1 stb |
 | `libglfw341.so` | `1c0ed9ac7e939d670b8ca827f0f08f2a4dfd36352c98cd713b3a9a3eeccaf4bd` | Round 7: 3.4.1 `libglfw.so` (IME/preedit + GLFWVulkan) |
-| `libopenal341.so` | `18d81a08e2f1383e5d1afcaffaed76dc7999d2982fc26fccd124ccebf8342dce` | Round 7: 3.4.1 `libopenal.so` (LWJGL 3.4.1 ALC/AL entry points) |
+| `libopenal341.so` | `da6153ec9a6353308358c72bffa1b25bb77db319294222f1b07cb2ef36765425` | Round 7: 3.4.1 `libopenal.so` (LWJGL 3.4.1 ALC/AL entry points) |
 
 `create-gp4` does not auto-create directories under `assets/`; keep all staged
 PRXs flat. The 1.12 package version stamp makes `natives_sync` copy the modern
@@ -495,11 +495,12 @@ LWJGL 3.4.1 native set for **Experimental** Minecraft `26.1` (OpenGL) and
   from LWJGL tag 3.4.1 in `.work/lwjgl341/`, and `libglfw341.so`
   (`1c0ed9ac7e939d670b8ca827f0f08f2a4dfd36352c98cd713b3a9a3eeccaf4bd`) built
   from `glfw_shim.c` with `-DTESSEL_GLFW_341`. `libopenal341.so`
-  (`18d81a08e2f1383e5d1afcaffaed76dc7999d2982fc26fccd124ccebf8342dce`) is built
+  (`da6153ec9a6353308358c72bffa1b25bb77db319294222f1b07cb2ef36765425`) is built
   from the updated `openal_fake.c` with the LWJGL 3.4.1 ALC event/reopen and
-  optional AL extension entry points needed after the first 26.1 PS4 launch
-  crashed in `SOFTSystemEvents.alcEventIsSupportedSOFT`; it maps only to the
-  3.4.1 set's `libopenal.so`. Existing confirmed PRXs
+  optional AL extension entry points plus `ALC_SOFT_system_events` advertised
+  (needed for LWJGL to populate those pointers). It addresses the first 26.1
+  PS4 launch crash in `SOFTSystemEvents.alcEventIsSupportedSOFT` and maps only
+  to the 3.4.1 set's `libopenal.so`. Existing confirmed PRXs
   (`libSDL3.so`, `libvulkan.so.1`, shared `libopenal.so`, `liblwjgl.so`,
   `liblwjgl_vma.so`, `libshaderc.so`, `libspirv-cross.so`,
   GLFW 3.3.3/TinyFD/freetype/GL/JNA and all legacy sets) are reused
