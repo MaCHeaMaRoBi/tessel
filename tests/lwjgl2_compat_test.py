@@ -77,7 +77,10 @@ JAVA_FILES = {
         "extends GraphicsEnvironment",
         "private static final GraphicsDevice[] NO_DEVICES = new GraphicsDevice[0];",
         "throw new HeadlessException();",
-        "return image.createGraphics();",
+        "SurfaceData.getPrimarySurfaceData(image);",
+        "new SunGraphics2D(",
+        "sun.java2d.SunGraphics2D",
+        "sun.java2d.SurfaceData",
     ],
 }
 
@@ -97,6 +100,17 @@ NATIVE_CONTRACTS = {
         "bool extgl_Open",
         "void extgl_Close",
         "tessel_diag_verbose_enabled",
+        "static void put_be32(",
+        "static void put_be64(",
+        "put_be32(p + 0, (uint32_t)key);",
+        "put_be32(p + 5, (uint32_t)ch);",
+        "put_be64(p + 9, (uint64_t)e->nanos);",
+        "put_be32(p + 2, (uint32_t)e->dx);",
+        "put_be32(p + 6, (uint32_t)e->dy);",
+        "put_be32(p + 10, (uint32_t)e->wheel);",
+        "put_be64(p + 14, (uint64_t)e->nanos);",
+        "g_lctrl_hold_polls",
+        "g_batch_lctrl_down && g_batch_a && g_batch_c",
     ],
     "native/src/lwjgl2_al.c": [
         "Java_org_lwjgl_openal_AL_nCreate",
@@ -107,6 +121,8 @@ NATIVE_CONTRACTS = {
         "sceKernelLoadStartModule",
         "sceKernelDlsym",
         "orbis_run_initializers",
+        "keep the PRX",
+        "resident until process exit",
     ],
 }
 
@@ -167,6 +183,7 @@ def check_launcher_wiring():
         '"-Dorbis.awt.toolkit=org.tessel.compat.TesselToolkit"',
         '"-Dorbis.awt.graphicsenv=org.tessel.compat.TesselGraphicsEnvironment"',
         '"--add-opens=java.base/java.nio=ALL-UNNAMED"',
+        '"--add-exports=java.desktop/sun.java2d=ALL-UNNAMED"',
         '${auth_session}',
         '${user_properties}',
         '${user_type}',
@@ -187,8 +204,13 @@ def check_launcher_wiring():
         "mc_install_virtual_assets_verify",
         "assets/virtual/%s",
         "INST_VIRTUAL",
+        "char *buf = (char *)malloc(kBufSize)",
     ]:
         assert needle in install, f"mc_install.cpp missing {needle!r}"
+    # The install worker runs on a small PS4 thread stack; a 64 KiB local
+    # copy buffer in virtual_copy_asset overflowed it on the 1.6.4 install.
+    assert "char buf[64 * 1024]" not in install, (
+        "mc_install.cpp must not put a 64 KiB buffer on the worker stack")
 
     main_cpp = (ROOT / "src" / "main.cpp").read_text(encoding="utf-8")
     assert "mc_lwjgl2_unseal_classpath(" in main_cpp
@@ -220,9 +242,10 @@ def check_staged_assets():
 
 def optional_host_compile():
     javac = shutil.which("javac")
+    java = shutil.which("java")
     jar = ROOT / ".work" / "lwjgl2" / "lwjgl-2.9.4-nightly-20150209.jar"
-    if not javac or not jar.is_file():
-        print("lwjgl2_compat_test: host LWJGL 2 jar/javac unavailable, skipped compile probe")
+    if not javac or not java or not jar.is_file():
+        print("lwjgl2_compat_test: host LWJGL 2 jar/javac/java unavailable, skipped compile probe")
         return
     with tempfile.TemporaryDirectory() as td:
         sources = []
@@ -230,8 +253,36 @@ def optional_host_compile():
             for p in base.rglob("*.java"):
                 sources.append(str(p))
         r = subprocess.run(
-            [javac, "-source", "8", "-target", "8", "-Xlint:-options",
+            [javac, "--add-exports", "java.desktop/sun.java2d=ALL-UNNAMED",
              "-cp", str(jar), "-d", td] + sorted(sources),
+            capture_output=True, text=True, timeout=60,
+        )
+        assert r.returncode == 0, r.stdout + r.stderr
+        smoke = Path(td) / "TgeSmoke.java"
+        smoke.write_text(
+            "import java.awt.Graphics2D;\n"
+            "import java.awt.image.BufferedImage;\n"
+            "import org.tessel.compat.TesselGraphicsEnvironment;\n"
+            "public final class TgeSmoke {\n"
+            "  public static void main(String[] a) {\n"
+            "    BufferedImage src = new BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB);\n"
+            "    src.setRGB(0, 0, 0xffff0000);\n"
+            "    BufferedImage dst = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);\n"
+            "    Graphics2D g = new TesselGraphicsEnvironment().createGraphics(dst);\n"
+            "    g.drawImage(src, 0, 0, 64, 64, 0, 0, 4, 4, null);\n"
+            "    g.dispose();\n"
+            "    if (dst.getRGB(10, 10) != 0xffff0000) throw new RuntimeException(\"bad pixel\");\n"
+            "  }\n"
+            "}\n",
+            encoding="utf-8")
+        r = subprocess.run(
+            [javac, "-cp", td, "-d", td, str(smoke)],
+            capture_output=True, text=True, timeout=60,
+        )
+        assert r.returncode == 0, r.stdout + r.stderr
+        r = subprocess.run(
+            [java, "--add-exports", "java.desktop/sun.java2d=ALL-UNNAMED",
+             "-cp", td + os.pathsep + str(jar), "TgeSmoke"],
             capture_output=True, text=True, timeout=60,
         )
         assert r.returncode == 0, r.stdout + r.stderr

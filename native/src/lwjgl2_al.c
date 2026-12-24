@@ -53,10 +53,15 @@ void extal_LoadLibrary(JNIEnv *env, jstring path) {
 }
 
 void extal_UnloadLibrary(void) {
-    if (g_oal_mod >= 0) {
-        sceKernelStopUnloadModule(g_oal_mod, 0, NULL, 0, NULL, NULL);
-        g_oal_mod = -1;
-    }
+    /* LWJGL 2's SoundSystem calls AL.destroy() on shutdown, which reaches
+     * nDestroy -> extal_UnloadLibrary(). The shared libopenal.so PRX owns an
+     * endless audio mixer thread; sceKernelStopUnloadModule() unmaps the PRX
+     * while that thread is still executing in it, faulting after SoundSystem
+     * shutdown (CE-34878-0). Minecraft immediately calls System.exit(0) and
+     * the launcher shutdown hook replaces this process, so keep the PRX
+     * resident until process exit instead of unloading it here. */
+    (void)g_oal_mod;
+    (void)g_oal_mem;
 }
 
 JNIEXPORT void JNICALL Java_org_lwjgl_openal_AL_nCreate(

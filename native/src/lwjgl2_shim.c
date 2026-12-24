@@ -237,12 +237,34 @@ typedef struct {
     int64_t nanos;
 } MouseEv;
 
+/* LWJGL 2 reads mouse/keyboard event buffers from java.nio.ByteBuffer.allocate
+ * (big-endian by default), and upstream LinuxMouse/LinuxKeyboard serialize
+ * through buffers of that same order.  Encode multi-byte fields big-endian. */
+static void put_be32(unsigned char *p, uint32_t v) {
+    p[0] = (unsigned char)(v >> 24);
+    p[1] = (unsigned char)(v >> 16);
+    p[2] = (unsigned char)(v >> 8);
+    p[3] = (unsigned char)v;
+}
+
+static void put_be64(unsigned char *p, uint64_t v) {
+    put_be32(p, (uint32_t)(v >> 32));
+    put_be32(p + 4, (uint32_t)v);
+}
+
 static KeyEv kq[KEY_Q_CAP];
 static int kq_head, kq_count;
 static MouseEv mq[MOUSE_Q_CAP];
 static int mq_head, mq_count;
 static uint8_t g_keys[256];
 static uint8_t g_buttons[16];
+/* The SDL menu probe injects Ctrl+A/C as one burst of synthetic key events
+ * (including the final Ctrl release).  LWJGL 2's GuiScreen checks
+ * Keyboard.isKeyDown(LCONTROL), which samples the polled key-down buffer, so
+ * keep the synthetic Ctrl state asserted across a few polls after such a chord
+ * instead of letting the release clear it before Minecraft processes A/C. */
+static int g_lctrl_hold_polls;
+static bool g_batch_lctrl_down, g_batch_a, g_batch_c;
 static int g_button_count = 3;
 static SDL_Window *g_window;
 static SDL_GLContext g_glctx;
@@ -276,7 +298,14 @@ static void kq_push(int key, int state, int ch, bool repeat) {
     e->ch = ch;
     e->nanos = now_ns64();
     e->repeat = repeat ? 1 : 0;
-    if (key > 0) g_keys[key] = state ? 1 : 0;
+    if (key > 0) {
+        if (key == 29 && !state && g_batch_lctrl_down && g_batch_a && g_batch_c) {
+            g_lctrl_hold_polls = 8;
+        } else {
+            g_keys[key] = state ? 1 : 0;
+            if (key == 29) g_lctrl_hold_polls = 0;
+        }
+    }
     kq_count++;
 }
 
@@ -343,6 +372,9 @@ static void handle_sdl_event(const SDL_Event *ev) {
             int key = key_from_scancode(ev->key.scancode);
             bool down = ev->type == SDL_EVENT_KEY_DOWN;
             if (key > 0) {
+                if (key == 29 && down) g_batch_lctrl_down = true;
+                else if (key == 30) g_batch_a = true;
+                else if (key == 46) g_batch_c = true;
                 kq_push(key, down, 0, ev->key.repeat);
                 if (down && ev->key.scancode == SDL_SCANCODE_T && g_grabbed && sdl.SDL_StartTextInput)
                     sdl.SDL_StartTextInput(g_window);
@@ -412,6 +444,9 @@ static void handle_sdl_event(const SDL_Event *ev) {
 
 static void pump_events(void) {
     if (!g_initialized || !g_window) return;
+    if (g_lctrl_hold_polls > 0 && --g_lctrl_hold_polls == 0)
+        g_keys[29] = 0;
+    g_batch_lctrl_down = g_batch_a = g_batch_c = false;
     sdl.SDL_PumpEvents();
     SDL_Event ev;
     int guard = 0;
@@ -512,6 +547,8 @@ JNIEXPORT jboolean JNICALL Java_org_lwjgl_opengl_TesselBridge_createWindow(
     g_acc_dx = g_acc_dy = g_acc_wheel = 0;
     memset(g_keys, 0, sizeof(g_keys));
     memset(g_buttons, 0, sizeof(g_buttons));
+    g_lctrl_hold_polls = 0;
+    g_batch_lctrl_down = g_batch_a = g_batch_c = false;
     g_close_requested = false;
     g_resized = false;
     g_grabbed = false;
@@ -559,10 +596,12 @@ JNIEXPORT jboolean JNICALL Java_org_lwjgl_opengl_TesselBridge_createContext(JNIE
 
 JNIEXPORT void JNICALL Java_org_lwjgl_opengl_TesselBridge_destroyContext(JNIEnv *env, jclass c) {
     (void)env; (void)c;
+    l2log("destroyContext enter ctx=%p", g_glctx);
     if (g_glctx && sdl.SDL_GL_DestroyContext)
         sdl.SDL_GL_DestroyContext(g_glctx);
     g_glctx = NULL;
     g_context_current = false;
+    l2log("context destroyed");
 }
 
 JNIEXPORT void JNICALL Java_org_lwjgl_opengl_TesselBridge_makeCurrent(
@@ -570,6 +609,7 @@ JNIEXPORT void JNICALL Java_org_lwjgl_opengl_TesselBridge_makeCurrent(
     (void)env; (void)c;
     if (!g_sdl_loaded || !g_window || !g_glctx) return;
     g_context_current = current ? true : false;
+    l2log("makeCurrent %d", g_context_current ? 1 : 0);
     sdl.SDL_GL_MakeCurrent(g_window, g_context_current ? g_glctx : NULL);
 }
 
@@ -630,11 +670,11 @@ JNIEXPORT jint JNICALL Java_org_lwjgl_opengl_TesselBridge_getKeyboardEvents(
         int32_t key = e->key;
         int32_t ch = e->ch;
         uint8_t st = e->state, rp = e->repeat;
-        memcpy(p + 0, &key, 4);
-        memcpy(p + 4, &st, 1);
-        memcpy(p + 5, &ch, 4);
-        memcpy(p + 9, &e->nanos, 8);
-        memcpy(p + 17, &rp, 1);
+        put_be32(p + 0, (uint32_t)key);
+        p[4] = st;
+        put_be32(p + 5, (uint32_t)ch);
+        put_be64(p + 9, (uint64_t)e->nanos);
+        p[17] = rp;
     }
     if (max_events > 0) {
         (*env)->SetByteArrayRegion(env, out, 0, max_events * KEY_EV_SIZE, (const jbyte *)tmp);
@@ -685,10 +725,10 @@ JNIEXPORT jint JNICALL Java_org_lwjgl_opengl_TesselBridge_getMouseEvents(
         unsigned char *p = tmp + i * MOUSE_EV_SIZE;
         p[0] = (unsigned char)e->button;
         p[1] = e->state;
-        memcpy(p + 2, &e->dx, 4);
-        memcpy(p + 6, &e->dy, 4);
-        memcpy(p + 10, &e->wheel, 4);
-        memcpy(p + 14, &e->nanos, 8);
+        put_be32(p + 2, (uint32_t)e->dx);
+        put_be32(p + 6, (uint32_t)e->dy);
+        put_be32(p + 10, (uint32_t)e->wheel);
+        put_be64(p + 14, (uint64_t)e->nanos);
     }
     if (max_events > 0) {
         (*env)->SetByteArrayRegion(env, out, 0, max_events * MOUSE_EV_SIZE, (const jbyte *)tmp);

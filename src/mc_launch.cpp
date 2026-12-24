@@ -900,6 +900,7 @@ bool mc_launch_spec_lwjgl2(const McAccount *acct, const char *version_id,
     o.push_back("--enable-native-access=ALL-UNNAMED");
     o.push_back("--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED");
     o.push_back("--add-opens=java.base/java.nio=ALL-UNNAMED");
+    o.push_back("--add-exports=java.desktop/sun.java2d=ALL-UNNAMED");
     o.push_back("-Djava.awt.headless=false");
     o.push_back("-Dorbis.awt.toolkit=org.tessel.compat.TesselToolkit");
     o.push_back("-Dorbis.awt.graphicsenv=org.tessel.compat.TesselGraphicsEnvironment");

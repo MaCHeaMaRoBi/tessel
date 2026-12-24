@@ -1,5 +1,6 @@
 package org.tessel.compat;
 
+import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.GraphicsDevice;
@@ -7,6 +8,8 @@ import java.awt.GraphicsEnvironment;
 import java.awt.HeadlessException;
 import java.awt.image.BufferedImage;
 import java.util.Locale;
+import sun.java2d.SunGraphics2D;
+import sun.java2d.SurfaceData;
 
 /**
  * Minimal GraphicsEnvironment provider for the Orbis JDK.
@@ -36,7 +39,15 @@ public final class TesselGraphicsEnvironment extends GraphicsEnvironment {
 
     @Override
     public Graphics2D createGraphics(BufferedImage image) {
-        return image.createGraphics();
+        if (image == null) {
+            throw new NullPointerException("BufferedImage cannot be null");
+        }
+        /* Mirror SunGraphicsEnvironment.createGraphics(). Calling
+         * image.createGraphics() here recurses through
+         * BufferedImage.createGraphics() and stack-overflows. */
+        SurfaceData surface = SurfaceData.getPrimarySurfaceData(image);
+        return new SunGraphics2D(surface, Color.white, Color.black,
+                                 new Font(Font.DIALOG, Font.PLAIN, 12));
     }
 
     @Override

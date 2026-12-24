@@ -1005,15 +1005,26 @@ static bool virtual_copy_asset(const char *data_root, const char *index_id,
     }
     bool ok = true;
     long long copied = 0;
-    char buf[64 * 1024];
+    /* This runs on the install worker thread, whose PS4 stack is small;
+     * keep the 64 KiB copy buffer on the heap rather than in the frame. */
+    const size_t kBufSize = 64 * 1024;
+    char *buf = (char *)malloc(kBufSize);
+    if (!buf) {
+        fclose(in);
+        fclose(out);
+        unlink(tmp);
+        if (err && err_sz) snprintf(err, err_sz, "out of memory copying virtual asset");
+        return false;
+    }
     size_t nread;
-    while ((nread = fread(buf, 1, sizeof(buf), in)) > 0) {
+    while ((nread = fread(buf, 1, kBufSize, in)) > 0) {
         if (fwrite(buf, 1, nread, out) != nread) {
             ok = false;
             break;
         }
         copied += (long long)nread;
     }
+    free(buf);
     if (ferror(in)) ok = false;
     if (fflush(out) != 0) ok = false;
     if (fclose(out) != 0) ok = false;

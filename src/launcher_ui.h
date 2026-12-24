@@ -26,6 +26,7 @@
 #include "screenshots.h"
 #include "resource_packs.h"
 #include "crash_report.h"
+#include "qr_code.h"
 #include "worlds.h"
 #include "world_manager.h"
 #include "whats_new.h"
@@ -399,6 +400,28 @@ private:
     void panel(int x, int y, int w, int h, int r, Color fill, Color line, int t = 1) {
         round_rect(x, y, w, h, r, fill);
         if (t > 0) stroke_round_rect(x, y, w, h, r, t, line);
+    }
+
+    void draw_qr_symbol(const char *text, int right_x, int center_y,
+                        int module_px) {
+        if (!text || !text[0] || module_px < 1) return;
+        unsigned char mods[QR_CODE_MAX_DIM * QR_CODE_MAX_DIM];
+        int dim = qr_encode_byte_l(text, mods, sizeof(mods), NULL);
+        if (dim <= 0) return;
+        const int quiet = 4;
+        int side = (dim + quiet * 2) * module_px;
+        int x0 = right_x - side;
+        int y0 = center_y - side / 2;
+        Color bg = c(246, 249, 253);
+        Color fg = c(8, 12, 20);
+        rect(x0, y0, side, side, bg);
+        for (int r = 0; r < dim; r++) {
+            for (int c = 0; c < dim; c++) {
+                if (!mods[r * dim + c]) continue;
+                rect(x0 + (c + quiet) * module_px,
+                     y0 + (r + quiet) * module_px, module_px, module_px, fg);
+            }
+        }
     }
 
     void fill_circle(int cx, int cy, int r, Color col) {
@@ -2189,14 +2212,15 @@ private:
 
         panel(LEFT_X, 468, LEFT_W, 190, 18, c(12, 24, 44), c(38, 62, 104),
               1);
-        text("Prefilled bug report", LEFT_X + 30, 512, 22, text());
-        text("Cross fills a redacted summary into GitHub.", LEFT_X + 30,
-             548, 18, dim());
-        text("Full paths stay on the right if needed.", LEFT_X + 30,
-             576, 18, dim());
-        glyph_cross(LEFT_X + 30, 622, 15, blue_hi());
-        text_vc("Cross  Report a bug on GitHub", LEFT_X + 56, 622, 20,
+        text("Report a bug", LEFT_X + 30, 508, 22, text());
+        text("Cross opens a prefilled GitHub", LEFT_X + 30, 540, 17, dim());
+        text("issue. Scan the QR code to open", LEFT_X + 30, 566, 17, dim());
+        text("the GitHub issues page.", LEFT_X + 30, 592, 17, dim());
+        glyph_cross(LEFT_X + 30, 628, 14, blue_hi());
+        text_vc("Cross  Report a bug", LEFT_X + 54, 628, 19,
                 c(126, 188, 255));
+        draw_qr_symbol(BUG_REPORT_URL, LEFT_X + LEFT_W - 26,
+                       468 + 190 / 2, 4);
 
         panel(LEFT_X, 680, LEFT_W, 122, 18, c(12, 24, 44), c(38, 62, 104),
               1);

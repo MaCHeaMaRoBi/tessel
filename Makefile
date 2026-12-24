@@ -49,7 +49,7 @@ OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/http_p
               $(INTDIR)/world_manager.o \
               $(INTDIR)/jvm_runner.o $(INTDIR)/mc_launch.o \
               $(INTDIR)/loading_screen.o $(INTDIR)/scene2d_dtor.o $(INTDIR)/relaunch.o \
-              $(INTDIR)/crash_report.o $(INTDIR)/whats_new.o $(INTDIR)/update_checker.o
+              $(INTDIR)/crash_report.o $(INTDIR)/qr_code.o $(INTDIR)/whats_new.o $(INTDIR)/update_checker.o
 NATIVE_NAMES := libSDL3.so libvulkan.so.1 liblwjgl.so liblwjgl_vma.so \
                 liblwjgl_opengl.so liblwjgl_stb.so libopenal.so libfreetype.so \
                 libshaderc.so libspirv-cross.so libjnidispatch.so libGL.so.1 \
@@ -81,7 +81,7 @@ prepare:
 sce_sys/icon0.png: assets/icon0.png | prepare
 	cp $< $@
 
-$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h src/crash_report.h src/worlds.h src/world_manager.h src/whats_new.h src/update_checker.h | prepare
+$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h src/crash_report.h src/qr_code.h src/worlds.h src/world_manager.h src/whats_new.h src/update_checker.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/loading_screen.o: src/loading_screen.cpp src/loading_screen.h src/log.h Makefile | prepare
@@ -100,6 +100,9 @@ $(INTDIR)/screenshots.o: src/screenshots.cpp src/screenshots.h src/fs_util.h Mak
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/crash_report.o: src/crash_report.cpp src/crash_report.h src/fs_util.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/qr_code.o: src/qr_code.cpp src/qr_code.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/whats_new.o: src/whats_new.cpp src/whats_new.h src/fs_util.h Makefile | prepare
@@ -232,6 +235,9 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_crash_report \
 		tests/crash_report_test.cpp src/crash_report.cpp
 	./$(INTDIR)/test_crash_report
+	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_qr_code \
+		tests/qr_code_test.cpp src/qr_code.cpp
+	./$(INTDIR)/test_qr_code
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_whats_new \
 		tests/whats_new_test.cpp src/whats_new.cpp
 	./$(INTDIR)/test_whats_new

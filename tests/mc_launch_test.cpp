@@ -579,6 +579,8 @@ int main(void) {
             "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"));
         assert(has_opt(l2.jvm_opts,
             "--add-opens=java.base/java.nio=ALL-UNNAMED"));
+        assert(has_opt(l2.jvm_opts,
+            "--add-exports=java.desktop/sun.java2d=ALL-UNNAMED"));
         assert(has_opt(l2.jvm_opts, "-Djava.awt.headless=false"));
         assert(has_opt(l2.jvm_opts,
             "-Dorbis.awt.toolkit=org.tessel.compat.TesselToolkit"));
