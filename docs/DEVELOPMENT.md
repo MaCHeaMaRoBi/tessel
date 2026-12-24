@@ -567,18 +567,34 @@ separate commits so either can be dropped.
   `assets/liblwjgl_opengl341.so` (`5b4acb5253aa5ed405d557ce4a5709cacb4b18916cb58ae7cf40efc0e9c2954e`),
   `assets/liblwjgl_stb341.so` (`a1e1151b3014fa09ff212e09cfa2bb36c51d350ff40d506eee7095abbfaf55fa`)
   built from official LWJGL tag 3.4.1 (`.work/lwjgl341/build.sh`,
-  `BUILD_NOTES.md`) and `assets/libglfw341.so`
+  `BUILD_NOTES.md`), `assets/libglfw341.so`
   (`1c0ed9ac7e939d670b8ca827f0f08f2a4dfd36352c98cd713b3a9a3eeccaf4bd`) built
-  from `glfw_shim.c` with `-DTESSEL_GLFW_341`. `Makefile` `NATIVE_NAMES` adds
-  the four assets; all existing `assets/` PRXs remain byte-identical.
+  from `glfw_shim.c` with `-DTESSEL_GLFW_341`, and
+  `assets/libopenal341.so`
+  (`18d81a08e2f1383e5d1afcaffaed76dc7999d2982fc26fccd124ccebf8342dce`) built
+  from `openal_fake.c` for the 3.4.1 ALC/AL capability surface (mapped only to
+  the 3.4.1 set; shared `libopenal.so` untouched). `Makefile` `NATIVE_NAMES`
+  adds the five assets; all existing `assets/` PRXs remain byte-identical.
+- **OpenAL 3.4.1 capability entry points (`966b096`)**: the first PS4 26.1
+  test reached `SoundEngine` then crashed with a null pointer in
+  `SOFTSystemEvents.alcEventIsSupportedSOFT` because LWJGL 3.4.1 expects ALC
+  event/reopen functions and several optional AL extension symbols not in the
+  older `openal_fake.c`. `native/src/openal_fake.c` adds `alcEventIsSupportedSOFT`
+  (returns `ALC_EVENT_NOT_SUPPORTED_SOFT` so Minecraft uses polling),
+  `alcEventControlSOFT`, `alcEventCallbackSOFT`, `alcReopenDeviceSOFT` and the
+  missing optional AL stubs, with host-test coverage. It is staged as a new
+  `assets/libopenal341.so` (`18d81a08e2f1383e5d1afcaffaed76dc7999d2982fc26fccd124ccebf8342dce`)
+  mapped only into the 3.4.1 set as `libopenal.so`; the existing shared
+  `assets/libopenal.so` and all confirmed sets remain unchanged.
 - **Tests/version**: `tests/native_glfw341_test.py` checks the guarded
   ABI/GLFWVulkan source wiring; `tests/mc_version_test.cpp`,
   `tests/version_sweep_test.cpp`, `tests/natives_sync_test.cpp`,
   `tests/mc_launch_test.cpp`, `tests/whats_new_test.cpp` and
   `tests/version_check_test.py` are extended. Version bumped to **1.14** across
   Makefile/fallbacks/test expectation/docs and What's new notes updated. PS4
-  hardware confirmation is pending; recommended checks are 26.1 OpenGL + menu
-  IME, 26.2 Vulkan backend/logs/no duplicate RADV arena, refusal boundaries
+  package rebuilt/uploaded at same version 1.14 (49 files); hardware
+  confirmation is pending. Recommended checks: 26.1 OpenGL + menu IME, 26.2
+  Vulkan backend/logs/no duplicate RADV arena, refusal boundaries
   (`26.3-snapshot-1`..3, unknown), confirmed-version regressions and exact
   native-directory sync after install.
 

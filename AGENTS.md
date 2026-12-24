@@ -105,15 +105,19 @@
   keeps `26.3-snapshot-1`..3 unsupported; Java 25 launches add
   `--sun-misc-unsafe-memory-access=allow`. New staged 3.4.1 PRXs:
   `liblwjgl341.so`, `liblwjgl_opengl341.so`, `liblwjgl_stb341.so`,
-  `libglfw341.so`; all existing confirmed native PRXs/assets remain unchanged
-  and reused (`libvulkan.so.1`/VMA/shaderc/spirv-cross reused unchanged for
-  26.2). `26.1`/`26.2` remain Experimental until the user confirms on PS4;
-  `26.3` snapshots with unstaged `lwjgl-tinyfd`/`lwjgl-spng` remain a known
-  Experimental caveat. Round 4 had no native PRX changes (staged 1.10 PRXs
-  reused); Round 5 added 17 staged PRXs plus the rebuilt shared high-priority
-  `libopenal.so`; Round 6 rebuilt `libSDL3.so`/`libglfw322.so`/`libglfw340.so`;
-  Round 7 adds four new 3.4.1 PRXs. Existing PRX hashes stay unchanged,
-  rebuilt/new PRXs must be staged in `assets/` before packaging, and hardware
+  `libglfw341.so`, `libopenal341.so` (the last adds the LWJGL 3.4.1 ALC
+  event/reopen + optional AL extension entry points after the first 26.1 PS4
+  launch crashed in `SOFTSystemEvents.alcEventIsSupportedSOFT`; existing shared
+  `libopenal.so` stays unchanged for confirmed sets); all existing confirmed
+  native PRXs/assets remain unchanged and reused (`libvulkan.so.1`/VMA/shaderc/
+  spirv-cross reused unchanged for 26.2). `26.1`/`26.2` remain Experimental
+  until the user confirms on PS4; `26.3` snapshots with unstaged
+  `lwjgl-tinyfd`/`lwjgl-spng` remain a known Experimental caveat. Round 4 had
+  no native PRX changes (staged 1.10 PRXs reused); Round 5 added 17 staged PRXs
+  plus the rebuilt shared high-priority `libopenal.so`; Round 6 rebuilt
+  `libSDL3.so`/`libglfw322.so`/`libglfw340.so`; Round 7 adds five new 3.4.1
+  PRXs. Existing PRX hashes stay unchanged, rebuilt/new PRXs must be staged in
+  `assets/` before packaging, and hardware
   success is never claimed until the user confirms on PS4. Legacy shim logs
   (`glfw.log`/`dlopen.log`/`openal.log`/`jit.log`) are gated off by default
   via `diagnostics.cfg` in rebuilt PRXs. See `HANDOFF.md`.

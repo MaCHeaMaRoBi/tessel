@@ -45,14 +45,14 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 | ✅ Stable release | **v1.13** | `main` | Hardware-confirmed on PS4 |
 | 🏷️ Previous release | **v1.12** | tag `v1.12` | Available for rollback |
 
-**1.14 test package:** Round 7 on branch `round7` adds Experimental support for Minecraft `26.1` (GLFW 3.4.1 + OpenGL) and `26.2` (GLFW 3.4.1 + GLFWVulkan) and is pending PS4 hardware confirmation. The launcher/package version **1.14** is this test package; the uploaded `IV0000-TESS00001_00-TESSEL0000000000.pkg` has SHA-256 `700fd91e49a0711431cb7db0aa2b37619e21c2905c3aedfed00733997c33d168` (FTP readback matched; exact copy preserved in `.work/round7_1.14_uploaded.pkg`). **v1.13** remains the latest released/hardware-confirmed package (Round 6; SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`), and **v1.12** remains available for rollback.
+**1.14 test package:** Round 7 on branch `round7` adds Experimental support for Minecraft `26.1` (GLFW 3.4.1 + OpenGL) and `26.2` (GLFW 3.4.1 + GLFWVulkan) and is pending PS4 hardware confirmation. The launcher/package version **1.14** is this test package; the uploaded `IV0000-TESS00001_00-TESSEL0000000000.pkg` has SHA-256 `72c1059e2a3da047326312961d3f002417a7511ea45dc8289379bbbfab15dd4b` (FTP readback matched; exact copy preserved in `.work/round7_1.14_uploaded.pkg`). **v1.13** remains the latest released/hardware-confirmed package (Round 6; SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`), and **v1.12** remains available for rollback.
 
 The previous **v1.12** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`. Package hashes can differ between rebuilds because of PKG container metadata; the released 1.13 file is the hardware-tested build.
 
 ### 🆕 What's new in 1.14
 
 - **Experimental 26.1 / 26.2 support** — a new LWJGL 3.4.1 native set (`/data/tessel/natives-lwjgl/3.4.1/`) and guarded GLFW 3.4.1 shim add the IME/preedit ABI for `26.1` (OpenGL) and real GLFWVulkan wrappers for `26.2` (RADV/headless WSI). Both stay Experimental until tested on PS4.
-- **New native PRXs** — `liblwjgl341.so`, `liblwjgl_opengl341.so`, `liblwjgl_stb341.so` and `libglfw341.so` are staged; all existing confirmed native PRXs are reused unchanged.
+- **New native PRXs** — `liblwjgl341.so`, `liblwjgl_opengl341.so`, `liblwjgl_stb341.so`, `libglfw341.so` and `libopenal341.so` are staged for the 3.4.1 set; all existing confirmed native PRXs are reused unchanged.
 - **Java 25 compatibility** — launches pass `--sun-misc-unsafe-memory-access=allow` for `sun.misc.Unsafe` callers.
 - **Refusal boundaries** — `26.3-snapshot-1`–`3` and unsupported families stay `Not supported yet`; confirmed 26.4.1/26.3 and legacy GLFW paths are unchanged.
 - **Prior 1.13 features remain** — update checker, quiet startup check, version status labels and launch warnings, menu text-field IME trigger, prefilled crash reports and 1024 MB default Java heap.

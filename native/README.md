@@ -34,9 +34,11 @@ staged assets/hashes are reused for package version **1.14**. Round 7
 (`round7`) is the **1.14 test package** pending PS4 hardware confirmation: it
 adds the guarded GLFW 3.4.1 shim/GLFWVulkan wrappers and a new optional
 `natives-lwjgl/3.4.1/` set for Experimental `26.1` (OpenGL) and `26.2`
-(Vulkan), staging four new PRXs (`liblwjgl341.so`, `liblwjgl_opengl341.so`,
-`liblwjgl_stb341.so`, `libglfw341.so`); all other staged 1.12/1.13 assets and
-hashes remain unchanged. `libfreetype.so` is not rebuilt, only mapped into the
+(Vulkan), staging five new PRXs (`liblwjgl341.so`, `liblwjgl_opengl341.so`,
+`liblwjgl_stb341.so`, `libglfw341.so`, `libopenal341.so`); all other staged
+1.12/1.13 assets and hashes remain unchanged (the existing shared
+`libopenal.so` is untouched for confirmed sets; the 3.4.1 set maps the new
+`libopenal341.so`). `libfreetype.so` is not rebuilt, only mapped into the
 GLFW 3.3.2 and 3.4.1 sets by launcher `natives_sync`. The 1.13 release package
 is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`; the 1.12
@@ -57,7 +59,7 @@ binaries/assets are tracked in git.
 | `src/lwjgl316_threadlocal.c` | Owned JNI replacement for LWJGL 3.1.6's JVMTI-dependent `ThreadLocalUtil` native surface, compiled only into `liblwjgl316.so`: `jvmtiGetJNIFunctionTable` allocates a copy of the current JNIEnv function table using `GetVersion`-derived sizing (same layout LWJGL 3.2.1+ uses) and `jvmtiDeallocate` frees it, avoiding the NULL JVMTI environment on the Orbis JDK |
 | `src/dyncall_wx_orbis.c` | Orbis executable-memory allocator for legacy dyncall callbacks |
 | `src/orbis_crashlog.c` | Opt-in diagnostic crash logger for the legacy native set (`/data/tessel/crashlog_enable`) |
-| `src/openal_fake.c` | OpenAL 1.1 software mixer over 48 kHz stereo S16 `sceAudioOut`; round 3 adds mono spatial panning, cone attenuation, per-source/global distance models (`AL_EXT_source_distance_model`/`AL_EXT_LINEAR_DISTANCE`), scalar/vector getters, validated API error handling, audio-output pacing/fresh-source fixes and `ALC_SOFT_HRTF` binaural rendering; the 1.12 release runs the mixer thread at `ORBIS_KERNEL_PRIO_FIFO_HIGHEST` so FPS drops do not starve `sceAudioOutOutput` and distort audio |
+| `src/openal_fake.c` | OpenAL 1.1 software mixer over 48 kHz stereo S16 `sceAudioOut`; round 3 adds mono spatial panning, cone attenuation, per-source/global distance models (`AL_EXT_source_distance_model`/`AL_EXT_LINEAR_DISTANCE`), scalar/vector getters, validated API error handling, audio-output pacing/fresh-source fixes and `ALC_SOFT_HRTF` binaural rendering; the 1.12 release runs the mixer thread at `ORBIS_KERNEL_PRIO_FIFO_HIGHEST` so FPS drops do not starve `sceAudioOutOutput` and distort audio. Round 7 adds the LWJGL 3.4.1 ALC/AL capability entry points (`alcEventIsSupportedSOFT` reporting unsupported so Minecraft uses polling tracking, `alcEventControlSOFT`/`alcEventCallbackSOFT`/`alcReopenDeviceSOFT`, plus optional AL extension stubs) for the new 3.4.1-only `libopenal341.so` |
 | `src/jnidispatch.c` | Minimal JNA `jnidispatch` JNI entry points (JNA 7.0.4 ABI) |
 | `src/ffi_orbis.c`, `src/ffi_stub.c` | libffi executable closure arena + link-time stubs |
 | `src/gl_shim.c` | Minimal `libGL.so.1` proc-address shim forwarding to `SDL_GL_GetProcAddress`; exports `glXGetProcAddress`/`glXGetProcAddressARB` aliases for LWJGL 3.2.x |
@@ -416,6 +418,7 @@ worktree; **hardware-confirmed in the 1.12 release**):
 | `liblwjgl_opengl341.so` | `5b4acb5253aa5ed405d557ce4a5709cacb4b18916cb58ae7cf40efc0e9c2954e` | Round 7: 3.4.1 opengl |
 | `liblwjgl_stb341.so` | `a1e1151b3014fa09ff212e09cfa2bb36c51d350ff40d506eee7095abbfaf55fa` | Round 7: 3.4.1 stb |
 | `libglfw341.so` | `1c0ed9ac7e939d670b8ca827f0f08f2a4dfd36352c98cd713b3a9a3eeccaf4bd` | Round 7: 3.4.1 `libglfw.so` (IME/preedit + GLFWVulkan) |
+| `libopenal341.so` | `18d81a08e2f1383e5d1afcaffaed76dc7999d2982fc26fccd124ccebf8342dce` | Round 7: 3.4.1 `libopenal.so` (LWJGL 3.4.1 ALC/AL entry points) |
 
 `create-gp4` does not auto-create directories under `assets/`; keep all staged
 PRXs flat. The 1.12 package version stamp makes `natives_sync` copy the modern
@@ -491,21 +494,29 @@ LWJGL 3.4.1 native set for **Experimental** Minecraft `26.1` (OpenGL) and
   (`a1e1151b3014fa09ff212e09cfa2bb36c51d350ff40d506eee7095abbfaf55fa`) built
   from LWJGL tag 3.4.1 in `.work/lwjgl341/`, and `libglfw341.so`
   (`1c0ed9ac7e939d670b8ca827f0f08f2a4dfd36352c98cd713b3a9a3eeccaf4bd`) built
-  from `glfw_shim.c` with `-DTESSEL_GLFW_341`. Existing confirmed PRXs
-  (`libSDL3.so`, `libvulkan.so.1`, `liblwjgl.so`, `liblwjgl_vma.so`,
-  `libshaderc.so`, `libspirv-cross.so`, GLFW 3.3.3/TinyFD/freetype/GL/OpenAL/
-  JNA and all legacy sets) are reused byte-identical.
+  from `glfw_shim.c` with `-DTESSEL_GLFW_341`. `libopenal341.so`
+  (`18d81a08e2f1383e5d1afcaffaed76dc7999d2982fc26fccd124ccebf8342dce`) is built
+  from the updated `openal_fake.c` with the LWJGL 3.4.1 ALC event/reopen and
+  optional AL extension entry points needed after the first 26.1 PS4 launch
+  crashed in `SOFTSystemEvents.alcEventIsSupportedSOFT`; it maps only to the
+  3.4.1 set's `libopenal.so`. Existing confirmed PRXs
+  (`libSDL3.so`, `libvulkan.so.1`, shared `libopenal.so`, `liblwjgl.so`,
+  `liblwjgl_vma.so`, `libshaderc.so`, `libspirv-cross.so`,
+  GLFW 3.3.3/TinyFD/freetype/GL/JNA and all legacy sets) are reused
+  byte-identical.
 - **Launcher**: `MC_NATIVE_GLFW_341` maps the optional
   `/data/tessel/natives-lwjgl/3.4.1/` set (probes `liblwjgl341.so`,
   `liblwjgl_opengl341.so`, `liblwjgl_stb341.so`; maps the new PRXs plus
-  existing tinyfd33/freetype/GL/OpenAL/JNA/Vulkan/VMA/shaderc/SPIRV-Cross).
+  existing tinyfd33/freetype/GL/JNA/Vulkan/VMA/shaderc/SPIRV-Cross and the
+  3.4.1-only `libopenal341.so` as `libopenal.so`).
   26.2 is accepted by JSON `id` with `lwjgl-vulkan`; 26.3 snapshots and
   unidentified metadata stay refused. `mc_options_apply_perf` selects OpenGL
   for 26.1 and Vulkan for 26.2. Java 25 launches add
   `--sun-misc-unsafe-memory-access=allow` (reserved in profile JVM args).
 - **Tests**: `tests/native_glfw341_test.py` checks the guarded ABI/GLFWVulkan
   source wiring; plan/classification/native-sync/backend/notes/version-check
-  host tests are extended. `make test` and `make check-version` pass at
+  host tests are extended, and the OpenAL host self-check covers the 3.4.1
+  event/reopen entries. `make test` and `make check-version` pass at
   `Makefile VERSION = 1.14`. Hardware confirmation is pending PS4 testing.
 
 Launcher-side platform note from Round 4: the world manager's free-space probe

@@ -9,7 +9,7 @@ Mojang official servers.
 `round6` was fast-forward merged into `main` and deleted). Branch `round7`
 holds the **1.14 test package** for Round 7 (pending PS4 hardware
 confirmation; not merged or released). The current launcher/package version is **1.14** — the Round 7 test package on `round7` (package SHA-256
-`700fd91e49a0711431cb7db0aa2b37619e21c2905c3aedfed00733997c33d168`;
+`72c1059e2a3da047326312961d3f002417a7511ea45dc8289379bbbfab15dd4b`;
 uploaded to `/data/pkg/` with matching FTP readback; exact tested-candidate
 copy preserved at `.work/round7_1.14_uploaded.pkg`; **not** hardware-confirmed
 until PS4 testing). **v1.13** remains
@@ -999,18 +999,37 @@ Native PRXs (new/staged; existing confirmed assets untouched):
   (`libSDL3.so`, `liblwjgl*.so` modern/legacy/GLFW sets, `libglfw322.so`,
   `libglfw340.so`).
 
+- `966b096` `native: add LWJGL 3.4.1 OpenAL entry points for 26.1/26.2`:
+  first 26.1 PS4 test reached `SoundEngine` then crashed with a null pointer
+  in LWJGL 3.4.1 `SOFTSystemEvents.alcEventIsSupportedSOFT` because the
+  existing shared `libopenal.so` lacked the 3.4.1 ALC event/reopen entry
+  points. `native/src/openal_fake.c` now exports the four missing ALC
+  functions (`alcEventIsSupportedSOFT` returning `ALC_EVENT_NOT_SUPPORTED_SOFT`
+  so Minecraft uses its polling device tracker, `alcEventControlSOFT`,
+  `alcEventCallbackSOFT`, `alcReopenDeviceSOFT`) plus the remaining optional
+  AL extension stubs reported by LWJGL 3.4.1 `ALCapabilities`
+  (`alBufferDataStatic`, `alDebugMessage*EXT`/`alGetDebugMessageLogEXT`/
+  `alGetObjectLabelEXT`/`alObjectLabelEXT`/`alPush/PopDebugGroupEXT`/
+  `alGetPointer*EXT`, `alSourcePlayAtTime*SOFT`), all registered in
+  `find_sym`. Rebuilt as a **new** `assets/libopenal341.so`
+  (`18d81a08e2f1383e5d1afcaffaed76dc7999d2982fc26fccd124ccebf8342dce`) mapped
+  only in the 3.4.1 set to `libopenal.so`; existing shared `assets/libopenal.so`
+  and all confirmed sets remain byte-identical. OpenAL host self-check covers
+  the new entries; native sync tests cover the 3.4.1 mapping.
+
 Host verification: `make test` green (new `tests/native_glfw341_test.py`;
 extended `tests/mc_version_test.cpp`, `tests/version_sweep_test.cpp`,
 `tests/natives_sync_test.cpp`, `tests/mc_launch_test.cpp`,
 `tests/whats_new_test.cpp`, `tests/version_check_test.py`), `make
-check-version` green (`Makefile VERSION = 1.14`). PS4 package built and
-uploaded: `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256
-`700fd91e49a0711431cb7db0aa2b37619e21c2905c3aedfed00733997c33d168`
+check-version` green (`Makefile VERSION = 1.14`). PS4 package rebuilt and
+uploaded (same version 1.14, 49 files): `IV0000-TESS00001_00-TESSEL0000000000.pkg`
+SHA-256 `72c1059e2a3da047326312961d3f002417a7511ea45dc8289379bbbfab15dd4b`
 (FTP readback matched; exact copy preserved at
-`.work/round7_1.14_uploaded.pkg`). Extracted package contents: 48 files
-(including the four new 3.4.1 assets, `eboot.bin`, `param.sfo` with
-`APP_VER`/`VERSION` = `1.14` and `ATTRIBUTE` = `2`); all packaged asset files
-matched the staged `assets/` files. Hardware confirmation is pending.
+`.work/round7_1.14_uploaded.pkg`). `param.sfo` has `APP_VER`/`VERSION` = `1.14`
+and `ATTRIBUTE` = `2`; all packaged asset files matched the staged `assets/`.
+Reinstall this updated same-version package (the launcher's same-version
+content verification replaces `/data/tessel/natives-lwjgl/3.4.1/libopenal.so`
+with the new `libopenal341.so`). Hardware confirmation is pending.
 
 Recommended PS4 checks for the 1.14 test package:
 
@@ -1042,7 +1061,7 @@ Recommended PS4 checks for the 1.14 test package:
   `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`.
 - `round7` holds the **1.14 test package** pending PS4 hardware confirmation
   (not merged/released; uploaded package SHA-256
-  `700fd91e49a0711431cb7db0aa2b37619e21c2905c3aedfed00733997c33d168`,
+  `72c1059e2a3da047326312961d3f002417a7511ea45dc8289379bbbfab15dd4b`,
   exact copy at `.work/round7_1.14_uploaded.pkg`).
 - v1.12 (Round 5; SHA-256
   `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`) remains
@@ -1315,6 +1334,7 @@ Recommended PS4 checks for the 1.14 test package:
       - `assets/liblwjgl_opengl341.so` = `5b4acb5253aa5ed405d557ce4a5709cacb4b18916cb58ae7cf40efc0e9c2954e`
       - `assets/liblwjgl_stb341.so` = `a1e1151b3014fa09ff212e09cfa2bb36c51d350ff40d506eee7095abbfaf55fa`
       - `assets/libglfw341.so` = `1c0ed9ac7e939d670b8ca827f0f08f2a4dfd36352c98cd713b3a9a3eeccaf4bd`
+      - `assets/libopenal341.so` = `18d81a08e2f1383e5d1afcaffaed76dc7999d2982fc26fccd124ccebf8342dce`
       all other hashes above unchanged.
 
 ## Key technical facts
