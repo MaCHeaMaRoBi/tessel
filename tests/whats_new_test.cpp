@@ -87,8 +87,8 @@ int main(void) {
     // Bounded, pre-wrapped view with runtime version placeholder.
     WhatsNewView v;
     memset(&v, 0x5a, sizeof(v));
-    whats_new_build_view("1.14", &v);
-    assert(strcmp(v.version, "1.14") == 0);
+    whats_new_build_view("1.15", &v);
+    assert(strcmp(v.version, "1.15") == 0);
     assert(v.line_count > 0 && v.line_count <= WHATS_NEW_MAX_LINES);
     bool saw_version = false;
     bool saw_glfw341 = false;
@@ -106,13 +106,13 @@ int main(void) {
             assert(*p >= 0x20 && *p <= 0x7e);
         }
         if (strstr(ln.text, "1.14")) saw_version = true;
-        if (strstr(ln.text, "GLFW 3.4.1")) saw_glfw341 = true;
-        if (strstr(ln.text, "26.1") && strstr(ln.text, "26.2")) saw_261_262 = true;
-        if (strstr(ln.text, "GLFWVulkan")) saw_glfwvulkan = true;
-        if (strstr(ln.text, "sun.misc.Unsafe")) saw_runtime = true;
-        if (strstr(ln.text, "Confirmed")) saw_confirmed = true;
-        if (strstr(ln.text, "OpenAL")) saw_openal_fix = true;
-        if (strstr(ln.text, "launch argument")) saw_force_vulkan = true;
+        if (strstr(ln.text, "LWJGL 2.9.x")) saw_glfw341 = true;
+        if (strstr(ln.text, "1.6.4") && strstr(ln.text, "1.12.2")) saw_261_262 = true;
+        if (strstr(ln.text, "bridge PRX")) saw_glfwvulkan = true;
+        if (strstr(ln.text, "AWT toolkit")) saw_runtime = true;
+        if (strstr(ln.text, "Experimental")) saw_confirmed = true;
+        if (strstr(ln.text, "virtual assets")) saw_openal_fix = true;
+        if (strstr(ln.text, "metadata drives")) saw_force_vulkan = true;
     }
     assert(saw_version);
     assert(saw_glfw341);

@@ -11,6 +11,7 @@ enum InstallPhase {
     INST_LOG_CONFIG,
     INST_LIBRARIES,
     INST_ASSETS,
+    INST_VIRTUAL,
     INST_VERIFY,
     INST_DONE,
     INST_ERROR,
@@ -72,6 +73,23 @@ bool mc_install_verify_and_mark(const char *data_root, const char *version_id);
 // mismatch). Used by the install worker and host tests.
 bool mc_install_ensure_file(const char *path, const char *url, const char *sha1,
                             long long size);
+
+// Virtual asset tree helpers (legacy asset indexes with "virtual": true).
+// Paths are <data_root>/assets/virtual/<index_id>/<key>, sourced from the
+// already-verified objects/<2>/<hash> files. Keys with traversal or unsafe
+// characters are rejected; copies use atomic temp+rename.
+bool mc_install_virtual_dir(const char *data_root, const char *index_id,
+                            char *out, size_t out_sz);
+bool mc_install_virtual_asset_path(const char *data_root, const char *index_id,
+                                   const char *key, char *out, size_t out_sz);
+bool mc_install_virtual_assets_materialize(const char *data_root,
+                                           const char *index_id,
+                                           const char *index_json,
+                                           char *err, size_t err_sz);
+bool mc_install_virtual_assets_verify(const char *data_root,
+                                      const char *index_id,
+                                      const char *index_json,
+                                      char *err, size_t err_sz);
 
 // Background full verification ----------------------------------------------
 // Marker-valid launches return immediately; the launcher schedules a full

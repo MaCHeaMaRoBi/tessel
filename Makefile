@@ -2,7 +2,7 @@
 # Requires OO_PS4_TOOLCHAIN pointing at the OpenOrbis v0.5.4 tree.
 
 TITLE      := TESSEL
-VERSION    := 1.14
+VERSION    := 1.15
 TITLE_ID   := TESS00001
 CONTENT_ID := IV0000-TESS00001_00-TESSEL0000000000
 
@@ -62,7 +62,8 @@ NATIVE_NAMES := libSDL3.so libvulkan.so.1 liblwjgl.so liblwjgl_vma.so \
                 liblwjgl333.so liblwjgl_opengl333.so liblwjgl_stb333.so \
                 libglfw340.so liblwjgl_tinyfd33.so \
                 liblwjgl341.so liblwjgl_opengl341.so liblwjgl_stb341.so \
-                libglfw341.so libopenal341.so
+                libglfw341.so libopenal341.so liblwjgl2.so \
+                tessel-lwjgl2-compat.jar
 NATIVE_FILES := $(addprefix assets/,$(NATIVE_NAMES))
 RUNTIME_BUNDLE := assets/jre-runtime.bundle
 ASSETS     := assets/font.ttf assets/OFL.txt LICENSE THIRD_PARTY_NOTICES.md $(NATIVE_FILES) $(RUNTIME_BUNDLE)
@@ -305,6 +306,7 @@ test:
 	python3 tests/exit_hook_class_test.py
 	python3 tests/native_ime_trigger_test.py
 	python3 tests/native_glfw341_test.py
+	python3 tests/lwjgl2_compat_test.py
 	python3 tests/musl_libc_abi.py
 	python3 tests/version_check_test.py
 	python3 tools/check_version.py

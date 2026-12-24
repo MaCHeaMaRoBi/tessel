@@ -52,6 +52,25 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
                     McLaunchSpec *out, bool offline_mode,
                     int ram_mb = 0, const char *profile_jvm_args = NULL);
 
+// Selects the assets directory passed to the game: regular assets root, or
+// <assets_root>/virtual/<asset_index_id> for an asset index with virtual:true.
+bool mc_launch_assets_dir(const char *assets_root, const char *asset_index_id,
+                          bool virtual_assets, char *out, size_t out_sz);
+
+// Legacy LWJGL 2 launch path (Minecraft 1.6.4-1.12.2): expands the version
+// JSON minecraftArguments template and prepends the compat jar to the
+// classpath. Returns false (with a short error) on malformed metadata or
+// unknown template placeholders. Modern launches continue to use
+// mc_launch_spec() unchanged.
+bool mc_launch_spec_lwjgl2(const McAccount *acct, const char *version_id,
+                           const char *asset_index, const char *classpath,
+                           const char *game_dir, const char *assets_dir,
+                           const char *natives_dir, const char *tmp_dir,
+                           const McLaunchMetadata *meta, McLaunchSpec *out,
+                           bool offline_mode, int ram_mb = 0,
+                           const char *profile_jvm_args = NULL,
+                           char *err = NULL, size_t err_sz = 0);
+
 // Validates and tokenizes per-profile extra JVM options (shared with
 // profiles config validation).
 bool mc_launch_parse_jvm_args(const char *args, std::vector<std::string> *out,

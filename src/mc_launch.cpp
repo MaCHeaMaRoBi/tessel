@@ -15,7 +15,7 @@
 #include <unistd.h>
 
 #ifndef TESSEL_VERSION
-#define TESSEL_VERSION "1.14"
+#define TESSEL_VERSION "1.15"
 #endif
 
 static bool version_id_is_262(const char *version_id);
@@ -398,6 +398,219 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
         add_pair(g, "--graphicsBackend", "vulkan");
 }
 
+bool mc_launch_assets_dir(const char *assets_root, const char *asset_index_id,
+                          bool virtual_assets, char *out, size_t out_sz) {
+    if (out && out_sz) out[0] = '\0';
+    if (!out || out_sz == 0 || !assets_root || !assets_root[0]) return false;
+    int n;
+    if (virtual_assets) {
+        if (!asset_index_id || !mc_id_valid(asset_index_id, 64)) return false;
+        n = snprintf(out, out_sz, "%s/virtual/%s", assets_root, asset_index_id);
+    } else {
+        n = snprintf(out, out_sz, "%s", assets_root);
+    }
+    if (n <= 0 || (size_t)n >= out_sz) {
+        out[0] = '\0';
+        return false;
+    }
+    return true;
+}
+
+static bool legacy_placeholder_value(const char *name, const McAccount *acct,
+                                     const char *version_id,
+                                     const char *asset_index,
+                                     const char *game_dir,
+                                     const char *assets_dir,
+                                     bool offline_mode,
+                                     const std::string &session,
+                                     const std::string &access_token,
+                                     std::string *value) {
+    if (strcmp(name, "auth_player_name") == 0) {
+        *value = acct->name;
+    } else if (strcmp(name, "version_name") == 0) {
+        *value = version_id ? version_id : "";
+    } else if (strcmp(name, "game_directory") == 0) {
+        *value = game_dir ? game_dir : "";
+    } else if (strcmp(name, "assets_root") == 0 ||
+               strcmp(name, "game_assets") == 0) {
+        *value = assets_dir ? assets_dir : "";
+    } else if (strcmp(name, "assets_index_name") == 0) {
+        *value = asset_index ? asset_index : "";
+    } else if (strcmp(name, "auth_uuid") == 0) {
+        *value = acct->id;
+    } else if (strcmp(name, "auth_access_token") == 0) {
+        *value = access_token;
+    } else if (strcmp(name, "auth_session") == 0) {
+        *value = session;
+    } else if (strcmp(name, "user_properties") == 0) {
+        *value = "{}";
+    } else if (strcmp(name, "user_type") == 0) {
+        *value = "legacy";
+    } else if (strcmp(name, "version_type") == 0) {
+        *value = offline_mode ? "offline" : "release";
+    } else {
+        return false;
+    }
+    return true;
+}
+
+static bool expand_legacy_token(const char *tok, const McAccount *acct,
+                                const char *version_id,
+                                const char *asset_index,
+                                const char *game_dir, const char *assets_dir,
+                                bool offline_mode, const std::string &session,
+                                const std::string &access_token,
+                                std::string *out, char *err, size_t err_sz) {
+    out->clear();
+    for (const char *p = tok; *p;) {
+        if (p[0] == '$' && p[1] == '{') {
+            const char *q = p + 2;
+            const char *end = strchr(q, '}');
+            if (!end) {
+                set_err(err, err_sz, "unterminated launch argument placeholder");
+                return false;
+            }
+            size_t n = (size_t)(end - q);
+            if (n == 0 || n >= 64) {
+                set_err(err, err_sz, "invalid launch argument placeholder");
+                return false;
+            }
+            char name[64];
+            memcpy(name, q, n);
+            name[n] = '\0';
+            std::string value;
+            if (!legacy_placeholder_value(name, acct, version_id, asset_index,
+                                          game_dir, assets_dir, offline_mode,
+                                          session, access_token, &value)) {
+                set_err(err, err_sz, "unsupported launch argument placeholder");
+                return false;
+            }
+            out->append(value);
+            p = end + 1;
+        } else {
+            out->push_back(*p++);
+        }
+        if (out->size() > 16384) {
+            set_err(err, err_sz, "launch argument too long");
+            return false;
+        }
+    }
+    return true;
+}
+
+bool mc_launch_spec_lwjgl2(const McAccount *acct, const char *version_id,
+                           const char *asset_index, const char *classpath,
+                           const char *game_dir, const char *assets_dir,
+                           const char *natives_dir, const char *tmp_dir,
+                           const McLaunchMetadata *meta, McLaunchSpec *out,
+                           bool offline_mode, int ram_mb,
+                           const char *profile_jvm_args, char *err,
+                           size_t err_sz) {
+    if (err && err_sz) err[0] = '\0';
+    if (!acct || !out || !meta || !meta->main_class[0] ||
+        !meta->minecraft_arguments[0]) {
+        set_err(err, err_sz, "launch metadata missing");
+        return false;
+    }
+    out->main_class = meta->main_class;
+    out->jvm_opts.clear();
+    out->game_args.clear();
+
+    std::vector<std::string> &o = out->jvm_opts;
+    o.push_back("-Dos.name=FreeBSD");
+    int heap_mb = (ram_mb >= PROFILE_RAM_MIN && ram_mb <= PROFILE_RAM_MAX)
+                   ? ram_mb : PROFILE_RAM_DEFAULT;
+    o.push_back(std::string("-Xmx") + std::to_string(heap_mb) + "M");
+    o.push_back("-XX:CompressedClassSpaceSize=64m");
+    o.push_back("-XX:ReservedCodeCacheSize=128m");
+    o.push_back("-XX:MetaspaceSize=192m");
+    o.push_back("-Dmax.bg.threads=3");
+    if (profile_jvm_args && profile_jvm_args[0]) {
+        std::vector<std::string> extra;
+        if (mc_launch_parse_jvm_args(profile_jvm_args, &extra, NULL, 0))
+            for (size_t i = 0; i < extra.size(); i++) o.push_back(extra[i]);
+    }
+    const char *nd = natives_dir ? natives_dir : "";
+    std::string full_cp = std::string(nd) + "/tessel-lwjgl2-compat.jar";
+    if (classpath && classpath[0]) {
+        full_cp.push_back(':');
+        full_cp.append(classpath);
+    }
+    o.push_back(std::string("-Djava.class.path=") + full_cp);
+    o.push_back(std::string("-Djava.library.path=") + nd);
+    o.push_back(std::string("-Djna.boot.library.path=") + nd);
+    o.push_back(std::string("-Djna.library.path=") + nd);
+    o.push_back(std::string("-Dorg.lwjgl.librarypath=") + nd);
+    o.push_back(std::string("-Djna.tmpdir=") + (tmp_dir ? tmp_dir : "") + "/jna");
+    o.push_back(std::string("-Dio.netty.native.workdir=") +
+                (tmp_dir ? tmp_dir : "") + "/netty");
+    o.push_back("-XX:StackShadowPages=32");
+    o.push_back("-Xlog:gc*:file=/data/tessel/gc.log::filecount=2,filesize=4m");
+    o.push_back("--sun-misc-unsafe-memory-access=allow");
+    o.push_back("--enable-native-access=ALL-UNNAMED");
+    o.push_back("--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED");
+    o.push_back("--add-opens=java.base/java.nio=ALL-UNNAMED");
+    o.push_back("-Djava.awt.headless=false");
+    o.push_back("-Dorbis.awt.toolkit=org.tessel.compat.TesselToolkit");
+    o.push_back("-Dorbis.awt.graphicsenv=org.tessel.compat.TesselGraphicsEnvironment");
+    o.push_back("-Dminecraft.launcher.brand=tessel");
+    o.push_back(std::string("-Dminecraft.launcher.version=") + TESSEL_VERSION);
+
+    std::string access_token = offline_mode
+        ? std::string("0")
+        : (acct->access_token[0] ? std::string(acct->access_token)
+                                 : std::string("0"));
+    std::string session;
+    if (offline_mode) {
+        session = "0";
+    } else if (acct->access_token[0]) {
+        session = "token:" + access_token + ":" + acct->id;
+    } else {
+        session = "0";
+    }
+
+    std::vector<std::string> &g = out->game_args;
+    const char *p = meta->minecraft_arguments;
+    while (*p) {
+        while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') p++;
+        if (!*p) break;
+        const char *start = p;
+        while (*p && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r') p++;
+        size_t len = (size_t)(p - start);
+        if (len > 8192) {
+            set_err(err, err_sz, "launch argument template too long");
+            return false;
+        }
+        char tok[8193];
+        memcpy(tok, start, len);
+        tok[len] = '\0';
+        std::string expanded;
+        if (!expand_legacy_token(tok, acct, version_id, asset_index, game_dir,
+                                 assets_dir, offline_mode, session,
+                                 access_token, &expanded, err, err_sz))
+            return false;
+        g.push_back(expanded);
+        if (g.size() > 512) {
+            set_err(err, err_sz, "too many launch arguments");
+            return false;
+        }
+    }
+    if (g.empty()) {
+        set_err(err, err_sz, "empty minecraftArguments");
+        return false;
+    }
+    bool have_width = false, have_height = false;
+    for (size_t i = 0; i < g.size(); i++) {
+        if (g[i] == "--width" || strncmp(g[i].c_str(), "--width=", 8) == 0)
+            have_width = true;
+        if (g[i] == "--height" || strncmp(g[i].c_str(), "--height=", 9) == 0)
+            have_height = true;
+    }
+    if (!have_width) add_pair(g, "--width", "1920");
+    if (!have_height) add_pair(g, "--height", "1080");
+    return true;
+}
+
 // Fancy visuals with a console-friendly view/server distance.  "custom" is
 // required: with graphicsPreset set to "fancy", Options.load re-applies the
 // preset and overwrites renderDistance/simulationDistance back to 16/12.
@@ -441,6 +654,8 @@ static bool version_id_is_262(const char *version_id) {
 
 static bool plan_prefers_opengl(McNativePlan plan, const char *version_id) {
     switch (plan) {
+        case MC_NATIVE_LWJGL2:
+            return true;
         case MC_NATIVE_GLFW_316:
         case MC_NATIVE_GLFW_321:
         case MC_NATIVE_GLFW_331:

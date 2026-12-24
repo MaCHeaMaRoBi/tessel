@@ -15,30 +15,30 @@ struct RawNote {
     const char *text;
 };
 
-// Brief, pre-wrapped Round 7 release notes (1.14). Lines are
+// Brief, pre-wrapped Round 8 release notes (1.15). Lines are
 // ASCII and fit the right-panel body width. Version comes from TESSEL_VERSION
 // at runtime via the {VERSION} placeholder (never hard-coded here).
 static const RawNote kNotes[] = {
     {WHATS_NEW_HEADING, "What's new in Tessel {VERSION}"},
-    {WHATS_NEW_BODY, "Minecraft 26.1 and 26.2 are now Confirmed on PS4."},
+    {WHATS_NEW_BODY, "Minecraft 1.6.4-1.12.2 are Experimental on PS4."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "26.1 / 26.2"},
-    {WHATS_NEW_BULLET, "New GLFW 3.4.1 native set; 26.1 uses OpenGL."},
-    {WHATS_NEW_BULLET, "26.2 uses GLFWVulkan on the RADV/headless WSI."},
-    {WHATS_NEW_BULLET, "GLFW 3.4.1 shim adds the IME/preedit ABI."},
-    {WHATS_NEW_BULLET, "Newly confirmed: 26.1 and 26.2."},
+    {WHATS_NEW_HEADING, "LWJGL 2.9.x"},
+    {WHATS_NEW_BULLET, "New optional native set for 1.6.4-1.12.2 releases."},
+    {WHATS_NEW_BULLET, "Official Mojang LWJGL jars remain unchanged."},
+    {WHATS_NEW_BULLET, "Owned bridge PRX and compat jar over the SDL3 stack."},
+    {WHATS_NEW_BULLET, "Experimental until confirmed on PS4 hardware."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "Fixes and runtime"},
-    {WHATS_NEW_BULLET, "LWJGL 3.4.1 OpenAL event/reopen symbols added."},
-    {WHATS_NEW_BULLET, "26.2 launches forced to Vulkan by launch argument."},
-    {WHATS_NEW_BULLET, "Java 25 launches allow sun.misc.Unsafe memory access."},
+    {WHATS_NEW_HEADING, "Legacy launch and assets"},
+    {WHATS_NEW_BULLET, "Version metadata drives mainClass and arguments."},
+    {WHATS_NEW_BULLET, "Custom AWT toolkit restores clipboard/IME support."},
+    {WHATS_NEW_BULLET, "Minecraft 1.6.4 virtual assets are materialized."},
     {WHATS_NEW_BLANK, ""},
 
     {WHATS_NEW_HEADING, "Notes"},
-    {WHATS_NEW_BULLET, "26.3 snapshot 1-3 and unsupported families stay refused."},
-    {WHATS_NEW_BULLET, "See Settings > Check for updates for release details."},
+    {WHATS_NEW_BULLET, "1.6.2 and earlier, alpha/beta and snapshots stay refused."},
+    {WHATS_NEW_BULLET, "Existing 1.14 confirmed versions and PRXs are unchanged."},
 };
 
 static bool parse_version(const char *s, unsigned long *major,

@@ -101,6 +101,16 @@ static const char *GLFW_341_VULKAN[][2] = {
     {"libshaderc.so", "libshaderc.so"},
     {"libspirv-cross.so", "libspirv-cross.so"},
 };
+static const char *LWJGL2_NAMES[] = {
+    "liblwjgl2.so", "tessel-lwjgl2-compat.jar",
+};
+static const char *LWJGL2_PAIRS[][2] = {
+    {"liblwjgl2.so", "liblwjgl64.so"},
+    {"liblwjgl2.so", "liblwjgl.so"},
+    {"tessel-lwjgl2-compat.jar", "tessel-lwjgl2-compat.jar"},
+    {"libopenal.so", "libopenal.so"},
+    {"libjnidispatch.so", "libjnidispatch.so"},
+};
 
 static void mkdir_p(const char *p) {
     char b[320]; snprintf(b, sizeof(b), "%s", p);
@@ -159,6 +169,7 @@ int main(void) {
     snprintf(p, sizeof(p), "%s-lwjgl/3.1.6", dst); assert(!path_exists(p));
     snprintf(p, sizeof(p), "%s-lwjgl/3.3.1", dst); assert(!path_exists(p));
     snprintf(p, sizeof(p), "%s-lwjgl/3.4.1", dst); assert(!path_exists(p));
+    snprintf(p, sizeof(p), "%s-lwjgl/2.9.x", dst); assert(!path_exists(p));
     char missing[64] = "";
     assert(natives_set_ready(dst, MC_NATIVE_MODERN_SDL, missing, sizeof(missing)));
     assert(natives_set_ready(dst, MC_NATIVE_LEGACY_322, missing, sizeof(missing)));
@@ -166,6 +177,8 @@ int main(void) {
     assert(strcmp(missing, "liblwjgl.so") == 0);
     assert(!natives_set_ready(dst, MC_NATIVE_GLFW_341, missing, sizeof(missing)));
     assert(strcmp(missing, "liblwjgl.so") == 0);
+    assert(!natives_set_ready(dst, MC_NATIVE_LWJGL2, missing, sizeof(missing)));
+    assert(strcmp(missing, "liblwjgl64.so") == 0);
     assert(!natives_set_ready(dst, MC_NATIVE_UNSUPPORTED_GLFW, missing, sizeof(missing)));
 
     // Same version and all files present with matching content: skip.
@@ -230,6 +243,32 @@ int main(void) {
     snprintf(p, sizeof(p), "%s/.tessel_natives_version", pdst);
     assert(!path_exists(p));
 
+    // Partial LWJGL 2 set (probe asset present, compat jar missing) fails
+    // loudly without copying or writing the stamp; adding the jar succeeds.
+    {
+        char l2src[320], l2dst[320];
+        snprintf(l2src, sizeof(l2src), "%s/partial_l2_src", root);
+        snprintf(l2dst, sizeof(l2dst), "%s/partial_l2_dst", root);
+        mkdir_p(l2src);
+        for (size_t i = 0; i < sizeof(OLD_NAMES) / sizeof(OLD_NAMES[0]); i++)
+            write_named(l2src, OLD_NAMES[i]);
+        write_named(l2src, "liblwjgl2.so");
+        assert(natives_sync_bundle(l2src, l2dst, "1.00", err, sizeof(err)) == -1);
+        assert(strstr(err, "bundled native missing") != NULL);
+        assert(strstr(err, "tessel-lwjgl2-compat.jar") != NULL);
+        snprintf(p, sizeof(p), "%s-lwjgl/2.9.x", l2dst);
+        assert(!path_exists(p));
+        snprintf(p, sizeof(p), "%s/.tessel_natives_version", l2dst);
+        assert(!path_exists(p));
+        write_named(l2src, "tessel-lwjgl2-compat.jar");
+        assert(natives_sync_bundle(l2src, l2dst, "1.00", err, sizeof(err)) == 1);
+        assert_mapping(l2dst, "-lwjgl/2.9.x", LWJGL2_PAIRS,
+                       sizeof(LWJGL2_PAIRS) / sizeof(LWJGL2_PAIRS[0]));
+        assert(natives_set_ready(l2dst, MC_NATIVE_LWJGL2, missing,
+                                 sizeof(missing)));
+        assert(natives_sync_bundle(l2src, l2dst, "1.00", err, sizeof(err)) == 0);
+    }
+
     // All probes present but a shared asset missing also fails loudly.
     write_named(psrc, "liblwjgl_opengl331.so");
     write_named(psrc, "liblwjgl_stb331.so");
@@ -290,6 +329,8 @@ int main(void) {
         write_named(fsrc, OLD_NAMES[i]);
     for (size_t i = 0; i < sizeof(NEW_NAMES)/sizeof(NEW_NAMES[0]); i++)
         write_named(fsrc, NEW_NAMES[i]);
+    for (size_t i = 0; i < sizeof(LWJGL2_NAMES)/sizeof(LWJGL2_NAMES[0]); i++)
+        write_named(fsrc, LWJGL2_NAMES[i]);
     assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
     for (size_t i = 0; i < sizeof(OLD_MODERN)/sizeof(OLD_MODERN[0]); i++) {
         snprintf(p, sizeof(p), "%s/%s", fdst, OLD_MODERN[i]);
@@ -323,10 +364,12 @@ int main(void) {
                    sizeof(GLFW_341_SHARED)/sizeof(GLFW_341_SHARED[0]));
     assert_mapping(fdst, "-lwjgl/3.4.1", GLFW_341_VULKAN,
                    sizeof(GLFW_341_VULKAN)/sizeof(GLFW_341_VULKAN[0]));
+    assert_mapping(fdst, "-lwjgl/2.9.x", LWJGL2_PAIRS,
+                   sizeof(LWJGL2_PAIRS)/sizeof(LWJGL2_PAIRS[0]));
     const McNativePlan supported_plans[] = {
         MC_NATIVE_MODERN_SDL, MC_NATIVE_LEGACY_322, MC_NATIVE_GLFW_316,
         MC_NATIVE_GLFW_321, MC_NATIVE_GLFW_331, MC_NATIVE_GLFW_332,
-        MC_NATIVE_GLFW_333, MC_NATIVE_GLFW_341,
+        MC_NATIVE_GLFW_333, MC_NATIVE_GLFW_341, MC_NATIVE_LWJGL2,
     };
     for (size_t i = 0; i < sizeof(supported_plans)/sizeof(supported_plans[0]); i++)
         assert(natives_set_ready(fdst, supported_plans[i], missing, sizeof(missing)));
@@ -354,6 +397,17 @@ int main(void) {
     write_file(p, "libspirv-cross.sX");
     assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
     assert(file_is(p, "libspirv-cross.so"));
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
+    // Same-version stale/tampered LWJGL 2 PRX and compat jar are detected and
+    // repaired in the additive 2.9.x set.
+    snprintf(p, sizeof(p), "%s-lwjgl/2.9.x/liblwjgl64.so", fdst);
+    write_file(p, "liblwjgl2.sX");
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
+    assert(file_is(p, "liblwjgl2.so"));
+    snprintf(p, sizeof(p), "%s-lwjgl/2.9.x/tessel-lwjgl2-compat.jar", fdst);
+    write_file(p, "tessel-lwjgl2-compat.jaX");
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
+    assert(file_is(p, "tessel-lwjgl2-compat.jar"));
     assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
     // A stale shared PRX with the same size but different content (e.g. a
     // rebuilt high-priority libopenal.so in a same-version package) is

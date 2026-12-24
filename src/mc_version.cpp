@@ -4,6 +4,8 @@
 #include <cstring>
 #include "cJSON.h"
 
+static bool lwjgl2_release_id_supported(const char *id);
+
 bool mc_id_valid(const char *id, size_t max_field_size) {
     if (!id || max_field_size < 2) return false;
     size_t n = 0;
@@ -258,6 +260,7 @@ bool version_native_classify(const char *json, McNativeClassification *out) {
     bool have_sdl = false;
     bool have_lwjgl_vulkan = false;
     bool have_lwjgl2 = false;
+    bool have_lwjgl2_29 = false;
     const cJSON *libs = cJSON_GetObjectItemCaseSensitive(root, "libraries");
     if (cJSON_IsArray(libs)) {
         const cJSON *it = NULL;
@@ -282,6 +285,9 @@ bool version_native_classify(const char *json, McNativeClassification *out) {
                 have_lwjgl_vulkan = true;
             } else if (strncmp(n, LEGACY2, legacy2_len) == 0) {
                 have_lwjgl2 = true;
+                const char *lver = n + legacy2_len;
+                if (strncmp(lver, "2.9.", 4) == 0)
+                    have_lwjgl2_29 = true;
             }
         }
     }
@@ -294,11 +300,15 @@ bool version_native_classify(const char *json, McNativeClassification *out) {
         snprintf(out->windowing, sizeof(out->windowing), "sdl");
 
     if (!have_lwjgl) {
-        // Keep the historical behavior when no org.lwjgl:lwjgl 3 entry is
-        // present: report LWJGL 2 if its legacy coordinates appear.
-        out->plan = (have_lwjgl2 || has_library_prefix(root, LEGACY2, true))
-                        ? MC_NATIVE_UNSUPPORTED_LWJGL2
-                        : MC_NATIVE_UNSUPPORTED_UNKNOWN;
+        // Legacy LWJGL 2 coordinates are supported only for the numeric
+        // 1.6.4-1.12.2 release range with a 2.9.x core. Other LWJGL 2 metadata
+        // (1.6.1/1.6.2 and earlier, snapshots, pre-releases) stays refused.
+        if (have_lwjgl2_29 && lwjgl2_release_id_supported(version_id))
+            out->plan = MC_NATIVE_LWJGL2;
+        else
+            out->plan = (have_lwjgl2 || has_library_prefix(root, LEGACY2, true))
+                            ? MC_NATIVE_UNSUPPORTED_LWJGL2
+                            : MC_NATIVE_UNSUPPORTED_UNKNOWN;
     } else if (have_sdl && have_glfw) {
         out->plan = MC_NATIVE_UNSUPPORTED_UNKNOWN;
     } else if (strcmp(out->lwjgl_version, "3.2.2") == 0) {
@@ -345,6 +355,7 @@ bool mc_native_plan_supported(McNativePlan plan) {
         case MC_NATIVE_GLFW_332:
         case MC_NATIVE_GLFW_333:
         case MC_NATIVE_GLFW_341:
+        case MC_NATIVE_LWJGL2:
             return true;
         default:
             return false;
@@ -361,6 +372,7 @@ const char *mc_native_plan_name(McNativePlan plan) {
         case MC_NATIVE_GLFW_332: return "glfw-3.3.2";
         case MC_NATIVE_GLFW_333: return "glfw-3.3.3";
         case MC_NATIVE_GLFW_341: return "glfw-3.4.1";
+        case MC_NATIVE_LWJGL2: return "lwjgl2-2.9.x";
         case MC_NATIVE_UNSUPPORTED_LWJGL2: return "unsupported-lwjgl2";
         case MC_NATIVE_UNSUPPORTED_GLFW: return "unsupported-glfw";
         default: return "unsupported-unknown";
@@ -381,6 +393,7 @@ const char *mc_native_plan_label(McNativePlan plan) {
         case MC_NATIVE_GLFW_332: return "GLFW 3.3.2";
         case MC_NATIVE_GLFW_333: return "GLFW 3.3.3";
         case MC_NATIVE_GLFW_341: return "GLFW 3.4.1";
+        case MC_NATIVE_LWJGL2: return "LWJGL 2.9.x";
         case MC_NATIVE_UNSUPPORTED_LWJGL2: return "LWJGL 2 (unsupported)";
         case MC_NATIVE_UNSUPPORTED_GLFW: return "GLFW (unsupported)";
         default: return "unknown (unsupported)";
@@ -401,6 +414,7 @@ bool mc_native_plan_dir(McNativePlan plan, const char *natives_root,
         case MC_NATIVE_GLFW_332: suffix = "-lwjgl/3.3.2"; break;
         case MC_NATIVE_GLFW_333: suffix = "-lwjgl/3.3.3"; break;
         case MC_NATIVE_GLFW_341: suffix = "-lwjgl/3.4.1"; break;
+        case MC_NATIVE_LWJGL2: suffix = "-lwjgl/2.9.x"; break;
         default: return false;
     }
     int n = snprintf(out, out_sz, "%s%s", natives_root, suffix);
@@ -565,6 +579,30 @@ static bool parse_dotted_version(const char *id, int *parts, int max_parts,
     return true;
 }
 
+// Numeric release IDs in the Stage 1 LWJGL 2 range 1.6.4-1.12.2. Point
+// releases are allowed; pre-releases, snapshots and suffixes are not.
+static bool lwjgl2_parts_supported(const int *p, int np, const char *suffix) {
+    if (!p || np < 2 || np > 3 || p[0] != 1) return false;
+    if (suffix && *suffix != '\0') return false;
+    int minor = p[1];
+    int patch = (np == 3) ? p[2] : 0;
+    if (patch < 0) return false;
+    if (minor == 6) return np == 3 && patch == 4;
+    if (minor < 7 || minor > 12) return false;
+    int max_patch = 10;
+    if (minor == 8) max_patch = 9;
+    else if (minor == 9) max_patch = 4;
+    else if (minor >= 10) max_patch = 2;
+    return patch <= max_patch;
+}
+
+static bool lwjgl2_release_id_supported(const char *id) {
+    int parts[4], np = 0;
+    const char *suffix = "";
+    if (!parse_dotted_version(id, parts, 4, &np, &suffix)) return false;
+    return lwjgl2_parts_supported(parts, np, suffix);
+}
+
 static McNativePlan plan_from_weekly_id(const char *id, int year, int week) {
     if (year <= 16) return MC_NATIVE_UNSUPPORTED_LWJGL2;
     if (year == 17)
@@ -618,7 +656,10 @@ static McNativePlan plan_from_dotted_id(const int *p, int np,
         if (np > 3) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
         int minor = p[1];
         int patch = np >= 3 ? p[2] : 0;
-        if (minor < 13) return MC_NATIVE_UNSUPPORTED_LWJGL2;
+        if (minor < 13)
+            return lwjgl2_parts_supported(p, np, suffix)
+                       ? MC_NATIVE_LWJGL2
+                       : MC_NATIVE_UNSUPPORTED_LWJGL2;
         if (minor > 21) return MC_NATIVE_UNSUPPORTED_UNKNOWN;
         if (minor == 13) {
             if (patch >= 1 && patch <= 2) return MC_NATIVE_GLFW_316;
@@ -891,4 +932,144 @@ bool asset_index_parse(const char *json, McAssetObject *out, int max, int *count
     }
     cJSON_Delete(root);
     return ok;
+}
+
+bool version_launch_metadata_parse(const char *json, McLaunchMetadata *out) {
+    if (!out) return false;
+    memset(out, 0, sizeof(*out));
+    if (!json) return false;
+    cJSON *root = cJSON_Parse(json);
+    if (!root || !cJSON_IsObject(root)) {
+        cJSON_Delete(root);
+        return false;
+    }
+    bool ok = json_str(root, "mainClass", out->main_class,
+                       sizeof(out->main_class)) &&
+              json_str(root, "minecraftArguments", out->minecraft_arguments,
+                       sizeof(out->minecraft_arguments));
+    cJSON_Delete(root);
+    if (!ok) {
+        memset(out, 0, sizeof(*out));
+        return false;
+    }
+    // mainClass must be a plain Java class name; minecraftArguments may
+    // contain only printable ASCII and whitespace.
+    for (const char *p = out->main_class; *p; p++) {
+        unsigned char c = (unsigned char)*p;
+        bool okc = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                   (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '$';
+        if (!okc) {
+            memset(out, 0, sizeof(*out));
+            return false;
+        }
+    }
+    for (const char *p = out->minecraft_arguments; *p; p++) {
+        unsigned char c = (unsigned char)*p;
+        if (c == '\0' || c == 0x7f ||
+            (c < 0x20 && c != ' ' && c != '\t' && c != '\n' && c != '\r')) {
+            memset(out, 0, sizeof(*out));
+            return false;
+        }
+        if (c >= 0x80) {
+            memset(out, 0, sizeof(*out));
+            return false;
+        }
+    }
+    return true;
+}
+
+bool version_asset_index_virtual(const char *json, bool *virtual_out) {
+    if (virtual_out) *virtual_out = false;
+    if (!json || !virtual_out) return false;
+    cJSON *root = cJSON_Parse(json);
+    if (!root || !cJSON_IsObject(root)) {
+        cJSON_Delete(root);
+        return false;
+    }
+    bool ok = true;
+    bool virt = false;
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(root, "virtual");
+    if (v) {
+        if (!cJSON_IsBool(v)) ok = false;
+        else if (cJSON_IsTrue(v)) virt = true;
+    }
+    const cJSON *m = cJSON_GetObjectItemCaseSensitive(root, "map_to_resources");
+    if (m && !cJSON_IsBool(m)) ok = false;
+    cJSON_Delete(root);
+    if (ok) *virtual_out = virt;
+    return ok;
+}
+
+bool mc_asset_key_valid(const char *key) {
+    if (!key || !key[0]) return false;
+    size_t len = strlen(key);
+    if (len >= 256) return false;
+    const char *p = key;
+    while (*p) {
+        const char *seg = p;
+        while (*p && *p != '/') p++;
+        size_t slen = (size_t)(p - seg);
+        if (slen == 0) return false;
+        if (slen == 1 && seg[0] == '.') return false;
+        if (slen == 2 && seg[0] == '.' && seg[1] == '.') return false;
+        for (size_t i = 0; i < slen; i++) {
+            unsigned char c = (unsigned char)seg[i];
+            bool okc = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                       (c >= '0' && c <= '9') || c == '.' || c == '_' ||
+                       c == '-' || c == '+';
+            if (!okc) return false;
+        }
+        if (*p == '/') {
+            p++;
+            if (!*p) return false;
+        }
+    }
+    return true;
+}
+
+bool asset_index_virtual_entries_parse(const char *json, McVirtualAsset *out,
+                                       int max, int *count,
+                                       bool *virtual_out) {
+    if (count) *count = 0;
+    if (virtual_out) *virtual_out = false;
+    if (!json || !out || !count || max <= 0) return false;
+    cJSON *root = cJSON_Parse(json);
+    if (!root || !cJSON_IsObject(root)) {
+        cJSON_Delete(root);
+        return false;
+    }
+    bool virt = false;
+    bool ok = true;
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(root, "virtual");
+    if (v) {
+        if (!cJSON_IsBool(v)) ok = false;
+        else if (cJSON_IsTrue(v)) virt = true;
+    }
+    const cJSON *objects = cJSON_GetObjectItemCaseSensitive(root, "objects");
+    if (!cJSON_IsObject(objects)) ok = false;
+    int n = 0;
+    if (ok) {
+        const cJSON *it = NULL;
+        cJSON_ArrayForEach(it, objects) {
+            const char *key = it ? it->string : NULL;
+            if (!mc_asset_key_valid(key)) { ok = false; break; }
+            McVirtualAsset a;
+            memset(&a, 0, sizeof(a));
+            if (!cJSON_IsObject(it) ||
+                !json_str(it, "hash", a.hash, sizeof(a.hash)) ||
+                !is_hex40(a.hash, strlen(a.hash)) ||
+                !json_size(it, "size", &a.size)) {
+                ok = false;
+                break;
+            }
+            if (n >= max) { ok = false; break; }
+            snprintf(a.key, sizeof(a.key), "%s", key);
+            out[n++] = a;
+        }
+    }
+    cJSON_Delete(root);
+    if (!ok) return false;
+    *count = n;
+    if (virtual_out) *virtual_out = virt;
+    return true;
 }

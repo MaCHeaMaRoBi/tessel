@@ -28,4 +28,5 @@
 
 # native PRX binaries staged locally for package builds
 /assets/lib*.so*
+/assets/tessel-lwjgl2-compat.jar
 /assets/jre-runtime.bundle

@@ -18,6 +18,7 @@
 #include <thread>
 #include <time.h>
 #include <unistd.h>
+#include <vector>
 
 #define MC_ROOT "/data/tessel"
 #define MAX_LIBS 256
@@ -34,6 +35,8 @@ static McAssetIndex g_ai;
 static McLogConfig g_log;
 static bool g_has_log = false;
 static McAssetObject g_assets[MAX_ASSETS];
+static bool g_ai_virtual = false;
+static std::vector<McVirtualAsset> g_virtual_assets;
 // Verification workspace kept in BSS: a 145 KiB McLibrary array on the main
 // thread stack was too large for the console runtime. The UI may check an
 // installed layout while the install worker verifies its result, so access is
@@ -116,6 +119,9 @@ static bool read_text_file(const char *path, char **out);
 static int install_step(AsyncJob &job, uint64_t gen);
 static void install_worker(AsyncJob &job, uint64_t gen);
 static void verify_worker(AsyncJob &job, uint64_t gen);
+static bool virtual_copy_asset(const char *data_root, const char *index_id,
+                               const McVirtualAsset *a, char *err,
+                               size_t err_sz);
 
 // Do not use struct stat's st_size here: the OpenOrbis headers' struct stat
 // layout does not match the PS4 libc stat ABI (st_size reads st_blocks), so
@@ -427,6 +433,21 @@ static bool verify_required_files_locked(const char *data_root, const char *vers
     }
     int nassets = 0;
     bool idx_ok = asset_index_parse(idx, g_verify_assets, MAX_ASSETS, &nassets);
+    bool virtual_assets = false;
+    std::vector<McVirtualAsset> virtual_entries;
+    if (idx_ok && !version_asset_index_virtual(idx, &virtual_assets))
+        idx_ok = false;
+    if (idx_ok && virtual_assets) {
+        virtual_entries.resize((size_t)MAX_ASSETS);
+        int nvirt = 0;
+        if (!asset_index_virtual_entries_parse(idx, virtual_entries.data(),
+                                               MAX_ASSETS, &nvirt,
+                                               &virtual_assets)) {
+            idx_ok = false;
+        } else {
+            virtual_entries.resize((size_t)nvirt);
+        }
+    }
     free(idx);
     if (!idx_ok) {
         logf("verify %s: asset index parse failed: %s", vid, ai_path);
@@ -434,7 +455,8 @@ static bool verify_required_files_locked(const char *data_root, const char *vers
         return false;
     }
 
-    int total = 1 + 1 + (has_log ? 1 : 0) + nlibs + nassets;
+    int nvirt = (int)virtual_entries.size();
+    int total = 1 + 1 + (has_log ? 1 : 0) + nlibs + nassets + nvirt;
     int done = 1;
     verify_hook_progress(hook, done, total, "asset index");
     if (verify_hook_cancelled(hook)) {
@@ -511,6 +533,33 @@ static bool verify_required_files_locked(const char *data_root, const char *vers
         if (verify_hook_cancelled(hook)) {
             if (cancelled) *cancelled = true;
             return false;
+        }
+    }
+
+    if (virtual_assets) {
+        for (int i = 0; i < nvirt; i++) {
+            char path[1024];
+            if (!mc_install_virtual_asset_path(data_root, ai.id,
+                                               virtual_entries[i].key, path,
+                                               sizeof(path))) {
+                logf("verify %s: virtual asset path invalid: %s", vid,
+                     virtual_entries[i].key);
+                verify_set_err(err, err_sz, "virtual asset", "path invalid");
+                return false;
+            }
+            snprintf(what, sizeof(what), "virtual asset %.200s",
+                     virtual_entries[i].key);
+            if (!verify_file_sha1_size(version_id, what, path,
+                                       virtual_entries[i].hash,
+                                       virtual_entries[i].size, hook, err,
+                                       err_sz, cancelled))
+                return false;
+            done++;
+            verify_hook_progress(hook, done, total, what);
+            if (verify_hook_cancelled(hook)) {
+                if (cancelled) *cancelled = true;
+                return false;
+            }
         }
     }
     return true;
@@ -847,6 +896,216 @@ static void mkdir_parents(const char *file_path) {
     mkdir(dir, 0755);
 }
 
+bool mc_install_virtual_dir(const char *data_root, const char *index_id,
+                            char *out, size_t out_sz) {
+    if (out && out_sz) out[0] = '\0';
+    if (!data_root || !data_root[0] || !index_id || !out || out_sz == 0 ||
+        !mc_id_valid(index_id, 64))
+        return false;
+    int n = snprintf(out, out_sz, "%s/assets/virtual/%s", data_root, index_id);
+    if (n <= 0 || (size_t)n >= out_sz) {
+        out[0] = '\0';
+        return false;
+    }
+    return true;
+}
+
+bool mc_install_virtual_asset_path(const char *data_root, const char *index_id,
+                                   const char *key, char *out, size_t out_sz) {
+    if (out && out_sz) out[0] = '\0';
+    if (!mc_asset_key_valid(key) || !out || out_sz == 0) return false;
+    char dir[700];
+    if (!mc_install_virtual_dir(data_root, index_id, dir, sizeof(dir)))
+        return false;
+    int n = snprintf(out, out_sz, "%s/%s", dir, key);
+    if (n <= 0 || (size_t)n >= out_sz) {
+        out[0] = '\0';
+        return false;
+    }
+    return true;
+}
+
+static bool mkdir_one_ok(const char *path) {
+    if (mkdir(path, 0755) == 0) return true;
+    return errno == EEXIST && tessel_is_dir(path);
+}
+
+static bool mkdir_path_ok(const char *path) {
+    if (!path || !path[0]) return false;
+    char buf[1024];
+    int n = snprintf(buf, sizeof(buf), "%s", path);
+    if (n <= 0 || (size_t)n >= sizeof(buf)) return false;
+    for (char *p = buf + 1; *p; p++) {
+        if (*p == '/') {
+            *p = '\0';
+            if (!mkdir_one_ok(buf)) return false;
+            *p = '/';
+        }
+    }
+    return mkdir_one_ok(buf);
+}
+
+static bool mkdir_parents_ok(const char *file_path) {
+    if (!file_path || !file_path[0]) return false;
+    char dir[1024];
+    int n = snprintf(dir, sizeof(dir), "%s", file_path);
+    if (n <= 0 || (size_t)n >= sizeof(dir)) return false;
+    char *slash = strrchr(dir, '/');
+    if (!slash) return false;
+    if (slash == dir) return true;
+    *slash = '\0';
+    return mkdir_path_ok(dir);
+}
+
+static bool virtual_copy_asset(const char *data_root, const char *index_id,
+                               const McVirtualAsset *a, char *err,
+                               size_t err_sz) {
+    if (err && err_sz) err[0] = '\0';
+    if (!data_root || !index_id || !a) return false;
+    char src[1024], dst[1024], tmp[1056];
+    int sn = snprintf(src, sizeof(src), "%s/assets/objects/%.2s/%s",
+                      data_root, a->hash, a->hash);
+    if (sn <= 0 || (size_t)sn >= sizeof(src) ||
+        !mc_install_virtual_asset_path(data_root, index_id, a->key, dst,
+                                       sizeof(dst))) {
+        if (err && err_sz) snprintf(err, err_sz, "virtual asset path invalid");
+        return false;
+    }
+    long long src_size = 0;
+    if (!tessel_is_regular(src) || !tessel_file_size(src, &src_size) ||
+        src_size != a->size || !file_sha1_ok(src, a->hash, a->size)) {
+        if (err && err_sz)
+            snprintf(err, err_sz, "virtual asset source invalid: %.120s",
+                     a->key);
+        return false;
+    }
+    if (!mkdir_parents_ok(dst)) {
+        if (err && err_sz)
+            snprintf(err, err_sz, "could not create virtual asset folder for %.120s",
+                     a->key);
+        return false;
+    }
+    int tfd = tessel_open_atomic_temp(dst, tmp, sizeof(tmp), 0644);
+    if (tfd < 0) {
+        if (err && err_sz)
+            snprintf(err, err_sz, "could not write virtual asset: %.120s",
+                     a->key);
+        return false;
+    }
+    FILE *in = fopen(src, "rb");
+    FILE *out = fdopen(tfd, "wb");
+    if (!in || !out) {
+        if (in) fclose(in);
+        if (out) fclose(out); else close(tfd);
+        unlink(tmp);
+        if (err && err_sz)
+            snprintf(err, err_sz, "could not copy virtual asset: %.120s",
+                     a->key);
+        return false;
+    }
+    bool ok = true;
+    long long copied = 0;
+    char buf[64 * 1024];
+    size_t nread;
+    while ((nread = fread(buf, 1, sizeof(buf), in)) > 0) {
+        if (fwrite(buf, 1, nread, out) != nread) {
+            ok = false;
+            break;
+        }
+        copied += (long long)nread;
+    }
+    if (ferror(in)) ok = false;
+    if (fflush(out) != 0) ok = false;
+    if (fclose(out) != 0) ok = false;
+    fclose(in);
+    if (!ok || copied != a->size || rename(tmp, dst) != 0) {
+        unlink(tmp);
+        if (err && err_sz)
+            snprintf(err, err_sz, "could not finalize virtual asset: %.120s",
+                     a->key);
+        return false;
+    }
+    return true;
+}
+
+bool mc_install_virtual_assets_materialize(const char *data_root,
+                                           const char *index_id,
+                                           const char *index_json,
+                                           char *err, size_t err_sz) {
+    if (err && err_sz) err[0] = '\0';
+    if (!data_root || !data_root[0] || !index_id || !index_json) {
+        if (err && err_sz) snprintf(err, err_sz, "virtual asset inputs missing");
+        return false;
+    }
+    std::vector<McVirtualAsset> entries((size_t)MAX_ASSETS);
+    int count = 0;
+    bool virt = false;
+    if (!asset_index_virtual_entries_parse(index_json, entries.data(),
+                                           MAX_ASSETS, &count, &virt)) {
+        if (err && err_sz) snprintf(err, err_sz, "asset index parse failed");
+        return false;
+    }
+    if (!virt) return true;
+    char dir[700];
+    if (!mc_install_virtual_dir(data_root, index_id, dir, sizeof(dir))) {
+        if (err && err_sz) snprintf(err, err_sz, "virtual asset path invalid");
+        return false;
+    }
+    if (!mkdir_path_ok(dir)) {
+        if (err && err_sz)
+            snprintf(err, err_sz, "could not create virtual assets folder");
+        return false;
+    }
+    for (int i = 0; i < count; i++) {
+        if (!virtual_copy_asset(data_root, index_id, &entries[(size_t)i],
+                                err, err_sz))
+            return false;
+    }
+    return true;
+}
+
+bool mc_install_virtual_assets_verify(const char *data_root,
+                                      const char *index_id,
+                                      const char *index_json,
+                                      char *err, size_t err_sz) {
+    if (err && err_sz) err[0] = '\0';
+    if (!data_root || !data_root[0] || !index_id || !index_json) {
+        if (err && err_sz) snprintf(err, err_sz, "virtual asset inputs missing");
+        return false;
+    }
+    std::vector<McVirtualAsset> entries((size_t)MAX_ASSETS);
+    int count = 0;
+    bool virt = false;
+    if (!asset_index_virtual_entries_parse(index_json, entries.data(),
+                                           MAX_ASSETS, &count, &virt)) {
+        if (err && err_sz) snprintf(err, err_sz, "asset index parse failed");
+        return false;
+    }
+    if (!virt) return true;
+    for (int i = 0; i < count; i++) {
+        char path[1024];
+        if (!mc_install_virtual_asset_path(data_root, index_id,
+                                           entries[(size_t)i].key, path,
+                                           sizeof(path))) {
+            if (err && err_sz)
+                snprintf(err, err_sz, "virtual asset path invalid: %.120s",
+                         entries[(size_t)i].key);
+            return false;
+        }
+        long long actual = 0;
+        if (!tessel_is_regular(path) || !tessel_file_size(path, &actual) ||
+            actual != entries[(size_t)i].size ||
+            !file_sha1_ok(path, entries[(size_t)i].hash,
+                          entries[(size_t)i].size)) {
+            if (err && err_sz)
+                snprintf(err, err_sz, "virtual asset mismatch: %.120s",
+                         entries[(size_t)i].key);
+            return false;
+        }
+    }
+    return true;
+}
+
 static void sweep_temp_dir(const char *dir, int depth) {
     if (depth > 8) return;
     DIR *d = opendir(dir);
@@ -973,6 +1232,7 @@ static void update_progress(void) {
         case INST_LOG_CONFIG: phase = "log config"; break;
         case INST_LIBRARIES: phase = "libraries"; break;
         case INST_ASSETS: phase = "assets"; break;
+        case INST_VIRTUAL: phase = "virtual assets"; break;
         case INST_VERIFY: phase = "verification"; break;
         default: return;
     }
@@ -1024,6 +1284,8 @@ int install_begin(const McVersion *v) {
     }
     g_nlibs = 0;
     g_nassets = 0;
+    g_ai_virtual = false;
+    g_virtual_assets.clear();
     g_cur = 0;
     g_index_parsed = false;
     g_index_done = false;
@@ -1103,13 +1365,30 @@ static int install_step(AsyncJob &job, uint64_t gen) {
             return 2;
         }
         bool ok = asset_index_parse(idx, g_assets, MAX_ASSETS, &g_nassets);
+        bool virtual_assets = false;
+        if (ok && !version_asset_index_virtual(idx, &virtual_assets)) ok = false;
+        g_ai_virtual = false;
+        g_virtual_assets.clear();
+        if (ok && virtual_assets) {
+            g_virtual_assets.resize((size_t)MAX_ASSETS);
+            int nvirt = 0;
+            if (!asset_index_virtual_entries_parse(idx, g_virtual_assets.data(),
+                                                   MAX_ASSETS, &nvirt,
+                                                   &virtual_assets)) {
+                ok = false;
+            } else {
+                g_virtual_assets.resize((size_t)nvirt);
+                g_ai_virtual = true;
+            }
+        }
         free(idx);
         if (!ok) {
             fail("Unexpected asset index format.");
             return 2;
         }
         g_index_done = true;
-        g_st.total = 1 + (g_has_log ? 1 : 0) + g_nlibs + g_nassets;
+        g_st.total = 1 + (g_has_log ? 1 : 0) + g_nlibs + g_nassets +
+                     (g_ai_virtual ? (int)g_virtual_assets.size() : 0);
         g_st.done = 1;
         g_st.phase = g_has_log ? INST_LOG_CONFIG : INST_LIBRARIES;
         g_cur = 0;
@@ -1168,9 +1447,16 @@ static int install_step(AsyncJob &job, uint64_t gen) {
 
     if (g_st.phase == INST_ASSETS) {
         if (g_cur >= g_nassets) {
+            if (g_ai_virtual && !g_virtual_assets.empty()) {
+                g_st.phase = INST_VIRTUAL;
+                g_cur = 0;
+                update_progress();
+                return 1;
+            }
             g_st.phase = INST_VERIFY;
             g_st.done = 0;
-            g_st.total = 1 + 1 + (g_has_log ? 1 : 0) + g_nlibs + g_nassets;
+            g_st.total = 1 + 1 + (g_has_log ? 1 : 0) + g_nlibs + g_nassets +
+                         (g_ai_virtual ? (int)g_virtual_assets.size() : 0);
             update_progress();
             return 1;
         }
@@ -1195,6 +1481,36 @@ static int install_step(AsyncJob &job, uint64_t gen) {
         }
         g_cur++;
         g_st.done++;
+        update_progress();
+        return 1;
+    }
+
+    if (g_st.phase == INST_VIRTUAL) {
+        if (g_cur >= (int)g_virtual_assets.size()) {
+            g_st.phase = INST_VERIFY;
+            g_st.done = 0;
+            g_st.total = 1 + 1 + (g_has_log ? 1 : 0) + g_nlibs + g_nassets +
+                         (int)g_virtual_assets.size();
+            update_progress();
+            return 1;
+        }
+        const McVirtualAsset *va = &g_virtual_assets[(size_t)g_cur];
+        char verr[200] = "";
+        if (!virtual_copy_asset(MC_ROOT, g_ai.id, va, verr, sizeof(verr))) {
+            char msg[240];
+            snprintf(msg, sizeof(msg), "Virtual asset failed: %.160s",
+                     verr[0] ? verr : va->key);
+            fail(msg);
+            return 2;
+        }
+        g_cur++;
+        g_st.done++;
+        if (g_cur >= (int)g_virtual_assets.size()) {
+            g_st.phase = INST_VERIFY;
+            g_st.done = 0;
+            g_st.total = 1 + 1 + (g_has_log ? 1 : 0) + g_nlibs + g_nassets +
+                         (int)g_virtual_assets.size();
+        }
         update_progress();
         return 1;
     }
@@ -1302,7 +1618,7 @@ bool install_busy(void) {
     std::lock_guard<std::mutex> lk(g_st_mu);
     return g_pub_st.phase == INST_INDEX || g_pub_st.phase == INST_LOG_CONFIG ||
            g_pub_st.phase == INST_LIBRARIES || g_pub_st.phase == INST_ASSETS ||
-           g_pub_st.phase == INST_VERIFY;
+           g_pub_st.phase == INST_VIRTUAL || g_pub_st.phase == INST_VERIFY;
 }
 
 void install_snapshot(InstallStatus *out) {

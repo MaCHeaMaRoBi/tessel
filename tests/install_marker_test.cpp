@@ -176,14 +176,18 @@ static void init_fixture_hashes(void) {
     sha1_hex_repeated(6, 'C', LOG_SHA);
 }
 
-static size_t asset_index_json(char *out, size_t sz) {
+static size_t asset_index_json_ex(char *out, size_t sz, bool virtual_assets) {
     int n = snprintf(out, sz,
-        "{\"objects\":{"
+        "{%s\"objects\":{"
         "\"asset/one\":{\"size\":4,\"hash\":\"%s\"},"
         "\"asset/two\":{\"size\":7,\"hash\":\"%s\"}"
-        "}}", HEX1, HEX2);
+        "}}", virtual_assets ? "\"virtual\":true," : "", HEX1, HEX2);
     assert(n > 0 && (size_t)n < sz);
     return (size_t)n;
+}
+
+static size_t asset_index_json(char *out, size_t sz) {
+    return asset_index_json_ex(out, sz, false);
 }
 
 static size_t version_json(const char *id, char *out, size_t sz, size_t ai_size,
@@ -206,9 +210,9 @@ static size_t version_json(const char *id, char *out, size_t sz, size_t ai_size,
 }
 
 // Creates the full required-file layout with no completion marker.
-static void create_full_layout(const char *id) {
+static void create_full_layout_ex(const char *id, bool virtual_assets) {
     char idx[1024], vjson[2048], p[512], rel[256], idx_sha[41];
-    size_t idx_len = asset_index_json(idx, sizeof(idx));
+    size_t idx_len = asset_index_json_ex(idx, sizeof(idx), virtual_assets);
     sha1_hex_bytes(idx, idx_len, idx_sha);
     size_t vj_len = version_json(id, vjson, sizeof(vjson), idx_len, idx_sha);
     assert(vj_len > 0);
@@ -222,6 +226,10 @@ static void create_full_layout(const char *id) {
     snprintf(rel, sizeof(rel), "assets/objects/%.2s/%s", HEX2, HEX2);
     path_for(p, sizeof(p), rel); write_repeated(p, 7, 'B');
     path_for(p, sizeof(p), "assets/log_configs/client-test.xml"); write_repeated(p, 6, 'C');
+}
+
+static void create_full_layout(const char *id) {
+    create_full_layout_ex(id, false);
 }
 
 // Creates only the version JSON + client.jar (as client_download leaves after
@@ -655,7 +663,108 @@ int main(void) {
         ROOT = save_root;
     }
 
-    // 11. Corrupt partial / download SHA-1 retry path.
+    // 11. Virtual asset index (Minecraft 1.6.4 legacy): missing materialized
+    // tree blocks verification/migration; materialize copies object contents
+    // to assets/virtual/<index>/<key> atomically; tampering a virtual file
+    // fails verification; traversal keys/ids are rejected.
+    {
+        const char *vid = "virt-legacy";
+        create_full_layout_ex(vid, true);
+        char vidx[1024];
+        size_t vidx_len = asset_index_json_ex(vidx, sizeof(vidx), true);
+        assert(vidx_len > 0);
+        char verr[256] = "";
+        assert(!mc_install_required_files_ok(ROOT, vid));
+        assert(!mc_install_version_installed(ROOT, vid));
+        assert(!mc_install_verify_and_mark(ROOT, vid));
+        marker_path_for(vid, p, sizeof(p));
+        assert(!file_exists(p));
+        // Unsafe materialize inputs are refused without creating anything.
+        assert(!mc_install_virtual_assets_materialize(ROOT, "../escape", vidx,
+                                                     verr, sizeof(verr)));
+        assert(!mc_install_virtual_assets_materialize(ROOT, "test-index",
+                                                     "{\"virtual\":true,\"objects\":{\"../evil\":{\"hash\":\"a9993e364706816aba3e25717850c26c9cd0d89d\",\"size\":4}}}",
+                                                     verr, sizeof(verr)));
+        assert(verr[0] != '\0');
+        assert(!mc_install_virtual_assets_materialize(ROOT, "test-index",
+                                                     "not json", verr,
+                                                     sizeof(verr)));
+        // Source object hash mismatch rejects the copy.
+        {
+            char bad[] = "{\"virtual\":true,\"objects\":{\"asset/one\":{\"hash\":\"b9993e364706816aba3e25717850c26c9cd0d89d\",\"size\":4}}}";
+            assert(!mc_install_virtual_assets_materialize(ROOT, "test-index",
+                                                         bad, verr,
+                                                         sizeof(verr)));
+            assert(verr[0] != '\0');
+        }
+        assert(mc_install_virtual_assets_materialize(ROOT, "test-index", vidx,
+                                                     verr, sizeof(verr)));
+        assert(verr[0] == '\0');
+        assert(mc_install_virtual_assets_verify(ROOT, "test-index", vidx, verr,
+                                                sizeof(verr)));
+        assert(mc_install_required_files_ok(ROOT, vid));
+        // Clear the session-negative migration cache (install_begin removes
+        // the marker before repairing/reinstalling) and migrate.
+        mc_install_marker_remove(ROOT, vid);
+        assert(mc_install_version_installed(ROOT, vid));
+        assert(mc_install_marker_check(ROOT, vid) == MC_INSTALL_MARKER_VALID);
+        char vp[512];
+        path_for(vp, sizeof(vp), "assets/virtual/test-index/asset/one");
+        assert(file_exists(vp));
+        FILE *vf = fopen(vp, "rb");
+        assert(vf != NULL);
+        char vbuf[16] = {0};
+        assert(fread(vbuf, 1, 4, vf) == 4 && fclose(vf) == 0);
+        assert(memcmp(vbuf, "AAAA", 4) == 0);
+        path_for(vp, sizeof(vp), "assets/virtual/test-index/asset/two");
+        assert(file_exists(vp));
+        // Tampered virtual content fails verification and blocks marker write.
+        corrupt_file_same_size(vp);
+        assert(!mc_install_virtual_assets_verify(ROOT, "test-index", vidx, verr,
+                                                 sizeof(verr)));
+        assert(strstr(verr, "mismatch") != NULL);
+        assert(!mc_install_required_files_ok(ROOT, vid));
+        assert(!mc_install_verify_and_mark(ROOT, vid));
+        // Re-materializing from the verified object repairs it.
+        assert(mc_install_virtual_assets_materialize(ROOT, "test-index", vidx,
+                                                     verr, sizeof(verr)));
+        assert(mc_install_virtual_assets_verify(ROOT, "test-index", vidx, verr,
+                                                sizeof(verr)));
+        assert(mc_install_verify_and_mark(ROOT, vid));
+        assert(mc_install_marker_check(ROOT, vid) == MC_INSTALL_MARKER_VALID);
+        // Path helper rejects traversal/unsafe keys and accepts safe keys.
+        char vpath[1024];
+        assert(mc_install_virtual_asset_path(ROOT, "test-index", "asset/one",
+                                             vpath, sizeof(vpath)));
+        assert(strstr(vpath, "/assets/virtual/test-index/asset/one") != NULL);
+        const char *badkeys[] = {"../escape", "/abs", "a/../../x", "a//b",
+                                 "a\\b", "a:b", "a b"};
+        for (size_t bi = 0; bi < sizeof(badkeys) / sizeof(badkeys[0]); bi++)
+            assert(!mc_install_virtual_asset_path(ROOT, "test-index",
+                                                  badkeys[bi], vpath,
+                                                  sizeof(vpath)));
+        char vdir[512] = "";
+        assert(mc_install_virtual_dir(ROOT, "test-index", vdir, sizeof(vdir)));
+        assert(strcmp(vdir, "/tmp/tessel_install_marker_test/assets/virtual/test-index") == 0);
+        assert(!mc_install_virtual_dir(ROOT, "../bad", vdir, sizeof(vdir)));
+        // Background verification failure invalidates a valid marker if the
+        // virtual tree is corrupted.
+        path_for(vp, sizeof(vp), "assets/virtual/test-index/asset/one");
+        corrupt_file_same_size(vp);
+        assert(mc_install_verify_start(ROOT, vid) == 0);
+        wait_verify_done();
+        InstallVerifyStatus vs;
+        mc_install_verify_snapshot(&vs);
+        assert(vs.phase == INSTALL_VERIFY_FAILED);
+        assert(strstr(vs.message, "virtual asset") != NULL);
+        assert(mc_install_marker_check(ROOT, vid) == MC_INSTALL_MARKER_MISSING);
+        assert(mc_install_virtual_assets_materialize(ROOT, "test-index", vidx,
+                                                     verr, sizeof(verr)));
+        mc_install_marker_remove(ROOT, vid);
+        assert(mc_install_version_installed(ROOT, vid));
+    }
+
+    // 12. Corrupt partial / download SHA-1 retry path.
     test_http_retry();
 
     clean_root();

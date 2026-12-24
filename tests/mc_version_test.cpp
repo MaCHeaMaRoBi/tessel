@@ -1,6 +1,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include "sha1.h"
 #include "mc_version.h"
 
@@ -444,9 +445,155 @@ int main(void) {
             "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.2.2\"},"
             "{\"name\":\"org.lwjgl:lwjgl-glfw:3.2.2\"}]}", &ci));
         assert(ci.plan == MC_NATIVE_LEGACY_322);
+        // LWJGL 2 classification: numeric 1.6.4-1.12.2 + 2.9.x only.
+        assert(version_native_classify(
+            "{\"id\":\"1.12.2\",\"libraries\":["
+            "{\"name\":\"org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209\"},"
+            "{\"name\":\"org.lwjgl.lwjgl:lwjgl_util:2.9.4-nightly-20150209\"}]}",
+            &ci));
+        assert(ci.plan == MC_NATIVE_LWJGL2);
+        assert(strcmp(mc_native_plan_name(ci.plan), "lwjgl2-2.9.x") == 0);
+        assert(strcmp(mc_native_plan_set_id(ci.plan), "lwjgl2-2.9.x") == 0);
+        assert(strcmp(mc_native_plan_label(ci.plan), "LWJGL 2.9.x") == 0);
+        assert(mc_native_plan_supported(ci.plan));
+        char l2dir[128] = "";
+        assert(mc_native_plan_dir(ci.plan, "/data/tessel/natives", l2dir,
+                                  sizeof(l2dir)));
+        assert(strcmp(l2dir, "/data/tessel/natives-lwjgl/2.9.x") == 0);
+        assert(version_native_classify(
+            "{\"id\":\"1.6.4\",\"libraries\":["
+            "{\"name\":\"org.lwjgl.lwjgl:lwjgl:2.9.1-nightly-20130708-debug3\"}]}",
+            &ci));
+        assert(ci.plan == MC_NATIVE_LWJGL2);
+        for (const char *id : {"1.8", "1.8.9", "1.9.4", "1.10.2",
+                               "1.11.2", "1.12", "1.12.2"}) {
+            char l2json[256];
+            snprintf(l2json, sizeof(l2json),
+                     "{\"id\":\"%s\",\"libraries\":["
+                     "{\"name\":\"org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209\"}]}",
+                     id);
+            assert(version_native_classify(l2json, &ci));
+            assert(ci.plan == MC_NATIVE_LWJGL2);
+        }
+        // Out-of-range IDs, pre-releases, snapshots and non-2.9 cores stay
+        // unsupported even with legacy LWJGL coordinates present.
+        const char *l2_refused[] = {
+            "1.6.1", "1.6.2", "1.5.2", "1.12.2-pre1", "1.12.2-rc1",
+            "1.13.2", "1.7.10-pre1",
+        };
+        for (size_t i = 0; i < sizeof(l2_refused) / sizeof(l2_refused[0]); i++) {
+            char l2json[256];
+            snprintf(l2json, sizeof(l2json),
+                     "{\"id\":\"%s\",\"libraries\":["
+                     "{\"name\":\"org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209\"}]}",
+                     l2_refused[i]);
+            assert(version_native_classify(l2json, &ci));
+            assert(ci.plan == MC_NATIVE_UNSUPPORTED_LWJGL2);
+            assert(!mc_native_plan_supported(ci.plan));
+        }
+        assert(version_native_classify(
+            "{\"id\":\"1.12.2\",\"libraries\":["
+            "{\"name\":\"org.lwjgl.lwjgl:lwjgl:2.8.5\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_UNSUPPORTED_LWJGL2);
+        assert(version_native_classify(
+            "{\"libraries\":[{\"name\":\"org.lwjgl.lwjgl:lwjgl:2.9.4\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_UNSUPPORTED_LWJGL2);
+        // LWJGL 2 coordinates are not mapped when a LWJGL 3 entry is present.
+        assert(version_native_classify(
+            "{\"id\":\"1.12.2\",\"libraries\":["
+            "{\"name\":\"org.lwjgl:lwjgl:3.3.3\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.3.3\"},"
+            "{\"name\":\"org.lwjgl.lwjgl:lwjgl:2.9.4\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_GLFW_333);
         assert(!mc_native_plan_supported(MC_NATIVE_UNSUPPORTED_GLFW));
         assert(!mc_native_plan_supported(MC_NATIVE_UNSUPPORTED_LWJGL2));
         assert(!mc_native_plan_supported(MC_NATIVE_UNSUPPORTED_UNKNOWN));
+    }
+
+    // Legacy launch metadata and virtual asset index parsing helpers.
+    {
+        McLaunchMetadata meta;
+        const char *meta_json =
+            "{\"mainClass\":\"net.minecraft.client.main.Main\","
+            "\"minecraftArguments\":\"--username ${auth_player_name} --session ${auth_session} --version ${version_name} --gameDir ${game_directory} --assetsDir ${game_assets}\","
+            "\"id\":\"1.6.4\"}";
+        assert(version_launch_metadata_parse(meta_json, &meta));
+        assert(strcmp(meta.main_class, "net.minecraft.client.main.Main") == 0);
+        assert(strstr(meta.minecraft_arguments, "${auth_session}") != NULL);
+        assert(!version_launch_metadata_parse(NULL, &meta));
+        assert(!version_launch_metadata_parse("not json", &meta));
+        assert(!version_launch_metadata_parse("[]", &meta));
+        assert(!version_launch_metadata_parse(meta_json, NULL));
+        assert(!version_launch_metadata_parse(
+            "{\"mainClass\":\"net.minecraft.Main\"}", &meta));
+        assert(!version_launch_metadata_parse(
+            "{\"minecraftArguments\":\"--x\"}", &meta));
+        assert(!version_launch_metadata_parse(
+            "{\"mainClass\":7,\"minecraftArguments\":\"--x\"}", &meta));
+        assert(!version_launch_metadata_parse(
+            "{\"mainClass\":\"net.minecraft.Main\",\"minecraftArguments\":\"\"}",
+            &meta));
+        assert(!version_launch_metadata_parse(
+            "{\"mainClass\":\"net.minecraft.Main;ev\",\"minecraftArguments\":\"--x\"}",
+            &meta));
+        assert(!version_launch_metadata_parse(
+            "{\"mainClass\":\"net.minecraft.Main\",\"minecraftArguments\":\"--x\\u0001\"}",
+            &meta));
+
+        bool virt = true;
+        assert(version_asset_index_virtual("{\"objects\":{}}", &virt));
+        assert(!virt);
+        assert(version_asset_index_virtual(
+            "{\"virtual\":true,\"map_to_resources\":false,\"objects\":{}}",
+            &virt));
+        assert(virt);
+        assert(version_asset_index_virtual(
+            "{\"virtual\":false,\"objects\":{}}", &virt));
+        assert(!virt);
+        assert(!version_asset_index_virtual("not json", &virt));
+        assert(!version_asset_index_virtual(NULL, &virt));
+        assert(!version_asset_index_virtual("{\"virtual\":\"yes\"}", &virt));
+        assert(!version_asset_index_virtual("{\"objects\":{}}", NULL));
+
+        char vjson[1024];
+        snprintf(vjson, sizeof(vjson),
+            "{\"virtual\":true,\"objects\":{"
+            "\"lang/en_US.lang\":{\"hash\":\"%s\",\"size\":4},"
+            "\"sounds/a.ogg\":{\"hash\":\"b9993e364706816aba3e25717850c26c9cd0d89d\",\"size\":7}}}",
+            sha);
+        McVirtualAsset va[8];
+        int nv = 0;
+        assert(asset_index_virtual_entries_parse(vjson, va, 8, &nv, &virt));
+        assert(virt && nv == 2);
+        assert(strcmp(va[0].key, "lang/en_US.lang") == 0 &&
+               strcmp(va[0].hash, sha) == 0 && va[0].size == 4);
+        assert(strcmp(va[1].key, "sounds/a.ogg") == 0 && va[1].size == 7);
+        assert(!asset_index_virtual_entries_parse(vjson, va, 1, &nv, &virt));
+        assert(!asset_index_virtual_entries_parse(NULL, va, 8, &nv, &virt));
+        assert(mc_asset_key_valid("lang/en_US.lang"));
+        assert(mc_asset_key_valid("sounds/foo.ogg"));
+        assert(!mc_asset_key_valid(NULL));
+        assert(!mc_asset_key_valid(""));
+        assert(!mc_asset_key_valid("/abs/file"));
+        assert(!mc_asset_key_valid("../escape"));
+        assert(!mc_asset_key_valid("a/../escape"));
+        assert(!mc_asset_key_valid("a//b"));
+        assert(!mc_asset_key_valid("a/"));
+        assert(!mc_asset_key_valid("a\\b"));
+        assert(!mc_asset_key_valid("a:b"));
+        assert(!mc_asset_key_valid("a b"));
+        assert(!mc_asset_key_valid("./a"));
+        const char *bad_keys[] = {
+            "../escape", "/abs/file", "a/../../x", "a//b", "a\\b", "a:b",
+            "a b", "./a"
+        };
+        for (size_t i = 0; i < sizeof(bad_keys) / sizeof(bad_keys[0]); i++) {
+            char badv[512];
+            snprintf(badv, sizeof(badv),
+                     "{\"virtual\":true,\"objects\":{\"%s\":{\"hash\":\"%s\",\"size\":1}}}",
+                     bad_keys[i], sha);
+            assert(!asset_index_virtual_entries_parse(badv, va, 8, &nv, &virt));
+        }
     }
 
     // Authoritative hardware-confirmed list, version status classification,
@@ -563,8 +710,17 @@ int main(void) {
             {"26.4.1-rc-4", "snapshot", MC_NATIVE_MODERN_SDL},
             {"3D Shareware v1.34", "snapshot", MC_NATIVE_GLFW_321},
             // Unsupported families -> Not supported yet.
-            {"1.12.2", "release", MC_NATIVE_UNSUPPORTED_LWJGL2},
-            {"1.7.10", "release", MC_NATIVE_UNSUPPORTED_LWJGL2},
+            {"1.12.2", "release", MC_NATIVE_LWJGL2},
+            {"1.7.10", "release", MC_NATIVE_LWJGL2},
+            {"1.6.4", "release", MC_NATIVE_LWJGL2},
+            {"1.8", "release", MC_NATIVE_LWJGL2},
+            {"1.9.4", "release", MC_NATIVE_LWJGL2},
+            {"1.10.2", "release", MC_NATIVE_LWJGL2},
+            {"1.11.2", "release", MC_NATIVE_LWJGL2},
+            {"1.12", "release", MC_NATIVE_LWJGL2},
+            {"1.6.1", "release", MC_NATIVE_UNSUPPORTED_LWJGL2},
+            {"1.6.2", "release", MC_NATIVE_UNSUPPORTED_LWJGL2},
+            {"1.12.2-pre1", "snapshot", MC_NATIVE_UNSUPPORTED_LWJGL2},
             {"1.5.2", "release", MC_NATIVE_UNSUPPORTED_LWJGL2},
             {"b1.7.3", "old_beta", MC_NATIVE_UNSUPPORTED_LWJGL2},
             {"a1.2.6", "old_alpha", MC_NATIVE_UNSUPPORTED_LWJGL2},

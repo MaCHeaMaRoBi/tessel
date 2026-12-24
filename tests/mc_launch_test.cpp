@@ -268,7 +268,7 @@ int main(void) {
     assert(has_opt(spec.jvm_opts, "--enable-native-access=ALL-UNNAMED"));
     assert(has_opt(spec.jvm_opts, "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"));
     assert(has_opt(spec.jvm_opts, "-Dminecraft.launcher.brand=tessel"));
-    assert(has_opt(spec.jvm_opts, "-Dminecraft.launcher.version=1.14"));
+    assert(has_opt(spec.jvm_opts, "-Dminecraft.launcher.version=1.15"));
 
     assert(spec.game_args.size() % 2 == 0);
     assert(strcmp(arg_val(spec.game_args, "--username"), "Steve") == 0);
@@ -522,7 +522,176 @@ int main(void) {
         assert(mc_options_apply_perf(p.c_str(), e, sizeof(e), MC_NATIVE_LEGACY_322));
         text = read_file(p.c_str());
         assert(text.find("preferredGraphicsBackend:\"vulkan\"\n") != std::string::npos);
+        // LWJGL 2 plans prefer OpenGL (legacy fixed-function via Mesa zink).
+        write_file(p.c_str(), "preferredGraphicsBackend:\"vulkan\"\n");
+        assert(mc_options_apply_perf(p.c_str(), e, sizeof(e), MC_NATIVE_LWJGL2));
+        text = read_file(p.c_str());
+        assert(text.find("preferredGraphicsBackend:\"opengl\"\n") != std::string::npos);
+        assert(text.find("preferredGraphicsBackend:\"vulkan\"") == std::string::npos);
         unlink(p.c_str());
+    }
+
+    // Legacy LWJGL 2 metadata expansion, compat classpath/AWT flags and
+    // virtual asset directory selection.
+    {
+        McLaunchMetadata meta;
+        memset(&meta, 0, sizeof(meta));
+        snprintf(meta.main_class, sizeof(meta.main_class),
+                 "net.minecraft.client.main.Main");
+        snprintf(meta.minecraft_arguments, sizeof(meta.minecraft_arguments),
+                 "--username ${auth_player_name} --session ${auth_session} "
+                 "--version ${version_name} --gameDir ${game_directory} "
+                 "--assetsDir ${game_assets}");
+        McAccount l2acct;
+        memset(&l2acct, 0, sizeof(l2acct));
+        snprintf(l2acct.name, sizeof(l2acct.name), "L2Player");
+        snprintf(l2acct.id, sizeof(l2acct.id), "uuid-l2");
+        snprintf(l2acct.access_token, sizeof(l2acct.access_token), "SECRET-L2");
+        McLaunchSpec l2;
+        char lerr[160] = "";
+        assert(mc_launch_spec_lwjgl2(
+            &l2acct, "1.6.4", "legacy", "/libs/a.jar:/client.jar",
+            "/games/l2", "/data/tessel/assets/virtual/legacy",
+            "/data/tessel/natives-lwjgl/2.9.x", "/tmp/l2", &meta, &l2, false,
+            1024, "-XX:+UseSerialGC", lerr, sizeof(lerr)));
+        assert(l2.main_class == "net.minecraft.client.main.Main");
+        assert(has_opt(l2.jvm_opts, "-Dos.name=FreeBSD"));
+        assert(has_opt(l2.jvm_opts, "-Xmx1024M"));
+        assert(has_opt(l2.jvm_opts, "-XX:+UseSerialGC"));
+        assert(has_opt(l2.jvm_opts,
+            "-Djava.class.path=/data/tessel/natives-lwjgl/2.9.x/tessel-lwjgl2-compat.jar:/libs/a.jar:/client.jar"));
+        assert(has_opt(l2.jvm_opts,
+            "-Djava.library.path=/data/tessel/natives-lwjgl/2.9.x"));
+        assert(has_opt(l2.jvm_opts,
+            "-Djna.boot.library.path=/data/tessel/natives-lwjgl/2.9.x"));
+        assert(has_opt(l2.jvm_opts,
+            "-Djna.library.path=/data/tessel/natives-lwjgl/2.9.x"));
+        assert(has_opt(l2.jvm_opts,
+            "-Dorg.lwjgl.librarypath=/data/tessel/natives-lwjgl/2.9.x"));
+        assert(has_opt(l2.jvm_opts, "-Djna.tmpdir=/tmp/l2/jna"));
+        assert(has_opt(l2.jvm_opts, "-Dio.netty.native.workdir=/tmp/l2/netty"));
+        assert(has_opt(l2.jvm_opts, "-XX:StackShadowPages=32"));
+        assert(has_opt(l2.jvm_opts,
+            "--sun-misc-unsafe-memory-access=allow"));
+        assert(has_opt(l2.jvm_opts, "--enable-native-access=ALL-UNNAMED"));
+        assert(has_opt(l2.jvm_opts,
+            "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"));
+        assert(has_opt(l2.jvm_opts,
+            "--add-opens=java.base/java.nio=ALL-UNNAMED"));
+        assert(has_opt(l2.jvm_opts, "-Djava.awt.headless=false"));
+        assert(has_opt(l2.jvm_opts,
+            "-Dorbis.awt.toolkit=org.tessel.compat.TesselToolkit"));
+        assert(has_opt(l2.jvm_opts,
+            "-Dorbis.awt.graphicsenv=org.tessel.compat.TesselGraphicsEnvironment"));
+        assert(!has_opt(l2.jvm_opts, "-Djava.awt.headless=true"));
+        assert(has_opt(l2.jvm_opts, "-Dminecraft.launcher.brand=tessel"));
+        assert(has_opt(l2.jvm_opts, (std::string("-Dminecraft.launcher.version=") + "1.15").c_str()));
+        assert(strcmp(arg_val(l2.game_args, "--username"), "L2Player") == 0);
+        assert(strcmp(arg_val(l2.game_args, "--session"),
+                      "token:SECRET-L2:uuid-l2") == 0);
+        assert(strcmp(arg_val(l2.game_args, "--version"), "1.6.4") == 0);
+        assert(strcmp(arg_val(l2.game_args, "--gameDir"), "/games/l2") == 0);
+        assert(strcmp(arg_val(l2.game_args, "--assetsDir"),
+                      "/data/tessel/assets/virtual/legacy") == 0);
+        assert(strcmp(arg_val(l2.game_args, "--width"), "1920") == 0);
+        assert(strcmp(arg_val(l2.game_args, "--height"), "1080") == 0);
+
+        // 1.12.2 template with offline mode: session/access token "0", user
+        // properties "{}", user type legacy and versionType offline.
+        snprintf(meta.minecraft_arguments, sizeof(meta.minecraft_arguments),
+                 "--username ${auth_player_name} --version ${version_name} "
+                 "--gameDir ${game_directory} --assetsDir ${assets_root} "
+                 "--assetIndex ${assets_index_name} --uuid ${auth_uuid} "
+                 "--accessToken ${auth_access_token} "
+                 "--userProperties ${user_properties} "
+                 "--userType ${user_type} --versionType ${version_type}");
+        McLaunchSpec l2off;
+        assert(mc_launch_spec_lwjgl2(
+            &l2acct, "1.12.2", "1.12", "/cp", "/games/l2",
+            "/data/tessel/assets", "/data/tessel/natives-lwjgl/2.9.x",
+            "/tmp/l2", &meta, &l2off, true, 0, NULL, lerr, sizeof(lerr)));
+        assert(strcmp(arg_val(l2off.game_args, "--version"), "1.12.2") == 0);
+        assert(strcmp(arg_val(l2off.game_args, "--assetsDir"),
+                      "/data/tessel/assets") == 0);
+        assert(strcmp(arg_val(l2off.game_args, "--assetIndex"), "1.12") == 0);
+        assert(strcmp(arg_val(l2off.game_args, "--uuid"), "uuid-l2") == 0);
+        assert(strcmp(arg_val(l2off.game_args, "--accessToken"), "0") == 0);
+        assert(strcmp(arg_val(l2off.game_args, "--userProperties"), "{}") == 0);
+        assert(strcmp(arg_val(l2off.game_args, "--userType"), "legacy") == 0);
+        assert(strcmp(arg_val(l2off.game_args, "--versionType"), "offline") == 0);
+        assert(strcmp(arg_val(l2off.game_args, "--width"), "1920") == 0);
+        assert(strcmp(arg_val(l2off.game_args, "--height"), "1080") == 0);
+        // Online session placeholder uses token:<token>:<uuid>.
+        McLaunchMetadata meta_session;
+        memset(&meta_session, 0, sizeof(meta_session));
+        snprintf(meta_session.main_class, sizeof(meta_session.main_class),
+                 "net.minecraft.client.main.Main");
+        snprintf(meta_session.minecraft_arguments,
+                 sizeof(meta_session.minecraft_arguments),
+                 "--session ${auth_session} --userType ${user_type} "
+                 "--versionType ${version_type}");
+        McLaunchSpec l2on;
+        assert(mc_launch_spec_lwjgl2(
+            &l2acct, "1.7.10", "1.7.10", "/cp", "/game", "/assets",
+            "/natives", "/tmp", &meta_session, &l2on, false, 0, NULL, lerr,
+            sizeof(lerr)));
+        assert(strcmp(arg_val(l2on.game_args, "--session"),
+                      "token:SECRET-L2:uuid-l2") == 0);
+        assert(strcmp(arg_val(l2on.game_args, "--userType"), "legacy") == 0);
+        assert(strcmp(arg_val(l2on.game_args, "--versionType"), "release") == 0);
+        // Templates that already pass width/height are not duplicated.
+        snprintf(meta_session.minecraft_arguments,
+                 sizeof(meta_session.minecraft_arguments),
+                 "--username ${auth_player_name} --width 1280 --height 720");
+        assert(mc_launch_spec_lwjgl2(
+            &l2acct, "1.7.10", "1.7.10", "/cp", "/game", "/assets",
+            "/natives", "/tmp", &meta_session, &l2on, false, 0, NULL, lerr,
+            sizeof(lerr)));
+        assert(strcmp(arg_val(l2on.game_args, "--width"), "1280") == 0);
+        assert(strcmp(arg_val(l2on.game_args, "--height"), "720") == 0);
+        int width_count = 0;
+        for (size_t i = 0; i < l2on.game_args.size(); i++)
+            if (l2on.game_args[i] == "--width") width_count++;
+        assert(width_count == 1);
+        // Unknown/unterminated placeholders reject without leaking token.
+        snprintf(meta_session.minecraft_arguments,
+                 sizeof(meta_session.minecraft_arguments),
+                 "--accessToken ${auth_access_token} --bad ${unknown}");
+        char bad_err[160] = "";
+        assert(!mc_launch_spec_lwjgl2(
+            &l2acct, "1.7.10", "1.7.10", "/cp", "/game", "/assets",
+            "/natives", "/tmp", &meta_session, &l2on, false, 0, NULL,
+            bad_err, sizeof(bad_err)));
+        assert(strstr(bad_err, "placeholder") != NULL);
+        assert(strstr(bad_err, "SECRET-L2") == NULL);
+        snprintf(meta_session.minecraft_arguments,
+                 sizeof(meta_session.minecraft_arguments),
+                 "--x ${unterminated");
+        assert(!mc_launch_spec_lwjgl2(
+            &l2acct, "1.7.10", "1.7.10", "/cp", "/game", "/assets",
+            "/natives", "/tmp", &meta_session, &l2on, false, 0, NULL,
+            bad_err, sizeof(bad_err)));
+        assert(strstr(bad_err, "unterminated") != NULL);
+        meta_session.main_class[0] = '\0';
+        assert(!mc_launch_spec_lwjgl2(
+            &l2acct, "1.7.10", "1.7.10", "/cp", "/game", "/assets",
+            "/natives", "/tmp", &meta_session, &l2on, false, 0, NULL,
+            bad_err, sizeof(bad_err)));
+        assert(strstr(bad_err, "metadata") != NULL);
+
+        char ad[128] = "";
+        assert(mc_launch_assets_dir("/data/tessel/assets", "legacy", false, ad,
+                                    sizeof(ad)));
+        assert(strcmp(ad, "/data/tessel/assets") == 0);
+        assert(mc_launch_assets_dir("/data/tessel/assets", "legacy", true, ad,
+                                    sizeof(ad)));
+        assert(strcmp(ad, "/data/tessel/assets/virtual/legacy") == 0);
+        assert(!mc_launch_assets_dir("/data/tessel/assets", "../evil", true, ad,
+                                     sizeof(ad)));
+        assert(ad[0] == '\0');
+        assert(!mc_launch_assets_dir(NULL, "legacy", false, ad, sizeof(ad)));
+        assert(!mc_launch_assets_dir("/data/tessel/assets", "legacy", true, ad,
+                                     5));
     }
 
     // Duplicate keys, CRLF input, no trailing newline, and empty files.

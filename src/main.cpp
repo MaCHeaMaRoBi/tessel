@@ -821,6 +821,30 @@ static void poll_net_test(char *status, size_t status_sz) {
     logf("net test rc=%d %s", g_net_rc, g_net_result);
 }
 
+// Reads a small text file (used for asset index metadata).
+static bool read_small_text_path(const char *path, size_t max_bytes,
+                                 std::string *out) {
+    out->clear();
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return false; }
+    long n = ftell(f);
+    if (n <= 0 || (size_t)n > max_bytes ||
+        (size_t)n >= (size_t)~0u / 2 || fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        return false;
+    }
+    out->resize((size_t)n);
+    size_t got = fread(&(*out)[0], 1, (size_t)n, f);
+    bool read_ok = !ferror(f);
+    fclose(f);
+    if (!read_ok || got != (size_t)n) {
+        out->clear();
+        return false;
+    }
+    return true;
+}
+
 // Reads the raw version JSON from /data/tessel/versions/<id>/<id>.json.
 static bool read_version_json_text(const char *version_id, std::string *out) {
     out->clear();
@@ -984,7 +1008,9 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
     }
     const char *version_id = profile->version;
     const char *libs_dir = "/data/tessel/libraries";
-    const char *assets_dir = "/data/tessel/assets";
+    char assets_dir_buf[256];
+    snprintf(assets_dir_buf, sizeof(assets_dir_buf), "/data/tessel/assets");
+    const char *assets_dir = assets_dir_buf;
     ResolvedNativeSet native_set;
     if (!resolve_native_set(version_id, &native_set, err, err_sz))
         return false;
@@ -1041,6 +1067,44 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
 
     char ai_buf[64];
     const char *asset_index = read_asset_index(version_id, ai_buf, sizeof(ai_buf)) ? ai_buf : NULL;
+    bool is_lwjgl2 = native_set.info.plan == MC_NATIVE_LWJGL2;
+    McLaunchMetadata legacy_meta;
+    memset(&legacy_meta, 0, sizeof(legacy_meta));
+    if (is_lwjgl2) {
+        if (!asset_index || !asset_index[0]) {
+            snprintf(err, err_sz, "version asset index missing; reinstall version");
+            return false;
+        }
+        char index_path[640];
+        snprintf(index_path, sizeof(index_path), "/data/tessel/assets/indexes/%s.json",
+                 asset_index);
+        std::string index_text;
+        if (!read_small_text_path(index_path, 4 * 1024 * 1024, &index_text)) {
+            snprintf(err, err_sz, "asset index missing; install version first");
+            return false;
+        }
+        bool virtual_assets = false;
+        if (!version_asset_index_virtual(index_text.c_str(), &virtual_assets)) {
+            snprintf(err, err_sz, "asset index invalid; reinstall version");
+            return false;
+        }
+        if (!mc_launch_assets_dir("/data/tessel/assets", asset_index,
+                                  virtual_assets, assets_dir_buf,
+                                  sizeof(assets_dir_buf))) {
+            snprintf(err, err_sz, "assets directory path invalid");
+            return false;
+        }
+        if (!tessel_is_dir(assets_dir_buf)) {
+            snprintf(err, err_sz, "assets directory missing; install version first");
+            return false;
+        }
+        std::string vjson_text;
+        if (!read_version_json_text(version_id, &vjson_text) ||
+            !version_launch_metadata_parse(vjson_text.c_str(), &legacy_meta)) {
+            snprintf(err, err_sz, "version launch metadata invalid");
+            return false;
+        }
+    }
     if (strncmp(game_dir, "/data/tessel/games/", 19) == 0) {
         if (!mkdir_ok("/data/tessel/games")) {
             snprintf(err, err_sz, "could not create profile game folder");
@@ -1065,9 +1129,17 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
     if (!mc_options_apply_perf(opt_path, opt_err, sizeof(opt_err),
                                native_set.info.plan, version_id))
         logf("options patch: %s", opt_err);
-    mc_launch_spec(acct, version_id, asset_index, cp_str.c_str(),
-                   game_dir, assets_dir, natives_dir, tmp_dir, spec, offline,
-                   profile->ram_mb, profile->jvm_args);
+    if (is_lwjgl2) {
+        if (!mc_launch_spec_lwjgl2(acct, version_id, asset_index, cp_str.c_str(),
+                                   game_dir, assets_dir, natives_dir, tmp_dir,
+                                   &legacy_meta, spec, offline, profile->ram_mb,
+                                   profile->jvm_args, err, err_sz))
+            return false;
+    } else {
+        mc_launch_spec(acct, version_id, asset_index, cp_str.c_str(),
+                       game_dir, assets_dir, natives_dir, tmp_dir, spec, offline,
+                       profile->ram_mb, profile->jvm_args);
+    }
     if (is_fabric) {
         spec->main_class = fabric_profile.main_class;
         for (int i = 0; i < fabric_profile.n_jvm_args; i++)

@@ -47,6 +47,15 @@ struct McLogConfig {
     long long size;
 };
 
+// Legacy version launch metadata (minecraftArguments string form used by
+// LWJGL 2 era versions 1.6.4-1.12.2).
+#define MC_LAUNCH_MAIN_CLASS_MAX 256
+#define MC_LAUNCH_ARGUMENTS_MAX 8192
+struct McLaunchMetadata {
+    char main_class[MC_LAUNCH_MAIN_CLASS_MAX];
+    char minecraft_arguments[MC_LAUNCH_ARGUMENTS_MAX];
+};
+
 struct McAssetObject {
     char hash[41];
     long long size;
@@ -80,7 +89,8 @@ enum McNativePlan {
     MC_NATIVE_GLFW_332,             // exact LWJGL 3.3.2 + lwjgl-glfw -> natives-lwjgl/3.3.2
     MC_NATIVE_GLFW_333,             // exact LWJGL 3.3.3 + lwjgl-glfw -> natives-lwjgl/3.3.3
     MC_NATIVE_GLFW_341,             // exact LWJGL 3.4.1 + lwjgl-glfw (26.1 OpenGL / 26.2 Vulkan) -> natives-lwjgl/3.4.1
-    MC_NATIVE_UNSUPPORTED_LWJGL2,   // no LWJGL 3 entry (org.lwjgl.lwjgl:lwjgl:2.x)
+    MC_NATIVE_LWJGL2,               // LWJGL 2.9.x 1.6.4-1.12.2 numeric releases -> natives-lwjgl/2.9.x
+    MC_NATIVE_UNSUPPORTED_LWJGL2,   // other LWJGL 2 / old snapshots/pre-releases
     MC_NATIVE_UNSUPPORTED_GLFW,     // other GLFW-based LWJGL 3 families
     MC_NATIVE_UNSUPPORTED_UNKNOWN
 };
@@ -153,6 +163,30 @@ bool mc_version_experimental_warning(const char *version_id,
 // or required fields are missing.
 bool version_plan_parse(const char *json, McLibrary *libs, int max_libs, int *nlibs,
                         McAssetIndex *ai, McLogConfig *log, bool *has_log);
+
+// Parses legacy version JSON mainClass and minecraftArguments strings.
+bool version_launch_metadata_parse(const char *json, McLaunchMetadata *out);
+
+// Parses an asset index JSON's optional virtual flag. Returns true for valid
+// JSON/field types; virtual_out defaults to false when omitted.
+bool version_asset_index_virtual(const char *json, bool *virtual_out);
+
+// One asset-index object with its logical key, used for virtual asset
+// materialization/verification (legacy asset index "virtual": true).
+struct McVirtualAsset {
+    char key[256];
+    char hash[41];
+    long long size;
+};
+
+// Validates an asset-index object key for safe relative file layout.
+bool mc_asset_key_valid(const char *key);
+
+// Parses asset index objects (keys + hash/size) with safe relative key
+// validation for virtual asset trees.
+bool asset_index_virtual_entries_parse(const char *json, McVirtualAsset *out,
+                                       int max, int *count,
+                                       bool *virtual_out);
 
 // Parses assets index `objects` map into (hash, size) entries.
 bool asset_index_parse(const char *json, McAssetObject *out, int max, int *count);

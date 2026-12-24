@@ -120,6 +120,18 @@ static const NativeFileMap GLFW_341_FILES[] = {
     {"libspirv-cross.so", "libspirv-cross.so", false},
 };
 
+// Legacy LWJGL 2 (1.6.4-1.12.2) set: our owned bridge PRX is staged as
+// liblwjgl2.so and copied under both LWJGL 2 Linux library names plus the
+// compat classpath jar. Reuses shared OpenAL and JNA; modern SDL3 is loaded
+// from /data/tessel/natives/libSDL3.so by the bridge itself.
+static const NativeFileMap LWJGL2_FILES[] = {
+    {"liblwjgl2.so", "liblwjgl64.so", true},
+    {"liblwjgl2.so", "liblwjgl.so", false},
+    {"tessel-lwjgl2-compat.jar", "tessel-lwjgl2-compat.jar", true},
+    {"libopenal.so", "libopenal.so", false},
+    {"libjnidispatch.so", "libjnidispatch.so", false},
+};
+
 struct NativeSet {
     McNativePlan plan;
     bool required;
@@ -137,6 +149,7 @@ static const NativeSet NATIVE_SETS[] = {
     {MC_NATIVE_GLFW_332, false, GLFW_332_FILES, FILE_COUNT(GLFW_332_FILES)},
     {MC_NATIVE_GLFW_333, false, GLFW_333_FILES, FILE_COUNT(GLFW_333_FILES)},
     {MC_NATIVE_GLFW_341, false, GLFW_341_FILES, FILE_COUNT(GLFW_341_FILES)},
+    {MC_NATIVE_LWJGL2, false, LWJGL2_FILES, FILE_COUNT(LWJGL2_FILES)},
 };
 #undef FILE_COUNT
 
