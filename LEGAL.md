@@ -9,9 +9,10 @@ toolchain/binary-distribution questions described in `THIRD_PARTY_NOTICES.md`.
 This is an independent community project. It is not affiliated with, endorsed
 by, or sponsored by Microsoft Corporation, Mojang Studios, Sony Interactive
 Entertainment, PlayStation, OpenOrbis, Mesa, LWJGL, SDL, FreeType, OpenAL,
-JNA, or any other third party. "Minecraft", "PlayStation", "PS4", "Orbis",
-"GoldHEN" and other names are trademarks or marks of their respective owners
-and are used only for identification and interoperability.
+JNA, Modrinth, Sodium, Iris, OptiFine, or any other third party. "Minecraft",
+"PlayStation", "PS4", "Orbis", "GoldHEN" and other names are trademarks or
+marks of their respective owners and are used only for identification and
+interoperability.
 
 ## No game files or console SDK binaries; bundled runtime notice
 

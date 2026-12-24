@@ -147,6 +147,22 @@ redistributing binaries built with them.
   third-party homebrew software. This is an independent project and is not
   affiliated with or endorsed by Sony Interactive Entertainment or the GoldHEN
   project.
+- **Third-party services and mod names**:
+  - **Modrinth API/CDN:** Tessel may query the public Modrinth API
+    (`api.modrinth.com`) and download user-requested files from
+    `cdn.modrinth.com`; no Modrinth code, jars, API keys or credentials are
+    bundled or sent. Requests send an identifying `User-Agent` naming Tessel
+    and its version (never browser-spoofed and never containing account data or
+    tokens) and follow Modrinth's documented rate limits; Modrinth marks are
+    used only for identification and imply no endorsement.
+  - **Sodium and Iris:** third-party Fabric mods by their respective authors;
+    Tessel does not bundle or redistribute their code or jars, only references
+    their official Modrinth listings/names for optional user-requested
+    installation. Their own licenses and terms apply; no endorsement is implied.
+  - **OptiFine:** not implemented, bundled or automated by Tessel. OptiFine is
+    closed-source and not redistributable; users must obtain it from OptiFine's
+    own download pages and follow its terms. No affiliation or endorsement.
 - **Other marks**: OpenOrbis, Mesa, LWJGL, SDL, FreeType, OpenAL, JNA,
-  shaderc, SPIRV-Cross and other names are the property of their respective
-  owners and are used only for identification/compatibility.
+  shaderc, SPIRV-Cross, Modrinth, Sodium, Iris, OptiFine and other names are
+  the property of their respective owners and are used only for
+  identification/compatibility.

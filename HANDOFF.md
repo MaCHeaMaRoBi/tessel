@@ -7,9 +7,11 @@ Mojang official servers.
 
 `main` holds the released, hardware-confirmed **v1.15** package (Round 8;
 `round8` was fast-forward merged into `main` and released as **v1.15**). The
-current launcher/package version is **1.15** — the Round 8 release (SHA-256
-`b7a2daec1a27f9b5f23dfe46d9593e37a3cde4ffb1813eed6f172c7de9c41b11`; uploaded to
-`/data/pkg/` with matching FTP readback; exact copy preserved at
+current launcher/package version is **1.16** — the Round 9 test package on
+branch `round9` (unreleased, pending PS4 hardware confirmation; not merged or
+released yet). **v1.15** is the latest released/hardware-confirmed package
+(SHA-256 `b7a2daec1a27f9b5f23dfe46d9593e37a3cde4ffb1813eed6f172c7de9c41b11`;
+uploaded to `/data/pkg/` with matching FTP readback; exact copy preserved at
 `.work/v1.15_release_new.pkg`; hardware-confirmed on PS4 for Minecraft 1.6.4,
 1.7.10 and 1.12.2 LWJGL 2, and includes the crash-report QR code).
 **v1.14** is the previous released/hardware-confirmed package (Round 7;
@@ -50,6 +52,10 @@ and 26.2 newly confirmed with the GLFW 3.4.1 native set). Round 8 is
 fast-forward merged into `main` at launcher/package version **1.15**,
 hardware-confirmed on PS4 and released as **v1.15** (`round8` deleted; 1.6.4,
 1.7.10 and 1.12.2 newly confirmed with the additive LWJGL 2.9.x set).
+
+## Round 9 (1.16 test package on `round9`, pending PS4 hardware confirmation)
+
+Round 9 adds profile-folder permissions, the Modrinth browser, optional Sodium + Iris installation for supported OpenGL Fabric versions, and an opt-in IME chat-suggestion mode. It remains **unreleased** on branch `round9` pending PS4 hardware confirmation; **main** stays at released v1.15, and `MC_CONFIRMED_VERSIONS` is unchanged from v1.15.
 
 ## Round 8 (1.15 release, hardware-confirmed)
 

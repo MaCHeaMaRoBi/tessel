@@ -473,7 +473,7 @@ snapshots (`24w03a`..`24w14potato`). It uses the existing 1.12 `libfreetype.so`
 (SHA-256 `64895115a391a70a78caf335424a8fe4b3cb837809dd04484152bdad15159061`,
 unchanged) as a content-verified shared PRX; no freetype rebuild is needed.
 Round 8 stages `assets/liblwjgl2.so` and
-`assets/tessel-lwjgl2-compat.jar` for package version **1.15**; all prior
+`assets/tessel-lwjgl2-compat.jar` for the 1.15 package; all prior
 staged PRXs/assets remain unchanged.
 
 `26.1`/`26.2` feasibility summary (Round 6 Area 1 audit, historical): both
@@ -485,6 +485,10 @@ Experimental pending PS4 confirmation.
 `26.3` snapshots adding `lwjgl-tinyfd`/`lwjgl-spng` have no staged modules and
 remain a known native-set gap (do not claim them as confirmed). Round 6
 hardware confirmation is complete (released as v1.13).
+
+## Round 9 (1.16 test package on `round9`, pending PS4 hardware confirmation)
+
+Round 9 adds profile-folder permissions, the Modrinth browser, optional Sodium + Iris install for supported OpenGL Fabric versions, and an opt-in IME chat-suggestion mode. Staged assets/hashes are reused for package version **1.16**; see HANDOFF.md for details and pending PS4 confirmation.
 
 ## Round 8 (1.15 release, hardware-confirmed)
 

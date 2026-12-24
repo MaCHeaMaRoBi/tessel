@@ -42,15 +42,18 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 | Channel | Version | Branch | Status |
 | :--- | :---: | :---: | :--- |
 | ✅ Stable release | **v1.15** | `main` | Hardware-confirmed on PS4 |
+| 🧪 Test package | **v1.16** | `round9` | Unreleased; Round 9 pending PS4 confirmation |
 | 🏷️ Previous release | **v1.14** | tag `v1.14` | Available for rollback |
 | 🏷️ Older release | **v1.13** | tag `v1.13` | Available for rollback |
 | 🏷️ Older release | **v1.12** | tag `v1.12` | Available for rollback |
 
 **1.14 release (historical):** Round 7 added hardware-confirmed support for Minecraft `26.1` (GLFW 3.4.1 + OpenGL) and `26.2` (GLFW 3.4.1 + GLFWVulkan). The 1.14 package was `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `70684e54bbeec16e670b1cae0ea411109f6c281342524c0a1f28671fb8d55347` (FTP readback matched; exact copy preserved in `.work/v1.14_release_new.pkg`). **v1.13** remains available for rollback (Round 6; SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`), and **v1.12** remains available for rollback.
 
-**1.15 release:** Round 8 adds hardware-confirmed support for Minecraft `1.6.4`, `1.7.10` and `1.12.2` using the new optional `LWJGL 2.9.x` native set (`/data/tessel/natives-lwjgl/2.9.x/`); other numeric `1.6.4`–`1.12.2` releases map to the same family as **Experimental**. Official LWJGL 2 jars still download from Mojang; a small owned compat jar and bridge PRX provide the PS4 platform layer. Because the official jars seal the `org.lwjgl` packages, the launcher derives an unsealed classpath copy under `/data/tessel/tmp/lwjgl2-unsealed/` at launch while leaving the official jars unchanged and SHA-1 verified. The crash report page now shows a QR code for the GitHub issues page. Existing Confirmed versions and native PRXs are unchanged. The launcher/package version **1.15** is this release; the released `IV0000-TESS00001_00-TESSEL0000000000.pkg` has SHA-256 `b7a2daec1a27f9b5f23dfe46d9593e37a3cde4ffb1813eed6f172c7de9c41b11` (FTP readback matched; exact copy preserved in `.work/v1.15_release_new.pkg`).
+**1.15 release (historical):** Round 8 adds hardware-confirmed support for Minecraft `1.6.4`, `1.7.10` and `1.12.2` using the new optional `LWJGL 2.9.x` native set (`/data/tessel/natives-lwjgl/2.9.x/`); other numeric `1.6.4`–`1.12.2` releases map to the same family as **Experimental**. Official LWJGL 2 jars still download from Mojang; a small owned compat jar and bridge PRX provide the PS4 platform layer. Because the official jars seal the `org.lwjgl` packages, the launcher derives an unsealed classpath copy under `/data/tessel/tmp/lwjgl2-unsealed/` at launch while leaving the official jars unchanged and SHA-1 verified. The crash report page now shows a QR code for the GitHub issues page. Existing Confirmed versions and native PRXs are unchanged. This release is **1.15**; the released `IV0000-TESS00001_00-TESSEL0000000000.pkg` has SHA-256 `b7a2daec1a27f9b5f23dfe46d9593e37a3cde4ffb1813eed6f172c7de9c41b11` (FTP readback matched; exact copy preserved in `.work/v1.15_release_new.pkg`).
 
 The previous **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`. Package hashes can differ between rebuilds because of PKG container metadata; the released 1.14 file is the hardware-tested build.
+
+**1.16 test package:** Round 9 is an unreleased test package on branch `round9` (profile folder permissions, Modrinth browser, optional Sodium + Iris installer for supported OpenGL Fabric versions, opt-in IME chat-suggestion mode, and README OptiFine FAQ). It has not been confirmed on PS4 and is not merged or released. The launcher/package version **1.16** is this test build.
 
 ### 🆕 What's new in 1.15
 
@@ -267,6 +270,11 @@ The build produces `IV0000-TESS00001_00-TESSEL0000000000.pkg`. Do **not** use `m
 - If relaunch is rejected, Tessel falls back to clean `"exit"` and finally `_exit(0)` rather than idling.
 - **v1.15** is the latest released/hardware-confirmed package; **v1.14**, **v1.13** and **v1.12** remain available for rollback.
 - 1.6.4, 1.7.10 and 1.12.2 are hardware-confirmed on the LWJGL 2.9.x set; other numeric 1.6.4–1.12.2 releases remain Experimental.
+- `round9` holds the unreleased **v1.16** test package (Round 9 changes; pending PS4 confirmation).
+
+## ❓ FAQ
+
+**Does Tessel support OptiFine?** No. OptiFine is closed-source and its files are not redistributable, so Tessel does not implement, bundle, download or automate OptiFine. If you use OptiFine, obtain it yourself from OptiFine's official download pages and follow its terms. For performance and shaders, use **Sodium** and **Iris** from their official Modrinth pages instead (via the optional installer when available, or as local mods placed in the profile's `mods/` folder).
 
 ## ⚖️ Legal & credits
 
@@ -281,6 +289,7 @@ Tessel is an independent community project and is not affiliated with, endorsed 
 
 - `main` — latest released, hardware-confirmed **v1.15** package.
 - `v1.14` / `v1.13` / `v1.12` tags — previous hardware-confirmed releases, available for rollback.
+- `round9` — unreleased **v1.16** test package (Round 9; pending PS4 confirmation).
 - [`HANDOFF.md`](HANDOFF.md) — current hardware test state, environment, known issues and next steps.
 - [`native/README.md`](native/README.md) — native PRX stack, ABI notes and PRX build/link recipes.
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — detailed release history (Rounds 2–7) and full source map.
