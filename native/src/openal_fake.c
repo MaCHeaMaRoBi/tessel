@@ -954,7 +954,10 @@ void *alcGetContextsDevice(void *ctx) {
 int alcIsExtensionPresent(void *dev, const char *name) {
     (void)dev;
     if (!name) return AL_FALSE;
-    return strcmp(name, "ALC_SOFT_HRTF") == 0 ? AL_TRUE : AL_FALSE;
+    return strcmp(name, "ALC_SOFT_HRTF") == 0 ||
+           strcmp(name, "ALC_SOFT_system_events") == 0
+               ? AL_TRUE
+               : AL_FALSE;
 }
 
 void *alcGetProcAddress(void *dev, const char *name) {
@@ -985,7 +988,7 @@ const char *alcGetString(void *dev, int param) {
     (void)dev;
     switch (param) {
     case ALC_EXTENSIONS:
-        return "ALC_SOFT_HRTF";
+        return "ALC_SOFT_HRTF ALC_SOFT_system_events";
     case ALC_DEFAULT_DEVICE_SPECIFIER:
     case ALC_DEVICE_SPECIFIER:
     case 4114: /* ALC_DEFAULT_ALL_DEVICES_SPECIFIER */
@@ -2324,10 +2327,13 @@ int main(void) {
     void *dev = alcOpenDevice(NULL);
     assert(dev != NULL);
     assert(alcIsExtensionPresent(dev, "ALC_ENUMERATE_ALL_EXT") == AL_FALSE);
-    assert(alcIsExtensionPresent(dev, "ALC_SOFT_system_events") == AL_FALSE);
+    assert(alcIsExtensionPresent(dev, "ALC_SOFT_system_events") == AL_TRUE);
     assert(alcIsExtensionPresent(dev, "ALC_SOFT_HRTF") == AL_TRUE);
-    /* LWJGL 3.4.1 resolves these unconditionally; 26.1's audio device tracker
-     * calls alcEventIsSupportedSOFT and must fall back to polling cleanly. */
+    /* LWJGL 3.4.1 only resolves the system-events entry points when the
+     * extension is advertised; 26.1 then calls alcEventIsSupportedSOFT and
+     * must fall back to polling cleanly. */
+    assert(strstr(alcGetString(dev, ALC_EXTENSIONS),
+                  "ALC_SOFT_system_events") != NULL);
     assert(alcEventIsSupportedSOFT(6612, 6614) == 6618);
     assert(alcEventControlSOFT(0, NULL, AL_FALSE) == AL_FALSE);
     alcEventCallbackSOFT(NULL, NULL);
