@@ -1984,9 +1984,10 @@ int main(void) {
     auth_init();
     ControlSettings controls;
     controls_load("/data/tessel/controls.cfg", &controls);
-    logf("controls: look=%d invert=%d sprint_toggle=%d swap_triggers=%d swap_face=%d deadzone=%d",
+    logf("controls: look=%d invert=%d sprint_toggle=%d swap_triggers=%d swap_face=%d deadzone=%d ime_chat_confirm=%d",
          controls.look_sensitivity, controls.invert_y, controls.sprint_toggle,
-         controls.swap_triggers, controls.swap_face, controls.deadzone);
+         controls.swap_triggers, controls.swap_face, controls.deadzone,
+         controls.ime_chat_confirm);
     DiagnosticsSettings diagnostics;
     diagnostics_load("/data/tessel/diagnostics.cfg", &diagnostics);
     logf("diagnostics: verbose_logs=%d", diagnostics.verbose_logs);
@@ -3562,9 +3563,10 @@ int main(void) {
                         } else {
                             snprintf(status, sizeof(status), "Controls: failed to save controls.cfg");
                         }
-                        logf("controls: look=%d invert=%d sprint_toggle=%d swap_triggers=%d swap_face=%d deadzone=%d",
+                        logf("controls: look=%d invert=%d sprint_toggle=%d swap_triggers=%d swap_face=%d deadzone=%d ime_chat_confirm=%d",
                              controls.look_sensitivity, controls.invert_y, controls.sprint_toggle,
-                             controls.swap_triggers, controls.swap_face, controls.deadzone);
+                             controls.swap_triggers, controls.swap_face, controls.deadzone,
+                             controls.ime_chat_confirm);
                     }
                     break;
                 case A_SIGNIN: auth_begin(); break;

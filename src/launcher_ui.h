@@ -172,6 +172,7 @@ static const Item CONTROL_ITEMS[] = {
     {"Swap L2 / R2", A_CONTROL_CYCLE},
     {"Swap Triangle / Square", A_CONTROL_CYCLE},
     {"Stick deadzone", A_CONTROL_CYCLE},
+    {"IME chat confirm mode", A_CONTROL_CYCLE},
     {"Back", A_BACK},
 };
 static const Item MODRINTH_ITEMS[] = {
@@ -190,7 +191,7 @@ static const Item *PAGE_ITEMS[P_COUNT] = {
     WORLD_RESTORE_ITEMS, WORLD_DELETE_ITEMS, MODRINTH_ITEMS, WHATS_NEW_ITEMS,
     PROFILE_SODIUM_IRIS_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 13, 2, 2, 1, 1, 11, 7, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 13, 2, 2, 1, 1, 11, 8, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
     "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls",
@@ -3891,6 +3892,7 @@ private:
                 "Off: R2 attacks and L2 uses/places. On: swap the triggers.",
                 "Off: Triangle inventory, Square off-hand. On: swap them.",
                 "Stick travel needed before movement starts: Small, Normal or Large.",
+                "Off: IME confirm sends chat/command. On: keeps chat open for suggestions (R3 Tab, D-pad arrows, R2 Enter).",
             };
             text(controls_option_label(m.sel), ix, PANEL_Y + 294, 34, text());
             text(controls_option_value(ctl, m.sel), ix, PANEL_Y + 352, 30, blue_hi());

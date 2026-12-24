@@ -128,6 +128,8 @@ bool settings_backup_encode(const TesselSettingsBackup *b, char *out,
     appendf(s, "controls.swap_triggers=%d\n", b->controls.swap_triggers ? 1 : 0);
     appendf(s, "controls.swap_face=%d\n", b->controls.swap_face ? 1 : 0);
     appendf(s, "controls.deadzone=%s\n", dz_names[dz_i]);
+    appendf(s, "controls.ime_chat_confirm=%d\n",
+            b->controls.ime_chat_confirm ? 1 : 0);
     appendf(s, "diagnostics.verbose_logs=%d\n",
             b->diagnostics.verbose_logs ? 1 : 0);
 
@@ -304,7 +306,8 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
         } else if (key == "controls.invert_y" ||
                    key == "controls.sprint_toggle" ||
                    key == "controls.swap_triggers" ||
-                   key == "controls.swap_face") {
+                   key == "controls.swap_face" ||
+                   key == "controls.ime_chat_confirm") {
             int v;
             if (!parse_bool01(val, &v)) return line_error("invalid boolean");
             if (key == "controls.invert_y") parsed.controls.invert_y = v;
@@ -312,7 +315,10 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
                 parsed.controls.sprint_toggle = v;
             else if (key == "controls.swap_triggers")
                 parsed.controls.swap_triggers = v;
-            else parsed.controls.swap_face = v;
+            else if (key == "controls.swap_face")
+                parsed.controls.swap_face = v;
+            else
+                parsed.controls.ime_chat_confirm = v;
         } else if (key == "controls.deadzone") {
             int v;
             if (!parse_tristate(val, "small", "large", &v))

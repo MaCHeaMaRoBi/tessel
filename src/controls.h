@@ -11,6 +11,7 @@ struct ControlSettings {
     int swap_triggers;    // 0 = R2 attack/L2 use, 1 = swapped
     int swap_face;        // 0 = Triangle inventory/Square off-hand, 1 = swapped
     int deadzone;         // 0 = small, 1 = normal, 2 = large
+    int ime_chat_confirm; // 0 = off, 1 = keep chat/command IME open for suggestions
 };
 
 enum {
@@ -20,6 +21,7 @@ enum {
     CTRL_OPT_SWAP_TRIGGERS,
     CTRL_OPT_SWAP_FACE,
     CTRL_OPT_DEADZONE,
+    CTRL_OPT_IME_CHAT_CONFIRM,
     CTRL_OPT_COUNT
 };
 

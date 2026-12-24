@@ -13,6 +13,7 @@ void controls_defaults(ControlSettings *c) {
     c->swap_triggers = 0;
     c->swap_face = 0;
     c->deadzone = 1;
+    c->ime_chat_confirm = 0;
 }
 
 void controls_cycle(ControlSettings *c, int option) {
@@ -35,6 +36,9 @@ void controls_cycle(ControlSettings *c, int option) {
         break;
     case CTRL_OPT_DEADZONE:
         c->deadzone = (c->deadzone + 1) % 3;
+        break;
+    case CTRL_OPT_IME_CHAT_CONFIRM:
+        c->ime_chat_confirm = !c->ime_chat_confirm;
         break;
     default:
         break;
@@ -89,6 +93,9 @@ bool controls_load(const char *path, ControlSettings *c) {
             good++;
         } else if (strcmp(key, "deadzone") == 0) {
             if (parse_tristate(val, "small", "large", &v)) { c->deadzone = v; good++; }
+        } else if (strcmp(key, "ime_chat_confirm") == 0) {
+            c->ime_chat_confirm = (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
+            good++;
         }
     }
     fclose(f);
@@ -116,9 +123,11 @@ bool controls_save(const char *path, const ControlSettings *c) {
         "sprint_toggle=%d\n"
         "swap_triggers=%d\n"
         "swap_face=%d\n"
-        "deadzone=%s\n",
+        "deadzone=%s\n"
+        "ime_chat_confirm=%d\n",
         look[look_i], c->invert_y ? 1 : 0, c->sprint_toggle ? 1 : 0,
-        c->swap_triggers ? 1 : 0, c->swap_face ? 1 : 0, dz[dz_i]) > 0;
+        c->swap_triggers ? 1 : 0, c->swap_face ? 1 : 0, dz[dz_i],
+        c->ime_chat_confirm ? 1 : 0) > 0;
     if (fflush(f) != 0) ok = false;
     if (fclose(f) != 0) ok = false;
     if (!ok || rename(tmp, path) != 0) {
@@ -136,6 +145,7 @@ const char *controls_option_label(int option) {
     case CTRL_OPT_SWAP_TRIGGERS: return "Swap L2 / R2";
     case CTRL_OPT_SWAP_FACE: return "Swap Triangle / Square";
     case CTRL_OPT_DEADZONE: return "Stick deadzone";
+    case CTRL_OPT_IME_CHAT_CONFIRM: return "IME chat confirm mode";
     default: return "";
     }
 }
@@ -155,6 +165,8 @@ const char *controls_option_value(const ControlSettings *c, int option) {
         return c->swap_face ? "On" : "Off";
     case CTRL_OPT_DEADZONE:
         return c->deadzone <= 0 ? "Small" : (c->deadzone >= 2 ? "Large" : "Normal");
+    case CTRL_OPT_IME_CHAT_CONFIRM:
+        return c->ime_chat_confirm ? "On" : "Off";
     default:
         return "";
     }

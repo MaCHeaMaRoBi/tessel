@@ -885,6 +885,16 @@ static bool g_text_input_active;
 static bool g_ime_running;
 static bool g_ime_pending;
 static bool g_ime_needs_neutral;
+/* Opt-in chat/command IME confirm mode (controls.cfg ime_chat_confirm=1).
+ * All of this stays dormant with the default-off setting so the confirmed
+ * IME and pad paths are unchanged. */
+#define CHAT_ENTRY_HINT_NS (1000000000ull)
+#define CHAT_CONFIRM_TIMEOUT_NS (120ull * 1000000000ull)
+static Uint64 g_chat_entry_hint_ns;
+static bool g_ime_chat_confirm;
+static bool g_chat_confirm_active;
+static Uint64 g_chat_confirm_ns;
+static bool p_chat_r2, p_chat_r3;
 /* Menu click -> text-field probe.  Legacy GLFW Minecraft clients have no
  * text-input-start API; after a Cross click in menu/cursor mode we send the
  * focused EditBox's Ctrl+A/C selection/copy, and if Minecraft calls the
@@ -918,8 +928,9 @@ typedef struct {
     int swap_triggers;
     int swap_face;
     int deadzone;         /* 0 small, 1 normal, 2 large */
+    int ime_chat_confirm; /* 0 default, 1 keep chat open for suggestions */
 } PadControls;
-static PadControls g_ctl = {1, 0, 0, 0, 0, 1};
+static PadControls g_ctl = {1, 0, 0, 0, 0, 1, 0};
 static bool g_ctl_loaded;
 static bool g_sprint_toggle_on;
 /* Pad button edge trackers and repeat timers (reset when input is released
@@ -938,6 +949,7 @@ static void reset_pad_edges(void) {
     g_menu_probe_due_ns = 0;
     g_menu_probe_active = false;
     g_menu_probe_changed = false;
+    p_chat_r2 = p_chat_r3 = false;
 }
 
 static char *ctl_trim(char *s) {
@@ -989,16 +1001,21 @@ static void load_pad_controls(void) {
                 g_ctl.swap_face = (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
             else if (strcmp(key, "deadzone") == 0)
                 g_ctl.deadzone = ctl_tristate(val, "small", "large", 1);
+            else if (strcmp(key, "ime_chat_confirm") == 0)
+                g_ctl.ime_chat_confirm =
+                    (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
         }
         if (!saved) break;
         line = end + 1;
     }
-    slog("[sdl] controls: look=%d invert=%d sprint_toggle=%d swap_triggers=%d swap_face=%d deadzone=%d\n",
+    slog("[sdl] controls: look=%d invert=%d sprint_toggle=%d swap_triggers=%d swap_face=%d deadzone=%d ime_chat_confirm=%d\n",
          g_ctl.look_sensitivity, g_ctl.invert_y, g_ctl.sprint_toggle,
-         g_ctl.swap_triggers, g_ctl.swap_face, g_ctl.deadzone);
+         g_ctl.swap_triggers, g_ctl.swap_face, g_ctl.deadzone,
+         g_ctl.ime_chat_confirm);
 }
 
 static void set_key(SDL_Scancode sc, bool down);
+static void chat_confirm_clear(void);
 
 static void ensure_self_cursor_hook(void) {
     if (g_self_cursor_tried) return;
@@ -1315,12 +1332,23 @@ static void ime_poll(void) {
         ev.text.windowID = input_window_id();
         ev.text.text = g_ime_utf8;
         push_event(&ev);
-        /* R2 (system IME confirm) should also act as Enter for the focused
-         * field.  Without this the chat box inserts the text but stays open
-         * instead of sending the message and closing. */
-        set_key(SDL_SCANCODE_RETURN, true);
-        set_key(SDL_SCANCODE_RETURN, false);
+        if (g_ctl.ime_chat_confirm && g_ime_chat_confirm) {
+            /* Opt-in chat/command confirm mode: insert the text without the
+             * synthetic Enter so the chat box stays open and Minecraft's
+             * command suggestions can render and be completed with R3/Tab. */
+            g_chat_confirm_active = true;
+            g_chat_confirm_ns = SDL_GetTicksNS();
+            p_chat_r2 = p_chat_r3 = false;
+            slog("[sdl] ime: chat confirm kept open (opt-in)\n");
+        } else {
+            /* R2 (system IME confirm) should also act as Enter for the focused
+             * field.  Without this the chat box inserts the text but stays open
+             * instead of sending the message and closing. */
+            set_key(SDL_SCANCODE_RETURN, true);
+            set_key(SDL_SCANCODE_RETURN, false);
+        }
     }
+    g_ime_chat_confirm = false;
 }
 
 static void ime_shutdown(void) {
@@ -1474,6 +1502,16 @@ static void set_key(SDL_Scancode sc, bool down) {
 static void release_all_keys(void) {
     for (int i = 0; i < SDL_SCANCODE_COUNT; i++)
         if (g_keys[i]) set_key((SDL_Scancode)i, false);
+}
+
+static void chat_confirm_clear(void) {
+    if (!g_chat_confirm_active && !p_chat_r2 && !p_chat_r3) return;
+    if (g_keys[SDL_SCANCODE_UP]) set_key(SDL_SCANCODE_UP, false);
+    if (g_keys[SDL_SCANCODE_DOWN]) set_key(SDL_SCANCODE_DOWN, false);
+    g_chat_confirm_active = false;
+    g_chat_confirm_ns = 0;
+    p_chat_r2 = false;
+    p_chat_r3 = false;
 }
 
 static void set_mouse_button(int button, bool down) {
@@ -1640,6 +1678,12 @@ static void pump_pad(void) {
     }
     g_pad_last_ns = now;
     if (dt > 0.1f) dt = 0.1f;
+    if (g_ctl.ime_chat_confirm && g_chat_confirm_active &&
+        now >= g_chat_confirm_ns &&
+        now - g_chat_confirm_ns > CHAT_CONFIRM_TIMEOUT_NS) {
+        slog("[sdl] chat confirm: context timeout; clearing shortcuts\n");
+        chat_confirm_clear();
+    }
     menu_probe_poll(now);
     if (g_ime_running || g_ime_pending) {
         /* The system IME panel owns the controller while it is up (or about to
@@ -1717,16 +1761,56 @@ static void pump_pad(void) {
 
     if (!g_relative_mouse) {
         /* Menu / inventory cursor mode: 12 px per 60 Hz frame at full stick. */
+        bool chat_confirm = g_ctl.ime_chat_confirm && g_chat_confirm_active;
         float dx = stick_curve(lx, dz) * (12.0f * 60.0f * dt);
         float dy = stick_curve(ly, dz) * (12.0f * 60.0f * dt);
         if (left) dx -= 8.0f * 60.0f * dt;
         if (right) dx += 8.0f * 60.0f * dt;
-        if (up) dy -= 8.0f * 60.0f * dt;
-        if (down) dy += 8.0f * 60.0f * dt;
+        if (up && !chat_confirm) dy -= 8.0f * 60.0f * dt;
+        if (down && !chat_confirm) dy += 8.0f * 60.0f * dt;
         push_mouse_motion(dx, dy);
         set_mouse_button(1, cross);
         set_mouse_button(3, circle);
-        if (options != p_options) { p_options = options; set_key(SDL_SCANCODE_ESCAPE, options); }
+        if (chat_confirm) {
+            /* Opt-in chat confirm context only: R3 = Tab, D-pad Up/Down =
+             * arrows, R2 = Enter (send).  Gated off by default and cleared on
+             * exit, so menu/inventory/IME and default mappings are unchanged. */
+            if (r3 != p_chat_r3) {
+                p_chat_r3 = r3;
+                if (r3) {
+                    g_chat_confirm_ns = now;
+                    set_key(SDL_SCANCODE_TAB, true);
+                    set_key(SDL_SCANCODE_TAB, false);
+                    slog("[sdl] chat confirm: R3 -> Tab\n");
+                }
+            }
+            if (r2 != p_chat_r2) {
+                p_chat_r2 = r2;
+                if (r2) {
+                    g_chat_confirm_ns = now;
+                    set_key(SDL_SCANCODE_RETURN, true);
+                    set_key(SDL_SCANCODE_RETURN, false);
+                    slog("[sdl] chat confirm: R2 -> Enter (send)\n");
+                    chat_confirm_clear();
+                }
+            }
+            if (up != p_up) {
+                g_chat_confirm_ns = now;
+                set_key(SDL_SCANCODE_UP, up);
+            }
+            if (down != p_down) {
+                g_chat_confirm_ns = now;
+                set_key(SDL_SCANCODE_DOWN, down);
+            }
+        }
+        if (options != p_options) {
+            p_options = options;
+            set_key(SDL_SCANCODE_ESCAPE, options);
+            if (options && g_chat_confirm_active) {
+                slog("[sdl] chat confirm: Escape closes chat context\n");
+                chat_confirm_clear();
+            }
+        }
         if (off_btn != p_square) { p_square = off_btn; set_key(SDL_SCANCODE_F, off_btn); }
         if (inv_btn != p_triangle) { p_triangle = inv_btn; set_key(SDL_SCANCODE_E, inv_btn); }
         if (cross != p_menu_cross) {
@@ -1781,7 +1865,11 @@ static void pump_pad(void) {
         if (options != p_options) { p_options = options; set_key(SDL_SCANCODE_ESCAPE, options); }
         if (up != p_up) { p_up = up; set_key(SDL_SCANCODE_F5, up); }
         if (down != p_down) { p_down = down; set_key(SDL_SCANCODE_Q, down); }
-        if (right != p_right) { p_right = right; set_key(SDL_SCANCODE_T, right); }
+        if (right != p_right) {
+            p_right = right;
+            if (right && g_ctl.ime_chat_confirm) g_chat_entry_hint_ns = now;
+            set_key(SDL_SCANCODE_T, right);
+        }
         if (left != p_left) p_left = left; /* D-pad left: no Java emote equivalent */
         if (g_ctl.sprint_toggle) {
             if (l3 != p_l3) {
@@ -1886,6 +1974,8 @@ bool SDL_SetWindowRelativeMouseMode(SDL_Window *window, bool enabled) {
         g_relative_mouse = enabled;
         g_sprint_toggle_on = false;
         if (enabled) {
+            chat_confirm_clear();
+            g_chat_entry_hint_ns = 0;
             g_mouse_x = 960.0f;
             g_mouse_y = 540.0f;
         }
@@ -2145,6 +2235,19 @@ bool SDL_StartTextInput(SDL_Window *window) {
     g_menu_probe_start_ime = false;
     g_text_input_active = true;
     g_ime_needs_neutral = true;
+    if (g_ctl.ime_chat_confirm) {
+        Uint64 now = SDL_GetTicksNS();
+        bool recent = g_chat_entry_hint_ns && now >= g_chat_entry_hint_ns &&
+                      now - g_chat_entry_hint_ns <= CHAT_ENTRY_HINT_NS;
+        bool chat = g_chat_confirm_active || recent;
+        g_chat_entry_hint_ns = 0;
+        if (!g_ime_running && !g_ime_pending)
+            g_ime_chat_confirm = chat;
+        else if (chat)
+            g_ime_chat_confirm = true;
+    } else {
+        g_ime_chat_confirm = false;
+    }
     slog("[sdl] StartTextInput\n");
     if (!g_ime_running && !g_ime_pending) {
         g_ime_pending = true;
@@ -2197,6 +2300,9 @@ bool SDL_StopTextInput(SDL_Window *window) {
     g_menu_probe_active = false;
     g_menu_probe_changed = false;
     g_text_input_active = false;
+    chat_confirm_clear();
+    g_ime_chat_confirm = false;
+    g_chat_entry_hint_ns = 0;
     slog("[sdl] StopTextInput\n");
     g_ime_capture_active = false;
     g_ime_prefill_have = false;
@@ -2301,6 +2407,11 @@ void SDL_Quit(void) {
     g_ime_prefill_have = false;
     g_ime_prefill[0] = '\0';
     g_sprint_toggle_on = false;
+    g_chat_entry_hint_ns = 0;
+    g_ime_chat_confirm = false;
+    g_chat_confirm_active = false;
+    g_chat_confirm_ns = 0;
+    p_chat_r2 = p_chat_r3 = false;
     g_menu_probe_due_ns = 0;
     g_menu_probe_active = false;
     g_menu_probe_changed = false;

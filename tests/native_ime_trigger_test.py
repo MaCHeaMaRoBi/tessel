@@ -144,6 +144,121 @@ def main() -> int:
     assert "w->ibeam" in glfw
     assert "SDL_StartTextInput(w->sdl)" in glfw
 
+    # ---- Opt-in chat/command IME confirm mode (default OFF) ----
+    # Defaults and config parsing: the shim's PadControls default is all-off
+    # and the launcher/backup default + persistence use ime_chat_confirm=0.
+    assert "int ime_chat_confirm;" in sdl_src
+    assert "static PadControls g_ctl = {1, 0, 0, 0, 0, 1, 0};" in sdl_src
+    assert 'strcmp(key, "ime_chat_confirm") == 0' in sdl_src
+    controls_src = (ROOT / "src/controls.cpp").read_text()
+    assert "c->ime_chat_confirm = 0;" in controls_src
+    assert 'strcmp(key, "ime_chat_confirm") == 0' in controls_src
+    assert "ime_chat_confirm=%d" in controls_src
+    backup_src = (ROOT / "src/settings_backup.cpp").read_text()
+    assert "controls.ime_chat_confirm=%d" in backup_src
+    assert 'key == "controls.ime_chat_confirm"' in backup_src
+
+    # IME confirm: TEXT_INPUT is pushed first; synthetic Return only in the
+    # default/else branch. Opt-in chat confirm keeps chat open and sets the
+    # active shortcut context only when both flags are on.
+    ime_pos = sdl.find("static void ime_poll")
+    assert ime_pos >= 0
+    ime_block = extract_block(sdl, sdl.find("{", ime_pos))
+    opt_pos = ime_block.find("if (g_ctl.ime_chat_confirm && g_ime_chat_confirm)")
+    assert opt_pos >= 0
+    else_pos = ime_block.find("} else {", opt_pos)
+    assert else_pos > opt_pos, "missing default Return else branch"
+    opt_branch = ime_block[opt_pos:else_pos]
+    default_branch = ime_block[else_pos:]
+    assert "ev.type = SDL_EVENT_TEXT_INPUT;" in ime_block[:opt_pos]
+    assert "push_event(&ev);" in ime_block[:opt_pos]
+    assert "g_chat_confirm_active = true;" in opt_branch
+    assert "g_chat_confirm_ns = SDL_GetTicksNS();" in opt_branch
+    assert "SDL_SCANCODE_RETURN" not in opt_branch
+    assert "set_key(SDL_SCANCODE_RETURN, true);" in default_branch
+    assert "set_key(SDL_SCANCODE_RETURN, false);" in default_branch
+    assert "set_key(SDL_SCANCODE_RETURN" not in ime_block[:opt_pos]
+
+    # Chat scope: only a recent in-world D-pad right (T/chat) key or an
+    # already-active chat confirm context marks a new IME session as chat.
+    # Menu click probes/Touchpad text-field paths never set the hint.
+    assert "if (right && g_ctl.ime_chat_confirm) g_chat_entry_hint_ns = now;" in inworld_block
+    assert "g_chat_entry_hint_ns" not in probe_block
+    assert "g_chat_entry_hint_ns" not in menu_block[:menu_block.find("if (chat_confirm)")]
+    start_pos = sdl.find("bool SDL_StartTextInput(")
+    assert start_pos >= 0
+    start_block = extract_block(sdl, sdl.find("{", start_pos))
+    assert "if (g_ctl.ime_chat_confirm)" in start_block
+    assert "g_chat_entry_hint_ns" in start_block
+    assert "bool chat = g_chat_confirm_active || recent;" in start_block
+    assert "g_ime_chat_confirm = chat;" in start_block
+    assert "g_ime_chat_confirm = false;" in start_block
+
+    # Extra shortcuts exist only inside the gated active chat-confirm block in
+    # cursor mode; the surrounding default menu/IME/cursor path is unchanged.
+    chat_pos = menu_block.find("if (chat_confirm)")
+    assert chat_pos >= 0
+    chat_block = extract_block(menu_block, menu_block.find("{", chat_pos))
+    assert "set_key(SDL_SCANCODE_TAB, true);" in chat_block
+    assert "set_key(SDL_SCANCODE_TAB, false);" in chat_block
+    assert "set_key(SDL_SCANCODE_UP, up);" in chat_block
+    assert "set_key(SDL_SCANCODE_DOWN, down);" in chat_block
+    assert "set_key(SDL_SCANCODE_RETURN, true);" in chat_block
+    assert "set_key(SDL_SCANCODE_RETURN, false);" in chat_block
+    assert "chat_confirm_clear();" in chat_block
+    menu_rest = menu_block[:chat_pos] + menu_block[chat_pos + len(chat_block):]
+    for token in ("p_chat_", "SDL_SCANCODE_TAB", "SDL_SCANCODE_UP",
+                  "SDL_SCANCODE_DOWN", "SDL_SCANCODE_RETURN"):
+        assert token not in menu_rest, f"opt-in token outside gate: {token}"
+    # Default menu mappings stay intact.
+    assert "set_mouse_button(1, cross)" in menu_block
+    assert "set_mouse_button(3, circle)" in menu_block
+    assert "set_key(SDL_SCANCODE_ESCAPE, options)" in menu_block
+    assert "set_key(SDL_SCANCODE_F, off_btn)" in menu_block
+    assert "set_key(SDL_SCANCODE_E, inv_btn)" in menu_block
+    assert "if (touch && !g_ime_running && !g_ime_pending)" in menu_block
+
+    # Clearing/release helpers cover Enter/Escape/StopTextInput, relative-mouse
+    # restore, timeout and shutdown; all releases are no-ops when inactive.
+    cc_pos = sdl.find("static void chat_confirm_clear(void) {")
+    assert cc_pos >= 0
+    cc_block = extract_block(sdl, sdl.find("{", cc_pos))
+    assert "if (!g_chat_confirm_active && !p_chat_r2 && !p_chat_r3) return;" in cc_block
+    assert "set_key(SDL_SCANCODE_UP, false)" in cc_block
+    assert "set_key(SDL_SCANCODE_DOWN, false)" in cc_block
+    assert "g_chat_confirm_active = false;" in cc_block
+    assert "p_chat_r2 = false;" in cc_block
+    assert "p_chat_r3 = false;" in cc_block
+    stop_pos = sdl.find("bool SDL_StopTextInput(")
+    stop_block = extract_block(sdl, sdl.find("{", stop_pos))
+    assert "chat_confirm_clear();" in stop_block
+    assert "g_ime_chat_confirm = false;" in stop_block
+    assert "g_chat_entry_hint_ns = 0;" in stop_block
+    rel_pos = sdl.find("bool SDL_SetWindowRelativeMouseMode(")
+    rel_block = extract_block(sdl, sdl.find("{", rel_pos))
+    assert "chat_confirm_clear();" in rel_block
+    assert "g_chat_entry_hint_ns = 0;" in rel_block
+    assert "if (options && g_chat_confirm_active)" in menu_block
+    timeout_pos = sdl.find("CHAT_CONFIRM_TIMEOUT_NS")
+    assert timeout_pos >= 0
+    pump_pos2 = sdl.find("static void pump_pad")
+    pump_block = extract_block(sdl, sdl.find("{", pump_pos2))
+    assert "now - g_chat_confirm_ns > CHAT_CONFIRM_TIMEOUT_NS" in pump_block
+    assert "chat confirm: context timeout; clearing shortcuts" in sdl_src
+    quit_pos = sdl.find("void SDL_Quit(")
+    quit_block = extract_block(sdl, sdl.find("{", quit_pos))
+    assert "g_chat_entry_hint_ns = 0;" in quit_block
+    assert "g_ime_chat_confirm = false;" in quit_block
+    assert "g_chat_confirm_active = false;" in quit_block
+    assert "p_chat_r2 = p_chat_r3 = false;" in quit_block
+
+    # Default-off preservation: every new shortcut/Return-suppression path is
+    # gated on g_ctl.ime_chat_confirm (default 0) and/or the active flag, which
+    # starts false and is only set in the gated IME chat-confirm branch.
+    assert sdl_src.count("g_chat_confirm_active = true;") == 1
+    assert "if (g_ctl.ime_chat_confirm && g_chat_confirm_active" in pump_block
+    assert "bool chat_confirm = g_ctl.ime_chat_confirm && g_chat_confirm_active;" in menu_block
+
     print("native_ime_trigger_test OK")
     return 0
 
