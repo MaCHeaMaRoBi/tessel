@@ -89,6 +89,12 @@ static const char *GLFW_341[][2] = {
     {"liblwjgl_tinyfd33.so", "liblwjgl_tinyfd.so"},
     {"libfreetype.so", "libfreetype.so"},
 };
+static const char *GLFW_341_VULKAN[][2] = {
+    {"libvulkan.so.1", "libvulkan.so.1"},
+    {"liblwjgl_vma.so", "liblwjgl_vma.so"},
+    {"libshaderc.so", "libshaderc.so"},
+    {"libspirv-cross.so", "libspirv-cross.so"},
+};
 
 static void mkdir_p(const char *p) {
     char b[320]; snprintf(b, sizeof(b), "%s", p);
@@ -307,6 +313,8 @@ int main(void) {
                    sizeof(SHARED3)/sizeof(SHARED3[0]));
     assert_mapping(fdst, "-lwjgl/3.4.1", GLFW_341,
                    sizeof(GLFW_341)/sizeof(GLFW_341[0]));
+    assert_mapping(fdst, "-lwjgl/3.4.1", GLFW_341_VULKAN,
+                   sizeof(GLFW_341_VULKAN)/sizeof(GLFW_341_VULKAN[0]));
     assert_mapping(fdst, "-lwjgl/3.4.1", SHARED3,
                    sizeof(SHARED3)/sizeof(SHARED3[0]));
     const McNativePlan supported_plans[] = {
@@ -333,6 +341,13 @@ int main(void) {
     write_file(p, "liblwjgl341.sX");
     assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
     assert(file_is(p, "liblwjgl341.so"));
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
+    // Shared Vulkan/VMA/shaderc/spirv-cross mappings in the 3.4.1 set are also
+    // content-verified and repaired on the same version.
+    snprintf(p, sizeof(p), "%s-lwjgl/3.4.1/libspirv-cross.so", fdst);
+    write_file(p, "libspirv-cross.sX");
+    assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 1);
+    assert(file_is(p, "libspirv-cross.so"));
     assert(natives_sync_bundle(fsrc, fdst, "1.00", err, sizeof(err)) == 0);
     // A stale shared PRX with the same size but different content (e.g. a
     // rebuilt high-priority libopenal.so in a same-version package) is

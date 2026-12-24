@@ -303,6 +303,7 @@ test:
 	python3 tests/runtime_bundle_tool_test.py
 	python3 tests/exit_hook_class_test.py
 	python3 tests/native_ime_trigger_test.py
+	python3 tests/native_glfw341_test.py
 	python3 tests/musl_libc_abi.py
 	python3 tests/version_check_test.py
 	python3 tools/check_version.py

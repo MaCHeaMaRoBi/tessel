@@ -79,7 +79,7 @@ enum McNativePlan {
     MC_NATIVE_GLFW_331,             // exact LWJGL 3.3.1 + lwjgl-glfw -> natives-lwjgl/3.3.1
     MC_NATIVE_GLFW_332,             // exact LWJGL 3.3.2 + lwjgl-glfw -> natives-lwjgl/3.3.2
     MC_NATIVE_GLFW_333,             // exact LWJGL 3.3.3 + lwjgl-glfw -> natives-lwjgl/3.3.3
-    MC_NATIVE_GLFW_341,             // exact LWJGL 3.4.1 + lwjgl-glfw without Vulkan -> natives-lwjgl/3.4.1
+    MC_NATIVE_GLFW_341,             // exact LWJGL 3.4.1 + lwjgl-glfw (26.1 OpenGL / 26.2 Vulkan) -> natives-lwjgl/3.4.1
     MC_NATIVE_UNSUPPORTED_LWJGL2,   // no LWJGL 3 entry (org.lwjgl.lwjgl:lwjgl:2.x)
     MC_NATIVE_UNSUPPORTED_GLFW,     // other GLFW-based LWJGL 3 families
     MC_NATIVE_UNSUPPORTED_UNKNOWN

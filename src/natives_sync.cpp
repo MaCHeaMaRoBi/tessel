@@ -101,6 +101,9 @@ static const NativeFileMap GLFW_333_FILES[] = {
     {"libjnidispatch.so", "libjnidispatch.so", false},
 };
 
+// The GLFW 3.4.1 / 26.1 and 26.2 native set intentionally shares the
+// already-confirmed Vulkan/VMA/shaderc/spirv-cross PRXs; 26.1 uses OpenGL
+// while 26.2 uses the Vulkan backend over the same set directory.
 static const NativeFileMap GLFW_341_FILES[] = {
     {"liblwjgl341.so", "liblwjgl.so", true},
     {"liblwjgl_opengl341.so", "liblwjgl_opengl.so", true},
@@ -111,6 +114,10 @@ static const NativeFileMap GLFW_341_FILES[] = {
     {"libGL.so.1", "libGL.so.1", false},
     {"libopenal.so", "libopenal.so", false},
     {"libjnidispatch.so", "libjnidispatch.so", false},
+    {"libvulkan.so.1", "libvulkan.so.1", false},
+    {"liblwjgl_vma.so", "liblwjgl_vma.so", false},
+    {"libshaderc.so", "libshaderc.so", false},
+    {"libspirv-cross.so", "libspirv-cross.so", false},
 };
 
 struct NativeSet {

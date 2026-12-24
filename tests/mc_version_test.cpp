@@ -367,7 +367,7 @@ int main(void) {
             "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.3.3\"},"
             "{\"name\":\"org.lwjgl:lwjgl-glfw:3.3.3\"}]}", &ci));
         assert(ci.plan == MC_NATIVE_GLFW_333);
-        // Extract LWJGL 3.4.1 + GLFW without lwjgl-vulkan: Stage A GLFW 3.4.1.
+        // Extract LWJGL 3.4.1 + GLFW: GLFW 3.4.1 set (26.1 without Vulkan).
         assert(version_native_classify(
             "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
             "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"}]}", &ci));
@@ -376,9 +376,30 @@ int main(void) {
         assert(strcmp(mc_native_plan_name(ci.plan), "glfw-3.4.1") == 0);
         assert(strcmp(mc_native_plan_label(ci.plan), "GLFW 3.4.1") == 0);
         assert(mc_native_plan_supported(ci.plan));
-        // lwjgl-vulkan present (rules-allowed) stays unsupported in Stage A.
+        // lwjgl-vulkan is accepted for the 26.2 family (Stage B) and stays
+        // unsupported for 26.3 snapshots or unidentified metadata.
         assert(version_native_classify(
             "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-vulkan:3.4.1\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_UNSUPPORTED_GLFW);
+        assert(!mc_native_plan_supported(ci.plan));
+        assert(version_native_classify(
+            "{\"id\":\"26.2\",\"libraries\":["
+            "{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-vulkan:3.4.1\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_GLFW_341);
+        assert(mc_native_plan_supported(ci.plan));
+        assert(version_native_classify(
+            "{\"id\":\"26.2-snapshot-1\",\"libraries\":["
+            "{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-vulkan:3.4.1\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_GLFW_341);
+        assert(version_native_classify(
+            "{\"id\":\"26.3-snapshot-1\",\"libraries\":["
+            "{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
             "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"},"
             "{\"name\":\"org.lwjgl:lwjgl-vulkan:3.4.1\"}]}", &ci));
         assert(ci.plan == MC_NATIVE_UNSUPPORTED_GLFW);
@@ -528,6 +549,10 @@ int main(void) {
             {"26.1.1", "release", MC_NATIVE_GLFW_341},
             {"26.1.2", "release", MC_NATIVE_GLFW_341},
             {"26w14a", "snapshot", MC_NATIVE_GLFW_341},
+            {"26.2-snapshot-1", "snapshot", MC_NATIVE_GLFW_341},
+            {"26.2-pre-1", "snapshot", MC_NATIVE_GLFW_341},
+            {"26.2", "release", MC_NATIVE_GLFW_341},
+            {"26.2.1", "release", MC_NATIVE_GLFW_341},
             {"26.3-snapshot-4", "snapshot", MC_NATIVE_MODERN_SDL},
             {"26.3-snapshot-10", "snapshot", MC_NATIVE_MODERN_SDL},
             {"26.3-pre-1", "snapshot", MC_NATIVE_MODERN_SDL},
@@ -551,13 +576,11 @@ int main(void) {
             {"1.13-pre2", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
             {"1.13-pre3", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
             {"25w43a", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
-            {"26.2", "release", MC_NATIVE_UNSUPPORTED_GLFW},
-            {"26.2-snapshot-1", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
-            {"26.2-pre-1", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
             {"26.3-snapshot-1", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
             {"26.3-snapshot-3", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
             // Unknown/ambiguous/future IDs are never claimed as mapped.
             {"26.5", "release", MC_NATIVE_UNSUPPORTED_UNKNOWN},
+            {"26.2.9", "release", MC_NATIVE_UNSUPPORTED_UNKNOWN},
             {"1.22", "release", MC_NATIVE_UNSUPPORTED_UNKNOWN},
             {"18w23a", "snapshot", MC_NATIVE_UNSUPPORTED_UNKNOWN},
             {"19w20a", "snapshot", MC_NATIVE_UNSUPPORTED_UNKNOWN},
@@ -587,7 +610,8 @@ int main(void) {
         assert(mc_version_status_from_plan("1.20.1", MC_NATIVE_GLFW_331) ==
                MC_VERSION_STATUS_CONFIRMED);
 
-        // 26.1 is mapped to the new GLFW 3.4.1 set but is not confirmed yet.
+        // 26.1 and 26.2 are mapped to the new GLFW 3.4.1 set but are not
+        // confirmed yet.
         char wmsg[192] = "stale";
         assert(!mc_version_is_confirmed("26.1"));
         assert(mc_version_status_for_id("26.1", "release") ==
@@ -595,6 +619,15 @@ int main(void) {
         assert(mc_version_experimental_warning("26.1", wmsg, sizeof(wmsg)));
         assert(strncmp(wmsg, "Experimental:", 13) == 0);
         assert(strstr(wmsg, "26.1") != NULL);
+        strcpy(wmsg, "stale");
+        assert(!mc_version_is_confirmed("26.2"));
+        assert(mc_version_status_for_id("26.2", "release") ==
+               MC_VERSION_STATUS_EXPERIMENTAL);
+        assert(mc_version_experimental_warning("26.2", wmsg, sizeof(wmsg)));
+        assert(strncmp(wmsg, "Experimental:", 13) == 0);
+        assert(strstr(wmsg, "26.2") != NULL);
+        assert(mc_version_status_for_id("26.3-snapshot-1", "snapshot") ==
+               MC_VERSION_STATUS_NOT_SUPPORTED);
 
         strcpy(wmsg, "stale");
         assert(mc_version_experimental_warning("1.21.4", wmsg,

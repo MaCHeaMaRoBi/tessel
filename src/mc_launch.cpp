@@ -422,19 +422,24 @@ static const char *const PERF_OPTIONS[][2] = {
     {"maxAnisotropyBit", "1"},
 };
 
+static bool version_id_is_262(const char *version_id) {
+    if (!version_id || strncmp(version_id, "26.2", 4) != 0) return false;
+    char c = version_id[4];
+    return c == '\0' || c == '-' || c == '.';
+}
+
 static bool plan_prefers_opengl(McNativePlan plan, const char *version_id) {
-    // Stage A: MC_NATIVE_GLFW_341 (26.1-era GLFW 3.4.1) prefers OpenGL and
-    // ignores version_id. Stage B can switch on version_id here to select
-    // Vulkan for 26.2 while keeping 26.1 on OpenGL with the same plan.
-    (void)version_id;
     switch (plan) {
         case MC_NATIVE_GLFW_316:
         case MC_NATIVE_GLFW_321:
         case MC_NATIVE_GLFW_331:
         case MC_NATIVE_GLFW_332:
         case MC_NATIVE_GLFW_333:
-        case MC_NATIVE_GLFW_341:
             return true;
+        case MC_NATIVE_GLFW_341:
+            // 26.2 is the Vulkan GLFWVulkan client; 26.1 (and the default
+            // when no version id is supplied) stays on the OpenGL path.
+            return !version_id_is_262(version_id);
         default:
             return false;
     }

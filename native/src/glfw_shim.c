@@ -653,7 +653,14 @@ void glfwInitHint(int hint, int value) { (void)hint; (void)value; }
  * behind a compile-time guard so the legacy 1.16.5 libglfw322.so build and
  * behavior remain unchanged. */
 void glfwInitAllocator(const GLFWallocator *allocator) { (void)allocator; }
+#ifdef TESSEL_GLFW_341
+/* Stage B: remember an application-supplied Vulkan loader; when NULL the
+ * GLFWVulkan wrappers use the existing SDL3 Vulkan bridge. */
+static void *g_vk_loader_override;
+void glfwInitVulkanLoader(void *loader) { g_vk_loader_override = loader; }
+#else
 void glfwInitVulkanLoader(void *loader) { (void)loader; }
+#endif
 void *glfwGetCocoaWindow(GLFWwindow *window) { (void)window; return NULL; }
 #endif
 
@@ -1584,6 +1591,98 @@ int glfwGetOSMesaDepthBuffer(GLFWwindow *window, int *width, int *height, int *b
 }
 void *glfwGetOSMesaContext(GLFWwindow *window) { (void)window; return NULL; }
 
+#ifdef TESSEL_GLFW_341
+/* ---- GLFWVulkan (Stage B, GLFW 3.4.1) ----
+ * LWJGL 3.4.1's GLFWVulkan calls these six entry points for Minecraft 26.2.
+ * They reuse the existing SDL3 Vulkan bridge (already loaded libvulkan.so.1 on
+ * RADV/Orbis and the headless WSI extension that Orbis scan-out hangs off).
+ * The confirmed SDL3/26.4.1 path is untouched. */
+static bool g_vk_bridge_ready;
+static void *g_vk_bridge_gipa;
+
+static void *glfw_vk_bridge_gipa(void) {
+    if (g_vk_bridge_ready) return g_vk_bridge_gipa;
+    if (!load_sdl()) return NULL;
+    if (!sdl.SDL_Vulkan_LoadLibrary ||
+        !sdl.SDL_Vulkan_GetVkGetInstanceProcAddr) {
+        set_error(GLFW_API_UNAVAILABLE, "Vulkan bridge unavailable");
+        return NULL;
+    }
+    if (!sdl.SDL_Vulkan_LoadLibrary(NULL)) {
+        set_error(GLFW_API_UNAVAILABLE, "Vulkan loader unavailable");
+        flog("[glfw] SDL_Vulkan_LoadLibrary failed: %s\n",
+             sdl.SDL_GetError ? sdl.SDL_GetError() : "");
+        return NULL;
+    }
+    void *gipa = (void *)(uintptr_t)sdl.SDL_Vulkan_GetVkGetInstanceProcAddr();
+    if (!gipa) {
+        set_error(GLFW_API_UNAVAILABLE, "vkGetInstanceProcAddr unavailable");
+        return NULL;
+    }
+    g_vk_bridge_gipa = gipa;
+    g_vk_bridge_ready = true;
+    flog("[glfw] Vulkan bridge ready gipa=%p\n", gipa);
+    return gipa;
+}
+
+int glfwVulkanSupported(void) {
+    if (g_vk_loader_override) return GLFW_TRUE;
+    return glfw_vk_bridge_gipa() ? GLFW_TRUE : GLFW_FALSE;
+}
+
+const char **glfwGetRequiredInstanceExtensions(uint32_t *count) {
+    if (count) *count = 0;
+    if (!glfw_vk_bridge_gipa() || !sdl.SDL_Vulkan_GetInstanceExtensions)
+        return NULL;
+    Uint32 n = 0;
+    char const *const *exts = sdl.SDL_Vulkan_GetInstanceExtensions(&n);
+    if (!exts || n == 0) return NULL;
+    if (count) *count = (uint32_t)n;
+    flog("[glfw] RequiredInstanceExtensions n=%u\n", (unsigned)n);
+    return (const char **)exts;
+}
+
+GLFWvkproc glfwGetInstanceProcAddress(VkInstance instance, const char *procname) {
+    if (!procname) return NULL;
+    void *gipa_ptr = g_vk_loader_override
+                         ? g_vk_loader_override
+                         : glfw_vk_bridge_gipa();
+    if (!gipa_ptr) return NULL;
+    typedef GLFWvkproc (*GipaFn)(void *, const char *);
+    GipaFn gipa;
+    memcpy(&gipa, &gipa_ptr, sizeof(gipa));
+    return gipa((void *)instance, procname);
+}
+
+int glfwGetPhysicalDevicePresentationSupport(VkInstance instance,
+                                             VkPhysicalDevice device,
+                                             uint32_t queuefamily) {
+    if (!load_sdl() || !sdl.SDL_Vulkan_GetPresentationSupport)
+        return GLFW_FALSE;
+    return sdl.SDL_Vulkan_GetPresentationSupport(instance, device, queuefamily)
+               ? GLFW_TRUE
+               : GLFW_FALSE;
+}
+
+VkResult glfwCreateWindowSurface(VkInstance instance, GLFWwindow *window,
+                                  const VkAllocationCallbacks *allocator,
+                                  VkSurfaceKHR *surface) {
+    GWindow *w = as_gw(window);
+    if (!w || !w->sdl || !surface) return VK_ERROR_INITIALIZATION_FAILED;
+    if (!load_sdl() || !sdl.SDL_Vulkan_CreateSurface)
+        return VK_ERROR_INITIALIZATION_FAILED;
+    bool ok = sdl.SDL_Vulkan_CreateSurface(w->sdl, instance, allocator, surface);
+    if (!ok) {
+        set_error(GLFW_PLATFORM_ERROR, "Vulkan surface creation failed");
+        flog("[glfw] SDL_Vulkan_CreateSurface failed: %s\n",
+             sdl.SDL_GetError ? sdl.SDL_GetError() : "");
+        return VK_ERROR_INITIALIZATION_FAILED;
+    }
+    flog("[glfw] Vulkan surface created surface=%p\n",
+         (void *)(uintptr_t)(*surface));
+    return 0;
+}
+#else
 /* ---- Vulkan (not used by legacy OpenGL Minecraft; implemented minimally) ---- */
 int glfwVulkanSupported(void) { return GLFW_FALSE; }
 const char **glfwGetRequiredInstanceExtensions(uint32_t *count) {
@@ -1603,3 +1702,4 @@ VkResult glfwCreateWindowSurface(VkInstance instance, GLFWwindow *window,
     (void)instance; (void)window; (void)allocator; (void)surface;
     return VK_ERROR_INITIALIZATION_FAILED;
 }
+#endif
