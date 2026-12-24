@@ -263,6 +263,8 @@ int main(void) {
         assert(o.find("Xlog:os=info") == std::string::npos);
     assert(has_opt(spec.jvm_opts,
                    "-Xlog:gc*:file=/data/tessel/gc.log::filecount=2,filesize=4m"));
+    assert(has_opt(spec.jvm_opts,
+                   "--sun-misc-unsafe-memory-access=allow"));
     assert(has_opt(spec.jvm_opts, "--enable-native-access=ALL-UNNAMED"));
     assert(has_opt(spec.jvm_opts, "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"));
     assert(has_opt(spec.jvm_opts, "-Dminecraft.launcher.brand=tessel"));
@@ -339,6 +341,7 @@ int main(void) {
         assert(!mc_launch_parse_jvm_args("-Djna.library.path=/x", &toks, perr, sizeof(perr)));
         assert(!mc_launch_parse_jvm_args("-Dorg.lwjgl.librarypath=/x", &toks, perr, sizeof(perr)));
         assert(!mc_launch_parse_jvm_args("--enable-native-access=ALL-UNNAMED", &toks, perr, sizeof(perr)));
+        assert(!mc_launch_parse_jvm_args("--sun-misc-unsafe-memory-access=allow", &toks, perr, sizeof(perr)));
         // At most 8 extra JVM option tokens are accepted.
         assert(!mc_launch_parse_jvm_args(
             "-Da=1 -Db=2 -Dc=3 -Dd=4 -De=5 -Df=6 -Dg=7 -Dh=8 -Di=9",

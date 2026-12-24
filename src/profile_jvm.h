@@ -28,6 +28,7 @@ inline bool tessel_jvm_arg_reserved(const char *tok) {
         {"-p", true}, {"--module-path", true}, {"-m", true},
         {"--module", true}, {"--patch-module", false},
         {"--enable-native-access", false}, {"--add-exports", false},
+        {"--sun-misc-unsafe-memory-access", false},
     };
     for (size_t i = 0; i < sizeof(blocked) / sizeof(blocked[0]); i++) {
         size_t n = strlen(blocked[i].p);

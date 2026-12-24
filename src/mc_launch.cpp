@@ -362,6 +362,7 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
     // Keep GC diagnostics small; the verbose os/mapping log periodically dumps
     // 1000+ mappings synchronously and causes a frame hitch on PS4.
     o.push_back("-Xlog:gc*:file=/data/tessel/gc.log::filecount=2,filesize=4m");
+    o.push_back("--sun-misc-unsafe-memory-access=allow");
     o.push_back("--enable-native-access=ALL-UNNAMED");
     o.push_back("--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED");
     o.push_back("-Dminecraft.launcher.brand=tessel");
