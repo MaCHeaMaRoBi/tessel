@@ -36,6 +36,45 @@ bool http_url_fabric_allowed(const char *url);
 bool http_download_host_allowed(const char *host);
 bool http_url_download_allowed(const char *url);
 
+// Separate Modrinth public API/CDN allowlist. Deliberately independent of the
+// installer/download allowlist: Modrinth browsing/install may only use exact
+// api.modrinth.com (API JSON, /v2/) and cdn.modrinth.com (verified files,
+// /data/) over HTTPS port 443. No Mojang/Fabric/update policy is widened.
+#define TESSEL_MODRINTH_API_HOST "api.modrinth.com"
+#define TESSEL_MODRINTH_CDN_HOST "cdn.modrinth.com"
+bool http_modrinth_api_host_allowed(const char *host);
+bool http_modrinth_cdn_host_allowed(const char *host);
+bool http_url_modrinth_api_allowed(const char *url);
+bool http_url_modrinth_download_allowed(const char *url);
+
+#ifndef TESSEL_VERSION
+#define TESSEL_VERSION "1.14"
+#endif
+
+// Builds the descriptive User-Agent sent by HTTP requests:
+// "MaCHeaMaRoBi/tessel/<version> (Tessel PS4 launcher)".
+bool http_user_agent_build(const char *version, char *out, size_t out_sz);
+
+// Parsed Modrinth rate-limit response headers.
+struct HttpRateLimit {
+    bool has_limit;
+    bool has_remaining;
+    bool has_reset;
+    unsigned long long limit;
+    unsigned long long remaining;
+    unsigned long long reset_seconds;
+};
+
+void http_rate_limit_reset(HttpRateLimit *rl);
+// Applies one response header (case-insensitive name, decimal value) to `rl`.
+// Malformed/unknown headers are ignored; parsed values are bounded.
+void http_rate_limit_header(HttpRateLimit *rl, const char *name,
+                            const char *value);
+// Parses Retry-After as non-negative integer seconds (HTTP-date forms are
+// rejected so callers fall back to X-Ratelimit-Reset).
+bool http_retry_after_parse(const char *value,
+                            unsigned long long *out_seconds);
+
 // Update-checker allowlist. Deliberately separate from the download allowlist
 // so GitHub API access never widens what the installer/downloader may fetch.
 // Exact case-insensitive host api.github.com on HTTPS port 443, and the exact

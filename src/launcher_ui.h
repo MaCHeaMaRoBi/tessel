@@ -31,6 +31,7 @@
 #include "world_manager.h"
 #include "whats_new.h"
 #include "update_checker.h"
+#include "modrinth.h"
 
 #ifndef TESSEL_VERSION
 #define TESSEL_VERSION "1.16"
@@ -45,7 +46,8 @@ enum Page {
     P_PROFILE_DELETE, P_PROFILE_FABRIC_API, P_SCREENSHOTS, P_SCREENSHOT_VIEW,
     P_SETTINGS, P_CONTROLS, P_SETTINGS_BACKUP, P_SETTINGS_IMPORT_CONFIRM,
     P_RESOURCE_PACKS, P_CRASH_REPORT, P_WORLDS, P_WORLD_DETAIL,
-    P_WORLD_BACKUPS, P_WORLD_RESTORE, P_WORLD_DELETE, P_WHATS_NEW, P_COUNT
+    P_WORLD_BACKUPS, P_WORLD_RESTORE, P_WORLD_DELETE, P_MODRINTH, P_WHATS_NEW,
+    P_COUNT
 };
 
 enum Action {
@@ -60,7 +62,7 @@ enum Action {
     A_OPEN_CRASH_REPORT, A_PROFILE_WORLDS, A_WORLD_BACKUP,
     A_WORLD_RESTORE_LIST, A_WORLD_RESTORE_CONFIRM, A_WORLD_DELETE,
     A_WORLD_DELETE_CONFIRM, A_OPEN_WHATS_NEW, A_PROFILE_COLOR_CYCLE,
-    A_UPDATE_CHECK, A_UPDATE_QUIET_CYCLE
+    A_UPDATE_CHECK, A_UPDATE_QUIET_CYCLE, A_OPEN_MODRINTH
 };
 
 static const char BUG_REPORT_URL[] = CRASH_ISSUE_URL;
@@ -97,6 +99,7 @@ static const Item PROFILE_DETAIL_ITEMS[] = {
     {"Install Fabric API", A_PROFILE_INSTALL_FABRIC_API},
     {"Resource packs", A_PROFILE_RESOURCE_PACKS},
     {"Profile color", A_PROFILE_COLOR_CYCLE},
+    {"Browse Modrinth", A_OPEN_MODRINTH},
     {"Back", A_BACK},
 };
 static const Item PROFILE_DELETE_ITEMS[] = {
@@ -164,6 +167,9 @@ static const Item CONTROL_ITEMS[] = {
     {"Stick deadzone", A_CONTROL_CYCLE},
     {"Back", A_BACK},
 };
+static const Item MODRINTH_ITEMS[] = {
+    {"Browse Modrinth", A_OPEN_MODRINTH},
+};
 static const Item WHATS_NEW_ITEMS[] = {
     {"Back", A_BACK},
 };
@@ -174,14 +180,15 @@ static const Item *PAGE_ITEMS[P_COUNT] = {
     SCREENSHOT_ITEMS, SCREENSHOT_ITEMS, SETTING_ITEMS, CONTROL_ITEMS,
     SETTINGS_BACKUP_ITEMS, SETTINGS_IMPORT_CONFIRM_ITEMS, RESOURCE_PACK_ITEMS,
     CRASH_ITEMS, WORLD_LIST_ITEMS, WORLD_DETAIL_ITEMS, WORLD_LIST_ITEMS,
-    WORLD_RESTORE_ITEMS, WORLD_DELETE_ITEMS, WHATS_NEW_ITEMS
+    WORLD_RESTORE_ITEMS, WORLD_DELETE_ITEMS, MODRINTH_ITEMS, WHATS_NEW_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 11, 2, 2, 1, 1, 11, 7, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 12, 2, 2, 1, 1, 11, 7, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
     "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls",
     "Back up settings", "Import settings", "Resource packs", "Crash report",
-    "Worlds", "World", "Backups", "Restore world", "Delete world", "What's new"
+    "Worlds", "World", "Backups", "Restore world", "Delete world",
+    "Browse Modrinth", "What's new"
 };
 
 struct UiModel {
@@ -232,6 +239,11 @@ struct UiModel {
     bool update_check_busy;
     bool update_check_manual;
     bool update_quiet_check;
+    // Modrinth browser state (owned by main.cpp / modrinth.cpp).
+    const ModrinthSnapshot *modrinth;
+    ModrinthProjectType modrinth_filter;
+    int modrinth_mode; // 0 results, 1 versions, 2 installed
+    bool modrinth_busy;
 };
 
 // ---------------------------------------------------------------------------
@@ -912,6 +924,7 @@ private:
         case A_PROFILE_COLOR_CYCLE: return IC_USER;
         case A_UPDATE_CHECK: return IC_SIGNAL;
         case A_UPDATE_QUIET_CYCLE: return IC_SLIDERS;
+        case A_OPEN_MODRINTH: return IC_LAYERS;
         default: return IC_PLAY;
         }
     }
@@ -1537,6 +1550,225 @@ private:
         text_fit(info, LEFT_X + 4, 906, 18, dim(), LIST_W);
     }
 
+    void draw_modrinth_left(const UiModel &m) {
+        const ModrinthSnapshot *sn = m.modrinth;
+        ModrinthProjectType filter = m.modrinth_filter;
+        int mode = m.modrinth_mode;
+        if (mode < 0 || mode > 2) mode = 0;
+        int rc = (sn && sn->filter == filter) ? sn->result_count : 0;
+        int vc = (mode == 1 && sn) ? sn->version_count : 0;
+        int ic = (mode == 2 && sn) ? sn->installed_count : 0;
+        int installed_total = sn ? sn->installed_count : 0;
+        char labels[84][170];
+        IconId icons[84];
+        int count = 0;
+        char tmp[170];
+
+        snprintf(tmp, sizeof(tmp), "Filter: %s",
+                 modrinth_type_label(filter));
+        snprintf(labels[count], sizeof(labels[count]), "%s", tmp);
+        icons[count++] = IC_LAYERS;
+        snprintf(labels[count], sizeof(labels[count]), "%s",
+                 "Search (PS4 keyboard)");
+        icons[count++] = IC_SIGNAL;
+
+        if (mode == 2) {
+            snprintf(labels[count], sizeof(labels[count]), "%s",
+                     "<- Back to results");
+            icons[count++] = IC_BACK;
+            for (int i = 0; i < ic && count < 82; i++) {
+                snprintf(labels[count], sizeof(labels[count]), "%s  %s",
+                         sn->installed[i].title[0]
+                             ? sn->installed[i].title
+                             : sn->installed[i].filename,
+                         sn->installed[i].version_number);
+                icons[count++] = IC_LAYERS;
+            }
+        } else if (mode == 1) {
+            snprintf(labels[count], sizeof(labels[count]), "%s",
+                     "<- Back to results");
+            icons[count++] = IC_BACK;
+            snprintf(labels[count], sizeof(labels[count]),
+                     "Installed files (%d)", installed_total);
+            icons[count++] = IC_LAYERS;
+            for (int i = 0; i < vc && count < 82; i++) {
+                snprintf(labels[count], sizeof(labels[count]), "%s  (%s)",
+                         sn->versions[i].version_number[0]
+                             ? sn->versions[i].version_number
+                             : sn->versions[i].version_id,
+                         sn->versions[i].version_type);
+                icons[count++] = IC_PLAY;
+            }
+        } else {
+            snprintf(labels[count], sizeof(labels[count]),
+                     "Installed files (%d)", installed_total);
+            icons[count++] = IC_LAYERS;
+            for (int i = 0; i < rc && count < 82; i++) {
+                snprintf(labels[count], sizeof(labels[count]), "%s",
+                         sn->results[i].title[0] ? sn->results[i].title
+                                                 : sn->results[i].slug);
+                icons[count++] = IC_LAYERS;
+            }
+        }
+        if (count < 84) {
+            snprintf(labels[count], sizeof(labels[count]), "%s", "Back");
+            icons[count++] = IC_BACK;
+        }
+
+        int visible = visible_version_rows();
+        int first = 0;
+        if (count > visible) {
+            first = m.sel - visible / 2;
+            if (first < 0) first = 0;
+            if (first > count - visible) first = count - visible;
+        }
+        int y0 = 292, rh = 76, gap = 10;
+        for (int r = 0; r < visible && first + r < count; r++) {
+            int i = first + r;
+            draw_menu_row(LEFT_X, y0 + r * (rh + gap), LEFT_W, rh,
+                          labels[i], icons[i], i == m.sel);
+        }
+        if (count > visible) {
+            int track_x = LEFT_X + LEFT_W + 12;
+            int track_y = y0;
+            int track_h = visible * rh + (visible - 1) * gap;
+            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            int thumb_h = track_h * visible / count;
+            if (thumb_h < 52) thumb_h = 52;
+            int range = count - visible;
+            int thumb_y = track_y + (range > 0 ? (track_h - thumb_h) * first / range : 0);
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+        }
+        char info[180];
+        snprintf(info, sizeof(info), "%d result%s - %d version%s - %d installed",
+                 rc, rc == 1 ? "" : "s", vc, vc == 1 ? "" : "s",
+                 installed_total);
+        text_fit(info, LEFT_X + 4, 906, 18, dim(), LIST_W);
+    }
+
+    static const char *modrinth_phase_label(ModrinthPhase p) {
+        switch (p) {
+        case MODRINTH_PHASE_IDLE: return "Idle";
+        case MODRINTH_PHASE_REFRESHING: return "Loading installed files";
+        case MODRINTH_PHASE_REFRESHED: return "Installed files ready";
+        case MODRINTH_PHASE_SEARCHING: return "Searching";
+        case MODRINTH_PHASE_RESULTS: return "Search results";
+        case MODRINTH_PHASE_LOADING_VERSIONS: return "Loading versions";
+        case MODRINTH_PHASE_VERSIONS_READY: return "Versions ready";
+        case MODRINTH_PHASE_RESOLVING: return "Resolving dependencies";
+        case MODRINTH_PHASE_DOWNLOADING: return "Downloading";
+        case MODRINTH_PHASE_VERIFYING: return "Verifying hashes";
+        case MODRINTH_PHASE_COMMITTING: return "Installing";
+        case MODRINTH_PHASE_INSTALLED: return "Installed";
+        case MODRINTH_PHASE_REMOVING: return "Removing";
+        case MODRINTH_PHASE_REMOVED: return "Removed";
+        case MODRINTH_PHASE_ERROR: return "Error";
+        case MODRINTH_PHASE_CANCELLED: return "Cancelled";
+        default: return "Unknown";
+        }
+    }
+
+    void draw_modrinth(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const ModrinthSnapshot *sn = m.modrinth;
+        text("Browse Modrinth", ix, PANEL_Y + 96, 42, text());
+        char line[256], line2[256];
+        const char *pname = (sn && sn->profile_name[0]) ? sn->profile_name : "-";
+        const char *mcv = (sn && sn->mc_version[0]) ? sn->mc_version : "-";
+        snprintf(line, sizeof(line), "Profile %s - Minecraft %s - %s",
+                 pname, mcv,
+                 sn && sn->is_fabric ? "Fabric" : "Vanilla");
+        text_fit(line, ix, PANEL_Y + 156, 22, dim(), 1000);
+        snprintf(line2, sizeof(line2), "Filter: %s    Search: %.120s",
+                 modrinth_type_label(m.modrinth_filter),
+                 (sn && sn->query[0]) ? sn->query : "(empty)");
+        text_fit(line2, ix, PANEL_Y + 190, 22, text_soft(), 1000);
+        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+
+        const char *msg = (sn && sn->message[0]) ? sn->message
+                                                 : "Ready to browse Modrinth.";
+        Color sc = result_color(msg);
+        panel(ix, PANEL_Y + 246, 1000, 196, 18, c(12, 24, 44),
+              c(38, 62, 104), 1);
+        fill_circle(ix + 32, PANEL_Y + 286, 6, m.modrinth_busy ? blue_hi() : sc);
+        text("Status", ix + 56, PANEL_Y + 278, 18, dim());
+        char ph[160];
+        snprintf(ph, sizeof(ph), "%s%s",
+                 sn ? modrinth_phase_label(sn->phase) : "Idle",
+                 m.modrinth_busy ? "..." : "");
+        text_fit(ph, ix + 56, PANEL_Y + 316, 26, m.modrinth_busy ? blue_hi() : sc,
+                 900);
+        text_fit(msg, ix + 56, PANEL_Y + 352, 21, text_soft(), 900);
+        if (m.modrinth_busy && sn && sn->files_total > 0) {
+            char prog[160];
+            snprintf(prog, sizeof(prog), "%d/%d files", sn->files_done,
+                     sn->files_total);
+            progress_bar(ix + 56, PANEL_Y + 388, 700, 10, sn->files_done,
+                         sn->files_total, blue_hi(), c(24, 38, 64));
+            if (sn->bytes_total > 0) {
+                char b1[64], b2[64];
+                format_size((long long)sn->bytes_done, b1, sizeof(b1));
+                format_size((long long)sn->bytes_total, b2, sizeof(b2));
+                snprintf(prog, sizeof(prog), "%s / %s", b1, b2);
+            }
+            text_fit(prog, ix + 56, PANEL_Y + 412, 18, dim(), 900);
+        } else {
+            text("Network, hash and file work runs in the background.",
+                 ix + 56, PANEL_Y + 402, 18, dim());
+        }
+
+        int y = PANEL_Y + 464;
+        if (sn && sn->warning_count > 0) {
+            int shown = sn->warning_count < 3 ? sn->warning_count : 3;
+            for (int i = 0; i < shown; i++) {
+                text_fit(sn->warnings[i], ix, y, 18, amber(), 1000);
+                y += 23;
+            }
+            if (sn->warning_count > shown) {
+                char more[64];
+                snprintf(more, sizeof(more), "+%d more dependency warning%s",
+                         sn->warning_count - shown,
+                         sn->warning_count - shown == 1 ? "" : "s");
+                text_fit(more, ix, y, 18, amber(), 1000);
+                y += 23;
+            } else {
+                y += 4;
+            }
+        }
+        if (sn && sn->project_id[0]) {
+            char proj[256];
+            snprintf(proj, sizeof(proj), "Project: %s (%s)",
+                     sn->project_title[0] ? sn->project_title : sn->project_id,
+                     sn->project_slug[0] ? sn->project_slug : sn->project_id);
+            text_fit(proj, ix, y, 22, text_soft(), 1000);
+            y += 28;
+        }
+        if (sn && sn->version_number[0]) {
+            char ver[200];
+            snprintf(ver, sizeof(ver), "Selected version: %s",
+                     sn->version_number);
+            text_fit(ver, ix, y, 21, text_soft(), 1000);
+            y += 26;
+        }
+        if (sn) {
+            char count[180];
+            snprintf(count, sizeof(count),
+                     "Results: %d    Versions: %d    Installed files: %d",
+                     sn->filter == m.modrinth_filter ? sn->result_count : 0,
+                     sn->version_count, sn->installed_count);
+            text_fit(count, ix, y, 20, dim(), 1000);
+        }
+        const char *hint = "Cross  Select option";
+        if (m.modrinth_mode == 2)
+            hint = "Cross twice on an installed file  Remove (Tessel-owned only)";
+        else if (m.modrinth_mode == 1)
+            hint = "Cross twice on a version  Install with required dependencies";
+        else
+            hint = "Cross  Search (IME), change filter or select a result";
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 20, c(126, 188, 255));
+    }
+
     void draw_left_column(const UiModel &m) {
         text(PAGE_TITLE[m.page], LEFT_X, 212, 46, text());
 
@@ -1596,6 +1828,12 @@ private:
             const char *ver = (m.whats_new && m.whats_new->version[0])
                                   ? m.whats_new->version : TESSEL_VERSION;
             snprintf(sub, sizeof(sub), "What's new in Tessel %s.", ver);
+        } else if (m.page == P_MODRINTH) {
+            const ModrinthSnapshot *sn = m.modrinth;
+            const char *pname = (sn && sn->profile_name[0]) ? sn->profile_name : "-";
+            const char *mcv = (sn && sn->mc_version[0]) ? sn->mc_version : "-";
+            snprintf(sub, sizeof(sub), "%s - Minecraft %s - %s.", pname, mcv,
+                     modrinth_type_label(m.modrinth_filter));
         } else snprintf(sub, sizeof(sub), "Network and launcher information.");
         text_fit(sub, LEFT_X, 252, 20, dim(), LEFT_W);
 
@@ -1634,6 +1872,10 @@ private:
         }
         if (m.page == P_WHATS_NEW) {
             draw_whats_new_left(m);
+            return;
+        }
+        if (m.page == P_MODRINTH) {
+            draw_modrinth_left(m);
             return;
         }
 
@@ -2916,7 +3158,8 @@ private:
         else if (m.sel == 7) hint = "Cross  Install Fabric API (asks to confirm)";
         else if (m.sel == 8) hint = "Cross  Open resource packs";
         else if (m.sel == 9) hint = "Cross  Cycle profile color";
-        else if (m.sel == 10) hint = "Cross  Back to profiles";
+        else if (m.sel == 10) hint = "Cross  Open Modrinth browser";
+        else if (m.sel == 11) hint = "Cross  Back to profiles";
         glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
         text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
     }
@@ -3488,7 +3731,11 @@ private:
                         : whats_new_page ? "Close"
                         : (m.page == P_SCREENSHOT_VIEW) ? "List" : "Select";
         hints[nh].kind = 1; nh++;
-        if (m.page != P_HOME) { hints[nh].label = "Back"; hints[nh].kind = 2; nh++; }
+        if (m.page != P_HOME) {
+            hints[nh].label = (m.page == P_MODRINTH && m.modrinth_busy)
+                                  ? "Cancel" : "Back";
+            hints[nh].kind = 2; nh++;
+        }
 
         int right = LEFT_X + FOOTER_W - 36;
         int gap_item = 34;
@@ -3551,6 +3798,7 @@ private:
         case P_CONTROLS: draw_controls(m); break;
         case P_SETTINGS_BACKUP: draw_settings_backup(m); break;
         case P_SETTINGS_IMPORT_CONFIRM: draw_settings_import_confirm(m); break;
+        case P_MODRINTH: draw_modrinth(m); break;
         case P_WHATS_NEW: draw_whats_new(m); break;
         default: break;
         }

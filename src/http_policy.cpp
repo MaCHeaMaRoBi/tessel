@@ -155,6 +155,138 @@ static bool url_allowed_for(const char *url,
     return host_allowed(host);
 }
 
+bool http_modrinth_api_host_allowed(const char *host) {
+    static const char *const ALLOWED[] = {TESSEL_MODRINTH_API_HOST};
+    return host_in_list(host, ALLOWED, sizeof(ALLOWED) / sizeof(ALLOWED[0]));
+}
+
+bool http_modrinth_cdn_host_allowed(const char *host) {
+    static const char *const ALLOWED[] = {TESSEL_MODRINTH_CDN_HOST};
+    return host_in_list(host, ALLOWED, sizeof(ALLOWED) / sizeof(ALLOWED[0]));
+}
+
+static const char *url_path_part(const char *url) {
+    if (!url) return NULL;
+    const char *p = strstr(url, "://");
+    if (!p) return NULL;
+    p += 3;
+    while (*p && *p != '/' && *p != '?' && *p != '#') p++;
+    return p;
+}
+
+static bool url_path_prefix_safe(const char *url, const char *prefix) {
+    const char *path = url_path_part(url);
+    if (!path || path[0] != '/') return false;
+    size_t plen = strlen(prefix);
+    if (strncmp(path, prefix, plen) != 0) return false;
+    const char *end = strchr(path, '?');
+    if (!end) end = strchr(path, '#');
+    if (!end) end = path + strlen(path);
+    for (const char *p = path; p < end; p++) {
+        if (p + 1 < end && p[0] == '.' && p[1] == '.') return false;
+        if (p + 4 <= end && p[0] == '%' && p[1] == '2' &&
+            (p[2] == 'e' || p[2] == 'E')) {
+            // Reject percent-encoded dot segments such as %2e%2e.
+            if (p + 6 <= end && p[3] == '%' && p[4] == '2' &&
+                (p[5] == 'e' || p[5] == 'E'))
+                return false;
+            if (p + 4 < end && p[3] == '.' && p[4] == '.') return false;
+        }
+    }
+    return true;
+}
+
+bool http_url_modrinth_api_allowed(const char *url) {
+    char host[128];
+    int port = 0;
+    if (!http_url_parse(url, host, sizeof(host), &port)) return false;
+    if (port != 443) return false;
+    if (!http_modrinth_api_host_allowed(host)) return false;
+    return url_path_prefix_safe(url, "/v2/");
+}
+
+bool http_url_modrinth_download_allowed(const char *url) {
+    char host[128];
+    int port = 0;
+    if (!http_url_parse(url, host, sizeof(host), &port)) return false;
+    if (port != 443) return false;
+    if (!http_modrinth_cdn_host_allowed(host)) return false;
+    return url_path_prefix_safe(url, "/data/");
+}
+
+bool http_user_agent_build(const char *version, char *out, size_t out_sz) {
+    if (!out || out_sz == 0) return false;
+    out[0] = '\0';
+    if (!version || !version[0]) return false;
+    size_t vn = strlen(version);
+    if (vn > 48) return false;
+    for (size_t i = 0; i < vn; i++) {
+        unsigned char c = (unsigned char)version[i];
+        if (!(ascii_alpha(c) || ascii_digit(c) || c == '.' || c == '-' ||
+              c == '_' || c == '+'))
+            return false;
+    }
+    int n = snprintf(out, out_sz,
+                     "MaCHeaMaRoBi/tessel/%s (Tessel PS4 launcher)", version);
+    return n > 0 && (size_t)n < out_sz;
+}
+
+void http_rate_limit_reset(HttpRateLimit *rl) {
+    if (!rl) return;
+    memset(rl, 0, sizeof(*rl));
+}
+
+static bool parse_decimal_header(const char *value, unsigned long long *out) {
+    if (!value || !out) return false;
+    while (*value == ' ' || *value == '\t') value++;
+    if (*value < '0' || *value > '9') return false;
+    unsigned long long v = 0;
+    while (*value >= '0' && *value <= '9') {
+        unsigned d = (unsigned)(*value - '0');
+        if (v > (0xffffffffffffffffULL - d) / 10ULL) return false;
+        v = v * 10ULL + d;
+        value++;
+    }
+    while (*value == ' ' || *value == '\t' || *value == '\r' ||
+           *value == '\n')
+        value++;
+    if (*value != '\0') return false;
+    *out = v;
+    return true;
+}
+
+void http_rate_limit_header(HttpRateLimit *rl, const char *name,
+                            const char *value) {
+    if (!rl || !name || !value) return;
+    unsigned long long v = 0;
+    if (!parse_decimal_header(value, &v)) return;
+    // Clamp to a sane window (60 days) so malformed/hostile headers cannot
+    // overflow later millisecond calculations.
+    const unsigned long long kMax = 60ULL * 24ULL * 60ULL * 60ULL;
+    if (v > kMax) v = kMax;
+    if (strcasecmp(name, "X-Ratelimit-Limit") == 0) {
+        rl->has_limit = true;
+        rl->limit = v;
+    } else if (strcasecmp(name, "X-Ratelimit-Remaining") == 0) {
+        rl->has_remaining = true;
+        rl->remaining = v;
+    } else if (strcasecmp(name, "X-Ratelimit-Reset") == 0) {
+        rl->has_reset = true;
+        rl->reset_seconds = v;
+    }
+}
+
+bool http_retry_after_parse(const char *value,
+                            unsigned long long *out_seconds) {
+    if (!out_seconds) return false;
+    unsigned long long v = 0;
+    if (!parse_decimal_header(value, &v)) return false;
+    const unsigned long long kMax = 24ULL * 60ULL * 60ULL;
+    if (v > kMax) v = kMax;
+    *out_seconds = v;
+    return true;
+}
+
 bool http_url_mojang_allowed(const char *url) {
     return url_allowed_for(url, http_mojang_host_allowed);
 }
@@ -165,15 +297,6 @@ bool http_url_fabric_allowed(const char *url) {
 
 bool http_url_download_allowed(const char *url) {
     return url_allowed_for(url, http_download_host_allowed);
-}
-
-static const char *url_path_part(const char *url) {
-    if (!url) return NULL;
-    const char *p = strstr(url, "://");
-    if (!p) return NULL;
-    p += 3;
-    while (*p && *p != '/' && *p != '?' && *p != '#') p++;
-    return p;
 }
 
 bool http_update_host_allowed(const char *host) {

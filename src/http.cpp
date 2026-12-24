@@ -20,7 +20,20 @@
 // Sony's SSL pool needs at least 256 KiB per connection plus ~4 KiB/cert.
 #define TESSEL_SSL_POOLSIZE (1024 * 1024U)
 #define TESSEL_HTTP_POOLSIZE (512 * 1024U)
-#define USER_AGENT "tessel/0.1"
+// Descriptive User-Agent required by the Modrinth public API (also used for
+// the launcher's other HTTP requests). TESSEL_VERSION comes from the Makefile.
+static const char *http_user_agent(void) {
+    static char ua[160];
+    static bool ready = false;
+    if (!ready) {
+        if (!http_user_agent_build(TESSEL_VERSION, ua, sizeof(ua)))
+            snprintf(ua, sizeof(ua),
+                     "MaCHeaMaRoBi/tessel/%s (Tessel PS4 launcher)",
+                     TESSEL_VERSION);
+        ready = true;
+    }
+    return ua;
+}
 // libSceHttp header modes (not named in the OpenOrbis headers).
 #define HTTP_HEADER_OVERWRITE 0
 #define HTTP_HEADER_ADD 1
@@ -167,6 +180,26 @@ static bool response_header_get(int req, const char *name, char *out,
     return false;
 }
 
+static void capture_modrinth_headers(int req, HttpRateLimit *rate_limit,
+                                   unsigned long long *retry_after) {
+    if (retry_after) *retry_after = 0;
+    if (!rate_limit && !retry_after) return;
+    char buf[128];
+    if (response_header_get(req, "Retry-After", buf, sizeof(buf))) {
+        unsigned long long sec = 0;
+        if (http_retry_after_parse(buf, &sec)) {
+            if (retry_after) *retry_after = sec;
+        }
+    }
+    if (!rate_limit) return;
+    if (response_header_get(req, "X-Ratelimit-Limit", buf, sizeof(buf)))
+        http_rate_limit_header(rate_limit, "X-Ratelimit-Limit", buf);
+    if (response_header_get(req, "X-Ratelimit-Remaining", buf, sizeof(buf)))
+        http_rate_limit_header(rate_limit, "X-Ratelimit-Remaining", buf);
+    if (response_header_get(req, "X-Ratelimit-Reset", buf, sizeof(buf)))
+        http_rate_limit_header(rate_limit, "X-Ratelimit-Reset", buf);
+}
+
 int http_init(void) {
     std::lock_guard<std::recursive_mutex> lock(g_http_mutex);
     if (g_ready) return 0;
@@ -193,15 +226,19 @@ void http_shutdown(void) {
     http_cleanup();
 }
 
-int http_get_mode(const char *url, const char *out_path, unsigned out_mode,
-                  int *status, size_t *bytes, int *err) {
+static int http_get_impl(const char *url, const char *out_path, int *status,
+                         size_t *bytes, int *err, bool modrinth_scope,
+                         HttpRateLimit *rate_limit,
+                         unsigned long long *retry_after,
+                         unsigned out_mode) {
     std::lock_guard<std::recursive_mutex> lock(g_http_mutex);
     unsigned file_mode = out_mode ? (out_mode & 0777u) : 0644u;
     if (status) *status = 0;
     if (bytes) *bytes = 0;
     if (err) *err = 0;
 
-    if (!url || !http_url_download_allowed(url)) {
+    if (!url || !(modrinth_scope ? http_url_modrinth_download_allowed(url)
+                                 : http_url_download_allowed(url))) {
         if (err) *err = HTTP_ERR_POLICY;
         if (out_path) unlink(out_path);
         return -1;
@@ -242,7 +279,7 @@ int http_get_mode(const char *url, const char *out_path, unsigned out_mode,
             tpl = g_ka_tpl;
             conn = g_ka_conn;
         } else {
-            tpl = sceHttpCreateTemplate(g_http_ctx, USER_AGENT, ORBIS_HTTP_VERSION_1_1, 1);
+            tpl = sceHttpCreateTemplate(g_http_ctx, http_user_agent(), ORBIS_HTTP_VERSION_1_1, 1);
             if (tpl < 0) { local_err = tpl; goto done; }
             rc = configure_template(tpl);
             if (rc < 0) {
@@ -293,6 +330,8 @@ int http_get_mode(const char *url, const char *out_path, unsigned out_mode,
             goto done;
         }
         if (status) *status = code;
+        if (rate_limit || retry_after)
+            capture_modrinth_headers(req, rate_limit, retry_after);
 
         // A stale .part may be longer than the remote file: discard it and
         // retry once without Range.
@@ -438,18 +477,50 @@ done:
     return result;
 }
 
-int http_get(const char *url, const char *out_path, int *status, size_t *bytes, int *err) {
-    return http_get_mode(url, out_path, 0644, status, bytes, err);
+int http_get_mode(const char *url, const char *out_path, unsigned out_mode,
+                  int *status, size_t *bytes, int *err) {
+    return http_get_impl(url, out_path, status, bytes, err, false, NULL, NULL,
+                         out_mode);
 }
 
-int http_request(bool post, const char *url, const char *body,
-                 const char *const *headers, int nheaders,
-                 char **out_body, size_t *out_bytes, int *status, int *err) {
+int http_get(const char *url, const char *out_path, int *status, size_t *bytes,
+             int *err) {
+    return http_get_impl(url, out_path, status, bytes, err, false, NULL, NULL,
+                         0644);
+}
+
+int http_modrinth_get(const char *url, const char *out_path, int *status,
+                      size_t *bytes, int *err, HttpRateLimit *rate_limit,
+                      unsigned long long *retry_after) {
+    if (rate_limit) http_rate_limit_reset(rate_limit);
+    if (retry_after) *retry_after = 0;
+    if (!url || !http_url_modrinth_download_allowed(url)) {
+        if (status) *status = 0;
+        if (bytes) *bytes = 0;
+        if (err) *err = HTTP_ERR_POLICY;
+        if (out_path) unlink(out_path);
+        return -1;
+    }
+    return http_get_impl(url, out_path, status, bytes, err, true, rate_limit,
+                         retry_after, 0666);
+}
+
+static int http_request_impl(bool post, const char *url, const char *body,
+                             const char *const *headers, int nheaders,
+                             char **out_body, size_t *out_bytes, int *status,
+                             int *err, bool modrinth_scope,
+                             HttpRateLimit *rate_limit,
+                             unsigned long long *retry_after) {
     std::lock_guard<std::recursive_mutex> lock(g_http_mutex);
     if (out_body) *out_body = NULL;
     if (out_bytes) *out_bytes = 0;
     if (status) *status = 0;
     int local_err = 0;
+    if (modrinth_scope &&
+        (!url || !http_url_modrinth_api_allowed(url))) {
+        if (err) *err = HTTP_ERR_POLICY;
+        return -1;
+    }
 
     if (!g_ready) {
         int irc = http_init();
@@ -464,7 +535,7 @@ int http_request(bool post, const char *url, const char *body,
     size_t blen = (post && body) ? strlen(body) : 0;
     static uint8_t rbuf[16 * 1024];
 
-    tpl = sceHttpCreateTemplate(g_http_ctx, USER_AGENT, ORBIS_HTTP_VERSION_1_1, 1);
+    tpl = sceHttpCreateTemplate(g_http_ctx, http_user_agent(), ORBIS_HTTP_VERSION_1_1, 1);
     if (tpl < 0) { logf("http template failed 0x%08x", (unsigned)tpl); local_err = tpl; goto done; }
     rc = configure_template(tpl);
     if (rc < 0) {
@@ -503,6 +574,8 @@ int http_request(bool post, const char *url, const char *body,
 
     if ((rc = sceHttpGetStatusCode(req, &code)) < 0) { logf("http status failed 0x%08x", (unsigned)rc); local_err = rc; goto done; }
     if (status) *status = code;
+    if (rate_limit || retry_after)
+        capture_modrinth_headers(req, rate_limit, retry_after);
 
     // Auto-redirect is disabled; never consume a redirect body.
     if (code >= 300 && code < 400) goto done;
@@ -544,4 +617,27 @@ done:
     if (conn >= 0) sceHttpDeleteConnection(conn);
     if (tpl >= 0) sceHttpDeleteTemplate(tpl);
     return result;
+}
+
+int http_request(bool post, const char *url, const char *body,
+                 const char *const *headers, int nheaders,
+                 char **out_body, size_t *out_bytes, int *status, int *err) {
+    return http_request_impl(post, url, body, headers, nheaders, out_body,
+                             out_bytes, status, err, false, NULL, NULL);
+}
+
+int http_modrinth_request(const char *url, char **out_body, size_t *out_bytes,
+                          int *status, int *err, HttpRateLimit *rate_limit,
+                          unsigned long long *retry_after) {
+    if (rate_limit) http_rate_limit_reset(rate_limit);
+    if (retry_after) *retry_after = 0;
+    if (!url || !http_url_modrinth_api_allowed(url)) {
+        if (out_body) *out_body = NULL;
+        if (out_bytes) *out_bytes = 0;
+        if (status) *status = 0;
+        if (err) *err = HTTP_ERR_POLICY;
+        return -1;
+    }
+    return http_request_impl(false, url, NULL, NULL, 0, out_body, out_bytes,
+                             status, err, true, rate_limit, retry_after);
 }

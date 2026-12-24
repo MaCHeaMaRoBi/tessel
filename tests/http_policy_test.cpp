@@ -216,6 +216,105 @@ static void test_update_allowlist(void) {
         "tessel"));
 }
 
+static void test_modrinth_policy_and_headers(void) {
+    // Separate Modrinth API/CDN allowlist only.
+    assert(http_modrinth_api_host_allowed("api.modrinth.com"));
+    assert(http_modrinth_api_host_allowed("API.MODRINTH.COM"));
+    assert(http_modrinth_cdn_host_allowed("cdn.modrinth.com"));
+    assert(!http_modrinth_api_host_allowed("cdn.modrinth.com"));
+    assert(!http_modrinth_cdn_host_allowed("api.modrinth.com"));
+    assert(!http_modrinth_api_host_allowed("api.modrinth.com.evil.example"));
+    assert(!http_modrinth_api_host_allowed("evil-api.modrinth.com"));
+    assert(!http_modrinth_api_host_allowed("api.modrinth.com."));
+    assert(!http_modrinth_api_host_allowed("api.modrinth.com%2e.evil"));
+    assert(!http_modrinth_api_host_allowed(NULL));
+
+    assert(http_url_modrinth_api_allowed(
+        "https://api.modrinth.com/v2/search?query=&facets=abc"));
+    assert(http_url_modrinth_api_allowed(
+        "https://api.modrinth.com/v2/project/AANobbMI/version?game_versions=%5B%2226.4.1%22%5D"));
+    assert(http_url_modrinth_api_allowed(
+        "HTTPS://API.MODRINTH.COM:443/v2/version/PBs6hru1"));
+    assert(http_url_modrinth_download_allowed(
+        "https://cdn.modrinth.com/data/AANobbMI/versions/Q5eO2uNw/sodium.jar"));
+    // Existing download allowlist must stay narrow (not widened).
+    assert(!http_url_download_allowed(
+        "https://api.modrinth.com/v2/search?query=sodium"));
+    assert(!http_url_download_allowed(
+        "https://cdn.modrinth.com/data/AANobbMI/versions/Q5eO2uNw/sodium.jar"));
+    assert(!http_download_host_allowed("api.modrinth.com"));
+    assert(!http_download_host_allowed("cdn.modrinth.com"));
+    assert(!http_url_modrinth_api_allowed(
+        "https://cdn.modrinth.com/v2/search"));
+    assert(!http_url_modrinth_download_allowed(
+        "https://api.modrinth.com/data/x.jar"));
+
+    const char *bad_modrinth[] = {
+        "http://api.modrinth.com/v2/search",
+        "https://api.modrinth.com:8443/v2/search",
+        "https://user@api.modrinth.com/v2/search",
+        "https://api.modrinth.com@evil.example/v2/search",
+        "https://api.modrinth.com.evil.example/v2/search",
+        "https://api.modrinth.com./v2/search",
+        "https://api.modrinth.com/v1/search",
+        "https://api.modrinth.com/",
+        "https://api.modrinth.com/v2/../v1/search",
+        "https://api.modrinth.com/v2/%2e%2e/secret",
+        "https://api.modrinth.com/v2/%2e%2e",
+        "https://127.0.0.1/v2/search",
+        "https://[::1]/v2/search",
+        "https://api.modrinth.com/v2/search?x=a b",
+        "https://api.modrinth.com/v2/search\\@evil",
+        "https://cdn.modrinth.com/other/file.jar",
+        "https://cdn.modrinth.com/data/../secret",
+        "https://modrinth.com/mod/sodium",
+        "",
+        NULL,
+    };
+    for (size_t i = 0; i < sizeof(bad_modrinth) / sizeof(bad_modrinth[0]); i++) {
+        assert(!http_url_modrinth_api_allowed(bad_modrinth[i]));
+        assert(!http_url_modrinth_download_allowed(bad_modrinth[i]));
+    }
+
+    // Descriptive User-Agent builder.
+    char ua[160];
+    assert(http_user_agent_build("1.14", ua, sizeof(ua)));
+    assert(strstr(ua, "tessel/1.14") != NULL);
+    assert(strstr(ua, "MaCHeaMaRoBi") != NULL);
+    assert(!http_user_agent_build("", ua, sizeof(ua)));
+    assert(!http_user_agent_build("1.14 bad", ua, sizeof(ua)));
+    assert(!http_user_agent_build(NULL, ua, sizeof(ua)));
+    assert(!http_user_agent_build("1.14", ua, 8));
+
+    // Rate-limit and Retry-After header parsing.
+    HttpRateLimit rl;
+    http_rate_limit_reset(&rl);
+    http_rate_limit_header(&rl, "X-Ratelimit-Limit", "300");
+    http_rate_limit_header(&rl, "x-ratelimit-remaining", " 17 ");
+    http_rate_limit_header(&rl, "X-Ratelimit-Reset", "42");
+    assert(rl.has_limit && rl.limit == 300);
+    assert(rl.has_remaining && rl.remaining == 17);
+    assert(rl.has_reset && rl.reset_seconds == 42);
+    http_rate_limit_header(&rl, "X-Ratelimit-Remaining", "bad");
+    http_rate_limit_header(&rl, "X-Ratelimit-Remaining", "-5");
+    http_rate_limit_header(&rl, "X-Ratelimit-Remaining", "99999999999999999999999");
+    assert(rl.remaining == 17);
+    http_rate_limit_header(&rl, "X-Ratelimit-Reset", "999999999999999");
+    assert(rl.reset_seconds <= 60ULL * 24ULL * 60ULL * 60ULL);
+    http_rate_limit_header(NULL, "X-Ratelimit-Limit", "1");
+    http_rate_limit_header(&rl, NULL, "1");
+    unsigned long long sec = 99;
+    assert(http_retry_after_parse(" 12 ", &sec) && sec == 12);
+    assert(http_retry_after_parse("0", &sec) && sec == 0);
+    assert(!http_retry_after_parse("-1", &sec));
+    assert(!http_retry_after_parse("Wed, 21 Oct 2015 07:28:00 GMT", &sec));
+    assert(!http_retry_after_parse("999999999999999999999", &sec));
+    assert(http_retry_after_parse("999999999", &sec) &&
+           sec == 24ULL * 60ULL * 60ULL);
+    assert(!http_retry_after_parse(NULL, &sec));
+    assert(!http_retry_after_parse("5", NULL));
+}
+
 static void test_content_range(void) {
     unsigned long long s = 0, e = 0, t = 0;
     assert(http_content_range_parse("bytes 100-199/1000", &s, &e, &t));
@@ -323,6 +422,7 @@ static void test_temp_policy(void) {
 int main(void) {
     test_urls();
     test_update_allowlist();
+    test_modrinth_policy_and_headers();
     test_content_range();
     test_resume_decisions();
     test_sizes_and_failure();

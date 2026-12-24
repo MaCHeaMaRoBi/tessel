@@ -53,6 +53,7 @@
 #include "world_manager.h"
 #include "whats_new.h"
 #include "update_checker.h"
+#include "modrinth.h"
 #include "fs_util.h"
 
 extern "C" int32_t tessel_launch_web_browser(const char *uri, void *param)
@@ -478,6 +479,33 @@ static void poll_world_job(char *status, size_t status_sz, Page *page, int *sel)
     }
 }
 
+static ModrinthSnapshot g_modrinth_view;
+
+static int modrinth_row_count(const ModrinthSnapshot *sn,
+                              ModrinthProjectType filter, int mode) {
+    int rc = (sn && sn->filter == filter) ? sn->result_count : 0;
+    int vc = (sn && mode == 1) ? sn->version_count : 0;
+    int ic = (sn && mode == 2) ? sn->installed_count : 0;
+    if (mode == 1) return 4 + vc + 1;
+    if (mode == 2) return 3 + ic + 1;
+    return 3 + rc + 1;
+}
+
+static void poll_modrinth(char *status, size_t status_sz) {
+    int t = modrinth_tick();
+    if (t == 0) return;
+    modrinth_snapshot(&g_modrinth_view);
+    if (t == 1) {
+        if (g_modrinth_view.message[0])
+            snprintf(status, status_sz, "%s", g_modrinth_view.message);
+        return;
+    }
+    logf("modrinth: final phase=%d msg=%s",
+         (int)g_modrinth_view.phase, g_modrinth_view.message);
+    if (g_modrinth_view.message[0])
+        snprintf(status, status_sz, "%s", g_modrinth_view.message);
+}
+
 static bool profiles_sync_and_save(void) {
     bool changed = profiles_sync_installed(&g_profiles, "/data/tessel/versions");
     if (changed) profiles_save(PROFILE_CFG, &g_profiles);
@@ -724,6 +752,7 @@ enum ImePurpose {
     IME_OFFLINE_RENAME,
     IME_PROFILE_RENAME,
     IME_PROFILE_JVM,
+    IME_MODRINTH_SEARCH,
 };
 
 // Stop the pad polling thread and wait for buttons to be released before a
@@ -1226,6 +1255,8 @@ static void stop_all_background_jobs(void) {
     mc_install_verify_stop();
     fabric_stop();
     fabric_api_stop();
+    modrinth_stop();
+    memset(&g_modrinth_view, 0, sizeof(g_modrinth_view));
     g_shot_job.stop();
     screenshot_image_clear(&g_shot_pending);
     screenshot_image_clear(&g_shot_image);
@@ -1750,7 +1781,7 @@ static bool start_install_check(const char *version, const char *profile,
                                 bool offline, bool for_fabric_install) {
     g_check_job.poll();
     if (g_check_job.active() || install_busy() || fabric_busy() ||
-        fabric_api_busy() || g_download_active)
+        fabric_api_busy() || modrinth_busy() || g_download_active)
         return false;
     snprintf(g_check_version, sizeof(g_check_version), "%s", version);
     snprintf(g_check_profile, sizeof(g_check_profile), "%s", profile);
@@ -2066,6 +2097,12 @@ int main(void) {
                                   : (whats_new_auto_open ? P_WHATS_NEW : P_HOME);
     int sel = 0;
     int detail_idx = -1;
+    int modrinth_profile_idx = -1;
+    ModrinthProjectType modrinth_filter = MODRINTH_TYPE_MOD;
+    int modrinth_mode = 0;
+    char modrinth_query[MODRINTH_MAX_QUERY + 1] = "";
+    char modrinth_confirm_version[32] = "";
+    char modrinth_confirm_path[300] = "";
     int shot_list_sel = 0;
     int crash_scroll = 0;
     int whats_new_scroll = 0;
@@ -2094,6 +2131,7 @@ int main(void) {
         if (frameID < 3) logf("frame %d start", frameID);
         auth_tick();
         poll_update_check(status, sizeof(status));
+        poll_modrinth(status, sizeof(status));
         poll_net_test(status, sizeof(status));
         poll_manifest(status, sizeof(status));
         poll_download(status, sizeof(status), &auto_launch_pending, &auto_launch_offline);
@@ -2310,6 +2348,41 @@ int main(void) {
                     } else {
                         snprintf(status, sizeof(status), "JVM options failed: profile missing");
                     }
+                } else if (ime_purpose == IME_MODRINTH_SEARCH) {
+                    if (!ime.accepted()) {
+                        snprintf(status, sizeof(status), "Modrinth search cancelled.");
+                        logf("ime: modrinth search cancelled");
+                    } else {
+                        snprintf(modrinth_query, sizeof(modrinth_query), "%s",
+                                 ime.result());
+                        if (modrinth_profile_idx < 0 ||
+                            modrinth_profile_idx >= g_profiles.count) {
+                            snprintf(status, sizeof(status),
+                                     "Modrinth profile is missing");
+                        } else {
+                            const LaunchProfile &mp =
+                                g_profiles.items[modrinth_profile_idx];
+                            char aerr[160] = "";
+                            bool isfab = profiles_is_fabric(&mp);
+                            if (modrinth_search_begin(modrinth_filter, mp.name,
+                                                      mp.version, isfab,
+                                                      modrinth_query, aerr,
+                                                      sizeof(aerr)) != 0) {
+                                snprintf(status, sizeof(status), "Modrinth: %s",
+                                         aerr[0] ? aerr : "could not start search");
+                            } else {
+                                modrinth_mode = 0;
+                                modrinth_confirm_version[0] = '\0';
+                                modrinth_confirm_path[0] = '\0';
+                                modrinth_snapshot(&g_modrinth_view);
+                                snprintf(status, sizeof(status), "%s",
+                                         g_modrinth_view.message[0]
+                                             ? g_modrinth_view.message
+                                             : "Searching Modrinth...");
+                            }
+                        }
+                        logf("ime: modrinth search closed: %s", status);
+                    }
                 }
                 ime_purpose = IME_NONE;
                 input_reset_after_dialog(&in);
@@ -2355,6 +2428,14 @@ int main(void) {
             count = g_resource_packs.count + 1;
         else if (page == P_SCREENSHOT_VIEW)
             count = g_shots.count > 0 ? g_shots.count : 1;
+        else if (page == P_MODRINTH)
+            count = modrinth_row_count(&g_modrinth_view, modrinth_filter,
+                                       modrinth_mode);
+        if (page == P_MODRINTH) {
+            if (count < 1) count = 1;
+            if (sel < 0) sel = 0;
+            if (sel >= count) sel = count - 1;
+        }
         char label[128];
         if (page == P_WHATS_NEW) {
             if (in.nav != 0) {
@@ -2381,6 +2462,10 @@ int main(void) {
             } else if (page == P_SCREENSHOT_VIEW && g_shots.count > 0) {
                 if (sel >= 0 && sel < g_shots.count)
                     screenshot_select(g_shots.names[sel]);
+            }
+            if (page == P_MODRINTH) {
+                modrinth_confirm_version[0] = '\0';
+                modrinth_confirm_path[0] = '\0';
             }
         }
         if (in.circle && page != P_HOME) {
@@ -2460,12 +2545,221 @@ int main(void) {
                 page = P_SETTINGS_BACKUP;
                 sel = 1;
                 logf("back to settings backup");
+            } else if (page == P_MODRINTH) {
+                if (modrinth_busy()) {
+                    modrinth_cancel();
+                    snprintf(status, sizeof(status), "Cancelling Modrinth...");
+                    logf("modrinth: cancel requested");
+                } else {
+                    modrinth_confirm_version[0] = '\0';
+                    modrinth_confirm_path[0] = '\0';
+                    page = P_PROFILE_DETAIL;
+                    sel = 10;
+                    logf("modrinth: back to profile");
+                }
             } else {
                 page = P_HOME;
                 sel = 0;
                 logf("back to home");
             }
         } else if (in.cross) {
+            if (page == P_MODRINTH) {
+                if (modrinth_busy()) {
+                    snprintf(status, sizeof(status),
+                             "Modrinth operation in progress - Circle cancels");
+                    goto drawn;
+                }
+                if (modrinth_profile_idx < 0 ||
+                    modrinth_profile_idx >= g_profiles.count) {
+                    snprintf(status, sizeof(status),
+                             "Modrinth profile is missing");
+                    goto drawn;
+                }
+                const LaunchProfile &mp =
+                    g_profiles.items[modrinth_profile_idx];
+                bool isfab = profiles_is_fabric(&mp);
+                int rc = (g_modrinth_view.filter == modrinth_filter)
+                             ? g_modrinth_view.result_count : 0;
+                int vc = (modrinth_mode == 1) ? g_modrinth_view.version_count
+                                              : 0;
+                int ic = (modrinth_mode == 2) ? g_modrinth_view.installed_count
+                                              : 0;
+                int back_row = modrinth_mode == 1
+                                   ? 4 + vc
+                                   : (modrinth_mode == 2 ? 3 + ic : 3 + rc);
+                if (sel < 0) sel = 0;
+                if (sel == back_row) {
+                    modrinth_confirm_version[0] = '\0';
+                    modrinth_confirm_path[0] = '\0';
+                    page = P_PROFILE_DETAIL;
+                    sel = 10;
+                    snprintf(status, sizeof(status), "Modrinth closed.");
+                    logf("modrinth: back to profile");
+                    goto drawn;
+                }
+                if (sel == 0) {
+                    modrinth_filter = (ModrinthProjectType)(
+                        ((int)modrinth_filter + 1) % 3);
+                    modrinth_mode = 0;
+                    sel = 0;
+                    modrinth_confirm_version[0] = '\0';
+                    modrinth_confirm_path[0] = '\0';
+                    if ((modrinth_filter == MODRINTH_TYPE_MOD ||
+                         modrinth_filter == MODRINTH_TYPE_SHADER) &&
+                        !isfab) {
+                        snprintf(status, sizeof(status),
+                                 "Modrinth filter: %s (Fabric profile required)",
+                                 modrinth_type_label(modrinth_filter));
+                    } else {
+                        snprintf(status, sizeof(status),
+                                 "Modrinth filter: %s",
+                                 modrinth_type_label(modrinth_filter));
+                    }
+                    logf("modrinth: filter=%d", (int)modrinth_filter);
+                    goto drawn;
+                }
+                if (sel == 1) {
+                    uint32_t prev_buttons = input_stop_for_ime(&in);
+                    bool opened = ime.open(
+                        "Search Modrinth",
+                        "Search Mods, shaders or resource packs",
+                        modrinth_query, 48, uid);
+                    if (!opened) {
+                        snprintf(status, sizeof(status),
+                                 "Search failed: could not open keyboard dialog");
+                        input_restart_after_dialog(&in, prev_buttons);
+                        logf("ime: modrinth search dialog failed");
+                    } else {
+                        ime_purpose = IME_MODRINTH_SEARCH;
+                    }
+                    goto drawn;
+                }
+                if (modrinth_mode == 0 && sel == 2) {
+                    modrinth_mode = 2;
+                    sel = 0;
+                    modrinth_confirm_version[0] = '\0';
+                    modrinth_confirm_path[0] = '\0';
+                    snprintf(status, sizeof(status),
+                             "Modrinth installed files (%d)",
+                             g_modrinth_view.installed_count);
+                    goto drawn;
+                }
+                if ((modrinth_mode == 1 || modrinth_mode == 2) && sel == 2) {
+                    modrinth_mode = 0;
+                    sel = 0;
+                    modrinth_confirm_version[0] = '\0';
+                    modrinth_confirm_path[0] = '\0';
+                    snprintf(status, sizeof(status), "Back to Modrinth results.");
+                    goto drawn;
+                }
+                if (modrinth_mode == 1 && sel == 3) {
+                    modrinth_mode = 2;
+                    sel = 0;
+                    modrinth_confirm_version[0] = '\0';
+                    modrinth_confirm_path[0] = '\0';
+                    snprintf(status, sizeof(status),
+                             "Modrinth installed files (%d)",
+                             g_modrinth_view.installed_count);
+                    goto drawn;
+                }
+                if (modrinth_mode == 0 && sel >= 3 && sel < 3 + rc) {
+                    const ModrinthUiResult &res =
+                        g_modrinth_view.results[sel - 3];
+                    char aerr[160] = "";
+                    if (modrinth_versions_begin(
+                            res.project_id, res.slug, res.title,
+                            modrinth_filter, mp.name, mp.version, isfab,
+                            aerr, sizeof(aerr)) != 0) {
+                        snprintf(status, sizeof(status), "Modrinth: %s",
+                                 aerr[0] ? aerr : "could not load versions");
+                        logf("modrinth: versions start failed: %s", status);
+                    } else {
+                        modrinth_mode = 1;
+                        sel = 4;
+                        modrinth_confirm_version[0] = '\0';
+                        modrinth_confirm_path[0] = '\0';
+                        modrinth_snapshot(&g_modrinth_view);
+                        snprintf(status, sizeof(status), "%s",
+                                 g_modrinth_view.message[0]
+                                     ? g_modrinth_view.message
+                                     : "Loading compatible versions...");
+                    }
+                    goto drawn;
+                }
+                if (modrinth_mode == 1 && sel >= 4 && sel < 4 + vc) {
+                    const ModrinthUiVersion &ver =
+                        g_modrinth_view.versions[sel - 4];
+                    if (strcmp(modrinth_confirm_version, ver.version_id) == 0) {
+                        char aerr[160] = "";
+                        if (modrinth_install_begin(
+                                g_modrinth_view.project_id,
+                                g_modrinth_view.project_slug,
+                                g_modrinth_view.project_title, ver.version_id,
+                                modrinth_filter, mp.name, mp.version, isfab,
+                                aerr, sizeof(aerr)) != 0) {
+                            snprintf(status, sizeof(status), "Modrinth: %s",
+                                     aerr[0] ? aerr
+                                             : "could not start install");
+                            logf("modrinth: install start failed: %s", status);
+                        } else {
+                            modrinth_confirm_version[0] = '\0';
+                            modrinth_confirm_path[0] = '\0';
+                            modrinth_snapshot(&g_modrinth_view);
+                            snprintf(status, sizeof(status), "%s",
+                                     g_modrinth_view.message[0]
+                                         ? g_modrinth_view.message
+                                         : "Preparing Modrinth install...");
+                        }
+                    } else {
+                        snprintf(modrinth_confirm_version,
+                                 sizeof(modrinth_confirm_version), "%s",
+                                 ver.version_id);
+                        modrinth_confirm_path[0] = '\0';
+                        snprintf(status, sizeof(status),
+                                 "Press Cross again to install %s (required dependencies included)",
+                                 ver.version_number[0] ? ver.version_number
+                                                       : ver.version_id);
+                        logf("modrinth: install confirm version=%s",
+                             ver.version_id);
+                    }
+                    goto drawn;
+                }
+                if (modrinth_mode == 2 && sel >= 3 && sel < 3 + ic) {
+                    const ModrinthUiInstalled &ins =
+                        g_modrinth_view.installed[sel - 3];
+                    if (strcmp(modrinth_confirm_path, ins.relative_path) == 0) {
+                        char aerr[160] = "";
+                        if (modrinth_remove_begin(
+                                mp.name, mp.version, isfab, ins.relative_path,
+                                aerr, sizeof(aerr)) != 0) {
+                            snprintf(status, sizeof(status), "Modrinth: %s",
+                                     aerr[0] ? aerr
+                                             : "could not start remove");
+                            logf("modrinth: remove start failed: %s", status);
+                        } else {
+                            modrinth_confirm_version[0] = '\0';
+                            modrinth_confirm_path[0] = '\0';
+                            modrinth_snapshot(&g_modrinth_view);
+                            snprintf(status, sizeof(status), "%s",
+                                     g_modrinth_view.message[0]
+                                         ? g_modrinth_view.message
+                                         : "Verifying installed file...");
+                        }
+                    } else {
+                        snprintf(modrinth_confirm_path,
+                                 sizeof(modrinth_confirm_path), "%s",
+                                 ins.relative_path);
+                        modrinth_confirm_version[0] = '\0';
+                        snprintf(status, sizeof(status),
+                                 "Press Cross again to remove %s (Tessel-installed only)",
+                                 ins.title[0] ? ins.title : ins.filename);
+                        logf("modrinth: remove confirm path_len=%u",
+                             (unsigned)strlen(ins.relative_path));
+                    }
+                    goto drawn;
+                }
+                goto drawn;
+            }
             if (page == P_CRASH_REPORT) {
                 open_bug_report(&g_crash_view, status, sizeof(status));
                 goto drawn;
@@ -2479,7 +2773,7 @@ int main(void) {
                 goto drawn;
             }
             if (install_busy() || g_download_active || g_check_active ||
-                fabric_busy() || fabric_api_busy()) {
+                fabric_busy() || fabric_api_busy() || modrinth_busy()) {
                 snprintf(status, sizeof(status), "Install in progress, please wait...");
                 goto drawn;
             }
@@ -2624,6 +2918,35 @@ int main(void) {
                     } else {
                         snprintf(status, sizeof(status),
                                  "Failed to save profile color setting");
+                    }
+                } else if (sel == 10) {
+                    modrinth_profile_idx = detail_idx;
+                    modrinth_filter = profiles_is_fabric(&pp)
+                                          ? MODRINTH_TYPE_MOD
+                                          : MODRINTH_TYPE_RESOURCEPACK;
+                    modrinth_mode = 0;
+                    modrinth_query[0] = '\0';
+                    modrinth_confirm_version[0] = '\0';
+                    modrinth_confirm_path[0] = '\0';
+                    char aerr[160] = "";
+                    if (modrinth_refresh_begin(pp.name, pp.version,
+                                               profiles_is_fabric(&pp),
+                                               modrinth_filter, aerr,
+                                               sizeof(aerr)) != 0) {
+                        snprintf(status, sizeof(status), "Modrinth: %s",
+                                 aerr[0] ? aerr : "could not start browser");
+                        logf("modrinth: open failed: %s", status);
+                    } else {
+                        page = P_MODRINTH;
+                        sel = 0;
+                        modrinth_snapshot(&g_modrinth_view);
+                        snprintf(status, sizeof(status), "%s",
+                                 g_modrinth_view.message[0]
+                                     ? g_modrinth_view.message
+                                     : "Loading installed Modrinth files...");
+                        logf("modrinth: opened profile=%s mc=%s fabric=%d",
+                             pp.name, pp.version,
+                             profiles_is_fabric(&pp) ? 1 : 0);
                     }
                 } else {
                     page = P_PROFILES;
@@ -3208,6 +3531,10 @@ drawn:
                                   g_update_checker.busy();
         model.update_check_manual = g_update_ui.manual;
         model.update_quiet_check = g_update_check_settings.quiet_check;
+        model.modrinth = &g_modrinth_view;
+        model.modrinth_filter = modrinth_filter;
+        model.modrinth_mode = modrinth_mode;
+        model.modrinth_busy = modrinth_busy();
         ui.draw_dynamic(model);
 
         scene->SubmitFlip(frameID);

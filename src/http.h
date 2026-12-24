@@ -2,6 +2,8 @@
 
 #include <cstddef>
 
+struct HttpRateLimit;
+
 // Thin wrapper over the system HTTP/SSL modules (libSceHttp).
 int http_init(void);
 void http_shutdown(void);
@@ -23,3 +25,14 @@ int http_get(const char *url, const char *out_path, int *status, size_t *bytes, 
 int http_request(bool post, const char *url, const char *body,
                  const char *const *headers, int nheaders,
                  char **out_body, size_t *out_bytes, int *status, int *err);
+
+// Modrinth-scoped GET helpers. They enforce the separate Modrinth API/CDN
+// allowlist internally (never the Mojang/Fabric download allowlist), send the
+// descriptive Tessel User-Agent, keep automatic redirects disabled, and copy
+// rate-limit/Retry-After response headers when requested.
+int http_modrinth_request(const char *url, char **out_body, size_t *out_bytes,
+                          int *status, int *err, HttpRateLimit *rate_limit,
+                          unsigned long long *retry_after);
+int http_modrinth_get(const char *url, const char *out_path, int *status,
+                      size_t *bytes, int *err, HttpRateLimit *rate_limit,
+                      unsigned long long *retry_after);
