@@ -5,22 +5,15 @@ PS4 Slim FW 9.00, GoldHEN 2.4b18.14. Own C/C++/C shim code only; no unlicensed
 code/binaries, no DRM or ownership bypasses, no kernel work; game files only from
 Mojang official servers.
 
-`main` holds the released, hardware-confirmed **v1.12** package (the old
-`native-vulkan` branch was removed; `version-compat`, round-2 hardening,
-round-3 work, Round 4 and Round 5 are merged into `main`; `round4` and
-`round5` were fast-forward merged and deleted). Branch `round6` holds the
-**Round 6 test package** at launcher/package version **1.13**, host-tested with
-`make test` and `make check-version` and **pending PS4 hardware confirmation**
-(not released; no package hash yet; rebuilt `libSDL3.so` and GLFW shim PRXs for
-the menu text-field IME trigger; other 1.12 staged assets reused unchanged). The current launcher/package version is **1.13** — the
-**Round 6 test package on branch `round6`**, pending PS4 hardware confirmation.
-**v1.12** remains the latest released/hardware-confirmed package (Round 5;
-SHA-256
-`4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`). The
-previous release is **v1.11** (Round 4; SHA-256
-`906d58ac6a5ed283c5151a8fa0dec948da809a32cb0d261b73cedba01fb0dc26`); earlier
-releases are **v1.10** (hardware-confirmed, `round3` merged/deleted) and
-**v1.09**.
+`main` holds the released, hardware-confirmed **v1.13** package (Round 6;
+`round6` was fast-forward merged into `main` and deleted). The current launcher/package version is **1.13** — the released Round 6 package (SHA-256
+`7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`;
+hardware-tested package on the console). **v1.12** is the previous released/
+hardware-confirmed package (Round 5; SHA-256
+`4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`); the
+previous releases **v1.11** (Round 4; SHA-256
+`906d58ac6a5ed283c5151a8fa0dec948da809a32cb0d261b73cedba01fb0dc26`), **v1.10**
+(`round3` merged/deleted) and **v1.09** remain available for rollback.
 
 Round 2 (relaunch, non-blocking workers, auth refresh, HTTP hardening, PS4
 file/stat ABI helpers, fsync/negative caching, legacy log gating and the 1.16.5
@@ -38,10 +31,10 @@ hardware-confirmed on PS4 and released as **v1.11** with `make test` and
 into `main` at **1.12**, hardware-confirmed on PS4 and released as **v1.12**
 with `make test` and `make check-version` passing; it has 17 new staged GLFW/
 TinyFD PRXs, a rebuilt shared high-priority `libopenal.so`, and launcher/world/
-polish changes. Round 6 is in progress on branch `round6` at launcher/package
-version **1.13** as a **test package pending PS4 hardware confirmation**
-(host-tested; rebuilt `libSDL3.so` and GLFW shim PRXs for the menu text-field
-IME trigger, other 1.12 staged assets reused unchanged).
+polish changes. Round 6 was fast-forward merged into `main` at launcher/package
+version **1.13**, hardware-confirmed on PS4 and released as **v1.13**
+(`round6` deleted; rebuilt `libSDL3.so` and GLFW shim PRXs for the menu
+text-field IME trigger, other 1.12 staged assets reused unchanged).
 
 ## Tessel repository / deployment status
 
@@ -671,17 +664,17 @@ verified byte-identical to the released package across all 44 files).
   PRX hashes. All Round 5 behavior is hardware-confirmed on PS4 in the 1.12
   release.
 
-## Round 6 (1.13 test package on `round6`, pending PS4 hardware confirmation)
+## Round 6 (released in 1.13, hardware-confirmed)
 
-Round 6 is a **test package** on branch `round6` at launcher/package version
-**1.13** (not released). It is host-tested with `make test` and
-`make check-version` and is **pending PS4 hardware confirmation** (no package
-hash yet). It rebuilds `assets/libSDL3.so` for the menu text-field click probe and
+Round 6 is merged into `main` at launcher/package version **1.13**,
+hardware-confirmed on PS4 and released as **v1.13** (release package SHA-256
+`7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`). It rebuilt
+`assets/libSDL3.so` for the menu text-field click probe and
 `assets/libglfw322.so`/`assets/libglfw340.so` for the modern I-beam cursor
 click trigger (`native/src/glfw_shim.c`); the other 1.12 staged GLFW/TinyFD/
 modern/legacy PRXs, rebuilt shared `libopenal.so`, other assets and runtime
-bundle are reused byte-identical. `main` remains at
-released/hardware-confirmed **v1.12**.
+bundle are reused byte-identical. `main` now holds released/hardware-confirmed
+**v1.13**.
 
 Commits on the branch (plus this docs/test-package version-bump commit):
 
@@ -907,15 +900,14 @@ UI/update-checker hardware checks (no network/tokens in logs):
 - `26.1`/`26.2` remain refused with `Not supported yet`; profile play count/
   crash report/launch marker are not touched by a refusal.
 
-## Working state (releases through v1.12 hardware-confirmed; Round 6 1.13 test package pending)
+## Working state (releases through v1.13 hardware-confirmed)
 
-- v1.12 is the latest released/hardware-confirmed package (Round 5 merged into
-  `main`; see Round 5 above), SHA-256
-  `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`.
-- Round 6 is on branch `round6` at launcher/package version **1.13** (test
-  package pending PS4 hardware confirmation; no package hash yet; rebuilt
-  shared `libSDL3.so` for the menu text-field IME trigger, other 1.12 staged
-  assets/hashes unchanged).
+- v1.13 is the latest released/hardware-confirmed package (Round 6 merged into
+  `main`; `round6` deleted), SHA-256
+  `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`.
+- v1.12 (Round 5; SHA-256
+  `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`) remains
+  available for rollback.
 - v1.11 (Round 4; SHA-256
   `906d58ac6a5ed283c5151a8fa0dec948da809a32cb0d261b73cedba01fb0dc26`) and
   v1.10/v1.09 remain available for rollback.
@@ -1026,19 +1018,17 @@ UI/update-checker hardware checks (no network/tokens in logs):
   parser parity gap (`enabled=` alias, last-line-wins, truthy prefix) is fixed
   in source and covered by `tests/native_diag_test.cpp`; rebuilt 1.10 PRXs are
   staged/bundled and hardware-confirmed on PS4.
-- **1.13 test package (Round 6; pending hardware confirmation)**: branch
-  `round6` bumps version 1.13 consistently across Makefile/fallbacks/tests/docs
-  and `make test` + `make check-version` pass locally. Adds the background
+- **1.13 release (Round 6; hardware-confirmed)**: Round 6 adds the background
   GitHub release update checker + `update_check.cfg`, version
   Confirmed/Experimental/Not supported labels with experimental launch warnings
-  (single 15-ID `MC_CONFIRMED_VERSIONS` list), the GLFW 3.3.2 `libfreetype.so`
-  mapping fix, same-version native content verification for all sets, and the
-  rebuilt `libSDL3.so` menu text-field IME trigger. Other 1.12 staged
-  assets/hashes unchanged. Latest retest package pending PS4 hardware
-  confirmation; see Round 6/NEXT STEPS above. `26.1`/`26.2` stay Not supported
-  yet after the GLFW 3.4.1 audit; `26.3` snapshots with unstaged
-  `lwjgl-tinyfd`/`lwjgl-spng` stay a known Experimental caveat. Never claim
-  hardware success until the user confirms on PS4.
+  (single 15-ID `MC_CONFIRMED_VERSIONS` list), snapshot toggle, GLFW 3.3.2
+  `libfreetype.so` mapping fix, same-version native content verification for
+  all sets, menu text-field IME trigger, console performance options/1024 MB
+  RAM defaults, prefilled crash-report issue URL and the user-friendly README.
+  `26.1`/`26.2` releases stay Not supported yet after the GLFW 3.4.1 audit;
+  `26.3` snapshots with unstaged `lwjgl-tinyfd`/`lwjgl-spng` stay a known
+  Experimental caveat. Released as **v1.13** with package SHA-256
+  `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`.
 - **1.12 release (hardware-confirmed; historical)**: version 1.12 is bumped
   consistently in the Makefile/tests/docs and `make test` + `make check-version`
   pass on `main`. Includes What's new + `/data/tessel/whats_new.cfg`, profile
@@ -1433,31 +1423,18 @@ UI/update-checker hardware checks (no network/tokens in logs):
 
 ## Next steps
 
-1. Round 6 is the **1.13 test package** on branch `round6` pending PS4 hardware
-   confirmation (host-tested with `make test`/`make check-version`; rebuilt
-   shared `libSDL3.so` for the menu text-field IME trigger staged in `assets/`,
-   with direct PRX FTP hotfix possible; no release package hash yet). The
-   prefilled crash-report issue change and same-version native content
-   verification are in the latest uploaded retest package
-   (`IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256
-   `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`,
-   `.work/round6_1.13_uploaded.pkg`) with FTP readback SHA-256 verified.
-   Reinstall it on PS4 via **Package Installer**, confirm the new confirmed
-   versions show as Confirmed and that every file in `/data/tessel/natives*/`
-   matches `assets/` (including `/data/tessel/natives-lwjgl/3.2.2/libglfw.so`
-   now matching `assets/libglfw322.so`). The previously uploaded package is
-   preserved at `.work/round6_1.13_ali_candidate.pkg` (SHA-256
-   `54bb5ad5ced78bf03c3b966e87eb85938bc5f4f7e53fbf2aa0ef806a0f664716`), and
-   `.work/round6_1.13_tested.pkg` remains the earlier test build (SHA-256
-   `8746168665e7d40b27654c0c9f7bfde3769397fd586172f5f5b9832540e0f3a3`).
-   Stop and wait for user retest before merge/push/release; then compare the
-   exact tested package with a fresh build and mark 1.13 released/hardware-
-   confirmed once the user approves on PS4.
-2. v1.12 is released and hardware-confirmed on PS4 at launcher/package version
+1. Round 6 is released as **v1.13** (hardware-confirmed on PS4; `round6`
+   fast-forward merged into `main` and deleted; release package SHA-256
+   `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`). The
+   fresh build from the released source matched the console-tested package's
+   extracted contents (44/44 files), and after the console install every
+   `/data/tessel/natives*/` file matched the staged `assets/` (including
+   `natives-lwjgl/3.2.2/libglfw.so`). The exact tested package is preserved at
+   `.work/round6_1.13_uploaded.pkg`.
+2. v1.12 remains available for rollback at launcher/package version
    **1.12** (package SHA-256
-   `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`); Round 5
-   is merged into `main` and the `round5` branch was deleted. v1.11, v1.10 and
-   v1.09 remain available for rollback.
+   `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`); v1.11,
+   v1.10 and v1.09 also remain available. `fabric-support` was left untouched.
 3. Optionally fold `--patch-module=jdk.net=/data/tessel/jdkpatch` into
    `mc_launch.cpp`/package while clearing remote `jvm_extra.txt` to avoid
    duplicate options.

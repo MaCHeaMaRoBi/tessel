@@ -100,7 +100,7 @@ def test_site_mutations(tmp):
     mutate_and_expect_fail(
         root,
         "README.md",
-        "**1.13 test package:**",
+        "**1.13 release:**",
         "**1.08 release:**",
         "README.md",
     )
@@ -162,7 +162,7 @@ def test_malformed_and_missing(tmp):
 
     readme = root / "README.md"
     orig_readme = readme.read_text(encoding="utf-8")
-    readme.write_text(orig_readme.replace("**1.13 test package:**", "**release:**", 1), encoding="utf-8")
+    readme.write_text(orig_readme.replace("**1.13 release:**", "**release:**", 1), encoding="utf-8")
     r = run_checker(root)
     assert r.returncode != 0
     assert "missing marker" in (r.stdout + r.stderr), r.stdout + r.stderr

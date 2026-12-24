@@ -10,8 +10,8 @@
 
 **A native PS4 launcher and runtime for Minecraft: Java Edition.**
 
-[![Latest release](https://img.shields.io/badge/latest_release-v1.12-brightgreen?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases)
-[![Test package](https://img.shields.io/badge/test_package-1.13-orange?style=flat-square)](#current-status)
+[![Latest release](https://img.shields.io/badge/latest_release-v1.13-brightgreen?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases)
+[![Previous release](https://img.shields.io/badge/previous_release-v1.12-blue?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.12)
 [![Platform](https://img.shields.io/badge/platform-PS4_Orbis-blue?style=flat-square)](#requirements)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-blue?style=flat-square)](LICENSE)
 
@@ -41,14 +41,14 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 
 | Channel | Version | Branch | Status |
 | :--- | :---: | :---: | :--- |
-| ✅ Stable release | **v1.12** | `main` | Hardware-confirmed on PS4 |
-| 🧪 Test package | **1.13** | `round6` | Pending PS4 hardware confirmation |
+| ✅ Stable release | **v1.13** | `main` | Hardware-confirmed on PS4 |
+| 🏷️ Previous release | **v1.12** | tag `v1.12` | Available for rollback |
 
-**1.13 test package:** the Round 6 build on branch `round6` passes `make test` and `make check-version` and is pending PS4 hardware confirmation (not released; no tested package hash yet). The launcher/package version **1.13** is this test package; **v1.12** remains the latest released, hardware-confirmed package.
+**1.13 release:** the Round 6 build on `main` is hardware-confirmed on PS4 and released as **v1.13**. The launcher/package version **1.13** is this release; the release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1` (also uploaded to `/data/pkg/` and verified on the console). **v1.12** remains available for rollback.
 
-The **v1.12** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`. Package hashes can differ between rebuilds because of PKG container metadata; the released file is the hardware-tested build.
+The previous **v1.12** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`. Package hashes can differ between rebuilds because of PKG container metadata; the released 1.13 file is the hardware-tested build.
 
-### 🆕 What's new in 1.13 (test package)
+### 🆕 What's new in 1.13
 
 - **Update checker** — **Settings → Check for updates** runs a manual GitHub release check; **Settings → Quiet startup check** is on by default and stays silent when offline.
 - **Clearer version labels** — `Confirmed`, `Experimental` and `Not supported yet`, including an on-screen warning before launching Experimental versions.
@@ -98,7 +98,7 @@ Tessel labels every Minecraft version so you know what to expect:
 
 ### Install Tessel on your PS4
 
-1. **Get the package.** Use the latest stable **v1.12** release, or the **1.13** test package once it is released for testing. The filename is `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
+1. **Get the package.** Use the latest stable **v1.13** release. The filename is `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
 2. **Upload it to the console** (replace `<PS4_IP>`):
 
    ```sh
@@ -250,7 +250,7 @@ The build produces `IV0000-TESS00001_00-TESSEL0000000000.pkg`. Do **not** use `m
 | No notice when a new version is available | Keep **Settings → Quiet startup check** on, or run **Settings → Check for updates** manually. |
 | A version shows `Experimental` | It is not on the hardware-confirmed list; it runs with an experimental warning. |
 | A version is refused as `Not supported yet` | It needs an unsupported native family or windowing stack. See [Supported versions](#-supported-versions). |
-| Text fields do not open the keyboard | Tap **Touchpad** as a fallback on the focused field, and reinstall the latest test package so the rebuilt GLFW shims sync. |
+| Text fields do not open the keyboard | Tap **Touchpad** as a fallback on the focused field, and reinstall the latest package so the rebuilt GLFW shims sync. |
 | Need logs for a bug report | Enable **Settings → Diagnostic logging**, reproduce the issue, and fetch the logs above. For Minecraft crashes use **Settings → Crash report**. |
 
 **Known limitations**
@@ -259,7 +259,7 @@ The build produces `IV0000-TESS00001_00-TESSEL0000000000.pkg`. Do **not** use `m
 - Online Play requires a Mojang-approved Entra client ID.
 - `26.1`/`26.2` remain unsupported after the GLFW 3.4.1 audit; `26.3` snapshots with unstaged modules are a known caveat.
 - If relaunch is rejected, Tessel falls back to clean `"exit"` and finally `_exit(0)` rather than idling.
-- The **1.13** test package is pending PS4 hardware confirmation; **v1.12** remains the latest released package.
+- **v1.13** is hardware-confirmed on PS4; **v1.12** remains available for rollback.
 
 ## ⚖️ Legal & credits
 
@@ -272,8 +272,8 @@ Tessel is an independent community project and is not affiliated with, endorsed 
 
 ## 🗂️ Branches & further reading
 
-- `main` — latest released, hardware-confirmed **v1.12** package.
-- `round6` — 1.13 test package (Round 6); host-tested and pending PS4 hardware confirmation, not released.
+- `main` — latest released, hardware-confirmed **v1.13** package.
+- `v1.12` tag — previous hardware-confirmed release, available for rollback.
 - [`HANDOFF.md`](HANDOFF.md) — current hardware test state, environment, known issues and next steps.
 - [`native/README.md`](native/README.md) — native PRX stack, ABI notes and PRX build/link recipes.
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — detailed release history (Rounds 2–6) and full source map.

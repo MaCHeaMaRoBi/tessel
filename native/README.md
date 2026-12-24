@@ -21,8 +21,9 @@ made no native PRX source changes and reused the staged 1.10 native set for the
 TinyFD 3.3+ APIs for five GLFW native sets; 17 new PRXs plus the rebuilt shared
 `libopenal.so` (high-priority mixer thread) are staged flat in `assets/`
 for the 1.12 release (hardware-confirmed Round 5) while all other existing
-1.10/1.11 PRX hashes remain unchanged. Round 6 (branch `round6`, **test package
-pending PS4 hardware confirmation**) rebuilds `assets/libSDL3.so` plus
+1.10/1.11 PRX hashes remain unchanged. Round 6 (`round6`, merged into `main`)
+is released as **v1.13** (hardware-confirmed on PS4) and rebuilds
+`assets/libSDL3.so` plus
 `assets/libglfw322.so`/`assets/libglfw340.so` (`native/src/sdl3_shim.c` and
 `native/src/glfw_shim.c`: SHA-256 `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`,
 `0e4bf6cbb3ad825360d9d49ebf65ca9d6fe2b60260ce7ecfcd3b4c97a564bd06`,
