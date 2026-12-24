@@ -283,6 +283,25 @@ int main(void) {
     assert(strcmp(arg_val(spec.game_args, "--height"), "1080") == 0);
     assert(arg_val(spec.game_args, "--clientId") == NULL);
     assert(arg_val(spec.game_args, "--xuid") == NULL);
+    assert(arg_val(spec.game_args, "--graphicsBackend") == NULL);
+
+    // 26.2 needs the explicit Vulkan launch argument because the game's
+    // options datafixer/safe-startup fallback can reset preferredGraphicsBackend.
+    {
+        McLaunchSpec v262;
+        mc_launch_spec(&acct, "26.2", "32", "/cp", "/game", "/assets",
+                       "/natives", "/tmp", &v262, false);
+        assert(strcmp(arg_val(v262.game_args, "--graphicsBackend"), "vulkan") == 0);
+        assert(v262.game_args.size() % 2 == 0);
+        McLaunchSpec v261;
+        mc_launch_spec(&acct, "26.1", "30", "/cp", "/game", "/assets",
+                       "/natives", "/tmp", &v261, false);
+        assert(arg_val(v261.game_args, "--graphicsBackend") == NULL);
+        McLaunchSpec v262s;
+        mc_launch_spec(&acct, "26.2-snapshot-1", "32", "/cp", "/game", "/assets",
+                       "/natives", "/tmp", &v262s, false);
+        assert(strcmp(arg_val(v262s.game_args, "--graphicsBackend"), "vulkan") == 0);
+    }
 
     // Offline mode: no JVM-level flag (JNI_CreateJavaVM rejects unknown
     // options), only game args change.

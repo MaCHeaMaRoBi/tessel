@@ -18,6 +18,8 @@
 #define TESSEL_VERSION "1.14"
 #endif
 
+static bool version_id_is_262(const char *version_id);
+
 static void set_err(char *err, size_t sz, const char *msg) {
     if (err && sz) snprintf(err, sz, "%s", msg);
 }
@@ -386,6 +388,13 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
     if (acct->xuid[0]) add_pair(g, "--xuid", acct->xuid);
     add_pair(g, "--width", "1920");
     add_pair(g, "--height", "1080");
+    // 26.2 shipped a datafixer that resets launcher-written
+    // preferredGraphicsBackend to "default" when options.txt has no version
+    // (and its safe-startup fallback can drop Vulkan after an unclean exit).
+    // Its --graphicsBackend launch argument overrides the in-game setting and
+    // keeps this experimental profile on Vulkan; 26.1/26.4.x are unchanged.
+    if (version_id_is_262(version_id))
+        add_pair(g, "--graphicsBackend", "vulkan");
 }
 
 // Fancy visuals with a console-friendly view/server distance.  "custom" is
