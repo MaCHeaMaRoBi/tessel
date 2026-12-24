@@ -1130,6 +1130,16 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
                                native_set.info.plan, version_id))
         logf("options patch: %s", opt_err);
     if (is_lwjgl2) {
+        std::string unsealed_cp;
+        if (!mc_lwjgl2_unseal_classpath(cp_str.c_str(), tmp_dir, &unsealed_cp,
+                                        err, err_sz)) {
+            logf("play: lwjgl2 classpath prepare failed: %s", err);
+            return false;
+        }
+        if (unsealed_cp != cp_str) {
+            logf("play: lwjgl2 unsealed classpath copy ready");
+            cp_str.swap(unsealed_cp);
+        }
         if (!mc_launch_spec_lwjgl2(acct, version_id, asset_index, cp_str.c_str(),
                                    game_dir, assets_dir, natives_dir, tmp_dir,
                                    &legacy_meta, spec, offline, profile->ram_mb,

@@ -1,4 +1,5 @@
 #include <cassert>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -737,6 +738,113 @@ int main(void) {
         assert(!mc_options_apply_perf(big.c_str(), e, sizeof(e)));
         assert(strstr(e, "too large") != NULL);
         unlink(big.c_str());
+    }
+
+    // LWJGL 2 sealed-jar unsealing keeps the official jar untouched and
+    // rewrites only the derived classpath copy.
+    {
+        std::string udir = std::string(BASE) + "/lwjgl2_unseal";
+        std::string utmp = udir + "/tmp";
+        mkdir_p(utmp.c_str());
+        auto wr16 = [](std::vector<unsigned char> &v, uint16_t x) {
+            v.push_back((unsigned char)(x & 0xff));
+            v.push_back((unsigned char)((x >> 8) & 0xff));
+        };
+        auto wr32 = [](std::vector<unsigned char> &v, uint32_t x) {
+            for (int i = 0; i < 4; i++)
+                v.push_back((unsigned char)((x >> (8 * i)) & 0xff));
+        };
+        auto crc32 = [](const std::string &s) {
+            uint32_t c = 0xffffffffu;
+            for (unsigned char ch : s) {
+                c ^= ch;
+                for (int k = 0; k < 8; k++)
+                    c = (c >> 1) ^ (0xedb88320u & (0u - (c & 1u)));
+            }
+            return ~c;
+        };
+        struct TE { std::string name, data; };
+        auto make_jar = [&](const std::string &path,
+                            const std::vector<TE> &items) {
+            std::vector<unsigned char> out;
+            struct Rec { uint32_t off, crc, sz; std::string name; };
+            std::vector<Rec> recs;
+            for (const TE &it : items) {
+                Rec r;
+                r.off = (uint32_t)out.size();
+                r.crc = crc32(it.data);
+                r.sz = (uint32_t)it.data.size();
+                r.name = it.name;
+                wr32(out, 0x04034b50u); wr16(out, 20); wr16(out, 0);
+                wr16(out, 0); wr16(out, 0); wr16(out, 0);
+                wr32(out, r.crc); wr32(out, r.sz); wr32(out, r.sz);
+                wr16(out, (uint16_t)it.name.size()); wr16(out, 0);
+                out.insert(out.end(), it.name.begin(), it.name.end());
+                out.insert(out.end(), it.data.begin(), it.data.end());
+                recs.push_back(r);
+            }
+            uint32_t cd_off = (uint32_t)out.size();
+            for (const Rec &r : recs) {
+                wr32(out, 0x02014b50u); wr16(out, 0x031e); wr16(out, 20);
+                wr16(out, 0); wr16(out, 0); wr16(out, 0); wr16(out, 0);
+                wr32(out, r.crc); wr32(out, r.sz); wr32(out, r.sz);
+                wr16(out, (uint16_t)r.name.size()); wr16(out, 0);
+                wr16(out, 0); wr16(out, 0); wr16(out, 0); wr32(out, 0);
+                wr32(out, r.off);
+                out.insert(out.end(), r.name.begin(), r.name.end());
+            }
+            uint32_t cd_size = (uint32_t)out.size() - cd_off;
+            wr32(out, 0x06054b50u); wr16(out, 0); wr16(out, 0);
+            wr16(out, (uint16_t)recs.size()); wr16(out, (uint16_t)recs.size());
+            wr32(out, cd_size); wr32(out, cd_off); wr16(out, 0);
+            FILE *f = fopen(path.c_str(), "wb");
+            assert(f);
+            if (!out.empty())
+                assert(fwrite(&out[0], 1, out.size(), f) == out.size());
+            assert(fclose(f) == 0);
+        };
+        std::string sealed = udir + "/lwjgl-2.9.4-test.jar";
+        std::string other = udir + "/other.jar";
+        make_jar(sealed, {
+            {"META-INF/MANIFEST.MF",
+             "Manifest-Version: 1.0\r\nSealed: true\r\n\r\n"},
+            {"org/lwjgl/Sys.class", "FAKE-SYS"},
+            {"org/lwjgl/opengl/PeerInfo.class", "FAKE-PEER"},
+            {"META-INF/CERT.SF", "SIG"},
+        });
+        make_jar(other, {{"com/example/X.class", "OTHER"}});
+        std::string uin = other + ":" + sealed + ":/tmp/not-a-jar";
+        std::string uout;
+        char uerr[160] = "";
+        assert(mc_lwjgl2_unseal_classpath(uin.c_str(), utmp.c_str(), &uout,
+                                          uerr, sizeof(uerr)));
+        assert(uout.find(other) == 0);
+        assert(uout.find(sealed + ":") == std::string::npos);
+        assert(uout.find("/lwjgl2-unsealed/") != std::string::npos);
+        assert(uout.size() > 3 && uout.substr(uout.size() - 3) == "jar");
+        size_t colon = uout.find(':');
+        size_t colon2 = colon == std::string::npos ? colon
+                                                    : uout.find(':', colon + 1);
+        assert(colon2 != std::string::npos);
+        std::string derived = uout.substr(colon + 1, colon2 - colon - 1);
+        std::string dtext = read_file(derived.c_str());
+        assert(dtext.find("Sealed: true") == std::string::npos);
+        assert(dtext.find("Manifest-Version: 1.0") != std::string::npos);
+        assert(dtext.find("org/lwjgl/Sys.class") != std::string::npos);
+        assert(dtext.find("FAKE-SYS") != std::string::npos);
+        assert(dtext.find("META-INF/CERT.SF") != std::string::npos);
+        // Original official jar bytes stay unchanged.
+        std::string stext = read_file(sealed.c_str());
+        assert(stext.find("Sealed: true") != std::string::npos);
+        // Invalid inputs are rejected with a short error.
+        assert(!mc_lwjgl2_unseal_classpath(NULL, utmp.c_str(), &uout,
+                                           uerr, sizeof(uerr)));
+        unlink(sealed.c_str());
+        unlink(other.c_str());
+        unlink(derived.c_str());
+        rmdir((utmp + "/lwjgl2-unsealed").c_str());
+        rmdir(utmp.c_str());
+        rmdir(udir.c_str());
     }
 
     unlink(accpath.c_str());

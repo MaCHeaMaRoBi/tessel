@@ -57,6 +57,15 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
 bool mc_launch_assets_dir(const char *assets_root, const char *asset_index_id,
                           bool virtual_assets, char *out, size_t out_sz);
 
+// Rewrites any sealed LWJGL 2 main jar on the ':'-separated classpath into an
+// unsealed derived copy under tmp_dir and returns the adjusted classpath.
+// Official jars stay unchanged on disk (and keep their SHA-1 verification);
+// the derived copy only strips the manifest's package Sealed attribute so the
+// owned compat jar can add classes in org.lwjgl / org.lwjgl.opengl.
+bool mc_lwjgl2_unseal_classpath(const char *classpath, const char *tmp_dir,
+                                std::string *out, char *err,
+                                size_t err_sz);
+
 // Legacy LWJGL 2 launch path (Minecraft 1.6.4-1.12.2): expands the version
 // JSON minecraftArguments template and prepends the compat jar to the
 // classpath. Returns false (with a short error) on malformed metadata or

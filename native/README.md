@@ -525,7 +525,12 @@ pre-releases stay **Not supported yet**.
 - **Launch behavior:** version JSON `mainClass`/`minecraftArguments` parsed and
   expanded (online `${auth_session}` = `token:<accessToken>:<uuid>`, offline
   `"0"`, `${user_properties}` `"{}"`, `${user_type}` `legacy`, `${version_type}`
-  offline/release; unknown placeholders rejected). LWJGL2 JVM options prepend
+  offline/release; unknown placeholders rejected). Official Mojang LWJGL 2
+  jars are sealed (`Sealed: true`), so the launcher strips the seal into an
+  unsealed derived classpath copy under `/data/tessel/tmp/lwjgl2-unsealed/`
+  while leaving the official jars byte-identical and SHA-1 verified; this
+  allows the compat jar to add classes in `org.lwjgl`/`org.lwjgl.opengl`.
+  LWJGL2 JVM options prepend
   `<natives_dir>/tessel-lwjgl2-compat.jar` to the classpath, add
   `--add-opens=java.base/java.nio=ALL-UNNAMED`, preserve 768M default heap,
   `-Dos.name=FreeBSD`, native path props and add AWT provider properties;
@@ -542,12 +547,13 @@ pre-releases stay **Not supported yet**.
   init error (OSHI CPU logging only) so it is a logged warning. PS4 checks of
   1.6.4/1.7.10/1.12.2 and confirmed-version regressions are pending.
 - **Host checks:** `make test` includes new `tests/lwjgl2_compat_test.py`,
-  expanded `mc_version_test`, `version_sweep_test`, `mc_launch_test`,
-  `natives_sync_test` and `install_marker_test` virtual-asset coverage;
+  expanded `mc_version_test`, `version_sweep_test`, `mc_launch_test`
+  (including sealed-jar derived-copy coverage), `natives_sync_test` and
+  `install_marker_test` virtual-asset coverage;
   `make check-version` checks `Makefile VERSION = 1.15`. The built/uploaded
   test package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` at 1.15 with
   SHA-256
-  `cd5553a098bebe801877615b31ce3abdea0c814b3a498f67917001a3be3507f4`
+  `c3d95b10d8ef9d3c36d6edc4c51eef92dc0b1d36b7c1f1fff2c9f7555b376019`
   (FTP readback matched on `/data/pkg/`); PS4 installation and confirmation
   are pending.
 

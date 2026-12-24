@@ -86,6 +86,10 @@ unchanged; `26.3-snapshot-1`–`3` remain refused as planned.
   expansion (online `${auth_session}` = `token:<accessToken>:<uuid>`, offline
   `"0"`, `${user_properties}` `"{}"`, `${user_type}` `legacy`, `${version_type}`
   offline/release; unknown placeholders rejected without leaking tokens);
+  official Mojang LWJGL 2 jars have `Sealed: true`, so the launcher strips the
+  seal into a derived classpath copy under `/data/tessel/tmp/lwjgl2-unsealed/`
+  (official jars stay byte-identical and SHA-1 verified; the compat jar can
+  then extend `org.lwjgl`/`org.lwjgl.opengl`);
   LWJGL2 JVM options prepend compat jar to classpath and pass AWT provider
   properties; `--width 1920 --height 1080` appended when absent.
 - **Virtual assets (1.6.4 `legacy` index `"virtual":true`):** install
@@ -103,7 +107,7 @@ unchanged; `26.3-snapshot-1`–`3` remain refused as planned.
 - **Test package:** `IV0000-TESS00001_00-TESSEL0000000000.pkg` built at
   version 1.15 (241 MB, 51 files) and uploaded to `/data/pkg/`; FTP readback
   matched SHA-256
-  `cd5553a098bebe801877615b31ce3abdea0c814b3a498f67917001a3be3507f4`
+  `c3d95b10d8ef9d3c36d6edc4c51eef92dc0b1d36b7c1f1fff2c9f7555b376019`
   (local copies `.work/round8_1.15_test.pkg`/`.work/round8_1.15_readback.pkg`).
   Installation/confirmation on PS4 is pending.
 

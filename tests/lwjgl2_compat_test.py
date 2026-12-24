@@ -158,6 +158,9 @@ def check_launcher_wiring():
 
     launch = (ROOT / "src" / "mc_launch.cpp").read_text(encoding="utf-8")
     for needle in [
+        "mc_lwjgl2_unseal_classpath",
+        "lwjgl2-unsealed",
+        "Manifest-Version: 1.0",
         "mc_launch_spec_lwjgl2",
         '"/tessel-lwjgl2-compat.jar"',
         '"-Djava.awt.headless=false"',
@@ -186,6 +189,10 @@ def check_launcher_wiring():
         "INST_VIRTUAL",
     ]:
         assert needle in install, f"mc_install.cpp missing {needle!r}"
+
+    main_cpp = (ROOT / "src" / "main.cpp").read_text(encoding="utf-8")
+    assert "mc_lwjgl2_unseal_classpath(" in main_cpp
+    assert "lwjgl2 unsealed classpath copy ready" in main_cpp
 
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
     for needle in ["liblwjgl2.so", "tessel-lwjgl2-compat.jar",

@@ -6,10 +6,12 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <new>
+#include <vector>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -304,6 +306,354 @@ bool mc_classpath_build_version(const char *libs_dir, const char *version_json_p
 static void add_pair(std::vector<std::string> &args, const char *key, const char *val) {
     args.push_back(key);
     args.push_back(val ? val : "");
+}
+
+// ---------- LWJGL 2 sealed-jar unsealing (derived copy) ----------
+
+static uint16_t zip_rd16(const unsigned char *p) {
+    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
+
+static uint32_t zip_rd32(const unsigned char *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static void zip_wr16(unsigned char *p, uint16_t v) {
+    p[0] = (unsigned char)(v & 0xffu);
+    p[1] = (unsigned char)((v >> 8) & 0xffu);
+}
+
+static void zip_wr32(unsigned char *p, uint32_t v) {
+    p[0] = (unsigned char)(v & 0xffu);
+    p[1] = (unsigned char)((v >> 8) & 0xffu);
+    p[2] = (unsigned char)((v >> 16) & 0xffu);
+    p[3] = (unsigned char)((v >> 24) & 0xffu);
+}
+
+static uint32_t zip_crc32(const unsigned char *p, size_t n) {
+    uint32_t crc = 0xffffffffu;
+    for (size_t i = 0; i < n; i++) {
+        crc ^= p[i];
+        for (int k = 0; k < 8; k++)
+            crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
+    }
+    return ~crc;
+}
+
+static bool ascii_ieq(const std::string &a, const char *b) {
+    size_t n = strlen(b);
+    if (a.size() != n) return false;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char ca = (unsigned char)a[i], cb = (unsigned char)b[i];
+        if (ca >= 'A' && ca <= 'Z') ca = (unsigned char)(ca + 32);
+        if (cb >= 'A' && cb <= 'Z') cb = (unsigned char)(cb + 32);
+        if (ca != cb) return false;
+    }
+    return true;
+}
+
+struct ZipEntryInfo {
+    size_t ce_off;
+    uint16_t flags;
+    uint16_t method;
+    uint16_t nlen;
+    uint16_t elen;
+    uint16_t clen;
+    uint32_t crc;
+    uint32_t csize;
+    uint32_t usize;
+    uint32_t loff;
+    std::string name;
+};
+
+static bool read_whole_file(const char *path, std::vector<unsigned char> *out,
+                            char *err, size_t err_sz) {
+    long long sz = 0;
+    if (!tessel_file_size(path, &sz) || sz < 0 || sz > 64 * 1024 * 1024) {
+        set_err(err, err_sz, "LWJGL 2 jar unreadable");
+        return false;
+    }
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        set_err(err, err_sz, "LWJGL 2 jar unreadable");
+        return false;
+    }
+    out->resize((size_t)sz);
+    size_t got = sz ? fread(&(*out)[0], 1, (size_t)sz, f) : 0;
+    bool ok = !ferror(f) && got == (size_t)sz;
+    fclose(f);
+    if (!ok) {
+        set_err(err, err_sz, "LWJGL 2 jar unreadable");
+        return false;
+    }
+    return true;
+}
+
+static bool parse_zip_entries(const std::vector<unsigned char> &buf,
+                              std::vector<ZipEntryInfo> *entries,
+                              char *err, size_t err_sz) {
+    set_err(err, err_sz, "LWJGL 2 jar layout invalid");
+    if (buf.size() < 22) return false;
+    size_t max_back = buf.size() < 65557 ? buf.size() : 65557;
+    size_t eocd = (size_t)-1;
+    for (size_t back = 22; back <= max_back; back++) {
+        size_t pos = buf.size() - back;
+        if (zip_rd32(&buf[pos]) == 0x06054b50u) {
+            uint16_t clen = zip_rd16(&buf[pos + 20]);
+            if (pos + 22u + clen == buf.size()) { eocd = pos; break; }
+        }
+    }
+    if (eocd == (size_t)-1) return false;
+    uint16_t disk = zip_rd16(&buf[eocd + 4]);
+    uint16_t cd_disk = zip_rd16(&buf[eocd + 6]);
+    uint16_t n_disk = zip_rd16(&buf[eocd + 8]);
+    uint16_t n_total = zip_rd16(&buf[eocd + 10]);
+    uint32_t cd_size = zip_rd32(&buf[eocd + 12]);
+    uint32_t cd_off = zip_rd32(&buf[eocd + 16]);
+    if (disk != 0 || cd_disk != 0 || n_disk != n_total) return false;
+    if (cd_off == 0xffffffffu || cd_size == 0xffffffffu) return false;
+    if ((size_t)cd_off + (size_t)cd_size > eocd) return false;
+    entries->clear();
+    entries->reserve(n_total);
+    size_t p = cd_off;
+    for (uint16_t i = 0; i < n_total; i++) {
+        if (p + 46 > buf.size() || zip_rd32(&buf[p]) != 0x02014b50u)
+            return false;
+        ZipEntryInfo e;
+        e.ce_off = p;
+        e.flags = zip_rd16(&buf[p + 8]);
+        e.method = zip_rd16(&buf[p + 10]);
+        e.crc = zip_rd32(&buf[p + 16]);
+        e.csize = zip_rd32(&buf[p + 20]);
+        e.usize = zip_rd32(&buf[p + 24]);
+        e.nlen = zip_rd16(&buf[p + 28]);
+        e.elen = zip_rd16(&buf[p + 30]);
+        e.clen = zip_rd16(&buf[p + 32]);
+        e.loff = zip_rd32(&buf[p + 42]);
+        size_t rec = 46u + e.nlen + e.elen + e.clen;
+        if (p + rec > buf.size()) return false;
+        e.name.assign((const char *)&buf[p + 46], e.nlen);
+        if (e.flags & 0x0001u) return false; // encrypted
+        if (e.csize == 0xffffffffu || e.usize == 0xffffffffu ||
+            e.loff == 0xffffffffu)
+            return false;
+        entries->push_back(e);
+        p += rec;
+    }
+    return p == (size_t)cd_off + (size_t)cd_size;
+}
+
+static bool write_derived_jar(const std::vector<unsigned char> &in,
+                              const std::vector<ZipEntryInfo> &entries,
+                              size_t manifest_idx, const char *dst,
+                              char *err, size_t err_sz) {
+    static const unsigned char kManifest[] =
+        "Manifest-Version: 1.0\r\n\r\n";
+    const size_t kManifestLen = sizeof(kManifest) - 1;
+    const uint32_t kManifestCrc =
+        zip_crc32(kManifest, kManifestLen);
+    const uint16_t manifest_nlen = (uint16_t)entries[manifest_idx].nlen;
+    std::vector<unsigned char> out;
+    out.reserve(in.size() + 128);
+    std::vector<uint32_t> offsets(entries.size(), 0);
+    for (size_t i = 0; i < entries.size(); i++) {
+        const ZipEntryInfo &e = entries[i];
+        if (e.flags & 0x0008u) {
+            set_err(err, err_sz, "LWJGL 2 jar uses data descriptors");
+            return false;
+        }
+        if ((size_t)e.loff + 30u > in.size() ||
+            zip_rd32(&in[e.loff]) != 0x04034b50u) {
+            set_err(err, err_sz, "LWJGL 2 jar layout invalid");
+            return false;
+        }
+        uint16_t ln = zip_rd16(&in[e.loff + 26]);
+        uint16_t le = zip_rd16(&in[e.loff + 28]);
+        size_t span = 30u + ln + le + e.csize;
+        if ((size_t)e.loff + span > in.size()) {
+            set_err(err, err_sz, "LWJGL 2 jar layout invalid");
+            return false;
+        }
+        offsets[i] = (uint32_t)out.size();
+        if (i == manifest_idx) {
+            unsigned char lh[30];
+            memset(lh, 0, sizeof(lh));
+            zip_wr32(lh, 0x04034b50u);
+            zip_wr16(lh + 4, zip_rd16(&in[e.loff + 4]));
+            zip_wr16(lh + 6, 0);
+            zip_wr16(lh + 8, 0); // stored
+            memcpy(lh + 10, &in[e.loff + 10], 4); // time + date
+            zip_wr32(lh + 14, kManifestCrc);
+            zip_wr32(lh + 18, (uint32_t)kManifestLen);
+            zip_wr32(lh + 22, (uint32_t)kManifestLen);
+            zip_wr16(lh + 26, manifest_nlen);
+            zip_wr16(lh + 28, 0);
+            out.insert(out.end(), lh, lh + 30);
+            out.insert(out.end(), (const unsigned char *)e.name.data(),
+                       (const unsigned char *)e.name.data() + e.nlen);
+            out.insert(out.end(), kManifest, kManifest + kManifestLen);
+        } else {
+            out.insert(out.end(), in.begin() + e.loff,
+                       in.begin() + e.loff + span);
+        }
+    }
+    if (entries.size() > 65535 || out.size() > 0xffffffffu - 65536u) {
+        set_err(err, err_sz, "LWJGL 2 jar too large");
+        return false;
+    }
+    uint32_t cd_off = (uint32_t)out.size();
+    for (size_t i = 0; i < entries.size(); i++) {
+        const ZipEntryInfo &e = entries[i];
+        const unsigned char *src = &in[e.ce_off];
+        size_t rec = 46u + e.nlen + e.elen + e.clen;
+        if (i == manifest_idx) {
+            unsigned char ch[46];
+            memcpy(ch, src, 46);
+            zip_wr16(ch + 8, 0);
+            zip_wr16(ch + 10, 0); // stored
+            zip_wr32(ch + 16, kManifestCrc);
+            zip_wr32(ch + 20, (uint32_t)kManifestLen);
+            zip_wr32(ch + 24, (uint32_t)kManifestLen);
+            zip_wr16(ch + 30, 0);
+            zip_wr16(ch + 32, 0);
+            zip_wr32(ch + 42, offsets[i]);
+            out.insert(out.end(), ch, ch + 46);
+            out.insert(out.end(), (const unsigned char *)e.name.data(),
+                       (const unsigned char *)e.name.data() + e.nlen);
+        } else {
+            unsigned char hdr[46];
+            memcpy(hdr, src, 46);
+            zip_wr32(hdr + 42, offsets[i]);
+            out.insert(out.end(), hdr, hdr + 46);
+            out.insert(out.end(), src + 46, src + rec);
+        }
+    }
+    uint32_t cd_size = (uint32_t)out.size() - cd_off;
+    unsigned char eo[22];
+    memset(eo, 0, sizeof(eo));
+    zip_wr32(eo, 0x06054b50u);
+    zip_wr16(eo + 8, (uint16_t)entries.size());
+    zip_wr16(eo + 10, (uint16_t)entries.size());
+    zip_wr32(eo + 12, cd_size);
+    zip_wr32(eo + 16, cd_off);
+    out.insert(out.end(), eo, eo + 22);
+
+    char tmp[600];
+    int fd = tessel_open_atomic_temp(dst, tmp, sizeof(tmp), 0644);
+    if (fd < 0) {
+        set_err(err, err_sz, "LWJGL 2 classpath cache cannot write");
+        return false;
+    }
+    size_t off = 0;
+    bool ok = true;
+    while (off < out.size()) {
+        ssize_t n = write(fd, &out[off], out.size() - off);
+        if (n <= 0) {
+            if (n < 0 && errno == EINTR) continue;
+            ok = false;
+            break;
+        }
+        off += (size_t)n;
+    }
+    if (close(fd) != 0) ok = false;
+    if (!ok) {
+        unlink(tmp);
+        set_err(err, err_sz, "LWJGL 2 classpath cache write failed");
+        return false;
+    }
+    if (rename(tmp, dst) != 0) {
+        unlink(tmp);
+        set_err(err, err_sz, "LWJGL 2 classpath cache rename failed");
+        return false;
+    }
+    return true;
+}
+
+static bool unseal_one_jar(const char *src, const char *tmp_dir,
+                           std::string *out_path, bool *rewrote,
+                           char *err, size_t err_sz) {
+    *rewrote = false;
+    std::vector<unsigned char> buf;
+    if (!read_whole_file(src, &buf, err, err_sz)) return false;
+    std::vector<ZipEntryInfo> entries;
+    if (!parse_zip_entries(buf, &entries, err, err_sz)) return false;
+    bool has_sys = false, has_manifest = false;
+    size_t manifest_idx = 0;
+    for (size_t i = 0; i < entries.size(); i++) {
+        if (entries[i].name == "org/lwjgl/Sys.class") has_sys = true;
+        if (ascii_ieq(entries[i].name, "META-INF/MANIFEST.MF")) {
+            has_manifest = true;
+            manifest_idx = i;
+        }
+    }
+    if (!has_sys || !has_manifest) return true;
+
+    char cache_dir[512];
+    int n = snprintf(cache_dir, sizeof(cache_dir), "%s/lwjgl2-unsealed", tmp_dir);
+    if (n <= 0 || (size_t)n >= sizeof(cache_dir)) {
+        set_err(err, err_sz, "LWJGL 2 cache path too long");
+        return false;
+    }
+    if (mkdir(cache_dir, 0755) != 0 && errno != EEXIST) {
+        set_err(err, err_sz, "LWJGL 2 cache directory failed");
+        return false;
+    }
+    uint64_t h = 1469598103934665603ULL;
+    for (const unsigned char *p = (const unsigned char *)src; *p; p++) {
+        h ^= (uint64_t)*p;
+        h *= 1099511628211ULL;
+    }
+    const char *base = strrchr(src, '/');
+    base = base ? base + 1 : src;
+    char name[160];
+    snprintf(name, sizeof(name), "%016llx-%s", (unsigned long long)h, base);
+    char dst[768];
+    n = snprintf(dst, sizeof(dst), "%s/%s", cache_dir, name);
+    if (n <= 0 || (size_t)n >= sizeof(dst)) {
+        set_err(err, err_sz, "LWJGL 2 cache path too long");
+        return false;
+    }
+    if (!write_derived_jar(buf, entries, manifest_idx, dst, err, err_sz))
+        return false;
+    *out_path = dst;
+    *rewrote = true;
+    return true;
+}
+
+bool mc_lwjgl2_unseal_classpath(const char *classpath, const char *tmp_dir,
+                                std::string *out, char *err,
+                                size_t err_sz) {
+    if (out) out->clear();
+    if (!classpath || !tmp_dir || !out) {
+        set_err(err, err_sz, "LWJGL 2 classpath inputs missing");
+        return false;
+    }
+    if (err && err_sz) err[0] = '\0';
+    std::string result;
+    const char *p = classpath;
+    while (true) {
+        const char *colon = strchr(p, ':');
+        size_t len = colon ? (size_t)(colon - p) : strlen(p);
+        std::string item(p, len);
+        size_t slash = item.rfind('/');
+        const char *base = item.c_str() + (slash == std::string::npos ? 0 : slash + 1);
+        if (len >= 4 && item.compare(len - 4, 4, ".jar") == 0 &&
+            strncmp(base, "lwjgl-", 6) == 0) {
+            std::string derived;
+            bool rewrote = false;
+            if (!unseal_one_jar(item.c_str(), tmp_dir, &derived, &rewrote,
+                                err, err_sz))
+                return false;
+            if (rewrote) item = derived;
+        }
+        if (!result.empty()) result.push_back(':');
+        result.append(item);
+        if (!colon) break;
+        p = colon + 1;
+    }
+    *out = result;
+    return true;
 }
 
 bool mc_launch_parse_jvm_args(const char *args, std::vector<std::string> *out,
