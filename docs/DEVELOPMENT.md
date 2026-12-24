@@ -556,6 +556,14 @@ separate commits so either can be dropped.
   `libspirv-cross.so` into the 3.4.1 set (shared/non-probe; no VMA rebuild —
   the existing 3.4.3/VMA 3.4.0 PRX is ABI-compatible with 26.2's VMA usage).
   `mc_options_apply_perf` selects Vulkan for 26.2 and OpenGL for 26.1.
+- **26.2 Vulkan launch argument (`fff0bd5`)**: 26.2's
+  `OptionsForceDefaultGraphicsApiFix` resets `preferredGraphicsBackend` to
+  `"default"` when `options.txt` lacks a `version` line (a fresh launcher-made
+  file has none), and its safe-startup fallback can downgrade after unclean
+  exits; `PreferredGraphicsApi.DEFAULT` tries OpenGL first. `mc_launch_spec`
+  now adds `--graphicsBackend vulkan` for 26.2-family IDs (Main's existing
+  override argument; 26.1/confirmed versions unchanged), with host-test
+  coverage. First test showed OpenGL in F3; this forces Vulkan.
 - **Java 25 compatibility (`bb53a19`)**: `src/mc_launch.cpp` now passes
   `--sun-misc-unsafe-memory-access=allow` (present in Mojang 26.1/26.2 JVM
   args; Orbis OpenJDK 25.0.4 has FFM and `sun.misc.Unsafe`; warning-only on

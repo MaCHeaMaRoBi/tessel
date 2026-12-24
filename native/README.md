@@ -512,8 +512,11 @@ LWJGL 3.4.1 native set for **Experimental** Minecraft `26.1` (OpenGL) and
   3.4.1-only `libopenal341.so` as `libopenal.so`).
   26.2 is accepted by JSON `id` with `lwjgl-vulkan`; 26.3 snapshots and
   unidentified metadata stay refused. `mc_options_apply_perf` selects OpenGL
-  for 26.1 and Vulkan for 26.2. Java 25 launches add
-  `--sun-misc-unsafe-memory-access=allow` (reserved in profile JVM args).
+  for 26.1 and Vulkan for 26.2, and 26.2 launches add `--graphicsBackend
+  vulkan` because 26.2's `OptionsForceDefaultGraphicsApiFix` resets
+  `preferredGraphicsBackend` to `"default"` on launcher-created options files
+  without a `version` field and DEFAULT tries OpenGL first. Java 25 launches
+  add `--sun-misc-unsafe-memory-access=allow` (reserved in profile JVM args).
 - **Tests**: `tests/native_glfw341_test.py` checks the guarded ABI/GLFWVulkan
   source wiring; plan/classification/native-sync/backend/notes/version-check
   host tests are extended, and the OpenAL host self-check covers the 3.4.1

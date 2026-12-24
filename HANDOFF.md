@@ -9,7 +9,7 @@ Mojang official servers.
 `round6` was fast-forward merged into `main` and deleted). Branch `round7`
 holds the **1.14 test package** for Round 7 (pending PS4 hardware
 confirmation; not merged or released). The current launcher/package version is **1.14** — the Round 7 test package on `round7` (package SHA-256
-`87fb8131d99403e0bb3dd2f859a173345a8d539619c9f514d9dbff6616461456`;
+`3cbf60fd582bf96cd3b5b392f0115917bfac0fe4bcf0a4dd65a380f71121eccd`;
 uploaded to `/data/pkg/` with matching FTP readback; exact tested-candidate
 copy preserved at `.work/round7_1.14_uploaded.pkg`; **not** hardware-confirmed
 until PS4 testing). **v1.13** remains
@@ -1022,6 +1022,15 @@ Native PRXs (new/staged; existing confirmed assets untouched):
   second PS4 test with the first rebuilt PRX still hit the same null pointer
   because the extension flag was false; `79ff5d2` advertises the extension so
   LWJGL populates the pointers and Minecraft selects its polling tracker.
+- `fff0bd5` `launcher: force Vulkan for 26.2 via graphicsBackend launch
+  argument`: 26.2 launched successfully but F3 showed OpenGL. 26.2's
+  `OptionsForceDefaultGraphicsApiFix` resets `preferredGraphicsBackend` to
+  `"default"` when `options.txt` lacks a `version` line (fresh launcher-made
+  files have none), and its safe-startup fallback can downgrade after unclean
+  exits; `PreferredGraphicsApi.DEFAULT` tries OpenGL first. `mc_launch_spec`
+  now adds `--graphicsBackend vulkan` for 26.2-family IDs (Main's existing
+  override argument; 26.1/confirmed versions unchanged), with host-test
+  coverage.
 
 Host verification: `make test` green (new `tests/native_glfw341_test.py`;
 extended `tests/mc_version_test.cpp`, `tests/version_sweep_test.cpp`,
@@ -1029,13 +1038,13 @@ extended `tests/mc_version_test.cpp`, `tests/version_sweep_test.cpp`,
 `tests/whats_new_test.cpp`, `tests/version_check_test.py`), `make
 check-version` green (`Makefile VERSION = 1.14`). PS4 package rebuilt and
 uploaded (same version 1.14, 49 files): `IV0000-TESS00001_00-TESSEL0000000000.pkg`
-SHA-256 `87fb8131d99403e0bb3dd2f859a173345a8d539619c9f514d9dbff6616461456`
+SHA-256 `3cbf60fd582bf96cd3b5b392f0115917bfac0fe4bcf0a4dd65a380f71121eccd`
 (FTP readback matched; exact copy preserved at
 `.work/round7_1.14_uploaded.pkg`). `param.sfo` has `APP_VER`/`VERSION` = `1.14`
 and `ATTRIBUTE` = `2`; all packaged asset files matched the staged `assets/`.
 Reinstall this updated same-version package (the launcher's same-version
-content verification replaces `/data/tessel/natives-lwjgl/3.4.1/libopenal.so`
-with the new `libopenal341.so`). Hardware confirmation is pending.
+content verification keeps `/data/tessel/natives-lwjgl/3.4.1/` current).
+Hardware confirmation is pending.
 
 Recommended PS4 checks for the 1.14 test package:
 
@@ -1047,11 +1056,14 @@ Recommended PS4 checks for the 1.14 test package:
    GLFW path, 1920x1080 60 FPS menus/world, controls, audio, menu text-field
    IME (I-beam click/Touchpad/chat), close/relaunch; check `glfw.log` for
    3.4.1 and `[glfw] I-beam field click -> SDL_StartTextInput` if enabled.
-3. `26.2` (Experimental): launch warning, Vulkan backend log
-   (`Using graphics backend Vulkan`, `GPU: PlayStation 4 Liverpool (RADV
-   ORBIS)`), no duplicate embedded-RADV arena/SDL surface failure,
+3. `26.2` (Experimental): launch warning, `Graphics backend forced to vulkan
+   by launch argument` and Vulkan backend log (`Using graphics backend
+   Vulkan`, `GPU: PlayStation 4 Liverpool (RADV ORBIS)`), F3 showing Vulkan, no
+   duplicate embedded-RADV arena/SDL surface failure,
    `[glfw] Vulkan surface created` in `glfw.log`, swapchain/rendering, menu
-   IME, shader compile, memory stability, close/relaunch.
+   IME, shader compile, memory stability, close/relaunch. The launcher writes
+   `options.txt` `preferredGraphicsBackend:"vulkan"` and also passes
+   `--graphicsBackend vulkan` for 26.2-family IDs.
 4. Refusal boundaries: `26.3-snapshot-1`..3 stay `Not supported yet`;
    `26.1-snapshot-7` stays Confirmed GLFW 3.3.3; `26.1.1`/`26.2` family
    labels Experimental.
@@ -1067,7 +1079,7 @@ Recommended PS4 checks for the 1.14 test package:
   `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`.
 - `round7` holds the **1.14 test package** pending PS4 hardware confirmation
   (not merged/released; uploaded package SHA-256
-  `87fb8131d99403e0bb3dd2f859a173345a8d539619c9f514d9dbff6616461456`,
+  `3cbf60fd582bf96cd3b5b392f0115917bfac0fe4bcf0a4dd65a380f71121eccd`,
   exact copy at `.work/round7_1.14_uploaded.pkg`).
 - v1.12 (Round 5; SHA-256
   `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`) remains

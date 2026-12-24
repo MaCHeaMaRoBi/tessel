@@ -45,7 +45,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 | ✅ Stable release | **v1.13** | `main` | Hardware-confirmed on PS4 |
 | 🏷️ Previous release | **v1.12** | tag `v1.12` | Available for rollback |
 
-**1.14 test package:** Round 7 on branch `round7` adds Experimental support for Minecraft `26.1` (GLFW 3.4.1 + OpenGL) and `26.2` (GLFW 3.4.1 + GLFWVulkan) and is pending PS4 hardware confirmation. The launcher/package version **1.14** is this test package; the uploaded `IV0000-TESS00001_00-TESSEL0000000000.pkg` has SHA-256 `87fb8131d99403e0bb3dd2f859a173345a8d539619c9f514d9dbff6616461456` (FTP readback matched; exact copy preserved in `.work/round7_1.14_uploaded.pkg`). **v1.13** remains the latest released/hardware-confirmed package (Round 6; SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`), and **v1.12** remains available for rollback.
+**1.14 test package:** Round 7 on branch `round7` adds Experimental support for Minecraft `26.1` (GLFW 3.4.1 + OpenGL) and `26.2` (GLFW 3.4.1 + GLFWVulkan) and is pending PS4 hardware confirmation. The launcher/package version **1.14** is this test package; the uploaded `IV0000-TESS00001_00-TESSEL0000000000.pkg` has SHA-256 `3cbf60fd582bf96cd3b5b392f0115917bfac0fe4bcf0a4dd65a380f71121eccd` (FTP readback matched; exact copy preserved in `.work/round7_1.14_uploaded.pkg`). **v1.13** remains the latest released/hardware-confirmed package (Round 6; SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`), and **v1.12** remains available for rollback.
 
 The previous **v1.12** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`. Package hashes can differ between rebuilds because of PKG container metadata; the released 1.13 file is the hardware-tested build.
 
@@ -256,7 +256,7 @@ The build produces `IV0000-TESS00001_00-TESSEL0000000000.pkg`. Do **not** use `m
 
 - Minecraft Java has no native gamepad input API; Tessel's SDL shim exposes the pad as mouse/keyboard input rather than a native gamepad.
 - Online Play requires a Mojang-approved Entra client ID.
-- `26.1`/`26.2` are Experimental on the new GLFW 3.4.1 set and need PS4 hardware confirmation; `26.3-snapshot-1`–`3` stay unsupported and `26.3` snapshots with unstaged modules are a known caveat.
+- `26.1`/`26.2` are Experimental on the new GLFW 3.4.1 set and need PS4 hardware confirmation; 26.2 launches pass `--graphicsBackend vulkan` so 26.2 uses Vulkan; `26.3-snapshot-1`–`3` stay unsupported and `26.3` snapshots with unstaged modules are a known caveat.
 - If relaunch is rejected, Tessel falls back to clean `"exit"` and finally `_exit(0)` rather than idling.
 - **v1.14** is a test package on `round7` pending PS4 hardware confirmation; **v1.13** remains the latest released/hardware-confirmed package and **v1.12** remains available for rollback.
 
