@@ -8,8 +8,11 @@ Mojang official servers.
 `main` holds the released, hardware-confirmed **v1.13** package (Round 6;
 `round6` was fast-forward merged into `main` and deleted). Branch `round7`
 holds the **1.14 test package** for Round 7 (pending PS4 hardware
-confirmation; not merged or released). The current launcher/package version is **1.14** — the Round 7 test package on `round7` (package SHA-256 recorded here
-after upload; **not** hardware-confirmed until PS4 testing). **v1.13** remains
+confirmation; not merged or released). The current launcher/package version is **1.14** — the Round 7 test package on `round7` (package SHA-256
+`700fd91e49a0711431cb7db0aa2b37619e21c2905c3aedfed00733997c33d168`;
+uploaded to `/data/pkg/` with matching FTP readback; exact tested-candidate
+copy preserved at `.work/round7_1.14_uploaded.pkg`; **not** hardware-confirmed
+until PS4 testing). **v1.13** remains
 the latest released/hardware-confirmed package (SHA-256
 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`;
 hardware-tested package on the console). **v1.12** is the previous released/
@@ -1000,8 +1003,14 @@ Host verification: `make test` green (new `tests/native_glfw341_test.py`;
 extended `tests/mc_version_test.cpp`, `tests/version_sweep_test.cpp`,
 `tests/natives_sync_test.cpp`, `tests/mc_launch_test.cpp`,
 `tests/whats_new_test.cpp`, `tests/version_check_test.py`), `make
-check-version` green (`Makefile VERSION = 1.14`). PS4 package built/uploaded
-separately; hardware confirmation is pending.
+check-version` green (`Makefile VERSION = 1.14`). PS4 package built and
+uploaded: `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256
+`700fd91e49a0711431cb7db0aa2b37619e21c2905c3aedfed00733997c33d168`
+(FTP readback matched; exact copy preserved at
+`.work/round7_1.14_uploaded.pkg`). Extracted package contents: 48 files
+(including the four new 3.4.1 assets, `eboot.bin`, `param.sfo` with
+`APP_VER`/`VERSION` = `1.14` and `ATTRIBUTE` = `2`); all packaged asset files
+matched the staged `assets/` files. Hardware confirmation is pending.
 
 Recommended PS4 checks for the 1.14 test package:
 
@@ -1032,7 +1041,9 @@ Recommended PS4 checks for the 1.14 test package:
   `main`; `round6` deleted), SHA-256
   `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`.
 - `round7` holds the **1.14 test package** pending PS4 hardware confirmation
-  (not merged/released).
+  (not merged/released; uploaded package SHA-256
+  `700fd91e49a0711431cb7db0aa2b37619e21c2905c3aedfed00733997c33d168`,
+  exact copy at `.work/round7_1.14_uploaded.pkg`).
 - v1.12 (Round 5; SHA-256
   `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`) remains
   available for rollback.
