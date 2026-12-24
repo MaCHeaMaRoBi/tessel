@@ -58,6 +58,10 @@ particular:
   BSD-3/GPL-3.0 exceptions), Mesa (mostly MIT, per-file licenses vary), and
   other externally built libraries. Review `THIRD_PARTY_NOTICES.md` and include
   applicable notices/licenses with any binary distribution.
+- The Round 8 LWJGL 2.9.x bridge includes generated JNI wrappers derived from
+  LWJGL 2 (BSD-3-Clause, LWJGL Project); include the LWJGL BSD-3 notice and
+  disclaimer with binary distributions. Official LWJGL 2 jars are downloaded at
+  runtime from Mojang and are not bundled.
 
 ## Project license
 

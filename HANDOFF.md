@@ -6,12 +6,15 @@ code/binaries, no DRM or ownership bypasses, no kernel work; game files only fro
 Mojang official servers.
 
 `main` holds the released, hardware-confirmed **v1.14** package (Round 7;
-`round7` was fast-forward merged into `main` and deleted). The
-current launcher/package version is **1.14** — the Round 7 release package (SHA-256
+`round7` was fast-forward merged into `main` and deleted). The 1.14 package was
+the Round 7 release (SHA-256
 `70684e54bbeec16e670b1cae0ea411109f6c281342524c0a1f28671fb8d55347`;
 uploaded to `/data/pkg/` with matching FTP readback; exact copy preserved at
 `.work/v1.14_release_new.pkg`; hardware-confirmed on PS4 with 26.1 OpenGL,
-26.2 Vulkan and a 26.4.1 regression pass). **v1.13** is the previous released/
+26.2 Vulkan and a 26.4.1 regression pass). The current launcher/package version is **1.15** — the Round 8
+LWJGL 2 test package on branch `round8`, pending PS4 hardware confirmation
+(not merged or released yet; existing Confirmed versions and native PRXs are
+unchanged). **v1.13** is the previous released/
 hardware-confirmed package (Round 6; SHA-256
 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`).
 **v1.12** is the previous released/
@@ -44,6 +47,65 @@ text-field IME trigger, other 1.12 staged assets reused unchanged). Round 7 is
 fast-forward merged into `main` at launcher/package version **1.14**,
 hardware-confirmed on PS4 and released as **v1.14** (`round7` deleted; 26.1
 and 26.2 newly confirmed with the GLFW 3.4.1 native set).
+
+## Round 8 (1.15 test package on branch `round8`, pending PS4 hardware confirmation)
+
+Round 8 implements Stage 1 only: Minecraft `1.6.4`–`1.12.2` numeric releases
+with LWJGL `2.9.x` (official Mojang-downloaded `lwjgl.jar`/`lwjgl_util.jar`
+unchanged), classified **Experimental** until hardware confirmation; `1.6.1`/
+`1.6.2`, `1.5.2` and earlier, alpha/beta/weekly snapshots and pre-releases stay
+**Not supported yet**. Stage 2 (Java 25 launchwrapper/headless AWT/legacy auth
+for older loaders) and Stage 3 are NO-GO/deferred. `MC_CONFIRMED_VERSIONS` is
+unchanged; `26.3-snapshot-1`–`3` remain refused as planned.
+
+- **New optional native set:** `/data/tessel/natives-lwjgl/2.9.x/` maps staged
+  `assets/liblwjgl2.so` → `liblwjgl64.so` and `liblwjgl.so`,
+  `assets/tessel-lwjgl2-compat.jar` → `tessel-lwjgl2-compat.jar`, plus shared
+  `libopenal.so` and `libjnidispatch.so`. New PRX SHA-256
+  `01d7dd46f19c94886f234234378106b3ca575bf47459946dd8f6663933b64d94`
+  (`600K`); compat jar SHA-256
+  `abe1d714fa6238a6adf169cb072141e3247edfdcff82add4465ab7e3ed4e7f9c`.
+  Existing confirmed PRXs/assets are untouched.
+- **Owned Java platform layer:** `java/org/lwjgl/opengl/` overrides
+  `LinuxDisplay`, `LinuxContextImplementation`, `TesselPeerInfo`,
+  `TesselBridge`; `java/org/lwjgl/LinuxSysImplementation.java`; AWT providers
+  `java/org/tessel/compat/TesselToolkit.java`, `TesselClipboard.java`,
+  `TesselGraphicsEnvironment.java`. Launches pass `--add-opens=java.base/java.nio=ALL-UNNAMED`,
+  `--sun-misc-unsafe-memory-access=allow`, `-Djava.awt.headless=false`,
+  `-Dorbis.awt.toolkit=org.tessel.compat.TesselToolkit` and
+  `-Dorbis.awt.graphicsenv=org.tessel.compat.TesselGraphicsEnvironment`;
+  clipboard syncs through SDL3 for the IME prefill flow.
+- **Owned native bridge:** `native/src/lwjgl2_shim.c` drives the confirmed
+  `/data/tessel/natives/libSDL3.so` (EGL/Mesa zink fixed-function GL, input,
+  IME, clipboard) and exposes JNI; `native/src/lwjgl2_al.c` loads shared
+  `/data/tessel/natives-lwjgl/2.9.x/libopenal.so` via Orbis module loader with
+  contract hooks. Upstream LWJGL2 generated GL/AL JNI wrappers (BSD-3, attribution
+  in `THIRD_PARTY_NOTICES.md`) are compiled into `liblwjgl2.so` from external
+  `~/ps4/src/lwjgl2`; no upstream source or official LWJGL jars are vendored.
+- **Launcher support:** metadata-driven `mainClass`/`minecraftArguments`
+  expansion (online `${auth_session}` = `token:<accessToken>:<uuid>`, offline
+  `"0"`, `${user_properties}` `"{}"`, `${user_type}` `legacy`, `${version_type}`
+  offline/release; unknown placeholders rejected without leaking tokens);
+  LWJGL2 JVM options prepend compat jar to classpath and pass AWT provider
+  properties; `--width 1920 --height 1080` appended when absent.
+- **Virtual assets (1.6.4 `legacy` index `"virtual":true`):** install
+  materializes index keys under `/data/tessel/assets/virtual/legacy/<key>`
+  (atomic copies, safe-key validation), verification covers the materialized
+  tree, and launches select that directory as `--assetsDir`/`${game_assets}`
+  after an existence check. 1.7.10/1.12.2 use `/data/tessel/assets`.
+- **Known caveats from audit:** JNA 4.4 expects native version `5.1.0` while
+  existing `libjnidispatch.so` reports `7.0.4`; Minecraft 1.12.2 catches the
+  resulting `Native` init error (OSHI CPU logging only) so it is a known logged
+  warning; legacy asset virtual tree adds ~1120 copies on 1.6.4 install.
+- **Verification:** `make test` and `make check-version` run on the host for
+  1.15; PS4 hardware testing of 1.6.4, 1.7.10, 1.12.2 and confirmed-version
+  regression is required before any Confirmed/release claim.
+- **Test package:** `IV0000-TESS00001_00-TESSEL0000000000.pkg` built at
+  version 1.15 (241 MB, 51 files) and uploaded to `/data/pkg/`; FTP readback
+  matched SHA-256
+  `cd5553a098bebe801877615b31ce3abdea0c814b3a498f67917001a3be3507f4`
+  (local copies `.work/round8_1.15_test.pkg`/`.work/round8_1.15_readback.pkg`).
+  Installation/confirmation on PS4 is pending.
 
 ## 1.14 issue fixes (unreleased branch `fix-issues`)
 
@@ -1102,6 +1164,8 @@ rebuild):
   `main`; `round7` deleted), SHA-256
   `70684e54bbeec16e670b1cae0ea411109f6c281342524c0a1f28671fb8d55347`
   (uploaded to `/data/pkg/`; exact copy at `.work/v1.14_release_new.pkg`).
+- `round8` holds the unreleased 1.15 test package (Round 8 Stage 1 LWJGL 2.9.x
+  Experimental support; pending PS4 hardware confirmation).
 - v1.13 is the previous released/hardware-confirmed package (Round 6), SHA-256
   `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`.
 - v1.12 (Round 5; SHA-256

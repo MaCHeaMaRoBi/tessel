@@ -83,6 +83,7 @@ binary distributors must satisfy the corresponding license obligations.
 | LWJGL 3.4.1 | External source tag `3.4.1` at `~/ps4/src/lwjgl3-3.4.1`; `assets/liblwjgl341.so`, `assets/liblwjgl_opengl341.so`, `assets/liblwjgl_stb341.so` built for the Experimental 26.1/26.2 native set (Round 7) | BSD-3-Clause (LWJGL 3.4.1); include the BSD-3 copyright/notice and disclaimer in binary distributions. No LWJGL source is vendored; the 3.4.1 core links external libffi 3.5.2 built against its bundled headers. |
 | LWJGL 3.2.2 (legacy) | External source at `~/ps4/src/lwjgl3-3.2.2`; `liblwjgl322.so`/`liblwjgl_opengl322.so`/`liblwjgl_stb322.so` built for the legacy 1.16.5-era native set | BSD-3-Clause (LWJGL 3.2.2); include the BSD-3 copyright/notice and disclaimer in binary distributions. `native/src/glfw_shim.c` is project-owned ABI glue, not GLFW source. |
 | LWJGL 3.1.6 / 3.2.1 / 3.3.1–3.3.3 (experimental GLFW native sets) | External LWJGL source tags 3.1.6, 3.2.1, 3.3.1, 3.3.2 and 3.3.3 (plus generated JNI sources for 3.1.6 from the external `lwjgl3-generated` tree); `liblwjgl316`/`321`/`331`/`332`/`333`, matching `liblwjgl_opengl*`/`liblwjgl_stb*`, `libglfw340.so` and `liblwjgl_tinyfd33.so` are built externally for experimental GLFW-based Minecraft clients | BSD-3-Clause (LWJGL); include the BSD-3 copyright/notice and disclaimer in binary distributions. No LWJGL source is vendored in this repo. `native/src/glfw_shim.c` and `native/src/tinyfd_shim.c` are project-owned ABI glue, not LWJGL/GLFW/tinyfd source; `native/src/lwjgl316_threadlocal.c` is a project-owned JNI replacement for LWJGL 3.1.6's JVMTI-dependent ThreadLocalUtil native surface. |
+| LWJGL 2 (LWJGL 2.9.x, Experimental 1.6.4–1.12.2 native set) | External official LWJGL source tag `lwjgl2.9.3` at `~/ps4/src/lwjgl2` (generator patched externally to emit direct JNI C for 157 GL and 3 AL classes) and official 2.9.4 sources jar reference; generated JNI wrapper C is compiled with project-owned `native/src/lwjgl2_shim.c`/`lwjgl2_al.c` into `assets/liblwjgl2.so` (project-owned compat Java classes live under `java/`) | BSD-3-Clause (LWJGL 2, Copyright (c) 2002-2015 LWJGL Project; portions from Mesa/Lev Povalahev with their MIT/BSD notices in `extgl.h`); include the BSD-3 copyright notice, conditions and disclaimer in binary distributions. The project does not vendor LWJGL source or official LWJGL 2 jars; official `lwjgl.jar`/`lwjgl_util.jar` are downloaded at runtime from Mojang's `libraries.minecraft.net` under the user's own game setup. Compat Java classes under `java/org/lwjgl` and `java/org/tessel` are project-owned GPL-3.0-only implementations of the public LWJGL 2/AWT APIs. Do not imply LWJGL endorsement. |
 | dyncall (linked into legacy LWJGL 3.2.2, 3.2.1 and 3.1.6 core) | External source at `~/ps4/src/dyncall` (LWJGL-CI mirror) provides the dynamic-call backend linked into `liblwjgl322.so`, `liblwjgl321.so` and `liblwjgl316.so` | ISC-style permissive license (copyright Daniel Adler and Tassilo Philipp; see dyncall `LICENSE`). Reproduce the notice in binary distributions. |
 | GLFW 3.3/3.4 ABI | `native/src/glfw_shim.c` implements the GLFW 3.3 C ABI for legacy LWJGL 3.2.2 and, behind compile-time guards, the 3.3+/3.4 API subset (`TESSEL_GLFW_EXTENDED`) and GLFW 3.4.1 IME/preedit + `GLFWVulkan` wrapper ABI (`TESSEL_GLFW_341`, for Experimental 26.1/26.2); no GLFW source/library is vendored | GLFW is zlib-licensed; the shim uses the C API/ABI only (project-owned ABI glue, not GLFW source), and binary distributions include no GLFW library. Do not imply GLFW endorsement. |
 | SDL3 | Host SDL3 3.4.22 headers in `~/ps4/build-tessel/sdl/inc` used to build the shim; `sdl3_shim.c`/`sdl_stubs.c` are project shims/stubs for SDL3 ABI entry points | SDL3 is zlib-licensed. No SDL3 source/library is bundled in this repo. Include the SDL3/zlib notice in documentation for binary distributions and verify the generated stub file's provenance if redistribution is intended. |
@@ -93,6 +94,43 @@ binary distributors must satisfy the corresponding license obligations.
 | JNA | Java-side JNA is not bundled; `native/src/jnidispatch.c` is a project shim exporting minimal JNA-compatible JNI entry points | No JNA source copied here (the shim is own code). If JNA jars/binaries are distributed, follow JNA's own license/notices. |
 | libffi | Headers and external libffi source/objects used with `native/src/ffi_orbis.c` and `native/src/ffi_stub.c`, linked into the modern LWJGL 3.4.x core (3.4.1/3.4.3) and the experimental LWJGL 3.3.1–3.3.3 cores | MIT-style libffi license (see libffi `LICENSE`, copyright 1996-2026 Anthony Green, Red Hat, Inc. and others). No libffi source is vendored in this repo; reproduce its notice if linked into a distributed binary. |
 | clang / lld / LLVM | Build tools invoked by the `Makefile` | LLVM Apache-2.0 with LLVM exception (OpenOrbis toolchain README also notes accompanying LLVM binaries are Apache-2.0). Toolchain output/usage does not normally make the compiler part of the output; verify if distributing modified toolchain binaries. |
+
+### LWJGL 2 (BSD-3-Clause)
+
+The Round 8 LWJGL 2 native set includes generated JNI wrapper code derived
+from LWJGL 2 (LWJGL Project, `https://www.lwjgl.org/`). The project does not
+vendor LWJGL source or official LWJGL jars; the notice below is required when
+distributing binary PRXs containing the generated wrappers.
+
+Copyright (c) 2002-2015 LWJGL Project. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+- Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+- Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+- Neither the name of the LWJGL Project nor the names of its contributors may
+  be used to endorse or promote products derived from this software without
+  specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+The external LWJGL 2 generated `extgl.h`/`extgl.c` helpers also carry Mesa
+(MIT) and Lev Povalahev (BSD-3) notices; reproduce those notices when
+redistributing binaries built with them.
 
 ## Content and platform names
 
