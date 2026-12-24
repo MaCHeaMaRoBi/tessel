@@ -62,7 +62,9 @@
   Cross/Circle on text entry. The launcher's `-Dos.name=FreeBSD` must stay because
   LWJGL's `Platform` only recognizes standard OS names; the `jdk.net.BsdSocketOptions`
   patch via `--patch-module=jdk.net=/data/tessel/jdkpatch` must stay for
-  `sun.nio.ch.Net`/multicast/multiplayer on the Orbis JDK.
+  `sun.nio.ch.Net`/multicast/multiplayer on the Orbis JDK, and the
+  `--patch-module=java.base=/data/tessel/jdkpatch/base` SRV DNS resolver patch
+  plus `/data/tessel/dns.conf` must stay for multiplayer server-name resolution.
 - Native Vulkan facts: `libvulkan` bridges RADV Orbis (`vk_icdGetInstanceProcAddr`)
   through `native/src/vulkan_shim.c`; `libSDL3` reuses the loaded `libvulkan.so.1`
   module and its WSI `wsi_orbis.c` draws the software cursor into the scan-out swap

@@ -45,6 +45,27 @@ fast-forward merged into `main` at launcher/package version **1.14**,
 hardware-confirmed on PS4 and released as **v1.14** (`round7` deleted; 26.1
 and 26.2 newly confirmed with the GLFW 3.4.1 native set).
 
+## 1.14 issue fixes (unreleased branch `fix-issues`)
+
+- **Multiplayer SRV resolution (issue #1):** the PS4 JDK's JNDI DNS provider
+  reads nameservers from `/etc/resolv.conf`, which is unavailable on console,
+  so SRV records such as `_minecraft._tcp.blocksmc.com` failed and Minecraft
+  fell back to the domain's web A record. The launcher now writes the console's
+  configured primary/secondary DNS servers (`sceNetCtlGetInfo`) to
+  `/data/tessel/dns.conf`; a project-owned
+  `java/sun/net/dns/ResolverConfigurationImpl.java` patch in
+  `/data/tessel/jdkpatch/base` is loaded with
+  `--patch-module=java.base=/data/tessel/jdkpatch/base`. No download host or
+  allowlist change is involved. A rebuilt `assets/jre-runtime.bundle` stages
+  both JDK patch classes.
+- **26.4.1 Vulkan out-of-memory report (issue #2):** `VK_ERROR_OUT_OF_DEVICE_MEMORY`
+  at `VulkanDescriptorPool` creation was reported on PS4 Fat FW 13.52 /
+  GoldHEN 2.4b19.3. The default 1024M profile heap was suspected after an
+  earlier console had a stale `-Xmx768M` in `/data/tessel/jvm_extra.txt`
+  (GC init log shows `Heap Max Capacity: 768M`), but the owner reports 1024M
+  works on their PS4; the default stays 1024M pending reproduction/logs
+  (diagnostic logging `vk_shim.log`/`mesa.log`/`gc.log`). 768M is a workaround.
+
 ## Tessel repository / deployment status
 
 Repository, package metadata, UI text, logs and runtime paths now use **Tessel**

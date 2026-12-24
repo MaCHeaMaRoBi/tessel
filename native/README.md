@@ -306,6 +306,15 @@ changes.
   `jdk.net.BsdSocketOptions` patch class under `/data/tessel/jdkpatch` and
   `--patch-module=jdk.net=/data/tessel/jdkpatch` in `/data/tessel/jvm_extra.txt`
   (and eventually in the launcher package).
+- Server SRV records need the Java DNS JNDI provider (`com.sun.jndi.dns`). The
+  PS4 has no readable `/etc/resolv.conf`, so the launcher queries the console's
+  configured DNS servers with `sceNetCtlGetInfo` and writes
+  `/data/tessel/dns.conf` before JVM startup. The owned
+  `java/sun/net/dns/ResolverConfigurationImpl.java` patch in
+  `/data/tessel/jdkpatch/base` is loaded with
+  `--patch-module=java.base=/data/tessel/jdkpatch/base` and makes the JDK DNS
+  provider read that file (falling back to `/etc/resolv.conf`). Both
+  patch-module lines are ensured by `runtime_sync_bundle()`.
 - `liblwjgl` overrides `SharedLibraryUtil.getLibraryPath` with a handle/path
   registry and refcounted dlopen/dlclose because Orbis libc's
   `dl_iterate_phdr(NULL auxv)` faults.

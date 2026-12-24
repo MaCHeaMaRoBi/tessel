@@ -91,9 +91,12 @@ static bool ensure_jvm_extra(const char *dst_root, char *err, size_t err_sz) {
         set_err(err, err_sz, "jvm_extra path too long");
         return false;
     }
-    static const char required[] = "--patch-module=jdk.net=/data/tessel/jdkpatch";
+    static const char required_jdknet[] = "--patch-module=jdk.net=/data/tessel/jdkpatch";
+    static const char required_java_base[] = "--patch-module=java.base=/data/tessel/jdkpatch/base";
     static const char jdknet_prefix[] = "--patch-module=jdk.net";
-    bool have_required = false;
+    static const char java_base_prefix[] = "--patch-module=java.base";
+    bool have_jdknet = false;
+    bool have_java_base = false;
     bool removed_bad = false;
     std::string out;
     FILE *f = fopen(path, "rb");
@@ -108,13 +111,19 @@ static bool ensure_jvm_extra(const char *dst_root, char *err, size_t err_sz) {
             while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t' ||
                              s[n - 1] == '\r' || s[n - 1] == '\n'))
                 s[--n] = '\0';
-            if (strcmp(s, required) == 0) {
-                have_required = true;
+            if (strcmp(s, required_jdknet) == 0) {
+                have_jdknet = true;
                 out += raw;
-            } else if (strncmp(s, jdknet_prefix, sizeof(jdknet_prefix) - 1) == 0 &&
-                       (s[sizeof(jdknet_prefix) - 1] == '\0' ||
-                        s[sizeof(jdknet_prefix) - 1] == '=')) {
-                // Drop malformed/stale jdk.net patch-module lines; re-add required below.
+            } else if (strcmp(s, required_java_base) == 0) {
+                have_java_base = true;
+                out += raw;
+            } else if ((strncmp(s, jdknet_prefix, sizeof(jdknet_prefix) - 1) == 0 &&
+                        (s[sizeof(jdknet_prefix) - 1] == '\0' ||
+                         s[sizeof(jdknet_prefix) - 1] == '=')) ||
+                       (strncmp(s, java_base_prefix, sizeof(java_base_prefix) - 1) == 0 &&
+                        (s[sizeof(java_base_prefix) - 1] == '\0' ||
+                         s[sizeof(java_base_prefix) - 1] == '='))) {
+                // Drop malformed/stale patch-module lines; re-add required below.
                 removed_bad = true;
             } else {
                 out += raw;
@@ -126,11 +135,16 @@ static bool ensure_jvm_extra(const char *dst_root, char *err, size_t err_sz) {
             set_err(err, err_sz, "could not read /data/tessel/jvm_extra.txt");
             return false;
         }
-        if (have_required && !removed_bad) return true;
+        if (have_jdknet && have_java_base && !removed_bad) return true;
     }
-    if (!have_required) {
+    if (!have_jdknet) {
         if (!out.empty() && out[out.size() - 1] != '\n') out.push_back('\n');
-        out += required;
+        out += required_jdknet;
+        out.push_back('\n');
+    }
+    if (!have_java_base) {
+        if (!out.empty() && out[out.size() - 1] != '\n') out.push_back('\n');
+        out += required_java_base;
         out.push_back('\n');
     }
     char tmp[560];
@@ -161,7 +175,74 @@ static const char *const CRITICAL_FILES[] = {
     "jre/25/lib/server/libjvm.prx",
     "jre/25/lib/modules",
     "jdkpatch/jdk/net/BsdSocketOptions.class",
+    "jdkpatch/base/sun/net/dns/ResolverConfigurationImpl.class",
 };
+
+static bool copy_dns_token(const char *in, char *out, size_t out_sz) {
+    if (!in || !out || out_sz == 0) return false;
+    while (*in == ' ' || *in == '\t') in++;
+    size_t n = strcspn(in, " \t\r\n");
+    if (n == 0 || n >= out_sz || n > 63) return false;
+    bool has_sep = false;
+    for (size_t i = 0; i < n; i++) {
+        char c = in[i];
+        bool ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
+                  (c >= 'A' && c <= 'F') || c == '.' || c == ':';
+        if (!ok) return false;
+        if (c == '.' || c == ':') has_sep = true;
+    }
+    if (!has_sep) return false;
+    memcpy(out, in, n);
+    out[n] = '\0';
+    if (strcmp(out, "0.0.0.0") == 0 || strcmp(out, "::") == 0) return false;
+    return true;
+}
+
+bool runtime_sync_write_dns_config(const char *path, const char *primary,
+                                   const char *secondary, char *err,
+                                   size_t err_sz) {
+    if (err && err_sz) err[0] = '\0';
+    if (!path || !path[0]) {
+        set_err(err, err_sz, "DNS config path missing");
+        return false;
+    }
+    char p[64] = "", s[64] = "";
+    bool have_p = copy_dns_token(primary, p, sizeof(p));
+    bool have_s = copy_dns_token(secondary, s, sizeof(s));
+    if (have_s && have_p && strcmp(p, s) == 0) have_s = false;
+    if (!have_p && !have_s) {
+        if (unlink(path) != 0 && errno != ENOENT) {
+            set_err(err, err_sz, "could not clear DNS config");
+            return false;
+        }
+        return true;
+    }
+    std::string body;
+    if (have_p) body += std::string("nameserver ") + p + "\n";
+    if (have_s) body += std::string("nameserver ") + s + "\n";
+    char tmp[600];
+    int fd = tessel_open_atomic_temp(path, tmp, sizeof(tmp), 0644);
+    if (fd < 0) {
+        set_err(err, err_sz, "could not write DNS config");
+        return false;
+    }
+    FILE *wf = fdopen(fd, "wb");
+    if (!wf) {
+        close(fd);
+        unlink(tmp);
+        set_err(err, err_sz, "could not write DNS config");
+        return false;
+    }
+    bool ok = fwrite(body.data(), 1, body.size(), wf) == body.size();
+    if (fflush(wf) != 0) ok = false;
+    if (fclose(wf) != 0) ok = false;
+    if (!ok || rename(tmp, path) != 0) {
+        unlink(tmp);
+        set_err(err, err_sz, "could not write DNS config");
+        return false;
+    }
+    return true;
+}
 
 static bool critical_present(const char *dst_root) {
     int count = (int)(sizeof(CRITICAL_FILES) / sizeof(CRITICAL_FILES[0]));

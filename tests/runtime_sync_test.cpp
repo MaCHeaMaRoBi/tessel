@@ -43,7 +43,7 @@ static void write_test_bundle(const char *bundle_path, const char *magic,
 }
 static bool file_is(const char *p, const char *s) {
     FILE *f = fopen(p, "rb"); if (!f) return false;
-    char b[64] = {0}; size_t n = fread(b, 1, sizeof(b) - 1, f); fclose(f);
+    char b[512] = {0}; size_t n = fread(b, 1, sizeof(b) - 1, f); fclose(f);
     b[n] = 0; return strcmp(b, s) == 0;
 }
 static bool file_contains(const char *p, const char *s) {
@@ -64,16 +64,19 @@ int main(void) {
     add_entry(f, "jre/25/lib/server/libjvm.prx", "jvm");
     add_entry(f, "jre/25/lib/modules", "mods");
     add_entry(f, "jdkpatch/jdk/net/BsdSocketOptions.class", "patch");
+    add_entry(f, "jdkpatch/base/sun/net/dns/ResolverConfigurationImpl.class", "dnspatch");
     fclose(f);
     char err[160] = "";
     assert(runtime_sync_bundle(bundle, dst, "1.06", err, sizeof(err)) == 1);
     char p[300];
     snprintf(p, sizeof(p), "%s/jre/25/lib/server/libjvm.prx", dst); assert(file_is(p, "jvm"));
     snprintf(p, sizeof(p), "%s/jre/25/lib/modules", dst); assert(file_is(p, "mods"));
-    snprintf(p, sizeof(p), "%s/jvm_extra.txt", dst); assert(file_is(p, "--patch-module=jdk.net=/data/tessel/jdkpatch\n"));
+    snprintf(p, sizeof(p), "%s/jvm_extra.txt", dst); assert(file_is(p, "--patch-module=jdk.net=/data/tessel/jdkpatch\n--patch-module=java.base=/data/tessel/jdkpatch/base\n"));
     assert(runtime_sync_bundle(bundle, dst, "1.06", err, sizeof(err)) == 0);
     // Missing critical file causes re-extraction.
     snprintf(p, sizeof(p), "%s/jdkpatch/jdk/net/BsdSocketOptions.class", dst); remove(p);
+    assert(runtime_sync_bundle(bundle, dst, "1.06", err, sizeof(err)) == 1);
+    snprintf(p, sizeof(p), "%s/jdkpatch/base/sun/net/dns/ResolverConfigurationImpl.class", dst); remove(p);
     assert(runtime_sync_bundle(bundle, dst, "1.06", err, sizeof(err)) == 1);
     // New version extracts again.
     assert(runtime_sync_bundle(bundle, dst, "1.07", err, sizeof(err)) == 1);
@@ -130,6 +133,7 @@ int main(void) {
     add_entry(gbf, "jre/25/lib/server/libjvm.prx", "jvm");
     add_entry(gbf, "jre/25/lib/modules", "mods");
     add_entry(gbf, "jdkpatch/jdk/net/BsdSocketOptions.class", "patch");
+    add_entry(gbf, "jdkpatch/base/sun/net/dns/ResolverConfigurationImpl.class", "dnspatch");
     fclose(gbf);
     snprintf(badb, sizeof(badb), "%s/bad.bundle", edge);
 
@@ -148,6 +152,7 @@ int main(void) {
         add_entry(tf, "jre/25/lib/server/libjvm.prx", "jvm");
         add_entry(tf, "jre/25/lib/modules", "mods");
         add_entry(tf, "jdkpatch/jdk/net/BsdSocketOptions.class", "patch");
+        add_entry(tf, "jdkpatch/base/sun/net/dns/ResolverConfigurationImpl.class", "dnspatch");
         for (int i = 0; i < n; i++) fputc('X', tf);
         fclose(tf);
         snprintf(ed, sizeof(ed), "%s/trail_%d", edge, n);
@@ -156,19 +161,20 @@ int main(void) {
 
     // Bundle missing any critical entry fails even with stale files and
     // never advances the version stamp.
-    const char *crit[3] = {
+    const char *crit[4] = {
         "jre/25/lib/server/libjvm.prx",
         "jre/25/lib/modules",
         "jdkpatch/jdk/net/BsdSocketOptions.class",
+        "jdkpatch/base/sun/net/dns/ResolverConfigurationImpl.class",
     };
-    const char *old_data[3] = {"jvm", "mods", "patch"};
-    for (int skip = 0; skip < 3; skip++) {
+    const char *old_data[4] = {"jvm", "mods", "patch", "dnspatch"};
+    for (int skip = 0; skip < 4; skip++) {
         char sd[300], stampf[340], cf[380];
         snprintf(sd, sizeof(sd), "%s/stale_%d", edge, skip);
         assert(runtime_sync_bundle(eb, sd, "1.00", eerr, sizeof(eerr)) == 1);
         FILE *mf = fopen(badb, "wb"); assert(mf);
         fwrite("TESSELB1", 1, 8, mf);
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 4; i++)
             if (i != skip) add_entry(mf, crit[i], "NEW");
         fclose(mf);
         assert(runtime_sync_bundle(badb, sd, "1.01", eerr, sizeof(eerr)) == -1);
@@ -199,6 +205,7 @@ int main(void) {
         add_entry(gf, crit[0], "jvm");
         add_entry(gf, crit[1], "mods");
         add_entry(gf, crit[2], "patch");
+        add_entry(gf, crit[3], "dnspatch");
         add_entry(gf, "jre/25/lib/data.bin", "OLD");
         fclose(gf);
         snprintf(fdst, sizeof(fdst), "%s/fail_dst", edge);
@@ -211,6 +218,7 @@ int main(void) {
         add_entry(ff, crit[0], "NEW");
         add_entry(ff, crit[1], "NEW");
         add_entry(ff, crit[2], "NEW");
+        add_entry(ff, crit[3], "NEW");
         add_entry_declared(ff, "jre/25/lib/data.bin", "TOO_SHORT", 100);
         fclose(ff);
         assert(runtime_sync_bundle(badb, fdst, "1.01", eerr, sizeof(eerr)) == -1);
@@ -234,7 +242,6 @@ int main(void) {
     // jvm_extra.txt empty/malformed is repaired preserving extra lines;
     // a valid file is left untouched.
     {
-        const char *req = "--patch-module=jdk.net=/data/tessel/jdkpatch";
         char dirs[4][300];
         for (int i = 0; i < 4; i++) {
             snprintf(dirs[i], sizeof(dirs[i]), "%s/extra_case_%d", edge, i);
@@ -243,28 +250,29 @@ int main(void) {
         char jf[340];
         snprintf(jf, sizeof(jf), "%s/jvm_extra.txt", dirs[0]); // missing
         assert(runtime_sync_bundle(eb, dirs[0], "1.00", eerr, sizeof(eerr)) == 1);
-        assert(file_is(jf, "--patch-module=jdk.net=/data/tessel/jdkpatch\n"));
+        assert(file_is(jf, "--patch-module=jdk.net=/data/tessel/jdkpatch\n--patch-module=java.base=/data/tessel/jdkpatch/base\n"));
 
         snprintf(jf, sizeof(jf), "%s/jvm_extra.txt", dirs[1]); // empty
         FILE *x = fopen(jf, "wb"); assert(x); fclose(x);
         assert(runtime_sync_bundle(eb, dirs[1], "1.00", eerr, sizeof(eerr)) == 1);
-        assert(file_is(jf, "--patch-module=jdk.net=/data/tessel/jdkpatch\n"));
+        assert(file_is(jf, "--patch-module=jdk.net=/data/tessel/jdkpatch\n--patch-module=java.base=/data/tessel/jdkpatch/base\n"));
 
         snprintf(jf, sizeof(jf), "%s/jvm_extra.txt", dirs[2]); // malformed
         x = fopen(jf, "wb"); assert(x);
-        fputs("--patch-module=jdk.net=/wrong\n-Xmx1g\n", x);
+        fputs("--patch-module=jdk.net=/wrong\n--patch-module=java.base=/wrong\n-Xmx1g\n", x);
         fclose(x);
         assert(runtime_sync_bundle(eb, dirs[2], "1.00", eerr, sizeof(eerr)) == 1);
         assert(file_contains(jf, "-Xmx1g\n"));
-        assert(file_contains(jf, req));
+        assert(file_contains(jf, "--patch-module=jdk.net=/data/tessel/jdkpatch\n"));
+        assert(file_contains(jf, "--patch-module=java.base=/data/tessel/jdkpatch/base\n"));
         assert(!file_contains(jf, "/wrong"));
 
         snprintf(jf, sizeof(jf), "%s/jvm_extra.txt", dirs[3]); // valid
         x = fopen(jf, "wb"); assert(x);
-        fputs("--patch-module=jdk.net=/data/tessel/jdkpatch\n-Xmx2g\n", x);
+        fputs("--patch-module=jdk.net=/data/tessel/jdkpatch\n--patch-module=java.base=/data/tessel/jdkpatch/base\n-Xmx2g\n", x);
         fclose(x);
         assert(runtime_sync_bundle(eb, dirs[3], "1.00", eerr, sizeof(eerr)) == 1);
-        assert(file_is(jf, "--patch-module=jdk.net=/data/tessel/jdkpatch\n-Xmx2g\n"));
+        assert(file_is(jf, "--patch-module=jdk.net=/data/tessel/jdkpatch\n--patch-module=java.base=/data/tessel/jdkpatch/base\n-Xmx2g\n"));
     }
 
     // Executable mode for .prx/.so/so.N/bin/jspawnhelper, 0644 for data.
@@ -276,6 +284,7 @@ int main(void) {
         add_entry(pf, crit[0], "jvm");
         add_entry(pf, crit[1], "mods");
         add_entry(pf, crit[2], "patch");
+        add_entry(pf, crit[3], "dnspatch");
         add_entry(pf, "jre/25/lib/extra.so", "so");
         add_entry(pf, "jre/25/lib/extra.so.1", "so1");
         add_entry(pf, "jre/25/bin/java", "java");
@@ -295,6 +304,7 @@ int main(void) {
         }
         const char *data_files[] = {
             "jre/25/lib/modules", "jdkpatch/jdk/net/BsdSocketOptions.class",
+            "jdkpatch/base/sun/net/dns/ResolverConfigurationImpl.class",
             "jre/25/lib/data.txt",
         };
         for (size_t i = 0; i < sizeof(data_files)/sizeof(data_files[0]); i++) {
@@ -307,6 +317,24 @@ int main(void) {
     char clean_cmd[320];
     snprintf(clean_cmd, sizeof(clean_cmd), "rm -rf %s", edge);
     assert(system(clean_cmd) == 0);
+
+    // DNS config writer: primary/secondary ordering, deduplication, invalid
+    // tokens ignored, and stale file removal when no valid server remains.
+    {
+        char dpath[320], derr[128] = "";
+        snprintf(dpath, sizeof(dpath), "%s/dns.conf", root);
+        assert(runtime_sync_write_dns_config(dpath, "62.210.38.117", "8.8.8.8", derr, sizeof(derr)));
+        assert(file_is(dpath, "nameserver 62.210.38.117\nnameserver 8.8.8.8\n"));
+        assert(runtime_sync_write_dns_config(dpath, "62.210.38.117", "62.210.38.117", derr, sizeof(derr)));
+        assert(file_is(dpath, "nameserver 62.210.38.117\n"));
+        assert(runtime_sync_write_dns_config(dpath, "bad name\n", "1.1.1.1", derr, sizeof(derr)));
+        assert(file_is(dpath, "nameserver 1.1.1.1\n"));
+        assert(runtime_sync_write_dns_config(dpath, "0.0.0.0", "::", derr, sizeof(derr)));
+        struct stat dstat;
+        assert(stat(dpath, &dstat) != 0);
+        assert(runtime_sync_write_dns_config(dpath, "", "", derr, sizeof(derr)));
+        assert(stat(dpath, &dstat) != 0);
+    }
 
     // Bad magic and missing inputs rejected.
     FILE *bad = fopen(bundle, "wb"); assert(bad); fwrite("BADMAGIC", 1, 8, bad); fclose(bad);

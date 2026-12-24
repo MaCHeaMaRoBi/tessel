@@ -18,6 +18,7 @@
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
 #include <orbis/SystemService.h>
+#include <orbis/NetCtl.h>
 
 #include "graphics.h"
 #include "launcher_ui.h"
@@ -78,6 +79,32 @@ static uint64_t mono_ms(void) {
 static void die(const char *msg) {
     logf("FATAL %s", msg);
     for (;;) sceKernelSleep(60);
+}
+
+
+// Query the console network DNS servers and write them to /data/tessel/dns.conf
+// for the patched JDK DNS resolver (the PS4 has no readable /etc/resolv.conf).
+static void configure_ps4_dns(void) {
+    int irc = sceNetCtlInit();
+    char primary[17] = "";
+    char secondary[17] = "";
+    int prc = -1;
+    int src = -1;
+    OrbisNetCtlInfo info;
+    memset(&info, 0, sizeof(info));
+    prc = sceNetCtlGetInfo(ORBIS_NET_CTL_INFO_PRIMARY_DNS, &info);
+    if (prc == 0) snprintf(primary, sizeof(primary), "%.15s", info.primary_dns);
+    memset(&info, 0, sizeof(info));
+    src = sceNetCtlGetInfo(ORBIS_NET_CTL_INFO_SECONDARY_DNS, &info);
+    if (src == 0) snprintf(secondary, sizeof(secondary), "%.15s", info.secondary_dns);
+    if (irc == 0) sceNetCtlTerm();
+    char derr[128] = "";
+    if (!runtime_sync_write_dns_config("/data/tessel/dns.conf", primary, secondary,
+                                       derr, sizeof(derr)))
+        logf("dns config: %s", derr[0] ? derr : "failed");
+    else
+        logf("dns config: init=0x%x primary=%d secondary=%d",
+             (unsigned)irc, prc, src);
 }
 
 static bool mkdir_ok(const char *path) {
@@ -1804,6 +1831,7 @@ int main(void) {
         else
             logf("runtime sync: up to date (version %s)", TESSEL_VERSION);
     }
+    configure_ps4_dns();
     auth_init();
     ControlSettings controls;
     controls_load("/data/tessel/controls.cfg", &controls);

@@ -12,7 +12,7 @@ PROJDIR    := $(shell basename $(CURDIR))
 INTDIR     := build
 
 LIBS       := -lc -lkernel -lc++ -lSceVideoOut -lSceSysmodule -lSceFreeType -lScePad -lSceUserService \
-              -lSceNet -lSceSsl -lSceHttp -lSceSystemService \
+              -lSceNet -lSceNetCtl -lSceSsl -lSceHttp -lSceSystemService \
               -lSceImeDialog -lSceIme -lSceCommonDialog
 EXTRAFLAGS := -DGRAPHICS_USES_FONT -DTESSEL_VERSION=\"$(VERSION)\" -I$(COMMONDIR) -Ithird_party
 
@@ -301,6 +301,7 @@ test:
 		tests/text_render_utf8_test.cpp
 	./$(INTDIR)/test_text_utf8
 	python3 tests/runtime_bundle_tool_test.py
+	python3 tests/dns_patch_test.py
 	python3 tests/exit_hook_class_test.py
 	python3 tests/native_ime_trigger_test.py
 	python3 tests/native_glfw341_test.py

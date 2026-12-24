@@ -23,9 +23,10 @@ This repository does not contain or distribute:
 - Sony proprietary SDK/console binaries or kernel/exploit code.
 
 **Bundled OpenJDK runtime:** starting with release 1.06, the `.pkg` bundles an
-externally built Orbis OpenJDK 25 runtime and the `jdk.net.BsdSocketOptions`
-patch class inside `assets/jre-runtime.bundle`; the launcher extracts them to
-`/data/tessel/jre/25/` and `/data/tessel/jdkpatch/` on first launch. OpenJDK is
+externally built Orbis OpenJDK 25 runtime and the project-owned JDK patch
+classes (`jdk.net.BsdSocketOptions` and the resolver configuration patch under
+`jdkpatch/base/`) inside `assets/jre-runtime.bundle`; the launcher extracts
+them to `/data/tessel/jre/25/` and `/data/tessel/jdkpatch/` on first launch. OpenJDK is
 distributed under GPL-2.0 with the Classpath Exception (GPLv2+CE); the runtime's
 `legal/` notices are included in the bundle and extracted with it. The JDK
 sources are not in this repository. Anyone redistributing or modifying the
