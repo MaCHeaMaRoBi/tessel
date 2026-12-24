@@ -5,14 +5,17 @@ PS4 Slim FW 9.00, GoldHEN 2.4b18.14. Own C/C++/C shim code only; no unlicensed
 code/binaries, no DRM or ownership bypasses, no kernel work; game files only from
 Mojang official servers.
 
-`main` holds the released, hardware-confirmed **v1.15** package (Round 8;
-`round8` fast-forward merged into `main` and deleted after confirmation). The
-current launcher/package version is **1.15** — the Round 8 release (SHA-256
-`44eb3f1f56cb6bfae9926a25e564b28c6893093409f2b81d30e297ca488bd41c`; uploaded to `/data/pkg/` with matching FTP readback; exact
-copy preserved at `.work/v1.15_release_new.pkg`; hardware-confirmed on PS4 for
-Minecraft 1.6.4, 1.7.10 and 1.12.2 LWJGL 2, and includes the crash-report QR code).
-**v1.14** is the previous released/hardware-confirmed package (Round 7;
-SHA-256 `70684e54bbeec16e670b1cae0ea411109f6c281342524c0a1f28671fb8d55347`).
+`main` holds the released, hardware-confirmed **v1.14** package (Round 7;
+`round7` was fast-forward merged into `main` and deleted). **v1.14** remains
+the latest released/hardware-confirmed package (SHA-256
+`70684e54bbeec16e670b1cae0ea411109f6c281342524c0a1f28671fb8d55347`). The
+current launcher/package version is **1.15** — the Round 8 LWJGL 2 test package
+on branch `round8` (candidate SHA-256
+`44eb3f1f56cb6bfae9926a25e564b28c6893093409f2b81d30e297ca488bd41c`, uploaded to
+`/data/pkg/` with matching FTP readback; exact copy at
+`.work/round8_1.15_candidate.pkg`). Minecraft 1.6.4, 1.7.10 and 1.12.2 are
+hardware-tested on PS4, but **1.15 is NOT released** — explicit release
+approval is pending; no local `v1.15` tag, no merge into `main`, no push.
 **v1.13** is the previous released/
 hardware-confirmed package (Round 6; SHA-256
 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`).
@@ -45,23 +48,23 @@ version **1.13**, hardware-confirmed on PS4 and released as **v1.13**
 text-field IME trigger, other 1.12 staged assets reused unchanged). Round 7 is
 fast-forward merged into `main` at launcher/package version **1.14**,
 hardware-confirmed on PS4 and released as **v1.14** (`round7` deleted; 26.1
-and 26.2 newly confirmed with the GLFW 3.4.1 native set). Round 8 is
-fast-forward merged into `main` at launcher/package version **1.15**,
-hardware-confirmed on PS4 and released as **v1.15** (`round8` deleted; 1.6.4,
-1.7.10 and 1.12.2 newly confirmed with the additive LWJGL 2.9.x set).
+and 26.2 newly confirmed with the GLFW 3.4.1 native set). Round 8 is on branch
+`round8` as the unreleased **1.15 test package** (awaiting explicit release
+approval; do not merge, tag or push yet).
 
-## Round 8 (1.15 release, hardware-confirmed)
+## Round 8 (1.15 test package on `round8`, pending explicit release approval)
 
 Round 8 implements Stage 1 only: Minecraft `1.6.4`–`1.12.2` numeric releases
 with LWJGL `2.9.x` (official Mojang-downloaded `lwjgl.jar`/`lwjgl_util.jar`
-unchanged). Hardware-confirmed on PS4: `1.6.4`, `1.7.10`, `1.12.2` (added to
-`MC_CONFIRMED_VERSIONS`, now 20 IDs); other numeric releases in the range map
-as **Experimental** until individually tested. `1.6.1`/`1.6.2`, `1.5.2` and
-earlier, alpha/beta/weekly snapshots and pre-releases stay **Not supported
-yet**. Stage 2 (Java 25 launchwrapper/headless AWT/legacy auth for older
-loaders) and Stage 3 are NO-GO/deferred; `26.3-snapshot-1`–`3` remain refused
-as planned. The crash report viewer now also renders an owned QR code for the
-GitHub issues page.
+unchanged). Hardware-tested on PS4: `1.6.4`, `1.7.10`, `1.12.2` (added to
+`MC_CONFIRMED_VERSIONS` in the candidate, now 20 IDs); other numeric releases
+in the range map as **Experimental** until individually tested. `1.6.1`/`1.6.2`,
+`1.5.2` and earlier, alpha/beta/weekly snapshots and pre-releases stay **Not
+supported yet**. Stage 2 (Java 25 launchwrapper/headless AWT/legacy auth for
+older loaders) and Stage 3 are NO-GO/deferred; `26.3-snapshot-1`–`3` remain
+refused as planned. The crash report viewer now also renders an owned QR code
+for the GitHub issues page. The 1.15 candidate is **unreleased** pending
+explicit user approval; `main` remains v1.14.
 
 - **New optional native set:** `/data/tessel/natives-lwjgl/2.9.x/` maps staged
   `assets/liblwjgl2.so` → `liblwjgl64.so` and `liblwjgl.so`,
@@ -118,14 +121,15 @@ GitHub issues page.
   shipped crash fixes are the AWT `SunGraphics2D` construction, big-endian
   LWJGL 2 event encoding, held Ctrl for the menu IME probe, and leaving the
   OpenAL PRX resident until relaunch.
-- **Release package:** `IV0000-TESS00001_00-TESSEL0000000000.pkg` built at
-  version 1.15 (241 MB, 51 files) and uploaded to `/data/pkg/`; FTP readback
-  matched SHA-256
+- **Candidate package (unreleased):** `IV0000-TESS00001_00-TESSEL0000000000.pkg`
+  built at version 1.15 (241 MB, 51 files) and uploaded to `/data/pkg/`; FTP
+  readback matched SHA-256
   `44eb3f1f56cb6bfae9926a25e564b28c6893093409f2b81d30e297ca488bd41c`
-  (exact copy at `.work/v1.15_release_new.pkg`, readback at
-  `.work/v1.15_release_readback.pkg`). It differs from the tested package only
-  in `eboot.bin` (confirmed-list/release-notes update); all packaged asset
-  files are byte-identical to the tested build.
+  (exact copy at `.work/round8_1.15_candidate.pkg`, readback at
+  `.work/round8_1.15_candidate_readback.pkg`). It differs from the earlier
+  tested package only in `eboot.bin` (confirmed-list/release-notes update);
+  all packaged asset files are byte-identical to the tested build. Do not
+  publish or tag until the user explicitly approves release.
 
 ## 1.14 issue fixes (unreleased branch `fix-issues`)
 
@@ -1178,15 +1182,17 @@ rebuild):
 5. Regression on confirmed versions: 26.4.1 passed; no new crash reports/log
    errors reported.
 
-## Working state (releases through v1.15 hardware-confirmed)
+## Working state (releases through v1.14 hardware-confirmed; 1.15 candidate on `round8`)
 
-- v1.15 is the latest released/hardware-confirmed package (Round 8 merged into
-  `main`; `round8` deleted), SHA-256
-  `44eb3f1f56cb6bfae9926a25e564b28c6893093409f2b81d30e297ca488bd41c`
-  (uploaded to `/data/pkg/`; exact copy at `.work/v1.15_release_new.pkg`).
-- v1.14 is the previous released/hardware-confirmed package (Round 7), SHA-256
+- v1.14 is the latest released/hardware-confirmed package (Round 7 merged into
+  `main`; `round7` deleted), SHA-256
   `70684e54bbeec16e670b1cae0ea411109f6c281342524c0a1f28671fb8d55347`
   (uploaded to `/data/pkg/`; exact copy at `.work/v1.14_release_new.pkg`).
+- `round8` holds the **unreleased** 1.15 test package/candidate (1.6.4, 1.7.10
+  and 1.12.2 hardware-tested on PS4), SHA-256
+  `44eb3f1f56cb6bfae9926a25e564b28c6893093409f2b81d30e297ca488bd41c`
+  (uploaded to `/data/pkg/`; exact copy at `.work/round8_1.15_candidate.pkg`).
+  Awaiting explicit release approval; `main` still points at v1.14.
 - v1.13 is the previous released/hardware-confirmed package (Round 6), SHA-256
   `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`.
 - v1.12 (Round 5; SHA-256

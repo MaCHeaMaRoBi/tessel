@@ -486,12 +486,13 @@ Experimental pending PS4 confirmation.
 remain a known native-set gap (do not claim them as confirmed). Round 6
 hardware confirmation is complete (released as v1.13).
 
-## Round 8 (1.15 release, hardware-confirmed)
+## Round 8 (1.15 test package on `round8`, pending explicit release approval)
 
 Round 8 implements Stage 1: numeric Minecraft `1.6.4`–`1.12.2` releases using
-LWJGL `2.9.x`. `1.6.4`, `1.7.10` and `1.12.2` are hardware-confirmed on PS4
-and added to `MC_CONFIRMED_VERSIONS`; other numeric releases in the range
-remain **Experimental**. Existing confirmed PRXs/assets are unchanged;
+LWJGL `2.9.x`. `1.6.4`, `1.7.10` and `1.12.2` are hardware-tested on PS4 and
+added to `MC_CONFIRMED_VERSIONS` in the candidate; other numeric releases in
+the range remain **Experimental**. The 1.15 candidate is **unreleased** pending
+explicit user approval (`main` remains v1.14). Existing confirmed PRXs/assets are unchanged;
 `1.6.1`/`1.6.2`, `1.5.2` and earlier, alpha/beta and weekly snapshots/
 pre-releases stay **Not supported yet**. The crash report page includes a QR
 code for the GitHub issues page.
@@ -557,12 +558,12 @@ code for the GitHub issues page.
   (including sealed-jar derived-copy coverage), `natives_sync_test` and
   `install_marker_test` virtual-asset coverage;
   `make check-version` checks `Makefile VERSION = 1.15`. The built/uploaded
-  release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` at 1.15 with
+  candidate package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` at 1.15 with
   SHA-256
   `44eb3f1f56cb6bfae9926a25e564b28c6893093409f2b81d30e297ca488bd41c`
   (FTP readback matched on `/data/pkg/`; exact copy at
-  `.work/v1.15_release_new.pkg`); hardware-confirmed on PS4 for 1.6.4, 1.7.10
-  and 1.12.2.
+  `.work/round8_1.15_candidate.pkg`); hardware-tested on PS4 for 1.6.4, 1.7.10
+  and 1.12.2, but **not released** yet.
 
 ## Round 7 (1.14 test package on `round7`, pending PS4 hardware confirmation)
 
