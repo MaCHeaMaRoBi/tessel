@@ -5,17 +5,16 @@ PS4 Slim FW 9.00, GoldHEN 2.4b18.14. Own C/C++/C shim code only; no unlicensed
 code/binaries, no DRM or ownership bypasses, no kernel work; game files only from
 Mojang official servers.
 
-`main` holds the released, hardware-confirmed **v1.13** package (Round 6;
-`round6` was fast-forward merged into `main` and deleted). Branch `round7`
-holds the **1.14 test package** for Round 7 (pending PS4 hardware
-confirmation; not merged or released). The current launcher/package version is **1.14** — the Round 7 test package on `round7` (package SHA-256
-`3cbf60fd582bf96cd3b5b392f0115917bfac0fe4bcf0a4dd65a380f71121eccd`;
-uploaded to `/data/pkg/` with matching FTP readback; exact tested-candidate
-copy preserved at `.work/round7_1.14_uploaded.pkg`; **not** hardware-confirmed
-until PS4 testing). **v1.13** remains
-the latest released/hardware-confirmed package (SHA-256
-`7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`;
-hardware-tested package on the console). **v1.12** is the previous released/
+`main` holds the released, hardware-confirmed **v1.14** package (Round 7;
+`round7` was fast-forward merged into `main` and deleted). The
+current launcher/package version is **1.14** — the Round 7 release package (SHA-256
+`70684e54bbeec16e670b1cae0ea411109f6c281342524c0a1f28671fb8d55347`;
+uploaded to `/data/pkg/` with matching FTP readback; exact copy preserved at
+`.work/v1.14_release_new.pkg`; hardware-confirmed on PS4 with 26.1 OpenGL,
+26.2 Vulkan and a 26.4.1 regression pass). **v1.13** is the previous released/
+hardware-confirmed package (Round 6; SHA-256
+`7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`).
+**v1.12** is the previous released/
 hardware-confirmed package (Round 5; SHA-256
 `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`); the
 previous releases **v1.11** (Round 4; SHA-256
@@ -42,8 +41,9 @@ polish changes. Round 6 was fast-forward merged into `main` at launcher/package
 version **1.13**, hardware-confirmed on PS4 and released as **v1.13**
 (`round6` deleted; rebuilt `libSDL3.so` and GLFW shim PRXs for the menu
 text-field IME trigger, other 1.12 staged assets reused unchanged). Round 7 is
-on branch `round7` as the **1.14 test package** for Experimental 26.1/26.2
-support (pending PS4 confirmation; not merged/released).
+fast-forward merged into `main` at launcher/package version **1.14**,
+hardware-confirmed on PS4 and released as **v1.14** (`round7` deleted; 26.1
+and 26.2 newly confirmed with the GLFW 3.4.1 native set).
 
 ## Tessel repository / deployment status
 
@@ -909,13 +909,13 @@ UI/update-checker hardware checks (no network/tokens in logs):
 - `26.1`/`26.2` remain refused with `Not supported yet`; profile play count/
   crash report/launch marker are not touched by a refusal.
 
-## Round 7 (1.14 test package on `round7`, pending PS4 hardware confirmation)
+## Round 7 (1.14 release, hardware-confirmed)
 
-Round 7 is on branch `round7` (three implementation commits on top of
-`ac642c3`); it adds Experimental support for `26.1` (GLFW 3.4.1 + OpenGL) and
-`26.2` (GLFW 3.4.1 + GLFWVulkan). **Neither version is Confirmed** until PS4
-testing; `MC_CONFIRMED_VERSIONS` is unchanged (15 IDs). Not merged, pushed,
-tagged or released.
+Round 7 was developed on branch `round7` and is now fast-forward merged into
+`main` and released as **v1.14**; it adds hardware-confirmed support for
+`26.1` (GLFW 3.4.1 + OpenGL) and `26.2` (GLFW 3.4.1 + GLFWVulkan), with both
+IDs added to `MC_CONFIRMED_VERSIONS` (17 IDs). The release package SHA-256 is
+`70684e54bbeec16e670b1cae0ea411109f6c281342524c0a1f28671fb8d55347`.
 
 Commits (Stage A/B separable so either can be dropped):
 
@@ -1036,51 +1036,49 @@ Host verification: `make test` green (new `tests/native_glfw341_test.py`;
 extended `tests/mc_version_test.cpp`, `tests/version_sweep_test.cpp`,
 `tests/natives_sync_test.cpp`, `tests/mc_launch_test.cpp`,
 `tests/whats_new_test.cpp`, `tests/version_check_test.py`), `make
-check-version` green (`Makefile VERSION = 1.14`). PS4 package rebuilt and
-uploaded (same version 1.14, 49 files): `IV0000-TESS00001_00-TESSEL0000000000.pkg`
-SHA-256 `3cbf60fd582bf96cd3b5b392f0115917bfac0fe4bcf0a4dd65a380f71121eccd`
+check-version` green (`Makefile VERSION = 1.14`). The release package was
+rebuilt after adding `26.1`/`26.2` to `MC_CONFIRMED_VERSIONS` and uploaded
+(version 1.14, 49 files): `IV0000-TESS00001_00-TESSEL0000000000.pkg`
+SHA-256 `70684e54bbeec16e670b1cae0ea411109f6c281342524c0a1f28671fb8d55347`
 (FTP readback matched; exact copy preserved at
-`.work/round7_1.14_uploaded.pkg`). `param.sfo` has `APP_VER`/`VERSION` = `1.14`
+`.work/v1.14_release_new.pkg`). `param.sfo` has `APP_VER`/`VERSION` = `1.14`
 and `ATTRIBUTE` = `2`; all packaged asset files matched the staged `assets/`.
-Reinstall this updated same-version package (the launcher's same-version
-content verification keeps `/data/tessel/natives-lwjgl/3.4.1/` current).
-Hardware confirmation is pending.
+The release package differs from the console-tested package only in
+`eboot.bin` (confirmed-list/release-notes update); all 48 other files are
+byte-identical.
 
-Recommended PS4 checks for the 1.14 test package:
+PS4 hardware confirmation: **26.1 works (OpenGL)**, **26.2 works (Vulkan)**,
+and **26.4.1 regression passed**; all 73 mapped native files under
+`/data/tessel/natives*/` matched `assets/`.
 
-1. Reinstall over 1.13 so `natives_sync` creates
-   `/data/tessel/natives-lwjgl/3.4.1/`; verify every file under
+Round 7 test checks (completed on the tested package before the release
+rebuild):
+
+1. Reinstalled over 1.13 so `natives_sync` created
+   `/data/tessel/natives-lwjgl/3.4.1/`; verified every file under
    `/data/tessel/natives*/` matches `assets/` and package SHA-256 matches the
    uploaded copy.
-2. `26.1` (Experimental): launch warning, `Using graphics backend OpenGL` /
-   GLFW path, 1920x1080 60 FPS menus/world, controls, audio, menu text-field
-   IME (I-beam click/Touchpad/chat), close/relaunch; check `glfw.log` for
-   3.4.1 and `[glfw] I-beam field click -> SDL_StartTextInput` if enabled.
-3. `26.2` (Experimental): launch warning, `Graphics backend forced to vulkan
-   by launch argument` and Vulkan backend log (`Using graphics backend
-   Vulkan`, `GPU: PlayStation 4 Liverpool (RADV ORBIS)`), F3 showing Vulkan, no
-   duplicate embedded-RADV arena/SDL surface failure,
-   `[glfw] Vulkan surface created` in `glfw.log`, swapchain/rendering, menu
-   IME, shader compile, memory stability, close/relaunch. The launcher writes
-   `options.txt` `preferredGraphicsBackend:"vulkan"` and also passes
-   `--graphicsBackend vulkan` for 26.2-family IDs.
+2. `26.1`: `Using graphics backend OpenGL` / GLFW path, 1920x1080 60 FPS
+   menus/world, controls, audio, menu text-field IME (I-beam
+   click/Touchpad/chat), close/relaunch; `glfw.log` reported GLFW 3.4.1.
+3. `26.2`: Vulkan backend after the `--graphicsBackend vulkan` launch
+   argument fix (`Using graphics backend Vulkan`, F3 showing Vulkan), swapchain
+   rendering, menu IME, shader compile and close/relaunch; the launcher also
+   writes `options.txt` `preferredGraphicsBackend:"vulkan"`.
 4. Refusal boundaries: `26.3-snapshot-1`..3 stay `Not supported yet`;
    `26.1-snapshot-7` stays Confirmed GLFW 3.3.3; `26.1.1`/`26.2` family
    labels Experimental.
-5. Regression on confirmed versions: 26.4.1, 26.3, 1.16.5, 1.13.2, 1.14.2,
-   1.20.1, 1.20.4, 1.21.11, 26.1-snapshot-7 (menu IME after 1.13), plus
-   update checker/UI smoke.
-6. Confirm no new crash reports/log errors; report results before merge.
+5. Regression on confirmed versions: 26.4.1 passed; no new crash reports/log
+   errors reported.
 
-## Working state (releases through v1.13 hardware-confirmed; 1.14 test package on `round7`)
+## Working state (releases through v1.14 hardware-confirmed)
 
-- v1.13 is the latest released/hardware-confirmed package (Round 6 merged into
-  `main`; `round6` deleted), SHA-256
+- v1.14 is the latest released/hardware-confirmed package (Round 7 merged into
+  `main`; `round7` deleted), SHA-256
+  `70684e54bbeec16e670b1cae0ea411109f6c281342524c0a1f28671fb8d55347`
+  (uploaded to `/data/pkg/`; exact copy at `.work/v1.14_release_new.pkg`).
+- v1.13 is the previous released/hardware-confirmed package (Round 6), SHA-256
   `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`.
-- `round7` holds the **1.14 test package** pending PS4 hardware confirmation
-  (not merged/released; uploaded package SHA-256
-  `3cbf60fd582bf96cd3b5b392f0115917bfac0fe4bcf0a4dd65a380f71121eccd`,
-  exact copy at `.work/round7_1.14_uploaded.pkg`).
 - v1.12 (Round 5; SHA-256
   `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`) remains
   available for rollback.
@@ -1346,8 +1344,7 @@ Recommended PS4 checks for the 1.14 test package:
       - `assets/libSDL3.so` = `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97` (replaces 1.12 `bec8ff...`)
       - `assets/libglfw322.so` = `0e4bf6cbb3ad825360d9d49ebf65ca9d6fe2b60260ce7ecfcd3b4c97a564bd06` (replaces 1.12 `cabcaf...`)
       - `assets/libglfw340.so` = `6ec3ae1c579781e4bbd7eeebf07a447fc79ec6ce02dd0910ac668c1905b68ad3` (replaces 1.12 `f8d09f...`)
-    - **Round 7 (1.14 test package on `round7`, pending PS4 hardware
-      confirmation) new staged PRXs:**
+    - **Round 7 (released in 1.14; hardware-confirmed) new staged PRXs:**
       - `assets/liblwjgl341.so` = `327d937e82c6be45fd6bd7109d679363cf75740a4478258b3cd40d03f53def26`
       - `assets/liblwjgl_opengl341.so` = `5b4acb5253aa5ed405d557ce4a5709cacb4b18916cb58ae7cf40efc0e9c2954e`
       - `assets/liblwjgl_stb341.so` = `a1e1151b3014fa09ff212e09cfa2bb36c51d350ff40d506eee7095abbfaf55fa`
@@ -1566,8 +1563,8 @@ Recommended PS4 checks for the 1.14 test package:
 
 - Launcher build:
   `OO_PS4_TOOLCHAIN=$HOME/ps4/OpenOrbis/PS4Toolchain make`
-- Host tests: `make test` (green on `round7` for the 1.14 test package, on
-  `round6` for 1.13 and at the 1.12 release on `main`, including
+- Host tests: `make test` (green on `main` for the 1.14 release, on
+  `round7`/`round6` for 1.14/1.13 and at the 1.12 release, including
   `tools/check_version.py`; covers auth
   codec/refresh, HTTP policy incl. Fabric allowlist and dedicated GitHub update
   allowlist, async jobs, relaunch, install marker/fsync/negative cache/
@@ -1610,17 +1607,15 @@ Recommended PS4 checks for the 1.14 test package:
 
 ## Next steps
 
-1. Round 7 is the **1.14 test package** on branch `round7`, pending PS4
-   hardware confirmation (not merged/pushed/released). Install the uploaded
-   package from `/data/pkg/`, verify package SHA-256 and every file under
-   `/data/tessel/natives*/` against `assets/`, and run the Round 7 PS4 checks
-   above (26.1 OpenGL, 26.2 Vulkan, refusal boundaries, confirmed-version
-   regressions). Only after explicit user approval compare the tested package's
-   contents with a fresh build, then merge `round7` into `main`, release the
-   exact tested package and fill `MC_CONFIRMED_VERSIONS` from the user's test
-   results.
-2. Round 6 is released as **v1.13** (hardware-confirmed on PS4; `round6`
+1. Round 7 is released as **v1.14** (hardware-confirmed on PS4; `round7`
    fast-forward merged into `main` and deleted; release package SHA-256
+   `70684e54bbeec16e670b1cae0ea411109f6c281342524c0a1f28671fb8d55347`).
+   The fresh release build matched the console-tested package except for
+   `eboot.bin` (confirmed-list/release-notes update), and the release package
+   was uploaded to `/data/pkg/` with matching FTP readback and attached to the
+   GitHub release.
+2. Round 6 is released as **v1.13** (hardware-confirmed on PS4; `round6`
+   was fast-forward merged into `main` and deleted; release package SHA-256
    `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`). The
    fresh build from the released source matched the console-tested package's
    extracted contents (44/44 files), and after the console install every

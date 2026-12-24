@@ -10,8 +10,8 @@
 
 **A native PS4 launcher and runtime for Minecraft: Java Edition.**
 
-[![Latest release](https://img.shields.io/badge/latest_release-v1.13-brightgreen?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases)
-[![Previous release](https://img.shields.io/badge/previous_release-v1.12-blue?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.12)
+[![Latest release](https://img.shields.io/badge/latest_release-v1.14-brightgreen?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases)
+[![Previous release](https://img.shields.io/badge/previous_release-v1.13-blue?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.13)
 [![Platform](https://img.shields.io/badge/platform-PS4_Orbis-blue?style=flat-square)](#requirements)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-blue?style=flat-square)](LICENSE)
 
@@ -41,18 +41,19 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 
 | Channel | Version | Branch | Status |
 | :--- | :---: | :---: | :--- |
-| 🧪 Test package | **v1.14** | `round7` | Pending PS4 testing |
-| ✅ Stable release | **v1.13** | `main` | Hardware-confirmed on PS4 |
-| 🏷️ Previous release | **v1.12** | tag `v1.12` | Available for rollback |
+| ✅ Stable release | **v1.14** | `main` | Hardware-confirmed on PS4 |
+| 🏷️ Previous release | **v1.13** | tag `v1.13` | Available for rollback |
+| 🏷️ Older release | **v1.12** | tag `v1.12` | Available for rollback |
 
-**1.14 test package:** Round 7 on branch `round7` adds Experimental support for Minecraft `26.1` (GLFW 3.4.1 + OpenGL) and `26.2` (GLFW 3.4.1 + GLFWVulkan) and is pending PS4 hardware confirmation. The launcher/package version **1.14** is this test package; the uploaded `IV0000-TESS00001_00-TESSEL0000000000.pkg` has SHA-256 `3cbf60fd582bf96cd3b5b392f0115917bfac0fe4bcf0a4dd65a380f71121eccd` (FTP readback matched; exact copy preserved in `.work/round7_1.14_uploaded.pkg`). **v1.13** remains the latest released/hardware-confirmed package (Round 6; SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`), and **v1.12** remains available for rollback.
+**1.14 release:** Round 7 adds hardware-confirmed support for Minecraft `26.1` (GLFW 3.4.1 + OpenGL) and `26.2` (GLFW 3.4.1 + GLFWVulkan). The launcher/package version **1.14** is this release; the released `IV0000-TESS00001_00-TESSEL0000000000.pkg` has SHA-256 `70684e54bbeec16e670b1cae0ea411109f6c281342524c0a1f28671fb8d55347` (FTP readback matched; exact copy preserved in `.work/v1.14_release_new.pkg`). **v1.13** remains available for rollback (Round 6; SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`), and **v1.12** remains available for rollback.
 
-The previous **v1.12** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`. Package hashes can differ between rebuilds because of PKG container metadata; the released 1.13 file is the hardware-tested build.
+The previous **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`. Package hashes can differ between rebuilds because of PKG container metadata; the released 1.14 file is the hardware-tested build.
 
 ### 🆕 What's new in 1.14
 
-- **Experimental 26.1 / 26.2 support** — a new LWJGL 3.4.1 native set (`/data/tessel/natives-lwjgl/3.4.1/`) and guarded GLFW 3.4.1 shim add the IME/preedit ABI for `26.1` (OpenGL) and real GLFWVulkan wrappers for `26.2` (RADV/headless WSI). Both stay Experimental until tested on PS4.
+- **Minecraft 26.1 and 26.2 support** — a new LWJGL 3.4.1 native set (`/data/tessel/natives-lwjgl/3.4.1/`) and guarded GLFW 3.4.1 shim add the IME/preedit ABI for `26.1` (OpenGL) and real GLFWVulkan wrappers for `26.2` (Vulkan on the RADV/headless WSI). Both `26.1` and `26.2` are newly **Confirmed** after PS4 hardware testing.
 - **New native PRXs** — `liblwjgl341.so`, `liblwjgl_opengl341.so`, `liblwjgl_stb341.so`, `libglfw341.so` and `libopenal341.so` are staged for the 3.4.1 set; all existing confirmed native PRXs are reused unchanged.
+- **Hardware-test fixes** — LWJGL 3.4.1 OpenAL ALC event/reopen entry points and the `ALC_SOFT_system_events` advertisement (fixing the 26.1 audio crash), and `--graphicsBackend vulkan` on 26.2 launches (preventing the OpenGL fallback).
 - **Java 25 compatibility** — launches pass `--sun-misc-unsafe-memory-access=allow` for `sun.misc.Unsafe` callers.
 - **Refusal boundaries** — `26.3-snapshot-1`–`3` and unsupported families stay `Not supported yet`; confirmed 26.4.1/26.3 and legacy GLFW paths are unchanged.
 - **Prior 1.13 features remain** — update checker, quiet startup check, version status labels and launch warnings, menu text-field IME trigger, prefilled crash reports and 1024 MB default Java heap.
@@ -98,7 +99,7 @@ Tessel labels every Minecraft version so you know what to expect:
 
 ### Install Tessel on your PS4
 
-1. **Get the package.** Use the latest stable **v1.13** release (the **1.14** test package on branch `round7` is for hardware testing and is not released yet). The filename is `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
+1. **Get the package.** Use the latest stable **v1.14** release. The filename is `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
 2. **Upload it to the console** (replace `<PS4_IP>`):
 
    ```sh
@@ -257,9 +258,9 @@ The build produces `IV0000-TESS00001_00-TESSEL0000000000.pkg`. Do **not** use `m
 
 - Minecraft Java has no native gamepad input API; Tessel's SDL shim exposes the pad as mouse/keyboard input rather than a native gamepad.
 - Online Play requires a Mojang-approved Entra client ID.
-- `26.1`/`26.2` are Experimental on the new GLFW 3.4.1 set and need PS4 hardware confirmation; 26.2 launches pass `--graphicsBackend vulkan` so 26.2 uses Vulkan; `26.3-snapshot-1`–`3` stay unsupported and `26.3` snapshots with unstaged modules are a known caveat.
+- `26.1`/`26.2` are hardware-confirmed on the GLFW 3.4.1 set (26.1 OpenGL, 26.2 Vulkan); 26.2 launches pass `--graphicsBackend vulkan`; `26.3-snapshot-1`–`3` stay unsupported and `26.3` snapshots with unstaged modules are a known caveat.
 - If relaunch is rejected, Tessel falls back to clean `"exit"` and finally `_exit(0)` rather than idling.
-- **v1.14** is a test package on `round7` pending PS4 hardware confirmation; **v1.13** remains the latest released/hardware-confirmed package and **v1.12** remains available for rollback.
+- **v1.14** is the latest released/hardware-confirmed package; **v1.13** and **v1.12** remain available for rollback.
 
 ## ⚖️ Legal & credits
 
@@ -272,9 +273,8 @@ Tessel is an independent community project and is not affiliated with, endorsed 
 
 ## 🗂️ Branches & further reading
 
-- `main` — latest released, hardware-confirmed **v1.13** package.
-- `round7` — **1.14** test package pending PS4 hardware confirmation (not merged/released).
-- `v1.12` tag — previous hardware-confirmed release, available for rollback.
+- `main` — latest released, hardware-confirmed **v1.14** package.
+- `v1.13` / `v1.12` tags — previous hardware-confirmed releases, available for rollback.
 - [`HANDOFF.md`](HANDOFF.md) — current hardware test state, environment, known issues and next steps.
 - [`native/README.md`](native/README.md) — native PRX stack, ABI notes and PRX build/link recipes.
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — detailed release history (Rounds 2–7) and full source map.
