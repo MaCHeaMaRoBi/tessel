@@ -150,7 +150,7 @@ int main(void) {
             "26.4.1", "26.3", "1.16.5", "1.13.2",
             "1.14.2", "1.20.1", "1.20.4", "1.21.11",
             "1.18.2", "1.19.4", "1.14 Pre-Release 3",
-            "26.1", "26.2",
+            "26.1", "26.2", "1.12.2", "1.7.10", "1.6.4",
         };
         int confirmed_seen = 0;
         for (int i = 0; i < n; i++) {
@@ -170,7 +170,7 @@ int main(void) {
             if (!mc_native_plan_supported(ip))
                 assert(st == MC_VERSION_STATUS_NOT_SUPPORTED);
         }
-        assert(confirmed_seen == 13);
+        assert(confirmed_seen == 16);
         for (size_t i = 0; i < sizeof(CONFIRMED) / sizeof(CONFIRMED[0]); i++) {
             const McVersion *cv = find_version(entries, CONFIRMED[i]);
             assert(cv != NULL);
@@ -192,7 +192,6 @@ int main(void) {
             "26.4.1-rc-4", "26.4-pre-3", "26.3-snapshot-4",
             "1.21.4", "1.14.4", "1.14 Pre-Release 1", "24w14potato",
             "3D Shareware v1.34", "1.20.6",
-            "1.12.2", "1.7.10", "1.6.4",
         };
         for (size_t i = 0; i < sizeof(experimental_manifest) /
                                        sizeof(experimental_manifest[0]); i++) {

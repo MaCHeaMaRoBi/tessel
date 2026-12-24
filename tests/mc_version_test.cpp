@@ -604,7 +604,7 @@ int main(void) {
             "1.14.2", "1.20.1", "1.20.4", "1.21.11",
             "24w03a", "1.20.5", "1.18.2", "1.19.4",
             "1.14 Pre-Release 3", "1.14.3-pre1", "26.1-snapshot-7",
-            "26.1", "26.2",
+            "26.1", "26.2", "1.12.2", "1.7.10", "1.6.4",
         };
         assert(MC_CONFIRMED_VERSION_COUNT ==
                sizeof(want_confirmed) / sizeof(want_confirmed[0]));
@@ -789,6 +789,18 @@ int main(void) {
         assert(!mc_version_is_confirmed("26.2-snapshot-1"));
         assert(mc_version_status_for_id("26.2-snapshot-1", "snapshot") ==
                MC_VERSION_STATUS_EXPERIMENTAL);
+        // Tested LWJGL 2 releases are Confirmed; sibling releases stay
+        // Experimental until individually tested.
+        for (const char *id : {"1.12.2", "1.7.10", "1.6.4"}) {
+            assert(mc_version_is_confirmed(id));
+            assert(mc_version_status_for_id(id, "release") ==
+                   MC_VERSION_STATUS_CONFIRMED);
+            assert(!mc_version_experimental_warning(id, wmsg, sizeof(wmsg)));
+        }
+        assert(!mc_version_is_confirmed("1.8.9"));
+        assert(mc_version_status_for_id("1.8.9", "release") ==
+               MC_VERSION_STATUS_EXPERIMENTAL);
+        assert(mc_version_experimental_warning("1.8.9", wmsg, sizeof(wmsg)));
 
         strcpy(wmsg, "stale");
         assert(mc_version_experimental_warning("1.21.4", wmsg,

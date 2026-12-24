@@ -20,14 +20,14 @@ struct RawNote {
 // at runtime via the {VERSION} placeholder (never hard-coded here).
 static const RawNote kNotes[] = {
     {WHATS_NEW_HEADING, "What's new in Tessel {VERSION}"},
-    {WHATS_NEW_BODY, "Minecraft 1.6.4-1.12.2 are Experimental on PS4."},
+    {WHATS_NEW_BODY, "Minecraft 1.6.4, 1.7.10 and 1.12.2 are Confirmed on PS4."},
     {WHATS_NEW_BLANK, ""},
 
     {WHATS_NEW_HEADING, "LWJGL 2.9.x"},
     {WHATS_NEW_BULLET, "New optional native set for 1.6.4-1.12.2 releases."},
     {WHATS_NEW_BULLET, "Official Mojang LWJGL jars remain unchanged."},
     {WHATS_NEW_BULLET, "Owned bridge PRX and compat jar over the SDL3 stack."},
-    {WHATS_NEW_BULLET, "Experimental until confirmed on PS4 hardware."},
+    {WHATS_NEW_BULLET, "Confirmed on PS4: 1.6.4, 1.7.10 and 1.12.2."},
     {WHATS_NEW_BLANK, ""},
 
     {WHATS_NEW_HEADING, "Legacy launch and assets"},
@@ -36,8 +36,14 @@ static const RawNote kNotes[] = {
     {WHATS_NEW_BULLET, "Minecraft 1.6.4 virtual assets are materialized."},
     {WHATS_NEW_BLANK, ""},
 
+    {WHATS_NEW_HEADING, "Fixes and reports"},
+    {WHATS_NEW_BULLET, "Crash report page adds a GitHub issues QR code."},
+    {WHATS_NEW_BULLET, "1.12.2 input, menu IME, chat and exit fixes."},
+    {WHATS_NEW_BLANK, ""},
+
     {WHATS_NEW_HEADING, "Notes"},
     {WHATS_NEW_BULLET, "1.6.2 and earlier, alpha/beta and snapshots stay refused."},
+    {WHATS_NEW_BULLET, "Other 1.6.4-1.12.2 releases remain Experimental."},
     {WHATS_NEW_BULLET, "Existing 1.14 confirmed versions and PRXs are unchanged."},
 };
 

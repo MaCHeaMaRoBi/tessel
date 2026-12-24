@@ -98,6 +98,7 @@ int main(void) {
     bool saw_confirmed = false;
     bool saw_openal_fix = false;
     bool saw_force_vulkan = false;
+    bool saw_qr = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -110,9 +111,10 @@ int main(void) {
         if (strstr(ln.text, "1.6.4") && strstr(ln.text, "1.12.2")) saw_261_262 = true;
         if (strstr(ln.text, "bridge PRX")) saw_glfwvulkan = true;
         if (strstr(ln.text, "AWT toolkit")) saw_runtime = true;
-        if (strstr(ln.text, "Experimental")) saw_confirmed = true;
+        if (strstr(ln.text, "Confirmed")) saw_confirmed = true;
         if (strstr(ln.text, "virtual assets")) saw_openal_fix = true;
         if (strstr(ln.text, "metadata drives")) saw_force_vulkan = true;
+        if (strstr(ln.text, "QR code")) saw_qr = true;
     }
     assert(saw_version);
     assert(saw_glfw341);
@@ -122,6 +124,7 @@ int main(void) {
     assert(saw_confirmed);
     assert(saw_openal_fix);
     assert(saw_force_vulkan);
+    assert(saw_qr);
     WhatsNewView v2;
     whats_new_build_view(NULL, &v2);
     assert(v2.line_count > 0);

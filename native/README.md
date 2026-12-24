@@ -486,13 +486,15 @@ Experimental pending PS4 confirmation.
 remain a known native-set gap (do not claim them as confirmed). Round 6
 hardware confirmation is complete (released as v1.13).
 
-## Round 8 (1.15 test package on branch `round8`, pending PS4 hardware confirmation)
+## Round 8 (1.15 release, hardware-confirmed)
 
 Round 8 implements Stage 1: numeric Minecraft `1.6.4`–`1.12.2` releases using
-LWJGL `2.9.x`, all **Experimental** until PS4 hardware confirmation. Existing
-confirmed PRXs/assets are unchanged. `MC_CONFIRMED_VERSIONS` is unchanged;
+LWJGL `2.9.x`. `1.6.4`, `1.7.10` and `1.12.2` are hardware-confirmed on PS4
+and added to `MC_CONFIRMED_VERSIONS`; other numeric releases in the range
+remain **Experimental**. Existing confirmed PRXs/assets are unchanged;
 `1.6.1`/`1.6.2`, `1.5.2` and earlier, alpha/beta and weekly snapshots/
-pre-releases stay **Not supported yet**.
+pre-releases stay **Not supported yet**. The crash report page includes a QR
+code for the GitHub issues page.
 
 - **New additive optional native set:** `/data/tessel/natives-lwjgl/2.9.x/`
   (probe assets `liblwjgl2.so`, `tessel-lwjgl2-compat.jar` in `assets/`).
@@ -500,9 +502,9 @@ pre-releases stay **Not supported yet**.
   `liblwjgl.so`, `tessel-lwjgl2-compat.jar` → `tessel-lwjgl2-compat.jar`, and
   reuses shared `libopenal.so`/`libjnidispatch.so`. Staged hashes:
   `liblwjgl2.so` =
-  `01d7dd46f19c94886f234234378106b3ca575bf47459946dd8f6663933b64d94`,
+  `0f40a33e202eceaba2f638b5f96c91e8e7819bea2446270a4929fa11bc0bf20d`,
   `tessel-lwjgl2-compat.jar` =
-  `abe1d714fa6238a6adf169cb072141e3247edfdcff82add4465ab7e3ed4e7f9c`.
+  `9b5278ef5b5ab71721cfd8b7d6030165f2b6975e5d54ee1ac18b22609ad63a4f`.
 - **Owned Java platform layer (`java/`):** `org/lwjgl/opengl/TesselBridge.java`
   native declarations; `LinuxDisplay.java`/`LinuxContextImplementation.java`/
   `TesselPeerInfo.java` implement `DisplayImplementation`/`ContextImplementation`/
@@ -545,17 +547,22 @@ pre-releases stay **Not supported yet**.
 - **Known caveats:** JNA 4.4 expects native version `5.1.0` while the shared
   `libjnidispatch.so` reports `7.0.4`; Minecraft 1.12.2 catches the `Native`
   init error (OSHI CPU logging only) so it is a logged warning. PS4 checks of
-  1.6.4/1.7.10/1.12.2 and confirmed-version regressions are pending.
+  1.6.4, 1.7.10 and 1.12.2 passed; those three IDs are hardware-confirmed and
+  the rest of the numeric range remains Experimental.
+  LWJGL 2 `extal_UnloadLibrary()` now leaves the OpenAL PRX resident because
+  unloading it while its audio mixer thread is running caused CE-34878-0 on
+  shutdown; the launcher relaunch replaces the process.
 - **Host checks:** `make test` includes new `tests/lwjgl2_compat_test.py`,
   expanded `mc_version_test`, `version_sweep_test`, `mc_launch_test`
   (including sealed-jar derived-copy coverage), `natives_sync_test` and
   `install_marker_test` virtual-asset coverage;
   `make check-version` checks `Makefile VERSION = 1.15`. The built/uploaded
-  test package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` at 1.15 with
+  release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` at 1.15 with
   SHA-256
-  `c3d95b10d8ef9d3c36d6edc4c51eef92dc0b1d36b7c1f1fff2c9f7555b376019`
-  (FTP readback matched on `/data/pkg/`); PS4 installation and confirmation
-  are pending.
+  `44eb3f1f56cb6bfae9926a25e564b28c6893093409f2b81d30e297ca488bd41c`
+  (FTP readback matched on `/data/pkg/`; exact copy at
+  `.work/v1.15_release_new.pkg`); hardware-confirmed on PS4 for 1.6.4, 1.7.10
+  and 1.12.2.
 
 ## Round 7 (1.14 test package on `round7`, pending PS4 hardware confirmation)
 

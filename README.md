@@ -10,8 +10,8 @@
 
 **A native PS4 launcher and runtime for Minecraft: Java Edition.**
 
-[![Latest release](https://img.shields.io/badge/latest_release-v1.14-brightgreen?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases)
-[![Previous release](https://img.shields.io/badge/previous_release-v1.13-blue?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.13)
+[![Latest release](https://img.shields.io/badge/latest_release-v1.15-brightgreen?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases)
+[![Previous release](https://img.shields.io/badge/previous_release-v1.14-blue?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.14)
 [![Platform](https://img.shields.io/badge/platform-PS4_Orbis-blue?style=flat-square)](#requirements)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-blue?style=flat-square)](LICENSE)
 
@@ -41,23 +41,25 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 
 | Channel | Version | Branch | Status |
 | :--- | :---: | :---: | :--- |
-| ✅ Stable release | **v1.14** | `main` | Hardware-confirmed on PS4 |
-| 🧪 Test package | **v1.15** | `round8` | Round 8 LWJGL 2 (Experimental); pending PS4 confirmation |
-| 🏷️ Previous release | **v1.13** | tag `v1.13` | Available for rollback |
+| ✅ Stable release | **v1.15** | `main` | Hardware-confirmed on PS4 |
+| 🏷️ Previous release | **v1.14** | tag `v1.14` | Available for rollback |
+| 🏷️ Older release | **v1.13** | tag `v1.13` | Available for rollback |
 | 🏷️ Older release | **v1.12** | tag `v1.12` | Available for rollback |
 
 **1.14 release (historical):** Round 7 added hardware-confirmed support for Minecraft `26.1` (GLFW 3.4.1 + OpenGL) and `26.2` (GLFW 3.4.1 + GLFWVulkan). The 1.14 package was `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `70684e54bbeec16e670b1cae0ea411109f6c281342524c0a1f28671fb8d55347` (FTP readback matched; exact copy preserved in `.work/v1.14_release_new.pkg`). **v1.13** remains available for rollback (Round 6; SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`), and **v1.12** remains available for rollback.
 
-**1.15 test package:** Round 8 adds Experimental support for numeric Minecraft releases `1.6.4`–`1.12.2` using the new optional `LWJGL 2.9.x` native set (`/data/tessel/natives-lwjgl/2.9.x/`). Official LWJGL 2 jars still download from Mojang; a small owned compat jar and bridge PRX provide the PS4 platform layer. Because the official jars seal the `org.lwjgl` packages, the launcher derives an unsealed classpath copy under `/data/tessel/tmp/lwjgl2-unsealed/` at launch while leaving the official jars unchanged and SHA-1 verified. Existing Confirmed versions and native PRXs are unchanged. The current launcher/package version **1.15** is this pending test package (not yet hardware-confirmed, merged or released). The uploaded test package SHA-256 is `c3d95b10d8ef9d3c36d6edc4c51eef92dc0b1d36b7c1f1fff2c9f7555b376019` (FTP readback matched).
+**1.15 release:** Round 8 adds hardware-confirmed support for Minecraft `1.6.4`, `1.7.10` and `1.12.2` using the new optional `LWJGL 2.9.x` native set (`/data/tessel/natives-lwjgl/2.9.x/`); other numeric `1.6.4`–`1.12.2` releases map to the same family as Experimental. Official LWJGL 2 jars still download from Mojang; a small owned compat jar and bridge PRX provide the PS4 platform layer. Because the official jars seal the `org.lwjgl` packages, the launcher derives an unsealed classpath copy under `/data/tessel/tmp/lwjgl2-unsealed/` at launch while leaving the official jars unchanged and SHA-1 verified. The crash report page now shows a QR code for the GitHub issues page. Existing Confirmed versions and native PRXs are unchanged. The launcher/package version **1.15** is this release; the released `IV0000-TESS00001_00-TESSEL0000000000.pkg` has SHA-256 `44eb3f1f56cb6bfae9926a25e564b28c6893093409f2b81d30e297ca488bd41c` (FTP readback matched; exact copy preserved in `.work/v1.15_release_new.pkg`).
 
 The previous **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`. Package hashes can differ between rebuilds because of PKG container metadata; the released 1.14 file is the hardware-tested build.
 
 ### 🆕 What's new in 1.15
 
-- **Minecraft 1.6.4–1.12.2 (LWJGL 2.9.x)** — new Experimental path using a new owned bridge PRX and compat jar; official `lwjgl.jar`/`lwjgl_util.jar` stay unchanged from Mojang.
+- **Minecraft 1.6.4, 1.7.10 and 1.12.2 (LWJGL 2.9.x)** — newly **Confirmed** on PS4 with a new owned bridge PRX and compat jar; official `lwjgl.jar`/`lwjgl_util.jar` stay unchanged from Mojang.
 - **New native set** — optional `/data/tessel/natives-lwjgl/2.9.x/` contains `liblwjgl2.so`, `tessel-lwjgl2-compat.jar`, shared `libopenal.so` and `libjnidispatch.so` mapped by `natives_sync`; confirmed PRXs are untouched.
 - **Legacy launch/assets** — version JSON `mainClass`/`minecraftArguments`, custom AWT Toolkit/Clipboard providers, 1920×1080 launch size and virtual asset materialization for Minecraft 1.6.4 (`legacy` asset index).
-- **Status** — 1.6.4–1.12.2 numeric releases are **Experimental** until PS4 hardware confirmation; 1.6.2 and earlier, alpha/beta and snapshots/pre-releases stay **Not supported yet**.
+- **Hardware-test fixes** — LWJGL 2 big-endian input events, menu IME prefill, AWT `SunGraphics2D` chat/screenshot crash, clean Exit Game relaunch, and a heap buffer for 1.6.4 virtual-asset copying.
+- **Crash report QR code** — the crash report page now renders a scannable QR code to the GitHub issues page.
+- **Status** — 1.6.4, 1.7.10 and 1.12.2 are **Confirmed**; other numeric 1.6.4–1.12.2 releases map as **Experimental**. 1.6.2 and earlier, alpha/beta and snapshots/pre-releases stay **Not supported yet**.
 - **Prior 1.14 features remain** — 26.1/26.2 Confirmed, 26.4.1/26.3, all prior Confirmed versions and the 768 MB default Java heap.
 
 ## ✅ Supported versions
@@ -70,7 +72,7 @@ Tessel labels every Minecraft version so you know what to expect:
 
 ### Confirmed on PS4
 
-- **Hardware-confirmed (matches `MC_CONFIRMED_VERSIONS`):** 26.4.1, 26.3, 1.16.5, 1.13.2, 1.14.2, 1.20.1, 1.20.4, 1.21.11, 24w03a, 1.20.5, 1.18.2, 1.19.4, 1.14 Pre-Release 3, 1.14.3-pre1, 26.1-snapshot-7, 26.1, 26.2
+- **Hardware-confirmed (matches `MC_CONFIRMED_VERSIONS`):** 26.4.1, 26.3, 1.16.5, 1.13.2, 1.14.2, 1.20.1, 1.20.4, 1.21.11, 24w03a, 1.20.5, 1.18.2, 1.19.4, 1.14 Pre-Release 3, 1.14.3-pre1, 26.1-snapshot-7, 26.1, 26.2, 1.12.2, 1.7.10, 1.6.4
 
 | Native family | Confirmed Minecraft versions | Notes |
 | :--- | :--- | :--- |
@@ -82,13 +84,14 @@ Tessel labels every Minecraft version so you know what to expect:
 | LWJGL 3.3.2 (GLFW) | 1.20.4, 24w03a | OpenGL backend; `/data/tessel/natives-lwjgl/3.3.2/` |
 | LWJGL 3.3.3 (GLFW) | 1.21.11, 1.20.5, 26.1-snapshot-7 | OpenGL backend; `/data/tessel/natives-lwjgl/3.3.3/` |
 | LWJGL 3.4.1 (GLFW) | 26.1, 26.2 | 26.1 OpenGL / 26.2 Vulkan; `/data/tessel/natives-lwjgl/3.4.1/` |
+| LWJGL 2.9.x | 1.6.4, 1.7.10, 1.12.2 | Legacy OpenGL path over the SDL3/zink fixed-function stack; `/data/tessel/natives-lwjgl/2.9.x/` |
 
-**Experimental** covers other versions that map to a supported native family — for example `1.13`/`1.13.1`, `1.14 Pre-Release 1`, `1.14.4`, `1.15.2`, `1.17.1`, `1.19`, `1.20.2`, `1.20.6`, `1.21.4`, `24w14potato`, `26.1-snapshot-8+`, `26w14a`, matching `26.2` snapshots/pre-releases and matching snapshots. Round 8 also maps numeric Minecraft releases `1.6.4`–`1.12.2` to the Experimental LWJGL 2.9.x native set (`/data/tessel/natives-lwjgl/2.9.x/`). Experimental versions show `Experimental: Minecraft <id> is not hardware-confirmed on PS4.` when launched.
+**Experimental** covers other versions that map to a supported native family — for example `1.13`/`1.13.1`, `1.14 Pre-Release 1`, `1.14.4`, `1.15.2`, `1.17.1`, `1.19`, `1.20.2`, `1.20.6`, `1.21.4`, `24w14potato`, `26.1-snapshot-8+`, `26w14a`, matching `26.2` snapshots/pre-releases and matching snapshots. Other numeric Minecraft releases in `1.6.4`–`1.12.2` map to the Experimental LWJGL 2.9.x native set (`/data/tessel/natives-lwjgl/2.9.x/`) until individually confirmed. Experimental versions show `Experimental: Minecraft <id> is not hardware-confirmed on PS4.` when launched.
 
 **Not supported yet** includes older LWJGL 2 versions (`1.6.2` and earlier, `1.5.2`, alpha/beta and pre-release/snapshot IDs), old LWJGL 3.1.2 snapshots, the LWJGL 3.3.6 outlier (`25w43a`), `26.3-snapshot-1`–`3`, and unknown or ambiguous families.
 
 > [!NOTE]
-> `26.1` (OpenGL) and `26.2` (Vulkan) use the staged GLFW 3.4.1/GLFWVulkan shim set and are hardware-confirmed on PS4 in 1.14. `26.3` snapshots that add unstaged `lwjgl-tinyfd`/`lwjgl-spng` modules are a known experimental caveat; `26.3-snapshot-1`–`3` stay refused. The 1.15 test package's LWJGL 2.9.x path is pending PS4 hardware confirmation.
+> `26.1` (OpenGL) and `26.2` (Vulkan) use the staged GLFW 3.4.1/GLFWVulkan shim set and are hardware-confirmed on PS4 in 1.14. `26.3` snapshots that add unstaged `lwjgl-tinyfd`/`lwjgl-spng` modules are a known experimental caveat; `26.3-snapshot-1`–`3` stay refused. The 1.15 release's LWJGL 2.9.x path is hardware-confirmed on PS4 for 1.6.4, 1.7.10 and 1.12.2.
 
 ## 🚀 Quick start
 
@@ -101,7 +104,7 @@ Tessel labels every Minecraft version so you know what to expect:
 
 ### Install Tessel on your PS4
 
-1. **Get the package.** Use the latest stable **v1.14** release (or the **v1.15** test package on branch `round8` once provided). The filename is `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
+1. **Get the package.** Use the latest stable **v1.15** release. The filename is `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
 2. **Upload it to the console** (replace `<PS4_IP>`):
 
    ```sh
@@ -262,8 +265,8 @@ The build produces `IV0000-TESS00001_00-TESSEL0000000000.pkg`. Do **not** use `m
 - Online Play requires a Mojang-approved Entra client ID.
 - `26.1`/`26.2` are hardware-confirmed on the GLFW 3.4.1 set (26.1 OpenGL, 26.2 Vulkan); 26.2 launches pass `--graphicsBackend vulkan`; `26.3-snapshot-1`–`3` stay unsupported and `26.3` snapshots with unstaged modules are a known caveat.
 - If relaunch is rejected, Tessel falls back to clean `"exit"` and finally `_exit(0)` rather than idling.
-- **v1.14** is the latest released/hardware-confirmed package; **v1.13** and **v1.12** remain available for rollback.
-- `round8` holds the unreleased **v1.15** test package with Experimental LWJGL 2.9.x support.
+- **v1.15** is the latest released/hardware-confirmed package; **v1.14**, **v1.13** and **v1.12** remain available for rollback.
+- 1.6.4, 1.7.10 and 1.12.2 are hardware-confirmed on the LWJGL 2.9.x set; other numeric 1.6.4–1.12.2 releases remain Experimental.
 
 ## ⚖️ Legal & credits
 
@@ -276,8 +279,8 @@ Tessel is an independent community project and is not affiliated with, endorsed 
 
 ## 🗂️ Branches & further reading
 
-- `main` — latest released, hardware-confirmed **v1.14** package.
-- `v1.13` / `v1.12` tags — previous hardware-confirmed releases, available for rollback.
+- `main` — latest released, hardware-confirmed **v1.15** package.
+- `v1.14` / `v1.13` / `v1.12` tags — previous hardware-confirmed releases, available for rollback.
 - [`HANDOFF.md`](HANDOFF.md) — current hardware test state, environment, known issues and next steps.
 - [`native/README.md`](native/README.md) — native PRX stack, ABI notes and PRX build/link recipes.
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — detailed release history (Rounds 2–7) and full source map.

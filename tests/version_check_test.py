@@ -100,8 +100,8 @@ def test_site_mutations(tmp):
     mutate_and_expect_fail(
         root,
         "README.md",
-        "**1.15 test package:**",
-        "**1.08 test package:**",
+        "**1.15 release:**",
+        "**1.08 release:**",
         "README.md",
     )
     mutate_and_expect_fail(
@@ -131,7 +131,7 @@ def test_site_mutations(tmp):
         "**Hardware-confirmed (matches `MC_CONFIRMED_VERSIONS`):** "
         "26.4.1, 26.3, 1.16.5, 1.13.2, 1.14.2, 1.20.1, 1.20.4, 1.21.11, "
         "24w03a, 1.20.5, 1.18.2, 1.19.4, 1.14 Pre-Release 3, 1.14.3-pre1, "
-        "26.1-snapshot-7, 26.1, 26.2",
+        "26.1-snapshot-7, 26.1, 26.2, 1.12.2, 1.7.10, 1.6.4",
         "**Hardware-confirmed (matches `MC_CONFIRMED_VERSIONS`):** "
         "26.4.1, 26.3, 1.16.5, 1.13.2, 1.14.2, 1.20.1, 1.20.4, 1.21.11, "
         "24w03a, 1.20.5, 1.18.2, 1.19.4, 1.14 Pre-Release 3, 1.14.3-pre1, "
@@ -141,15 +141,15 @@ def test_site_mutations(tmp):
     mutate_and_expect_fail(
         root,
         "src/mc_version.cpp",
-        '    "26.2",\n};',
-        '    "26.2",\n    "1.21.4",\n};',
+        '    "1.6.4",\n};',
+        '    "1.6.4",\n    "1.21.4",\n};',
         "confirmed versions",
     )
     mutate_and_expect_fail(
         root,
         "tools/check_version.py",
+        '    "26.1", "26.2", "1.12.2", "1.7.10", "1.6.4",\n]',
         '    "26.1", "26.2",\n]',
-        '    "26.1",\n]',
         "expected confirmed versions",
     )
 
@@ -170,7 +170,7 @@ def test_malformed_and_missing(tmp):
 
     readme = root / "README.md"
     orig_readme = readme.read_text(encoding="utf-8")
-    readme.write_text(orig_readme.replace("**1.15 test package:**", "**release:**", 1), encoding="utf-8")
+    readme.write_text(orig_readme.replace("**1.15 release:**", "**release:**", 1), encoding="utf-8")
     r = run_checker(root)
     assert r.returncode != 0
     assert "missing marker" in (r.stdout + r.stderr), r.stdout + r.stderr

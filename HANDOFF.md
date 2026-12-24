@@ -5,16 +5,15 @@ PS4 Slim FW 9.00, GoldHEN 2.4b18.14. Own C/C++/C shim code only; no unlicensed
 code/binaries, no DRM or ownership bypasses, no kernel work; game files only from
 Mojang official servers.
 
-`main` holds the released, hardware-confirmed **v1.14** package (Round 7;
-`round7` was fast-forward merged into `main` and deleted). The 1.14 package was
-the Round 7 release (SHA-256
-`70684e54bbeec16e670b1cae0ea411109f6c281342524c0a1f28671fb8d55347`;
-uploaded to `/data/pkg/` with matching FTP readback; exact copy preserved at
-`.work/v1.14_release_new.pkg`; hardware-confirmed on PS4 with 26.1 OpenGL,
-26.2 Vulkan and a 26.4.1 regression pass). The current launcher/package version is **1.15** — the Round 8
-LWJGL 2 test package on branch `round8`, pending PS4 hardware confirmation
-(not merged or released yet; existing Confirmed versions and native PRXs are
-unchanged). **v1.13** is the previous released/
+`main` holds the released, hardware-confirmed **v1.15** package (Round 8;
+`round8` fast-forward merged into `main` and deleted after confirmation). The
+current launcher/package version is **1.15** — the Round 8 release (SHA-256
+`44eb3f1f56cb6bfae9926a25e564b28c6893093409f2b81d30e297ca488bd41c`; uploaded to `/data/pkg/` with matching FTP readback; exact
+copy preserved at `.work/v1.15_release_new.pkg`; hardware-confirmed on PS4 for
+Minecraft 1.6.4, 1.7.10 and 1.12.2 LWJGL 2, and includes the crash-report QR code).
+**v1.14** is the previous released/hardware-confirmed package (Round 7;
+SHA-256 `70684e54bbeec16e670b1cae0ea411109f6c281342524c0a1f28671fb8d55347`).
+**v1.13** is the previous released/
 hardware-confirmed package (Round 6; SHA-256
 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`).
 **v1.12** is the previous released/
@@ -46,25 +45,31 @@ version **1.13**, hardware-confirmed on PS4 and released as **v1.13**
 text-field IME trigger, other 1.12 staged assets reused unchanged). Round 7 is
 fast-forward merged into `main` at launcher/package version **1.14**,
 hardware-confirmed on PS4 and released as **v1.14** (`round7` deleted; 26.1
-and 26.2 newly confirmed with the GLFW 3.4.1 native set).
+and 26.2 newly confirmed with the GLFW 3.4.1 native set). Round 8 is
+fast-forward merged into `main` at launcher/package version **1.15**,
+hardware-confirmed on PS4 and released as **v1.15** (`round8` deleted; 1.6.4,
+1.7.10 and 1.12.2 newly confirmed with the additive LWJGL 2.9.x set).
 
-## Round 8 (1.15 test package on branch `round8`, pending PS4 hardware confirmation)
+## Round 8 (1.15 release, hardware-confirmed)
 
 Round 8 implements Stage 1 only: Minecraft `1.6.4`–`1.12.2` numeric releases
 with LWJGL `2.9.x` (official Mojang-downloaded `lwjgl.jar`/`lwjgl_util.jar`
-unchanged), classified **Experimental** until hardware confirmation; `1.6.1`/
-`1.6.2`, `1.5.2` and earlier, alpha/beta/weekly snapshots and pre-releases stay
-**Not supported yet**. Stage 2 (Java 25 launchwrapper/headless AWT/legacy auth
-for older loaders) and Stage 3 are NO-GO/deferred. `MC_CONFIRMED_VERSIONS` is
-unchanged; `26.3-snapshot-1`–`3` remain refused as planned.
+unchanged). Hardware-confirmed on PS4: `1.6.4`, `1.7.10`, `1.12.2` (added to
+`MC_CONFIRMED_VERSIONS`, now 20 IDs); other numeric releases in the range map
+as **Experimental** until individually tested. `1.6.1`/`1.6.2`, `1.5.2` and
+earlier, alpha/beta/weekly snapshots and pre-releases stay **Not supported
+yet**. Stage 2 (Java 25 launchwrapper/headless AWT/legacy auth for older
+loaders) and Stage 3 are NO-GO/deferred; `26.3-snapshot-1`–`3` remain refused
+as planned. The crash report viewer now also renders an owned QR code for the
+GitHub issues page.
 
 - **New optional native set:** `/data/tessel/natives-lwjgl/2.9.x/` maps staged
   `assets/liblwjgl2.so` → `liblwjgl64.so` and `liblwjgl.so`,
   `assets/tessel-lwjgl2-compat.jar` → `tessel-lwjgl2-compat.jar`, plus shared
   `libopenal.so` and `libjnidispatch.so`. New PRX SHA-256
-  `01d7dd46f19c94886f234234378106b3ca575bf47459946dd8f6663933b64d94`
+  `0f40a33e202eceaba2f638b5f96c91e8e7819bea2446270a4929fa11bc0bf20d`
   (`600K`); compat jar SHA-256
-  `abe1d714fa6238a6adf169cb072141e3247edfdcff82add4465ab7e3ed4e7f9c`.
+  `9b5278ef5b5ab71721cfd8b7d6030165f2b6975e5d54ee1ac18b22609ad63a4f`.
   Existing confirmed PRXs/assets are untouched.
 - **Owned Java platform layer:** `java/org/lwjgl/opengl/` overrides
   `LinuxDisplay`, `LinuxContextImplementation`, `TesselPeerInfo`,
@@ -97,19 +102,30 @@ unchanged; `26.3-snapshot-1`–`3` remain refused as planned.
   (atomic copies, safe-key validation), verification covers the materialized
   tree, and launches select that directory as `--assetsDir`/`${game_assets}`
   after an existence check. 1.7.10/1.12.2 use `/data/tessel/assets`.
+  `virtual_copy_asset()` copies with a heap buffer instead of a 64 KiB stack
+  array: the install worker's PS4 thread stack overflowed on the first 1.6.4
+  virtual-asset copy (CE-34878-0).
 - **Known caveats from audit:** JNA 4.4 expects native version `5.1.0` while
   existing `libjnidispatch.so` reports `7.0.4`; Minecraft 1.12.2 catches the
   resulting `Native` init error (OSHI CPU logging only) so it is a known logged
   warning; legacy asset virtual tree adds ~1120 copies on 1.6.4 install.
-- **Verification:** `make test` and `make check-version` run on the host for
-  1.15; PS4 hardware testing of 1.6.4, 1.7.10, 1.12.2 and confirmed-version
-  regression is required before any Confirmed/release claim.
-- **Test package:** `IV0000-TESS00001_00-TESSEL0000000000.pkg` built at
+- **Verification:** `make test` and `make check-version` pass for 1.15. PS4
+  hardware tests confirm Minecraft 1.6.4, 1.7.10 and 1.12.2 (input, menu IME,
+  chat, Exit Game relaunch, 1.6.4 install/virtual assets). `virtual_copy_asset`
+  uses a heap buffer; the install worker's small PS4 stack overflowed on the
+  first 1.6.4 virtual-asset copy. `native/src/orbis_crashlog.c` is not linked
+  into this launcher/LWJGL 2 set (JVM null checks also raise SIGSEGV); the
+  shipped crash fixes are the AWT `SunGraphics2D` construction, big-endian
+  LWJGL 2 event encoding, held Ctrl for the menu IME probe, and leaving the
+  OpenAL PRX resident until relaunch.
+- **Release package:** `IV0000-TESS00001_00-TESSEL0000000000.pkg` built at
   version 1.15 (241 MB, 51 files) and uploaded to `/data/pkg/`; FTP readback
   matched SHA-256
-  `c3d95b10d8ef9d3c36d6edc4c51eef92dc0b1d36b7c1f1fff2c9f7555b376019`
-  (local copies `.work/round8_1.15_test.pkg`/`.work/round8_1.15_readback.pkg`).
-  Installation/confirmation on PS4 is pending.
+  `44eb3f1f56cb6bfae9926a25e564b28c6893093409f2b81d30e297ca488bd41c`
+  (exact copy at `.work/v1.15_release_new.pkg`, readback at
+  `.work/v1.15_release_readback.pkg`). It differs from the tested package only
+  in `eboot.bin` (confirmed-list/release-notes update); all packaged asset
+  files are byte-identical to the tested build.
 
 ## 1.14 issue fixes (unreleased branch `fix-issues`)
 
@@ -1162,14 +1178,15 @@ rebuild):
 5. Regression on confirmed versions: 26.4.1 passed; no new crash reports/log
    errors reported.
 
-## Working state (releases through v1.14 hardware-confirmed)
+## Working state (releases through v1.15 hardware-confirmed)
 
-- v1.14 is the latest released/hardware-confirmed package (Round 7 merged into
-  `main`; `round7` deleted), SHA-256
+- v1.15 is the latest released/hardware-confirmed package (Round 8 merged into
+  `main`; `round8` deleted), SHA-256
+  `44eb3f1f56cb6bfae9926a25e564b28c6893093409f2b81d30e297ca488bd41c`
+  (uploaded to `/data/pkg/`; exact copy at `.work/v1.15_release_new.pkg`).
+- v1.14 is the previous released/hardware-confirmed package (Round 7), SHA-256
   `70684e54bbeec16e670b1cae0ea411109f6c281342524c0a1f28671fb8d55347`
   (uploaded to `/data/pkg/`; exact copy at `.work/v1.14_release_new.pkg`).
-- `round8` holds the unreleased 1.15 test package (Round 8 Stage 1 LWJGL 2.9.x
-  Experimental support; pending PS4 hardware confirmation).
 - v1.13 is the previous released/hardware-confirmed package (Round 6), SHA-256
   `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`.
 - v1.12 (Round 5; SHA-256
