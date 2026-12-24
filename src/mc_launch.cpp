@@ -15,7 +15,7 @@
 #include <unistd.h>
 
 #ifndef TESSEL_VERSION
-#define TESSEL_VERSION "1.13"
+#define TESSEL_VERSION "1.14"
 #endif
 
 static void set_err(char *err, size_t sz, const char *msg) {

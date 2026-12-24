@@ -390,14 +390,16 @@ byte-identical to the released package across all 44 files).
   `.github/workflows/host-tests.yml` is unchanged and still runs `make test` +
   `python3 tools/check_version.py`; no new CI dependencies were added.
 
-### Round 6 (1.13 test package on `round6`, pending PS4 hardware confirmation)
+### Round 6 (1.13 release, hardware-confirmed; historical)
 
-Round 6 is the **1.13 test package** on branch `round6` (not released). It is
-covered by `make test` and `make check-version`, rebuilds `libSDL3.so` plus the
-GLFW shim PRXs (`libglfw322.so`/`libglfw340.so`) for menu text-field IME
-opening, and is **pending PS4 hardware confirmation** (no package hash yet).
-All other 1.12 staged native PRXs/assets and the runtime bundle are reused
-unchanged. **v1.12** remains the latest released/hardware-confirmed package.
+Round 6 was the **1.13 test package** on branch `round6`, merged into `main`,
+hardware-confirmed on PS4 and released as **v1.13** (package SHA-256
+`7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`). It is
+covered by `make test` and `make check-version` and rebuilds `libSDL3.so` plus
+the GLFW shim PRXs (`libglfw322.so`/`libglfw340.so`) for menu text-field IME
+opening; all other 1.12 staged native PRXs/assets and the runtime bundle were
+reused unchanged. **v1.13** remains the latest released/hardware-confirmed
+package (Round 7 is the 1.14 test package below).
 
 - **Background GitHub release update checker**: `src/update_checker.{cpp,h}`
   checks only
@@ -433,16 +435,19 @@ unchanged. **v1.12** remains the latest released/hardware-confirmed package.
   ID/type; cached version JSON classification remains authoritative on
   launch/install. The label is informational and does not change native-set
   selection or refusal behavior.
-- **26.1/26.2 audit (not supported yet)**: `26.1`/`26.2` require the LWJGL
-  `3.4.1` **GLFW** stack, including mandatory GLFW 3.4.1 IME/preedit ABI and
-  `GLFWVulkan` wrappers that are not implemented; this is not a cheap remap and
-  is deferred to staged future work. `26.1` also carries FFM/unsafe
-  compatibility risk on the Orbis OpenJDK runtime. They remain **Not supported
-  yet**. `26.3` snapshots that add `lwjgl-tinyfd`/`lwjgl-spng` modules were
-  flagged as native-set gaps (no staged modules for them); do not treat all
-  modern snapshots as ready or as confirmed — they classify as Experimental
-  (modern SDL family) and may not work until those modules are staged.
-  `26.4.1`/`26.3` stay the confirmed modern SDL3 set.
+- **26.1/26.2 audit (Round 6 decision: not supported yet)**: `26.1`/`26.2`
+  require the LWJGL `3.4.1` **GLFW** stack, including mandatory GLFW 3.4.1
+  IME/preedit ABI and `GLFWVulkan` wrappers that were not implemented in 1.13;
+  this was not a cheap remap and was deferred to staged future work. `26.1`
+  also carries FFM/unsafe compatibility risk on the Orbis OpenJDK runtime.
+  They were **Not supported yet** in 1.13. (Round 7 below implements the
+  guarded 3.4.1 shim/native set and makes `26.1`/`26.2` Experimental pending
+  PS4 hardware confirmation.) `26.3` snapshots that add
+  `lwjgl-tinyfd`/`lwjgl-spng` modules were flagged as native-set gaps (no
+  staged modules for them); do not treat all modern snapshots as ready or as
+  confirmed — they classify as Experimental (modern SDL family) and may not
+  work until those modules are staged. `26.4.1`/`26.3` stay the confirmed
+  modern SDL3 set.
 - **GLFW 3.3.2 freetype mapping fix**: `src/natives_sync.cpp` now includes the
   existing staged `libfreetype.so` in the `natives-lwjgl/3.3.2/` set (it was
   already present for `3.3.3`), fixing missing freetype for 1.20.2–1.20.4-era
@@ -506,6 +511,77 @@ unchanged. **v1.12** remains the latest released/hardware-confirmed package.
   `tests/version_check_test.py` covers that check.
   `.github/workflows/host-tests.yml` is unchanged.
 
+### Round 7 (1.14 test package on `round7`, pending PS4 hardware confirmation)
+
+Round 7 is the **1.14 test package** on branch `round7` (not merged, pushed,
+tagged or released; pending PS4 hardware confirmation). It adds **Experimental**
+support for `26.1` (GLFW 3.4.1 + OpenGL) and `26.2` (GLFW 3.4.1 + GLFWVulkan)
+using a new 3.4.1 native set, while keeping `MC_CONFIRMED_VERSIONS` unchanged
+and existing confirmed assets/behavior untouched. Stage A and Stage B are
+separate commits so either can be dropped.
+
+- **Stage A (`1536c4a`) — GLFW 3.4.1 shim ABI + 26.1 native set**:
+  `native/src/glfw_shim.c` gains an opt-in `TESSEL_GLFW_341` guard (implies
+  `TESSEL_GLFW_EXTENDED`; `libglfw322.so`/`libglfw340.so` builds unchanged).
+  It reports version 3.4.1 and adds the seven mandatory LWJGL 3.4.1
+  IME/preedit symbols (`glfwSetPreeditCallback`, `glfwSetIMEStatusCallback`,
+  `glfwSetPreeditCandidateCallback`, `glfwGetPreeditCursorRectangle`,
+  `glfwSetPreeditCursorRectangle`, `glfwResetPreeditText`,
+  `glfwGetPreeditCandidate`), `GLFW_IME = 0x33007`,
+  `GLFW_MANAGE_PREEDIT_CANDIDATE = 0x50004`, per-window `GLFW_IME` state and
+  preedit rectangle storage. `src/mc_version.{h,cpp}` adds
+  `MC_NATIVE_GLFW_341` (`glfw-3.4.1` / `GLFW 3.4.1` /
+  `/data/tessel/natives-lwjgl/3.4.1`) and classifies exact LWJGL `3.4.1` +
+  `lwjgl-glfw` without `lwjgl-vulkan` as 26.1 (26.2 stayed unsupported in this
+  commit). `src/natives_sync.{h,cpp}` adds the optional `GLFW_341_FILES` set
+  (probes `liblwjgl341.so`, `liblwjgl_opengl341.so`, `liblwjgl_stb341.so`;
+  maps `libglfw341.so`, existing `liblwjgl_tinyfd33.so`, `libfreetype.so`,
+  `libGL.so.1`, `libopenal.so`, `libjnidispatch.so`) and raises the fixed
+  per-set working-array capacity to 16. `mc_options_apply_perf` gains an
+  optional `version_id` argument and selects OpenGL for 26.1.
+- **Stage B (`dfe088e`) — GLFWVulkan wrappers + 26.2 gating**:
+  `native/src/glfw_shim.c` implements the six LWJGL `GLFWVulkan` entry points
+  behind `TESSEL_GLFW_341` (`glfwVulkanSupported`,
+  `glfwGetRequiredInstanceExtensions`, `glfwGetInstanceProcAddress`,
+  `glfwGetPhysicalDevicePresentationSupport`, `glfwCreateWindowSurface`,
+  `glfwInitVulkanLoader`) using the existing SDL3 Vulkan bridge over the
+  already-loaded `libvulkan.so.1` / RADV Orbis and
+  `VK_KHR_surface`+`VK_EXT_headless_surface` WSI; the confirmed 26.4.1 Vulkan
+  path is untouched. `src/mc_version.cpp` accepts the 26.2 family (by version
+  JSON `id`) with `lwjgl-vulkan` on the same `MC_NATIVE_GLFW_341` plan, and
+  continues to refuse `26.3-snapshot-1`..3 and unidentified Vulkan metadata.
+  Manifest estimates map 26.2 release/patch/snapshots/pre-releases to
+  `glfw-3.4.1`. `src/natives_sync.cpp` maps the existing confirmed
+  `libvulkan.so.1`, `liblwjgl_vma.so`, `libshaderc.so` and
+  `libspirv-cross.so` into the 3.4.1 set (shared/non-probe; no VMA rebuild —
+  the existing 3.4.3/VMA 3.4.0 PRX is ABI-compatible with 26.2's VMA usage).
+  `mc_options_apply_perf` selects Vulkan for 26.2 and OpenGL for 26.1.
+- **Java 25 compatibility (`bb53a19`)**: `src/mc_launch.cpp` now passes
+  `--sun-misc-unsafe-memory-access=allow` (present in Mojang 26.1/26.2 JVM
+  args; Orbis OpenJDK 25.0.4 has FFM and `sun.misc.Unsafe`; warning-only on
+  JDK 25) and `src/profile_jvm.h` reserves the prefix. The missing
+  `logging.client.argument` (`-Dlog4j.configurationFile`) parity is
+  non-blocking because Mojang's logging jar embeds a default config; left alone.
+- **New native PRXs (staged flat, existing assets untouched)**:
+  `assets/liblwjgl341.so` (`327d937e82c6be45fd6bd7109d679363cf75740a4478258b3cd40d03f53def26`),
+  `assets/liblwjgl_opengl341.so` (`5b4acb5253aa5ed405d557ce4a5709cacb4b18916cb58ae7cf40efc0e9c2954e`),
+  `assets/liblwjgl_stb341.so` (`a1e1151b3014fa09ff212e09cfa2bb36c51d350ff40d506eee7095abbfaf55fa`)
+  built from official LWJGL tag 3.4.1 (`.work/lwjgl341/build.sh`,
+  `BUILD_NOTES.md`) and `assets/libglfw341.so`
+  (`1c0ed9ac7e939d670b8ca827f0f08f2a4dfd36352c98cd713b3a9a3eeccaf4bd`) built
+  from `glfw_shim.c` with `-DTESSEL_GLFW_341`. `Makefile` `NATIVE_NAMES` adds
+  the four assets; all existing `assets/` PRXs remain byte-identical.
+- **Tests/version**: `tests/native_glfw341_test.py` checks the guarded
+  ABI/GLFWVulkan source wiring; `tests/mc_version_test.cpp`,
+  `tests/version_sweep_test.cpp`, `tests/natives_sync_test.cpp`,
+  `tests/mc_launch_test.cpp`, `tests/whats_new_test.cpp` and
+  `tests/version_check_test.py` are extended. Version bumped to **1.14** across
+  Makefile/fallbacks/test expectation/docs and What's new notes updated. PS4
+  hardware confirmation is pending; recommended checks are 26.1 OpenGL + menu
+  IME, 26.2 Vulkan backend/logs/no duplicate RADV arena, refusal boundaries
+  (`26.3-snapshot-1`..3, unknown), confirmed-version regressions and exact
+  native-directory sync after install.
+
 Known limitations:
 
 - Round-3 features above (Fabric install/launch, per-profile settings/screenshots,
@@ -526,10 +602,15 @@ Known limitations:
 - Round-6 changes above (background GitHub release update checker with quiet
   startup toggle, version status labels/experimental launch warning, the
   GLFW 3.3.2 `libfreetype.so` mapping fix and the rebuilt `libSDL3.so`
-  menu text-field IME trigger) are covered by `make test` and `make check-version`
-  in the **1.13** test package on `round6` and are **pending PS4 hardware
-  confirmation** (not released; no package hash yet). Other staged PRXs/assets
-  remain the 1.12 files unchanged.
+  menu text-field IME trigger) are covered by `make test` and `make check-version`,
+  hardware-confirmed on PS4 and released as **v1.13** (SHA-256
+  `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`).
+- Round-7 changes above (Experimental GLFW 3.4.1 / 26.1 OpenGL + 26.2
+  GLFWVulkan support, new 3.4.1 native set/PRXs, Java 25 Unsafe flag) are
+  covered by `make test` and `make check-version` in the **1.14** test package
+  on `round7` and are **pending PS4 hardware confirmation** (not released).
+  `26.1`/`26.2` are Experimental, not Confirmed; existing confirmed PRXs are
+  unchanged.
 - Minecraft Java has no native gamepad input API. The SDL shim reads the PS4 pad
   and translates it to SDL mouse/keyboard events; the controls are controller-like
   but are not exposed to Minecraft as a native gamepad.
@@ -537,36 +618,37 @@ Known limitations:
   `_exit(0)` rather than idling indefinitely.
 - Online Play requires a Mojang-approved Entra client ID (see sign-in setup below).
 - Supported versions (matching `src/mc_version.cpp`):
-  - **Hardware-confirmed (matches `MC_CONFIRMED_VERSIONS`):** 26.4.1, 26.3, 1.16.5, 1.13.2, 1.14.2, 1.20.1, 1.20.4, 1.21.11
+  - **Hardware-confirmed (matches `MC_CONFIRMED_VERSIONS`):** 26.4.1, 26.3, 1.16.5, 1.13.2, 1.14.2, 1.20.1, 1.20.4, 1.21.11, 24w03a, 1.20.5, 1.18.2, 1.19.4, 1.14 Pre-Release 3, 1.14.3-pre1, 26.1-snapshot-7
   - **Confirmed family mappings:** 26.4.1/26.3 (modern LWJGL 3.4.x with `lwjgl-sdl`,
-    `/data/tessel/natives/`), 1.16.5 (legacy exact LWJGL 3.2.2 at
+    `/data/tessel/natives/`), 1.16.5/1.18.2 (legacy exact LWJGL 3.2.2 at
     `/data/tessel/natives-lwjgl/3.2.2/`), and the GLFW-based **1.13.2**
     (LWJGL `3.1.6` → `/data/tessel/natives-lwjgl/3.1.6/`), **1.14.2**
     (LWJGL `3.2.1` → `/data/tessel/natives-lwjgl/3.2.1/`), **1.20.1**
     (LWJGL `3.3.1` → `/data/tessel/natives-lwjgl/3.3.1/`), **1.20.4**
     (LWJGL `3.3.2` → `/data/tessel/natives-lwjgl/3.3.2/`) and **1.21.11**
     (LWJGL `3.3.3` → `/data/tessel/natives-lwjgl/3.3.3/`) families. The
-    GLFW families use OpenGL (`preferredGraphicsBackend:"opengl"`). Only the
-    eight IDs on the authoritative list show **Confirmed**.
+    confirmed GLFW families use OpenGL (`preferredGraphicsBackend:"opengl"`).
+    Only the fifteen IDs on the authoritative list show **Confirmed**.
   - **Experimental (mapped but not hardware-confirmed):** other IDs that map to
     a supported native family (for example 1.13/1.13.1, 1.14 Pre-Release
     families, 1.14.4/1.15–1.18.2 legacy 3.2.2, 1.19–1.20.2, 1.20.5–1.21.11,
     and matching snapshots such as `24w14potato`, `25w*` except `25w43a`,
-    `26.1-snapshot-7`, `26.3-snapshot-4+`). They show **Experimental**, launch
-    with an `Experimental: Minecraft <id> is not hardware-confirmed on PS4.`
-    warning when their native set is present, and are not claimed as confirmed.
+    `26.3-snapshot-4+`). In the 1.14 test package, **`26.1`** (OpenGL) and
+    **`26.2`** (Vulkan) plus `26.1-snapshot-8+`/`26w14a` and matching 26.2
+    snapshots/pre-releases also map to the experimental GLFW 3.4.1 set
+    (`/data/tessel/natives-lwjgl/3.4.1/`) and remain Experimental pending PS4
+    confirmation. Experimental versions show **Experimental**, launch with an
+    `Experimental: Minecraft <id> is not hardware-confirmed on PS4.` warning
+    when their native set is present, and are not claimed as confirmed.
     Caveat: `26.3` snapshots requiring the unstaged `lwjgl-tinyfd`/`lwjgl-spng`
     modules are known native-set gaps — treat them as experimental/unsupported
     and do not rely on them without staged modules.
   - **Not supported yet:** LWJGL 2 clients (1.12.2 and earlier, including
     alpha/beta/early legacy metadata), old LWJGL 3.1.2 snapshots, the LWJGL
-    `3.3.6` outlier (`25w43a`), LWJGL 3.4.1 GLFW builds (`26.1`, `26.2`,
-    `26.3-snapshot-1`..`3`), and other unknown/ambiguous families. `26.1`/
-    `26.2` remain unsupported after the Round 6 audit (GLFW 3.4.1 mandatory
-    IME/preedit ABI and GLFWVulkan wrappers not implemented; `26.1` FFM/unsafe
-    risk). The launcher shows `Minecraft <version> is not supported yet (...)`
-    and does not launch, install `client.jar`, open a crash report or count a
-    play.
+    `3.3.6` outlier (`25w43a`), `26.3-snapshot-1`..`3`, and other
+    unknown/ambiguous families. The launcher shows
+    `Minecraft <version> is not supported yet (...)` and does not launch,
+    install `client.jar`, open a crash report or count a play.
 - Redesigned launcher UI (`src/launcher_ui.h`) with alpha-blended FreeType text
   (`src/text_render.cpp`) and the loading screen (`src/loading_screen.{cpp,h}`)
   are included and hardware-confirmed in 1.09.

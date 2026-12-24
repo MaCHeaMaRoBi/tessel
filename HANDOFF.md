@@ -6,7 +6,11 @@ code/binaries, no DRM or ownership bypasses, no kernel work; game files only fro
 Mojang official servers.
 
 `main` holds the released, hardware-confirmed **v1.13** package (Round 6;
-`round6` was fast-forward merged into `main` and deleted). The current launcher/package version is **1.13** — the released Round 6 package (SHA-256
+`round6` was fast-forward merged into `main` and deleted). Branch `round7`
+holds the **1.14 test package** for Round 7 (pending PS4 hardware
+confirmation; not merged or released). The current launcher/package version is **1.14** — the Round 7 test package on `round7` (package SHA-256 recorded here
+after upload; **not** hardware-confirmed until PS4 testing). **v1.13** remains
+the latest released/hardware-confirmed package (SHA-256
 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`;
 hardware-tested package on the console). **v1.12** is the previous released/
 hardware-confirmed package (Round 5; SHA-256
@@ -34,7 +38,9 @@ TinyFD PRXs, a rebuilt shared high-priority `libopenal.so`, and launcher/world/
 polish changes. Round 6 was fast-forward merged into `main` at launcher/package
 version **1.13**, hardware-confirmed on PS4 and released as **v1.13**
 (`round6` deleted; rebuilt `libSDL3.so` and GLFW shim PRXs for the menu
-text-field IME trigger, other 1.12 staged assets reused unchanged).
+text-field IME trigger, other 1.12 staged assets reused unchanged). Round 7 is
+on branch `round7` as the **1.14 test package** for Experimental 26.1/26.2
+support (pending PS4 confirmation; not merged/released).
 
 ## Tessel repository / deployment status
 
@@ -900,11 +906,133 @@ UI/update-checker hardware checks (no network/tokens in logs):
 - `26.1`/`26.2` remain refused with `Not supported yet`; profile play count/
   crash report/launch marker are not touched by a refusal.
 
-## Working state (releases through v1.13 hardware-confirmed)
+## Round 7 (1.14 test package on `round7`, pending PS4 hardware confirmation)
+
+Round 7 is on branch `round7` (three implementation commits on top of
+`ac642c3`); it adds Experimental support for `26.1` (GLFW 3.4.1 + OpenGL) and
+`26.2` (GLFW 3.4.1 + GLFWVulkan). **Neither version is Confirmed** until PS4
+testing; `MC_CONFIRMED_VERSIONS` is unchanged (15 IDs). Not merged, pushed,
+tagged or released.
+
+Commits (Stage A/B separable so either can be dropped):
+
+- `1536c4a` `native: add GLFW 3.4.1 shim ABI and 3.4.1 native set for 26.1
+  (Stage A)`:
+  - `native/src/glfw_shim.c`: new opt-in `TESSEL_GLFW_341` guard (implies
+    `TESSEL_GLFW_EXTENDED`; legacy `libglfw322.so`/`libglfw340.so` builds
+    unchanged). Adds the seven LWJGL 3.4.1 IME/preedit ABI symbols
+    (`glfwSetPreeditCallback`, `glfwSetIMEStatusCallback`,
+    `glfwSetPreeditCandidateCallback`, `glfwGetPreeditCursorRectangle`,
+    `glfwSetPreeditCursorRectangle`, `glfwResetPreeditText`,
+    `glfwGetPreeditCandidate`), `GLFW_IME = 0x33007`,
+    `GLFW_MANAGE_PREEDIT_CANDIDATE = 0x50004`, per-window `GLFW_IME` state and
+    preedit rectangle storage, and reports version 3.4.1. Pad/mouse/keyboard
+    bridge, PS4 IME dialog behavior, I-beam click/Touchpad trigger paths and
+    GLFWVulkan stubs remain unchanged in this commit.
+  - `src/mc_version.{h,cpp}`: `MC_NATIVE_GLFW_341` plan (`glfw-3.4.1`,
+    label `GLFW 3.4.1`, dir `/data/tessel/natives-lwjgl/3.4.1`); exact
+    `org.lwjgl:lwjgl:3.4.1` + rules-allowed `lwjgl-glfw` without
+    `lwjgl-vulkan` maps to it (26.2 stayed unsupported in Stage A). Manifest
+    estimates map 26.1 release/patch and `26.1-snapshot-8+`/`26w14a` to it,
+    while `26.1-snapshot-7` remains the confirmed 3.3.3 set.
+  - `src/natives_sync.{h,cpp}`: optional `GLFW_341_FILES` set with probes
+    `liblwjgl341.so`→`liblwjgl.so`, `liblwjgl_opengl341.so`→
+    `liblwjgl_opengl.so`, `liblwjgl_stb341.so`→`liblwjgl_stb.so`; maps
+    `libglfw341.so`→`libglfw.so`, `liblwjgl_tinyfd33.so`→
+    `liblwjgl_tinyfd.so`, plus existing freetype/GL/OpenAL/JNA. Bumps the
+    fixed per-set working array capacity to 16 (`static_assert` guard).
+  - `src/mc_launch.{h,cpp}`, `src/main.cpp`: plan-aware backend preference
+    accepts optional `version_id` (26.1 selects OpenGL in Stage A).
+  - `Makefile`: adds `liblwjgl341.so liblwjgl_opengl341.so liblwjgl_stb341.so
+    libglfw341.so` to `NATIVE_NAMES`.
+- `dfe088e` `native: add GLFWVulkan bridge and enable 26.2 on the 3.4.1 native
+  set (Stage B)`:
+  - `native/src/glfw_shim.c`: behind `TESSEL_GLFW_341`, real
+    `glfwVulkanSupported`, `glfwGetRequiredInstanceExtensions`,
+    `glfwGetInstanceProcAddress`, `glfwGetPhysicalDevicePresentationSupport`
+    and `glfwCreateWindowSurface` backed by the existing SDL3 Vulkan bridge
+    (`SDL_Vulkan_LoadLibrary`, `SDL_Vulkan_GetVkGetInstanceProcAddr`,
+    `SDL_Vulkan_GetInstanceExtensions` returning `VK_KHR_surface`+
+    `VK_EXT_headless_surface`, `SDL_Vulkan_GetPresentationSupport`,
+    `SDL_Vulkan_CreateSurface`). `glfwInitVulkanLoader` stores an optional
+    application loader. No change to the confirmed SDL3/26.4.1 Vulkan path.
+  - `src/mc_version.cpp`: accepts 26.2 family JSON (`id` `26.2`, `26.2-*`,
+    `26.2.x`) with `lwjgl-vulkan` on `MC_NATIVE_GLFW_341`; `26.3-snapshot-1`..3
+    and unidentified `lwjgl-vulkan` metadata remain `MC_NATIVE_UNSUPPORTED_GLFW`.
+    Manifest estimates map 26.2 release/patch/snapshots/pre-releases to
+    `glfw-3.4.1`; 26.3-snapshot-1..3 remain unsupported.
+  - `src/natives_sync.cpp`: adds existing `libvulkan.so.1`, `liblwjgl_vma.so`,
+    `libshaderc.so`, `libspirv-cross.so` mappings into the 3.4.1 set (shared,
+    non-probe, content-verified on same-version sync). No VMA rebuild needed:
+    existing 3.4.3/VMA 3.4.0 PRX is ABI-compatible with 26.2's VMA usage.
+  - `src/mc_launch.cpp`: `MC_NATIVE_GLFW_341` selects Vulkan for 26.2 family
+    IDs and OpenGL for 26.1 (default/NULL remains OpenGL).
+  - `tests/native_glfw341_test.py` added and wired into `make test`.
+- `bb53a19` `launcher: allow sun.misc.Unsafe memory access on Java 25`:
+  `mc_launch_spec` passes `--sun-misc-unsafe-memory-access=allow` (present in
+  Mojang 26.1/26.2 JVM args; Orbis OpenJDK 25.0.4 has FFM and
+  `sun.misc.Unsafe`; warning-only on 25) and `profile_jvm.h` reserves the
+  prefix. The missing `logging.client.argument` (`log4j.configurationFile`)
+  parity is non-blocking (Mojang logging jar has a default config) and was
+  left alone.
+
+Native PRXs (new/staged; existing confirmed assets untouched):
+
+- LWJGL 3.4.1 built from official tag `3.4.1` (commit
+  `b800ccffab14396fc529ddb6c931b7c5c5226763`) in `.work/lwjgl341/` using
+  current `lwjgl_glue.c`/TLS/contract/libffi 3.5.2 (see
+  `.work/lwjgl341/BUILD_NOTES.md`, `build.sh`):
+  - `assets/liblwjgl341.so` = `327d937e82c6be45fd6bd7109d679363cf75740a4478258b3cd40d03f53def26`
+  - `assets/liblwjgl_opengl341.so` = `5b4acb5253aa5ed405d557ce4a5709cacb4b18916cb58ae7cf40efc0e9c2954e`
+  - `assets/liblwjgl_stb341.so` = `a1e1151b3014fa09ff212e09cfa2bb36c51d350ff40d506eee7095abbfaf55fa`
+- `assets/libglfw341.so` built from current `native/src/glfw_shim.c` with
+  `-DTESSEL_GLFW_341` (same clang/Orbis flags as `glfw340`, adding
+  `orbis_tls.o`/`orbis_contract.o`/orbis-compat `crtlib.o`, patch TLS reloc,
+  `create-fself`): SHA-256
+  `1c0ed9ac7e939d670b8ca827f0f08f2a4dfd36352c98cd713b3a9a3eeccaf4bd`.
+- Reused unchanged: `liblwjgl_tinyfd33.so`, `libfreetype.so`, `libGL.so.1`,
+  `libopenal.so`, `libjnidispatch.so`, `libvulkan.so.1`, `liblwjgl_vma.so`,
+  `libshaderc.so`, `libspirv-cross.so`, and all confirmed-version native assets
+  (`libSDL3.so`, `liblwjgl*.so` modern/legacy/GLFW sets, `libglfw322.so`,
+  `libglfw340.so`).
+
+Host verification: `make test` green (new `tests/native_glfw341_test.py`;
+extended `tests/mc_version_test.cpp`, `tests/version_sweep_test.cpp`,
+`tests/natives_sync_test.cpp`, `tests/mc_launch_test.cpp`,
+`tests/whats_new_test.cpp`, `tests/version_check_test.py`), `make
+check-version` green (`Makefile VERSION = 1.14`). PS4 package built/uploaded
+separately; hardware confirmation is pending.
+
+Recommended PS4 checks for the 1.14 test package:
+
+1. Reinstall over 1.13 so `natives_sync` creates
+   `/data/tessel/natives-lwjgl/3.4.1/`; verify every file under
+   `/data/tessel/natives*/` matches `assets/` and package SHA-256 matches the
+   uploaded copy.
+2. `26.1` (Experimental): launch warning, `Using graphics backend OpenGL` /
+   GLFW path, 1920x1080 60 FPS menus/world, controls, audio, menu text-field
+   IME (I-beam click/Touchpad/chat), close/relaunch; check `glfw.log` for
+   3.4.1 and `[glfw] I-beam field click -> SDL_StartTextInput` if enabled.
+3. `26.2` (Experimental): launch warning, Vulkan backend log
+   (`Using graphics backend Vulkan`, `GPU: PlayStation 4 Liverpool (RADV
+   ORBIS)`), no duplicate embedded-RADV arena/SDL surface failure,
+   `[glfw] Vulkan surface created` in `glfw.log`, swapchain/rendering, menu
+   IME, shader compile, memory stability, close/relaunch.
+4. Refusal boundaries: `26.3-snapshot-1`..3 stay `Not supported yet`;
+   `26.1-snapshot-7` stays Confirmed GLFW 3.3.3; `26.1.1`/`26.2` family
+   labels Experimental.
+5. Regression on confirmed versions: 26.4.1, 26.3, 1.16.5, 1.13.2, 1.14.2,
+   1.20.1, 1.20.4, 1.21.11, 26.1-snapshot-7 (menu IME after 1.13), plus
+   update checker/UI smoke.
+6. Confirm no new crash reports/log errors; report results before merge.
+
+## Working state (releases through v1.13 hardware-confirmed; 1.14 test package on `round7`)
 
 - v1.13 is the latest released/hardware-confirmed package (Round 6 merged into
   `main`; `round6` deleted), SHA-256
   `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`.
+- `round7` holds the **1.14 test package** pending PS4 hardware confirmation
+  (not merged/released).
 - v1.12 (Round 5; SHA-256
   `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`) remains
   available for rollback.
@@ -1144,9 +1272,10 @@ UI/update-checker hardware checks (no network/tokens in logs):
   - `/data/tessel/jvm_extra.txt` contains `--patch-module=jdk.net=/data/tessel/jdkpatch`
   - **1.12 release staged hashes (Round 5 GLFW/TinyFD PRXs and rebuilt
     `libopenal.so`; hardware-confirmed on PS4; existing 1.10/1.11 PRXs above
-    remain unchanged except rebuilt `libopenal.so`). Round 6 (1.13 test
-    package) rebuilds `assets/libSDL3.so` for the menu text-field IME trigger
-    and reuses these other staged files and hashes unchanged:**
+    remain unchanged except rebuilt `libopenal.so`). Round 6 (released in 1.13)
+    rebuilds `assets/libSDL3.so`, `assets/libglfw322.so` and
+    `assets/libglfw340.so` for the menu text-field IME trigger and reuses these
+    other staged files and hashes unchanged:**
     - `assets/libopenal.so` = `ce311979c548c59123eaa523f1922ab752ae46eef33b6105d523a13c7921c877`
     - `assets/liblwjgl316.so` = `a251dba53283121232386d6cfd465d4b7e9f96d6fb8c3ac43bbf03fb4149efed`
     - `assets/liblwjgl_opengl316.so` = `73eb3f7e53842875c00bf687c19d64a09ca085bf926d64386873a160efc4f7b8`
@@ -1165,11 +1294,16 @@ UI/update-checker hardware checks (no network/tokens in logs):
     - `assets/liblwjgl_stb333.so` = `d5423fcfb86d4bb25dbb05f3fab7ddcb209fef8da49df123e45b32f2cd860fb1`
     - `assets/libglfw340.so` = `f8d09f667cd13086a64953dbc7bb4d25d52d86a124de7b2e582f298835c14601`
     - `assets/liblwjgl_tinyfd33.so` = `00e53a5fc99c93f260d13c1cdb65342eed0a9ac8c9d5a94c4580ce7fc2d716e2`
-    - **Round 6 (1.13 test package) rebuilt PRXs (pending PS4 hardware
-      confirmation):**
+    - **Round 6 (released in 1.13; hardware-confirmed) rebuilt PRXs:**
       - `assets/libSDL3.so` = `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97` (replaces 1.12 `bec8ff...`)
       - `assets/libglfw322.so` = `0e4bf6cbb3ad825360d9d49ebf65ca9d6fe2b60260ce7ecfcd3b4c97a564bd06` (replaces 1.12 `cabcaf...`)
       - `assets/libglfw340.so` = `6ec3ae1c579781e4bbd7eeebf07a447fc79ec6ce02dd0910ac668c1905b68ad3` (replaces 1.12 `f8d09f...`)
+    - **Round 7 (1.14 test package on `round7`, pending PS4 hardware
+      confirmation) new staged PRXs:**
+      - `assets/liblwjgl341.so` = `327d937e82c6be45fd6bd7109d679363cf75740a4478258b3cd40d03f53def26`
+      - `assets/liblwjgl_opengl341.so` = `5b4acb5253aa5ed405d557ce4a5709cacb4b18916cb58ae7cf40efc0e9c2954e`
+      - `assets/liblwjgl_stb341.so` = `a1e1151b3014fa09ff212e09cfa2bb36c51d350ff40d506eee7095abbfaf55fa`
+      - `assets/libglfw341.so` = `1c0ed9ac7e939d670b8ca827f0f08f2a4dfd36352c98cd713b3a9a3eeccaf4bd`
       all other hashes above unchanged.
 
 ## Key technical facts
@@ -1339,17 +1473,19 @@ UI/update-checker hardware checks (no network/tokens in logs):
   `CompressedClassSpaceSize=64m`, `ReservedCodeCacheSize=128m`,
   `MetaspaceSize=192m`, `-Dmax.bg.threads=3`,
   classpath (non-native jars + client.jar), native/tmp paths, `StackShadowPages=32`,
+  `--sun-misc-unsafe-memory-access=allow` (Round 7 / 1.14),
   `--enable-native-access=ALL-UNNAMED`,
   `--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED`, GC log, brand/version
-  (`-Dminecraft.launcher.version=1.13`). Per-profile `ram_mb` (512–1536,
+  (`-Dminecraft.launcher.version=1.14`). Per-profile `ram_mb` (512–1536,
   default 1024) selects `-Xmx<ram>M`; validated per-profile `jvm_args` are
   inserted before required options (Fabric appends its profile mainClass/JVM
   args afterward). `options.txt` perf profile writes
-  `preferredGraphicsBackend:"vulkan"` for modern SDL/legacy 3.2.2 and
-  `"opengl"` for GLFW plans. Game args include offline/full profile
-  fields, `--offlineDeveloperMode` in offline mode, `--width 1920 --height
-  1080`. Optional extra JVM options are read from `/data/tessel/jvm_extra.txt`
-  (currently carries the `--patch-module`).
+  `preferredGraphicsBackend:"vulkan"` for modern SDL/legacy 3.2.2 and 26.2,
+  `"opengl"` for legacy GLFW plans and 26.1 (both 26.1/26.2 use
+  `MC_NATIVE_GLFW_341`; `version_id` chooses the backend). Game args include
+  offline/full profile fields, `--offlineDeveloperMode` in offline mode,
+  `--width 1920 --height 1080`. Optional extra JVM options are read from
+  `/data/tessel/jvm_extra.txt` (currently carries the `--patch-module`).
 - Startup timing: launcher logs show roughly 40 s from Play Offline to the game
   display on PS4 Slim (down from ~50 s after disabling verbose Orbis JDK native
   tracing): JVM create/lookup to `Main` ~6.5 s, `Main` to
@@ -1381,8 +1517,9 @@ UI/update-checker hardware checks (no network/tokens in logs):
 
 - Launcher build:
   `OO_PS4_TOOLCHAIN=$HOME/ps4/OpenOrbis/PS4Toolchain make`
-- Host tests: `make test` (green on `round6` for the 1.13 test package and at
-  the 1.12 release on `main`, including `tools/check_version.py`; covers auth
+- Host tests: `make test` (green on `round7` for the 1.14 test package, on
+  `round6` for 1.13 and at the 1.12 release on `main`, including
+  `tools/check_version.py`; covers auth
   codec/refresh, HTTP policy incl. Fabric allowlist and dedicated GitHub update
   allowlist, async jobs, relaunch, install marker/fsync/negative cache/
   background SHA-1 verify/cancel/epoch/legacy migration/download retry, fs_util
@@ -1402,8 +1539,9 @@ UI/update-checker hardware checks (no network/tokens in logs):
   23 JSONs) and GLFW classification/directories, plan-aware options backend,
   controls/launch, version + README-confirmed-list consistency + CI workflow,
   musl `__libc`/`__lock` ABI (skips without toolchain), runtime bundle tool,
-  embedded exit-hook class and `tests/native_ime_trigger_test.py` menu
-  click/Touchpad IME trigger)
+  embedded exit-hook class, `tests/native_ime_trigger_test.py` menu
+  click/Touchpad IME trigger and `tests/native_glfw341_test.py` GLFW 3.4.1
+  IME/preedit/GLFWVulkan wiring)
 - Version check: `python3 tools/check_version.py` or `make check-version`
 - CI: `.github/workflows/host-tests.yml` runs `make test` + version check on
   push/PR/manual dispatch (Ubuntu, clang installed if absent; musl ABI check
@@ -1423,7 +1561,16 @@ UI/update-checker hardware checks (no network/tokens in logs):
 
 ## Next steps
 
-1. Round 6 is released as **v1.13** (hardware-confirmed on PS4; `round6`
+1. Round 7 is the **1.14 test package** on branch `round7`, pending PS4
+   hardware confirmation (not merged/pushed/released). Install the uploaded
+   package from `/data/pkg/`, verify package SHA-256 and every file under
+   `/data/tessel/natives*/` against `assets/`, and run the Round 7 PS4 checks
+   above (26.1 OpenGL, 26.2 Vulkan, refusal boundaries, confirmed-version
+   regressions). Only after explicit user approval compare the tested package's
+   contents with a fresh build, then merge `round7` into `main`, release the
+   exact tested package and fill `MC_CONFIRMED_VERSIONS` from the user's test
+   results.
+2. Round 6 is released as **v1.13** (hardware-confirmed on PS4; `round6`
    fast-forward merged into `main` and deleted; release package SHA-256
    `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`). The
    fresh build from the released source matched the console-tested package's
@@ -1431,10 +1578,10 @@ UI/update-checker hardware checks (no network/tokens in logs):
    `/data/tessel/natives*/` file matched the staged `assets/` (including
    `natives-lwjgl/3.2.2/libglfw.so`). The exact tested package is preserved at
    `.work/round6_1.13_uploaded.pkg`.
-2. v1.12 remains available for rollback at launcher/package version
+3. v1.12 remains available for rollback at launcher/package version
    **1.12** (package SHA-256
    `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`); v1.11,
    v1.10 and v1.09 also remain available. `fabric-support` was left untouched.
-3. Optionally fold `--patch-module=jdk.net=/data/tessel/jdkpatch` into
+4. Optionally fold `--patch-module=jdk.net=/data/tessel/jdkpatch` into
    `mc_launch.cpp`/package while clearing remote `jvm_extra.txt` to avoid
    duplicate options.

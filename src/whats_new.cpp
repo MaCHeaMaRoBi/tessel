@@ -15,44 +15,33 @@ struct RawNote {
     const char *text;
 };
 
-// Brief, pre-wrapped Round 6 release notes (1.13 test package). Lines are
+// Brief, pre-wrapped Round 7 release notes (1.14 test package). Lines are
 // ASCII and fit the right-panel body width. Version comes from TESSEL_VERSION
 // at runtime via the {VERSION} placeholder (never hard-coded here).
 static const RawNote kNotes[] = {
     {WHATS_NEW_HEADING, "What's new in Tessel {VERSION}"},
-    {WHATS_NEW_BODY, "This test package brings update checking and clearer"},
-    {WHATS_NEW_BODY, "version status labels. Highlights:"},
+    {WHATS_NEW_BODY, "This test package adds Experimental support for Minecraft"},
+    {WHATS_NEW_BODY, "26.1 and 26.2 through a new GLFW 3.4.1 native set."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "Updates"},
-    {WHATS_NEW_BULLET, "Settings > Check for updates checks GitHub releases."},
-    {WHATS_NEW_BULLET, "No downloads, installs, tokens or account data."},
-    {WHATS_NEW_BULLET, "Quiet startup check is on by default and silent offline."},
-    {WHATS_NEW_BULLET, "Toggle it in Settings > Quiet startup check."},
+    {WHATS_NEW_HEADING, "26.1 / 26.2 (Experimental)"},
+    {WHATS_NEW_BULLET, "GLFW 3.4.1 shim adds the IME/preedit ABI."},
+    {WHATS_NEW_BULLET, "26.1 uses the OpenGL backend and its menu IME."},
+    {WHATS_NEW_BULLET, "26.2 uses GLFWVulkan on the RADV/headless WSI."},
+    {WHATS_NEW_BULLET, "Both share the new 3.4.1 native set; not Confirmed."},
+    {WHATS_NEW_BULLET, "26.3 snapshot 1-3 and unsupported families stay refused."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "Versions"},
-    {WHATS_NEW_BULLET, "Versions show Confirmed, Experimental or Not supported yet."},
-    {WHATS_NEW_BULLET, "Experimental versions show a launch warning."},
-    {WHATS_NEW_BULLET, "Square shows snapshots on the Versions page."},
-    {WHATS_NEW_BULLET, "Newly confirmed: 24w03a, 1.20.5, 1.18.2, 1.19.4,"},
-    {WHATS_NEW_BODY, "  1.14 Pre-Release 3, 1.14.3-pre1, 26.1-snapshot-7."},
-    {WHATS_NEW_BULLET, "Other versions in mapped families remain Experimental."},
-    {WHATS_NEW_BULLET, "26.1 and 26.2 releases remain not supported yet."},
-    {WHATS_NEW_BLANK, ""},
-
-    {WHATS_NEW_HEADING, "Fixes"},
-    {WHATS_NEW_BULLET, "GLFW 3.3.2 profiles now include libfreetype.so."},
-    {WHATS_NEW_BULLET, "New profiles get console-friendly options on first launch."},
-    {WHATS_NEW_BULLET, "Default profile memory is now 1024 MB (was 768 MB)."},
-    {WHATS_NEW_BULLET, "Clicking a menu text field opens the PS4 keyboard (Touchpad too)."},
-    {WHATS_NEW_BULLET, "Crash report > Report a bug prefills a redacted GitHub issue."},
-    {WHATS_NEW_BULLET, "Fixes missing freetype on 24w03a through 24w14potato."},
+    {WHATS_NEW_HEADING, "Native and runtime"},
+    {WHATS_NEW_BULLET, "New staged PRXs: liblwjgl341, opengl/stb, libglfw341."},
+    {WHATS_NEW_BULLET, "Existing confirmed native PRXs are unchanged."},
+    {WHATS_NEW_BULLET, "Java 25 launches allow sun.misc.Unsafe memory access."},
     {WHATS_NEW_BLANK, ""},
 
     {WHATS_NEW_HEADING, "Notes"},
+    {WHATS_NEW_BULLET, "26.1 and 26.2 remain Experimental until PS4 testing."},
     {WHATS_NEW_BULLET, "This is a test package pending PS4 hardware confirmation."},
-    {WHATS_NEW_BULLET, "See Settings > Check for updates for the release page."},
+    {WHATS_NEW_BULLET, "See Settings > Check for updates for release details."},
 };
 
 static bool parse_version(const char *s, unsigned long *major,

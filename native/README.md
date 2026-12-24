@@ -30,10 +30,17 @@ is released as **v1.13** (hardware-confirmed on PS4) and rebuilds
 `6ec3ae1c579781e4bbd7eeebf07a447fc79ec6ce02dd0910ac668c1905b68ad3`) to
 auto-open the PS4 IME when clicking menu text fields on GLFW clients (modern
 I-beam click plus legacy clipboard probe/Touchpad fallback); all other 1.12
-staged assets/hashes are reused for package version **1.13**. `libfreetype.so`
-is not rebuilt, only mapped into the GLFW 3.3.2 set by launcher `natives_sync`.
-The 1.12 release package is
-`IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
+staged assets/hashes are reused for package version **1.14**. Round 7
+(`round7`) is the **1.14 test package** pending PS4 hardware confirmation: it
+adds the guarded GLFW 3.4.1 shim/GLFWVulkan wrappers and a new optional
+`natives-lwjgl/3.4.1/` set for Experimental `26.1` (OpenGL) and `26.2`
+(Vulkan), staging four new PRXs (`liblwjgl341.so`, `liblwjgl_opengl341.so`,
+`liblwjgl_stb341.so`, `libglfw341.so`); all other staged 1.12/1.13 assets and
+hashes remain unchanged. `libfreetype.so` is not rebuilt, only mapped into the
+GLFW 3.3.2 and 3.4.1 sets by launcher `natives_sync`. The 1.13 release package
+is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
+`7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`; the 1.12
+release package was `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256
 `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`. No PRX
 binaries/assets are tracked in git.
 
@@ -45,7 +52,7 @@ binaries/assets are tracked in git.
 | `src/sdl_stubs.c` | Generated link-only SDL3 stubs for the remaining LWJGL SDL symbol set (do not hand-edit; edit only if removing symbols implemented in `sdl3_shim.c`) |
 | `src/vulkan_shim.c` | `libvulkan.so.1` loader entry point over Mesa RADV Orbis (`vk_icdGetInstanceProcAddr`): loader-style `vkEnumerateInstanceLayerProperties`, Mesa logging env, present/submit diagnostics |
 | `src/lwjgl_glue.c` | POSIX dlopen/dlsym/dlclose over Orbis modules, LWJGL library-path override (handle/path registry), Orbis JDK PRX contract hooks |
-| `src/glfw_shim.c` | GLFW 3.3 C ABI shim over the libSDL3 PRX, used by legacy LWJGL 3.2.2 clients (1.16.5-era) instead of modern SDL3 bindings; loaded as `libglfw.so` in the per-version legacy native directory. Shape-aware `glfwCreateStandardCursor`/`glfwSetCursor` tokens detect the I-beam over editable EditBoxes and open the PS4 IME on click (Round 6). Compile-time `TESSEL_GLFW_EXTENDED` adds the GLFW 3.3+/3.4 API subset (`glfwInitAllocator`, `glfwInitVulkanLoader`, `glfwGetCocoaWindow`, title storage/query, `GLFW_NO_API` handling, version reported as 3.4.0) only for the `libglfw340.so` build; the legacy `libglfw322.so` build's other behavior remains unchanged. The extended subset does not implement GLFW 3.4.1 mandatory IME/preedit ABI or `GLFWVulkan` wrappers, so 26.1/26.2 remain unsupported |
+| `src/glfw_shim.c` | GLFW 3.3/3.4 C ABI shim over the libSDL3 PRX, loaded as `libglfw.so` in per-version native directories. Shape-aware `glfwCreateStandardCursor`/`glfwSetCursor` tokens detect the I-beam over editable EditBoxes and open the PS4 IME on click (Round 6). Compile-time `TESSEL_GLFW_EXTENDED` adds the GLFW 3.3+/3.4 API subset (title storage/query, `GLFW_NO_API` handling, version reported as 3.4.0) only for `libglfw340.so`; `libglfw322.so` is unchanged. Round 7 adds `TESSEL_GLFW_341` (implies `TESSEL_GLFW_EXTENDED`) for `libglfw341.so`: version 3.4.1, the mandatory LWJGL 3.4.1 IME/preedit ABI (`glfwSetPreeditCallback`, `glfwSetIMEStatusCallback`, `glfwSetPreeditCandidateCallback`, `glfwGetPreeditCursorRectangle`, `glfwSetPreeditCursorRectangle`, `glfwResetPreeditText`, `glfwGetPreeditCandidate`, `GLFW_IME`, `GLFW_MANAGE_PREEDIT_CANDIDATE`) and real `GLFWVulkan` wrappers backed by the existing SDL3 Vulkan/headless-WSI bridge (`glfwCreateWindowSurface`, `glfwGetInstanceProcAddress`, `glfwGetRequiredInstanceExtensions`, `glfwGetPhysicalDevicePresentationSupport`, `glfwVulkanSupported`, `glfwInitVulkanLoader`) |
 | `src/tinyfd_shim.c` | Minimal TinyFileDialogs JNI stub for legacy LWJGL 3.2.2 clients. Compile-time `TESSEL_TINYFD_33` adds the LWJGL 3.3+ `ntinyfd_getGlobalChar`/`getGlobalInt`/`setGlobalInt` JNI surface only for the `liblwjgl_tinyfd33.so` build; the legacy `liblwjgl_tinyfd322.so` build and JNI surface remain unchanged |
 | `src/lwjgl316_threadlocal.c` | Owned JNI replacement for LWJGL 3.1.6's JVMTI-dependent `ThreadLocalUtil` native surface, compiled only into `liblwjgl316.so`: `jvmtiGetJNIFunctionTable` allocates a copy of the current JNIEnv function table using `GetVersion`-derived sizing (same layout LWJGL 3.2.1+ uses) and `jvmtiDeallocate` frees it, avoiding the NULL JVMTI environment on the Orbis JDK |
 | `src/dyncall_wx_orbis.c` | Orbis executable-memory allocator for legacy dyncall callbacks |
@@ -154,10 +161,12 @@ unsupported. Round 6 rebuilds the shared `libSDL3.so` for the menu text-field IM
 trigger and maps the existing staged `libfreetype.so` into the GLFW 3.3.2 set
 too (launcher-side `natives_sync`, no freetype rebuild; see Round 6 below).
 
-### GLFW native sets (`natives-lwjgl/3.1.6`, `3.2.1`, `3.3.1`, `3.3.2`, `3.3.3`)
+### GLFW native sets (`natives-lwjgl/3.1.6`, `3.2.1`, `3.3.1`, `3.3.2`, `3.3.3`, `3.4.1`)
 
-These five sets are **hardware-confirmed on PS4 in the 1.12 release**
-(tested with 1.13.2, 1.14.2, 1.20.1, 1.20.4 and 1.21.11).
+The five legacy GLFW sets (`3.1.6`, `3.2.1`, `3.3.1`, `3.3.2`, `3.3.3`) are
+**hardware-confirmed on PS4 in the 1.12 release** (tested with 1.13.2, 1.14.2,
+1.20.1, 1.20.4 and 1.21.11). The `3.4.1` set is **Experimental / pending PS4
+hardware confirmation** in the 1.14 test package (26.1 OpenGL, 26.2 Vulkan).
 `natives_sync_bundle()` treats them as additive optional
 sets: each is copied only when all of its unique probe assets are present in
 `/app0/assets/`, an absent optional set is skipped cleanly, and a partially
@@ -178,21 +187,35 @@ copy; large modern/legacy PRXs remain stamp-skipped.
 | LWJGL 3.3.1 | 1.19–1.20.1 | `/data/tessel/natives-lwjgl/3.3.1/` | `liblwjgl331.so`, `liblwjgl_opengl331.so`, `liblwjgl_stb331.so`, `libglfw340.so`→`libglfw.so`, `liblwjgl_tinyfd33.so`→`liblwjgl_tinyfd.so`, existing `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` |
 | LWJGL 3.3.2 | 1.20.2–1.20.4 | `/data/tessel/natives-lwjgl/3.3.2/` | `liblwjgl332.so`, `liblwjgl_opengl332.so`, `liblwjgl_stb332.so`, `libglfw340.so`, `liblwjgl_tinyfd33.so`, existing `libfreetype.so` (Round 6 mapping fix), `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` |
 | LWJGL 3.3.3 | 1.20.5–1.21.11 and matching snapshots | `/data/tessel/natives-lwjgl/3.3.3/` | `liblwjgl333.so`, `liblwjgl_opengl333.so`, `liblwjgl_stb333.so`, `libglfw340.so`, `liblwjgl_tinyfd33.so`, existing `libfreetype.so`, `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` |
+| LWJGL 3.4.1 (Experimental) | 26.1 (OpenGL), 26.2 (Vulkan), matching 26.1-snapshot-8+/26w14a/26.2 snapshots | `/data/tessel/natives-lwjgl/3.4.1/` | new `liblwjgl341.so`, `liblwjgl_opengl341.so`, `liblwjgl_stb341.so`, new `libglfw341.so`→`libglfw.so`, `liblwjgl_tinyfd33.so`, existing `libfreetype.so`, `libGL.so.1`, `libopenal.so`, `libjnidispatch.so`, `libvulkan.so.1`, `liblwjgl_vma.so`, `libshaderc.so`, `libspirv-cross.so`; 26.1 uses OpenGL, 26.2 uses Vulkan |
 
-The LWJGL cores/opengl/stb PRXs for 3.1.6/3.2.1/3.3.1/3.3.2/3.3.3 are built
-externally from the corresponding LWJGL source tags with the project's
-`lwjgl_glue.c`/dyncall setup (see `THIRD_PARTY_NOTICES.md`). For 3.1.6,
+The LWJGL cores/opengl/stb PRXs for 3.1.6/3.2.1/3.3.1/3.3.2/3.3.3/3.4.1 are
+built externally from the corresponding LWJGL source tags with the project's
+`lwjgl_glue.c`/dyncall or libffi setup (see `THIRD_PARTY_NOTICES.md`). For 3.1.6,
 `native/src/lwjgl316_threadlocal.c` is compiled in place of the stock
-JVMTI-dependent `ThreadLocalUtil` source; 3.2.1/3.3.x use their stock
-implementations. `libglfw340.so` is
-built from `native/src/glfw_shim.c` with `-DTESSEL_GLFW_EXTENDED` (against host
-SDL3/GLFW headers); `liblwjgl_tinyfd33.so` is built from
-`native/src/tinyfd_shim.c` with `-DTESSEL_TINYFD_33`. Do not rebuild the legacy
-`libglfw322.so`/`liblwjgl_tinyfd322.so` with those macros; the 1.10/1.11 legacy
-assets are unchanged. All 17 new assets are staged flat in `assets/` (see
+JVMTI-dependent `ThreadLocalUtil` source; 3.2.1/3.3.x/3.4.1 use their stock
+implementations. LWJGL 3.4.1 uses current libffi 3.5.2 built against the
+3.4.1 bundled headers (no dyncall). `libglfw340.so` is built from
+`native/src/glfw_shim.c` with `-DTESSEL_GLFW_EXTENDED`; `libglfw341.so` uses
+`-DTESSEL_GLFW_341` and reports GLFW 3.4.1; `liblwjgl_tinyfd33.so` is built
+from `native/src/tinyfd_shim.c` with `-DTESSEL_TINYFD_33` and is compatible
+with 3.4.1. Do not rebuild the legacy `libglfw322.so`/`liblwjgl_tinyfd322.so`
+with those macros; the 1.10/1.11 legacy assets are unchanged. All 17 Round 5
+assets plus the four Round 7 new assets are staged flat in `assets/` (see
 `Makefile` `NATIVE_NAMES`) for packaging. Launcher-side native selection and
-plan-aware OpenGL backend behavior live in `src/mc_version.cpp` /
+plan-aware OpenGL/Vulkan backend behavior (`version_id` selects Vulkan for
+26.2 and OpenGL for 26.1 on the same 3.4.1 plan) live in `src/mc_version.cpp` /
 `src/natives_sync.cpp` / `src/mc_launch.cpp`.
+
+`libglfw341.so` build recipe (Round 7): compile `native/src/glfw_shim.c` with
+the Orbis clang flags plus `-D__PS4__ -DPS4 -D__ORBIS__ -D_BSD_SOURCE=1
+-D_FILE_OFFSET_BITS=64 -I.work/glfwbuild/include -isystem
+~/ps4/build-ps4mc/sdl/inc` and `-DTESSEL_GLFW_341`; link with
+`orbis_tls.o`/`orbis_contract.o` (current sources), orbis-compat
+`build/crt/crtlib.o`, `-L$TC/lib -lc -lkernel`, patch TLS relocs and run
+`create-fself`. LWJGL 3.4.1 core/opengl/stb recipes and reproducible build
+script are in `.work/lwjgl341/build.sh` / `BUILD_NOTES.md` (which copy the
+external `~/ps4/src/lwjgl3-3.4.1` tag checkout, not vendored).
 
 ## PS4 keyboard (IME) notes
 
@@ -387,8 +410,12 @@ worktree; **hardware-confirmed in the 1.12 release**):
 | `liblwjgl333.so` | `6d4bbe74f2810fc16b723c6e064b22b160240875e993d463ecbdb0062d9f55ea` | 3.3.3 core |
 | `liblwjgl_opengl333.so` | `85484fb07f6b87ba424d4ffe91b42e10929d7fb1d5df690cca836d6a23ae58f2` | 3.3.3 opengl |
 | `liblwjgl_stb333.so` | `d5423fcfb86d4bb25dbb05f3fab7ddcb209fef8da49df123e45b32f2cd860fb1` | 3.3.3 stb |
-| `libglfw340.so` | `f8d09f667cd13086a64953dbc7bb4d25d52d86a124de7b2e582f298835c14601` | 3.3.1/3.3.2/3.3.3 `libglfw.so` |
-| `liblwjgl_tinyfd33.so` | `00e53a5fc99c93f260d13c1cdb65342eed0a9ac8c9d5a94c4580ce7fc2d716e2` | 3.3.1/3.3.2/3.3.3 `liblwjgl_tinyfd.so` |
+| `libglfw340.so` | `f8d09f667cd13086a64953dbc7bb4d25d52d86a124de7b2e582f298835c14601` | 3.3.1/3.3.2/3.3.3 `libglfw.so` (Round 5; replaced in 1.13 by `6ec3ae...`) |
+| `liblwjgl_tinyfd33.so` | `00e53a5fc99c93f260d13c1cdb65342eed0a9ac8c9d5a94c4580ce7fc2d716e2` | 3.3.1/3.3.2/3.3.3 and 3.4.1 `liblwjgl_tinyfd.so` |
+| `liblwjgl341.so` | `327d937e82c6be45fd6bd7109d679363cf75740a4478258b3cd40d03f53def26` | Round 7 / 1.14 test package: 3.4.1 core (26.1/26.2) |
+| `liblwjgl_opengl341.so` | `5b4acb5253aa5ed405d557ce4a5709cacb4b18916cb58ae7cf40efc0e9c2954e` | Round 7: 3.4.1 opengl |
+| `liblwjgl_stb341.so` | `a1e1151b3014fa09ff212e09cfa2bb36c51d350ff40d506eee7095abbfaf55fa` | Round 7: 3.4.1 stb |
+| `libglfw341.so` | `1c0ed9ac7e939d670b8ca827f0f08f2a4dfd36352c98cd713b3a9a3eeccaf4bd` | Round 7: 3.4.1 `libglfw.so` (IME/preedit + GLFWVulkan) |
 
 `create-gp4` does not auto-create directories under `assets/`; keep all staged
 PRXs flat. The 1.12 package version stamp makes `natives_sync` copy the modern
@@ -399,9 +426,10 @@ updated everywhere without bumping the package version. The GLFW families,
 high-priority mixer PRX, What's new, profile colors, and world hash/safety
 backup behavior are hardware-confirmed on PS4 in the 1.12 release.
 
-## Round 6 (1.13 test package on `round6`, pending PS4 hardware confirmation)
+## Round 6 (released in 1.13, hardware-confirmed)
 
-Round 6 changes `native/src/sdl3_shim.c` and `native/src/glfw_shim.c`, and
+Round 6, merged into `main` and released as **v1.13** (hardware-confirmed on
+PS4), changes `native/src/sdl3_shim.c` and `native/src/glfw_shim.c`, and
 rebuilds `assets/libSDL3.so`, `assets/libglfw322.so` and
 `assets/libglfw340.so` for the menu text-field click/Touchpad IME trigger. The
 GLFW shims implement shape-aware standard cursor tokens and open the PS4 IME
@@ -421,7 +449,8 @@ are content-verified by size/SHA-1 on same-version sync after the retest fix,
 so reinstalling the updated 1.13 package refreshes stale copies such as
 `libSDL3.so` and `libglfw322.so`/`libglfw340.so` (including
 `/data/tessel/natives-lwjgl/3.2.2/libglfw.so`); direct PRX FTP upload remains
-possible for hotfixes.
+possible for hotfixes. The 1.13 release package SHA-256 is
+`7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`.
 Launcher-side `src/natives_sync.cpp` now maps the existing staged
 `assets/libfreetype.so` into `/data/tessel/natives-lwjgl/3.3.2/` as well
 (previously only 3.3.3 had it), fixing missing freetype for LWJGL 3.3.2
@@ -429,15 +458,55 @@ snapshots (`24w03a`..`24w14potato`). It uses the existing 1.12 `libfreetype.so`
 (SHA-256 `64895115a391a70a78caf335424a8fe4b3cb837809dd04484152bdad15159061`,
 unchanged) as a content-verified shared PRX; no freetype rebuild is needed.
 
-`26.1`/`26.2` feasibility summary (Area 1 audit): both require LWJGL `3.4.1`
-with GLFW, including mandatory GLFW 3.4.1 IME/preedit ABI and `GLFWVulkan`
-wrappers not implemented in the current `glfw_shim.c`/staged PRXs, plus `26.1`
-FFM/unsafe risk. This is out of scope for Round 6 (not a cheap native mapping;
-deferred future work requiring new GLFW 3.4.1 shim/PRX assets and a runtime
-audit). `26.1`/`26.2` remain unsupported/refused (`Not supported yet`).
+`26.1`/`26.2` feasibility summary (Round 6 Area 1 audit, historical): both
+require LWJGL `3.4.1` with GLFW, including mandatory GLFW 3.4.1 IME/preedit ABI
+and `GLFWVulkan` wrappers not implemented in the current `glfw_shim.c`/staged
+PRXs, plus `26.1` FFM/unsafe risk. Round 6 therefore left them unsupported;
+Round 7 below implements the guarded 3.4.1 shim/set and makes them
+Experimental pending PS4 confirmation.
 `26.3` snapshots adding `lwjgl-tinyfd`/`lwjgl-spng` have no staged modules and
-remain a known native-set gap (do not claim them as confirmed). Hardware
-confirmation of Round 6 is pending PS4 testing.
+remain a known native-set gap (do not claim them as confirmed). Round 6
+hardware confirmation is complete (released as v1.13).
+
+## Round 7 (1.14 test package on `round7`, pending PS4 hardware confirmation)
+
+Round 7 adds the guarded GLFW 3.4.1 shim/GLFWVulkan wrappers and a new optional
+LWJGL 3.4.1 native set for **Experimental** Minecraft `26.1` (OpenGL) and
+`26.2` (Vulkan). Neither is Confirmed; `MC_CONFIRMED_VERSIONS` is unchanged.
+`26.3-snapshot-1`..3 remain unsupported.
+
+- **`native/src/glfw_shim.c`**: `TESSEL_GLFW_341` implies
+  `TESSEL_GLFW_EXTENDED` and reports version 3.4.1. Adds the seven LWJGL 3.4.1
+  IME/preedit symbols/constants (`GLFW_IME = 0x33007`,
+  `GLFW_MANAGE_PREEDIT_CANDIDATE = 0x50004`), per-window IME state and preedit
+  rectangle storage. Real GLFWVulkan wrappers run behind the same guard and
+  reuse the existing SDL3 Vulkan/headless-WSI bridge (no change to the
+  confirmed SDL3/26.4.1 path). `libglfw322.so`/`libglfw340.so` behavior is
+  unchanged.
+- **New staged PRXs** (flat in `assets/`): `liblwjgl341.so`
+  (`327d937e82c6be45fd6bd7109d679363cf75740a4478258b3cd40d03f53def26`),
+  `liblwjgl_opengl341.so`
+  (`5b4acb5253aa5ed405d557ce4a5709cacb4b18916cb58ae7cf40efc0e9c2954e`),
+  `liblwjgl_stb341.so`
+  (`a1e1151b3014fa09ff212e09cfa2bb36c51d350ff40d506eee7095abbfaf55fa`) built
+  from LWJGL tag 3.4.1 in `.work/lwjgl341/`, and `libglfw341.so`
+  (`1c0ed9ac7e939d670b8ca827f0f08f2a4dfd36352c98cd713b3a9a3eeccaf4bd`) built
+  from `glfw_shim.c` with `-DTESSEL_GLFW_341`. Existing confirmed PRXs
+  (`libSDL3.so`, `libvulkan.so.1`, `liblwjgl.so`, `liblwjgl_vma.so`,
+  `libshaderc.so`, `libspirv-cross.so`, GLFW 3.3.3/TinyFD/freetype/GL/OpenAL/
+  JNA and all legacy sets) are reused byte-identical.
+- **Launcher**: `MC_NATIVE_GLFW_341` maps the optional
+  `/data/tessel/natives-lwjgl/3.4.1/` set (probes `liblwjgl341.so`,
+  `liblwjgl_opengl341.so`, `liblwjgl_stb341.so`; maps the new PRXs plus
+  existing tinyfd33/freetype/GL/OpenAL/JNA/Vulkan/VMA/shaderc/SPIRV-Cross).
+  26.2 is accepted by JSON `id` with `lwjgl-vulkan`; 26.3 snapshots and
+  unidentified metadata stay refused. `mc_options_apply_perf` selects OpenGL
+  for 26.1 and Vulkan for 26.2. Java 25 launches add
+  `--sun-misc-unsafe-memory-access=allow` (reserved in profile JVM args).
+- **Tests**: `tests/native_glfw341_test.py` checks the guarded ABI/GLFWVulkan
+  source wiring; plan/classification/native-sync/backend/notes/version-check
+  host tests are extended. `make test` and `make check-version` pass at
+  `Makefile VERSION = 1.14`. Hardware confirmation is pending PS4 testing.
 
 Launcher-side platform note from Round 4: the world manager's free-space probe
 lives in `src/disk_space.{cpp,h}` (not a native PRX). On PS4 it uses raw syscall
@@ -488,5 +557,7 @@ ENOSYS stub. Host builds use POSIX `statvfs`, and the pure parser is covered by
   Vulkan options profile, auth refresh/backoff, relaunch decision table, async
   worker cancellation/generation, `fs_util.h` atomic temp/stat helpers,
   `tests/native_ime_trigger_test.py` (menu click/Touchpad IME trigger and
-  preserved in-world Touchpad/chat triggers), `tests/musl_libc_abi.py` (toolchain-gated)
-  and `tests/version_check_test.py` + `tools/check_version.py` (CI parity).
+  preserved in-world Touchpad/chat triggers), `tests/native_glfw341_test.py`
+  (GLFW 3.4.1 IME/preedit/GLFWVulkan wiring), `tests/musl_libc_abi.py`
+  (toolchain-gated) and `tests/version_check_test.py` +
+  `tools/check_version.py` (CI parity).

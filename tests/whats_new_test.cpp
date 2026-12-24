@@ -45,6 +45,7 @@ int main(void) {
     assert(whats_new_valid_version("1.11"));
     assert(whats_new_valid_version("1.12"));
     assert(whats_new_valid_version("1.13"));
+    assert(whats_new_valid_version("1.14"));
     assert(whats_new_valid_version("2.00"));
     assert(!whats_new_valid_version(NULL));
     assert(!whats_new_valid_version(""));
@@ -61,6 +62,7 @@ int main(void) {
     assert(whats_new_compare_versions("1.11", "1.12") < 0);
     assert(whats_new_compare_versions("1.12", "1.12") == 0);
     assert(whats_new_compare_versions("1.13", "1.12") > 0);
+    assert(whats_new_compare_versions("1.14", "1.13") > 0);
     assert(whats_new_compare_versions("2.00", "1.99") > 0);
 
     // Decision matrix.
@@ -85,19 +87,16 @@ int main(void) {
     // Bounded, pre-wrapped view with runtime version placeholder.
     WhatsNewView v;
     memset(&v, 0x5a, sizeof(v));
-    whats_new_build_view("1.13", &v);
-    assert(strcmp(v.version, "1.13") == 0);
+    whats_new_build_view("1.14", &v);
+    assert(strcmp(v.version, "1.14") == 0);
     assert(v.line_count > 0 && v.line_count <= WHATS_NEW_MAX_LINES);
     bool saw_version = false;
-    bool saw_update_check = false;
-    bool saw_quiet_check = false;
-    bool saw_status_labels = false;
-    bool saw_freetype_fix = false;
+    bool saw_glfw341 = false;
+    bool saw_261_262 = false;
+    bool saw_glfwvulkan = false;
+    bool saw_runtime = false;
     bool saw_test_package = false;
-    bool saw_snapshots = false;
-    bool saw_menu_ime = false;
-    bool saw_crash_prefill = false;
-    bool saw_new_confirmed = false;
+    bool saw_experimental_pending = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -105,29 +104,21 @@ int main(void) {
         for (const unsigned char *p = (const unsigned char *)ln.text; *p; p++) {
             assert(*p >= 0x20 && *p <= 0x7e);
         }
-        if (strstr(ln.text, "1.13")) saw_version = true;
-        if (strstr(ln.text, "Check for updates")) saw_update_check = true;
-        if (strstr(ln.text, "Quiet startup check")) saw_quiet_check = true;
-        if (strstr(ln.text, "Confirmed") &&
-            strstr(ln.text, "Experimental"))
-            saw_status_labels = true;
-        if (strstr(ln.text, "libfreetype.so")) saw_freetype_fix = true;
+        if (strstr(ln.text, "1.14")) saw_version = true;
+        if (strstr(ln.text, "GLFW 3.4.1")) saw_glfw341 = true;
+        if (strstr(ln.text, "26.1") && strstr(ln.text, "26.2")) saw_261_262 = true;
+        if (strstr(ln.text, "GLFWVulkan")) saw_glfwvulkan = true;
+        if (strstr(ln.text, "sun.misc.Unsafe")) saw_runtime = true;
         if (strstr(ln.text, "test package")) saw_test_package = true;
-        if (strstr(ln.text, "snapshots")) saw_snapshots = true;
-        if (strstr(ln.text, "Touchpad")) saw_menu_ime = true;
-        if (strstr(ln.text, "prefills a redacted")) saw_crash_prefill = true;
-        if (strstr(ln.text, "Newly confirmed")) saw_new_confirmed = true;
+        if (strstr(ln.text, "remain Experimental")) saw_experimental_pending = true;
     }
     assert(saw_version);
-    assert(saw_update_check);
-    assert(saw_quiet_check);
-    assert(saw_status_labels);
-    assert(saw_freetype_fix);
+    assert(saw_glfw341);
+    assert(saw_261_262);
+    assert(saw_glfwvulkan);
+    assert(saw_runtime);
     assert(saw_test_package);
-    assert(saw_snapshots);
-    assert(saw_menu_ime);
-    assert(saw_crash_prefill);
-    assert(saw_new_confirmed);
+    assert(saw_experimental_pending);
     WhatsNewView v2;
     whats_new_build_view(NULL, &v2);
     assert(v2.line_count > 0);

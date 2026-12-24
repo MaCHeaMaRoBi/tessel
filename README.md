@@ -41,22 +41,21 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 
 | Channel | Version | Branch | Status |
 | :--- | :---: | :---: | :--- |
+| 🧪 Test package | **v1.14** | `round7` | Pending PS4 testing |
 | ✅ Stable release | **v1.13** | `main` | Hardware-confirmed on PS4 |
 | 🏷️ Previous release | **v1.12** | tag `v1.12` | Available for rollback |
 
-**1.13 release:** the Round 6 build on `main` is hardware-confirmed on PS4 and released as **v1.13**. The launcher/package version **1.13** is this release; the release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1` (also uploaded to `/data/pkg/` and verified on the console). **v1.12** remains available for rollback.
+**1.14 test package:** Round 7 on branch `round7` adds Experimental support for Minecraft `26.1` (GLFW 3.4.1 + OpenGL) and `26.2` (GLFW 3.4.1 + GLFWVulkan) and is pending PS4 hardware confirmation. The launcher/package version **1.14** is this test package; the uploaded package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` (SHA-256 recorded in `HANDOFF.md` after upload). **v1.13** remains the latest released/hardware-confirmed package (Round 6; SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`), and **v1.12** remains available for rollback.
 
 The previous **v1.12** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`. Package hashes can differ between rebuilds because of PKG container metadata; the released 1.13 file is the hardware-tested build.
 
-### 🆕 What's new in 1.13
+### 🆕 What's new in 1.14
 
-- **Update checker** — **Settings → Check for updates** runs a manual GitHub release check; **Settings → Quiet startup check** is on by default and stays silent when offline.
-- **Clearer version labels** — `Confirmed`, `Experimental` and `Not supported yet`, including an on-screen warning before launching Experimental versions.
-- **Menu keyboard support** — clicking an editable text field opens the PS4 system keyboard in modern and legacy GLFW menus; Touchpad remains a fallback.
-- **Prefilled crash reports** — **Settings → Crash report → Cross** opens a bounded, redacted GitHub issue draft; nothing is submitted automatically.
-- **Newly confirmed versions** — `24w03a`, `1.20.5`, `1.18.2`, `1.19.4`, `1.14 Pre-Release 3`, `1.14.3-pre1` and `26.1-snapshot-7` are now hardware-confirmed.
-- **Better first-launch defaults** — new profiles get console-friendly `options.txt` settings and a 1024 MB default Java heap.
-- **GLFW 3.3.2 fix** — `libfreetype.so` is synced for 1.20.2–1.20.4-era versions and matching snapshots.
+- **Experimental 26.1 / 26.2 support** — a new LWJGL 3.4.1 native set (`/data/tessel/natives-lwjgl/3.4.1/`) and guarded GLFW 3.4.1 shim add the IME/preedit ABI for `26.1` (OpenGL) and real GLFWVulkan wrappers for `26.2` (RADV/headless WSI). Both stay Experimental until tested on PS4.
+- **New native PRXs** — `liblwjgl341.so`, `liblwjgl_opengl341.so`, `liblwjgl_stb341.so` and `libglfw341.so` are staged; all existing confirmed native PRXs are reused unchanged.
+- **Java 25 compatibility** — launches pass `--sun-misc-unsafe-memory-access=allow` for `sun.misc.Unsafe` callers.
+- **Refusal boundaries** — `26.3-snapshot-1`–`3` and unsupported families stay `Not supported yet`; confirmed 26.4.1/26.3 and legacy GLFW paths are unchanged.
+- **Prior 1.13 features remain** — update checker, quiet startup check, version status labels and launch warnings, menu text-field IME trigger, prefilled crash reports and 1024 MB default Java heap.
 
 ## ✅ Supported versions
 
@@ -80,12 +79,12 @@ Tessel labels every Minecraft version so you know what to expect:
 | LWJGL 3.3.2 (GLFW) | 1.20.4, 24w03a | OpenGL backend; `/data/tessel/natives-lwjgl/3.3.2/` |
 | LWJGL 3.3.3 (GLFW) | 1.21.11, 1.20.5, 26.1-snapshot-7 | OpenGL backend; `/data/tessel/natives-lwjgl/3.3.3/` |
 
-**Experimental** covers other versions that map to a supported native family — for example `1.13`/`1.13.1`, `1.14 Pre-Release 1`, `1.14.4`, `1.15.2`, `1.17.1`, `1.19`, `1.20.2`, `1.20.6`, `1.21.4`, `24w14potato` and matching snapshots. They show `Experimental: Minecraft <id> is not hardware-confirmed on PS4.` when launched.
+**Experimental** covers other versions that map to a supported native family — for example `1.13`/`1.13.1`, `1.14 Pre-Release 1`, `1.14.4`, `1.15.2`, `1.17.1`, `1.19`, `1.20.2`, `1.20.6`, `1.21.4`, `24w14potato` and matching snapshots. They show `Experimental: Minecraft <id> is not hardware-confirmed on PS4.` when launched. **`26.1` (OpenGL) and `26.2` (Vulkan)** now map to the new experimental LWJGL 3.4.1 native set (`/data/tessel/natives-lwjgl/3.4.1/`), together with `26.1-snapshot-8+`, `26w14a` and matching `26.2` snapshots/pre-releases; they remain Experimental until tested on PS4.
 
-**Not supported yet** includes LWJGL 2 versions (1.12.2 and earlier, including alpha/beta), old LWJGL 3.1.2 snapshots, the LWJGL 3.3.6 outlier (`25w43a`), LWJGL 3.4.1 GLFW builds (`26.1`, `26.2`, `26.3-snapshot-1`–`3`), and unknown or ambiguous families.
+**Not supported yet** includes LWJGL 2 versions (1.12.2 and earlier, including alpha/beta), old LWJGL 3.1.2 snapshots, the LWJGL 3.3.6 outlier (`25w43a`), `26.3-snapshot-1`–`3`, and unknown or ambiguous families.
 
 > [!NOTE]
-> `26.1`/`26.2` need mandatory GLFW 3.4.1 IME/preedit ABI and `GLFWVulkan` wrappers that Tessel does not implement yet. `26.3` snapshots that add unstaged `lwjgl-tinyfd`/`lwjgl-spng` modules are a known experimental caveat.
+> `26.1`/`26.2` use the new staged GLFW 3.4.1/GLFWVulkan shim set and need PS4 hardware confirmation before becoming Confirmed. `26.3` snapshots that add unstaged `lwjgl-tinyfd`/`lwjgl-spng` modules are a known experimental caveat; `26.3-snapshot-1`–`3` stay refused.
 
 ## 🚀 Quick start
 
@@ -98,7 +97,7 @@ Tessel labels every Minecraft version so you know what to expect:
 
 ### Install Tessel on your PS4
 
-1. **Get the package.** Use the latest stable **v1.13** release. The filename is `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
+1. **Get the package.** Use the latest stable **v1.13** release (the **1.14** test package on branch `round7` is for hardware testing and is not released yet). The filename is `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
 2. **Upload it to the console** (replace `<PS4_IP>`):
 
    ```sh
@@ -257,9 +256,9 @@ The build produces `IV0000-TESS00001_00-TESSEL0000000000.pkg`. Do **not** use `m
 
 - Minecraft Java has no native gamepad input API; Tessel's SDL shim exposes the pad as mouse/keyboard input rather than a native gamepad.
 - Online Play requires a Mojang-approved Entra client ID.
-- `26.1`/`26.2` remain unsupported after the GLFW 3.4.1 audit; `26.3` snapshots with unstaged modules are a known caveat.
+- `26.1`/`26.2` are Experimental on the new GLFW 3.4.1 set and need PS4 hardware confirmation; `26.3-snapshot-1`–`3` stay unsupported and `26.3` snapshots with unstaged modules are a known caveat.
 - If relaunch is rejected, Tessel falls back to clean `"exit"` and finally `_exit(0)` rather than idling.
-- **v1.13** is hardware-confirmed on PS4; **v1.12** remains available for rollback.
+- **v1.14** is a test package on `round7` pending PS4 hardware confirmation; **v1.13** remains the latest released/hardware-confirmed package and **v1.12** remains available for rollback.
 
 ## ⚖️ Legal & credits
 
@@ -273,8 +272,9 @@ Tessel is an independent community project and is not affiliated with, endorsed 
 ## 🗂️ Branches & further reading
 
 - `main` — latest released, hardware-confirmed **v1.13** package.
+- `round7` — **1.14** test package pending PS4 hardware confirmation (not merged/released).
 - `v1.12` tag — previous hardware-confirmed release, available for rollback.
 - [`HANDOFF.md`](HANDOFF.md) — current hardware test state, environment, known issues and next steps.
 - [`native/README.md`](native/README.md) — native PRX stack, ABI notes and PRX build/link recipes.
-- [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — detailed release history (Rounds 2–6) and full source map.
+- [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — detailed release history (Rounds 2–7) and full source map.
 - [`LEGAL.md`](LEGAL.md) · [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) — legal and attribution details.

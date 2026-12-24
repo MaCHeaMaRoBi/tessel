@@ -81,33 +81,39 @@
   TLS/contract/diagnostics parity, OpenAL 3D/API/HRTF/audio fixes), Round 4
   (v1.11 release: redacted crash report viewer, background world manager/
   backups, resource pack manager, profile play stats/settings backup, optional
-  official Fabric API installer, version compatibility sweep) and Round 5
+  official Fabric API installer, version compatibility sweep), Round 5
   (v1.12 release: What's new page, profile colors, hash-verified world backups
-  with safety backups, and hardware-confirmed GLFW sets for Minecraft 1.13.2,
+  with safety backups, hardware-confirmed GLFW sets for Minecraft 1.13.2,
   1.14.2, 1.20.1, 1.20.4 and 1.21.11; explicit refusal for unsupported LWJGL
-  2/alpha-beta/3.1.2/3.3.6/3.4.1-GLFW/unknown versions; crash-viewer benign
-  filtering; highest-priority OpenAL mixer fix) are hardware-confirmed on PS4
-  and merged into `main`; **v1.12** is the latest released/hardware-confirmed
-  package (SHA-256
-  `4176c166714d06656f11c03c76b4f211909c1b92029c51ba4adfdbab1705657f`), and
-  `round5` was fast-forward merged and deleted. Round 6 is on branch `round6`
-  as the **1.13 test package** (pending PS4 hardware confirmation; no package
-  hash yet; host-tested with `make test`/`make check-version`; shared
-  `libSDL3.so` and GLFW shim PRXs rebuilt for the menu text-field IME trigger
-  (I-beam click, click probe, Touchpad fallback), other 1.12 staged assets
-  reused unchanged): background GitHub release update checker +
-  default-on quiet startup check (`/data/tessel/update_check.cfg`, Settings
-  Check for updates/Quiet startup check), Confirmed/Experimental/Not supported
-  version labels with single `MC_CONFIRMED_VERSIONS` list and experimental
-  launch warning, GLFW 3.3.2 `libfreetype.so` mapping fix, and menu
-  Touchpad-to-IME on legacy GLFW clients. `26.1`/`26.2` remain not supported (GLFW 3.4.1
-  mandatory IME/preedit ABI + GLFWVulkan wrappers not implemented; deferred);
+  2/alpha-beta/3.1.2/3.3.6/unknown versions; crash-viewer benign filtering;
+  highest-priority OpenAL mixer fix) and Round 6 (v1.13 release: background
+  GitHub release update checker + quiet startup check, Confirmed/Experimental/
+  Not supported labels with 15-ID `MC_CONFIRMED_VERSIONS` and launch warning,
+  GLFW 3.3.2 freetype mapping fix, same-version native content verification,
+  menu text-field IME trigger from rebuilt `libSDL3.so`/GLFW shims, prefilled
+  redacted crash report issue URL) are hardware-confirmed on PS4 and merged
+  into `main`; **v1.13** is the latest released/hardware-confirmed package
+  (SHA-256
+  `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`), and
+  `round6` was fast-forward merged and deleted. Round 7 is on branch `round7`
+  as the **1.14 test package** (pending PS4 hardware confirmation; not merged/
+  pushed/released; host-tested with `make test`/`make check-version`): Stage A
+  adds the guarded GLFW 3.4.1 shim IME/preedit ABI plus the new optional
+  `natives-lwjgl/3.4.1/` native set and classifies `26.1` (OpenGL) as
+  Experimental; Stage B adds real GLFWVulkan wrappers over the existing SDL3
+  Vulkan/headless-WSI bridge, accepts `26.2` (Vulkan) on the same set, and
+  keeps `26.3-snapshot-1`..3 unsupported; Java 25 launches add
+  `--sun-misc-unsafe-memory-access=allow`. New staged 3.4.1 PRXs:
+  `liblwjgl341.so`, `liblwjgl_opengl341.so`, `liblwjgl_stb341.so`,
+  `libglfw341.so`; all existing confirmed native PRXs/assets remain unchanged
+  and reused (`libvulkan.so.1`/VMA/shaderc/spirv-cross reused unchanged for
+  26.2). `26.1`/`26.2` remain Experimental until the user confirms on PS4;
   `26.3` snapshots with unstaged `lwjgl-tinyfd`/`lwjgl-spng` remain a known
-  Experimental caveat. Round 4 had no native PRX
-  changes (staged 1.10 PRXs reused); Round 5 adds 17 staged PRXs plus the
-  rebuilt shared high-priority `libopenal.so` while keeping other existing
-  1.10/1.11 PRX hashes unchanged, rebuilt PRXs must be staged in `assets/`
-  before packaging, and hardware success is never claimed until the user
-  confirms on PS4. Legacy shim logs
+  Experimental caveat. Round 4 had no native PRX changes (staged 1.10 PRXs
+  reused); Round 5 added 17 staged PRXs plus the rebuilt shared high-priority
+  `libopenal.so`; Round 6 rebuilt `libSDL3.so`/`libglfw322.so`/`libglfw340.so`;
+  Round 7 adds four new 3.4.1 PRXs. Existing PRX hashes stay unchanged,
+  rebuilt/new PRXs must be staged in `assets/` before packaging, and hardware
+  success is never claimed until the user confirms on PS4. Legacy shim logs
   (`glfw.log`/`dlopen.log`/`openal.log`/`jit.log`) are gated off by default
   via `diagnostics.cfg` in rebuilt PRXs. See `HANDOFF.md`.
