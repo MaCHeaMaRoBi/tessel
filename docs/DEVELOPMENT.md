@@ -84,7 +84,7 @@ hardware-tested build.
   `.jar` mods. Fabric profiles launch with the profile JSON's main class and JVM
   arguments over the vanilla classpath.
 - **Per-profile settings, rename and delete**: each profile's detail page sets
-  **Memory (RAM)** (preset cycle 512–1536 MB, default 1024 MB), edits validated
+  **Memory (RAM)** (preset cycle 512–1536 MB, default 768 MB), edits validated
   **Extra JVM options** through the PS4 keyboard (short whitespace-separated
   token list; heap/classpath/library/OS/module-reserved flags rejected), shows
   **Screenshots**, renames the profile, or deletes it with confirmation. Settings

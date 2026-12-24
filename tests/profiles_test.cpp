@@ -324,7 +324,7 @@ int main(void) {
     assert(r2.count == 2 && r2.active == 1 && profiles_is_fabric(&r2.items[1]));
 
     // Per-profile RAM/JVM settings: validation, persistence, backward
-    // compatibility (old 2/4-field lines default to 1024M/no extra args), and
+    // compatibility (old 2/4-field lines default to 768M/no extra args), and
     // Fabric field preservation.
     {
         ProfileStore t;

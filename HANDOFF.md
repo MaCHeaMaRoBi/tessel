@@ -60,11 +60,14 @@ and 26.2 newly confirmed with the GLFW 3.4.1 native set).
   both JDK patch classes.
 - **26.4.1 Vulkan out-of-memory report (issue #2):** `VK_ERROR_OUT_OF_DEVICE_MEMORY`
   at `VulkanDescriptorPool` creation was reported on PS4 Fat FW 13.52 /
-  GoldHEN 2.4b19.3. The default 1024M profile heap was suspected after an
-  earlier console had a stale `-Xmx768M` in `/data/tessel/jvm_extra.txt`
-  (GC init log shows `Heap Max Capacity: 768M`), but the owner reports 1024M
-  works on their PS4; the default stays 1024M pending reproduction/logs
-  (diagnostic logging `vk_shim.log`/`mesa.log`/`gc.log`). 768M is a workaround.
+  GoldHEN 2.4b19.3. Reproduced on the test PS4 after removing the stale
+  `-Xmx768M` from `/data/tessel/jvm_extra.txt` (GC init showed `Heap Max
+  Capacity: 1G`): at ~250 frames `mesa.log` reported `orbis-drm: out of 32-bit
+  VA for 262144 bytes (used 287 of 207 MiB in 106 ranges)` because the 1024M
+  heap shifts the Vulkan arena so only 207 MiB of the 32-bit window remains,
+  then the game crashed in `VulkanDescriptorPool`/`GuiRenderer`. Reverted the
+  default profile heap to hardware-validated **768M** (`PROFILE_RAM_DEFAULT`);
+  the 1024M regression is documented in `src/mc_launch.cpp`.
 
 ## Tessel repository / deployment status
 
@@ -307,7 +310,7 @@ build.
   `tests/mc_launch_test.cpp`.
 - **Per-profile settings, rename/delete, screenshot viewer**:
   `src/profiles.{cpp,h}`/`src/profile_jvm.h` add per-profile `ram_mb` (512–1536,
-  default 1024 since Round 6 (was 768 in 1.10); UI cycles presets 512/768/1024/1280/1536) and validated extra
+  default 768; 1024 in 1.14 fresh installs OOM'd and was reverted; UI cycles presets 512/768/1024/1280/1536) and validated extra
   `jvm_args` (<=8 tokens, <=63 chars, reserved heap/classpath/library/OS/module
   flags rejected), persisted as `ram=<name>|<mb>` / `jvm_args=<name>|<args>` in
   `/data/tessel/launch_profiles.cfg` (old 2/4-field lines remain compatible).
@@ -805,7 +808,8 @@ Behavior details:
   MB (UI presets remain 512/768/1024/1280/1536). Existing profiles without an
   explicit `ram=` line use 1024 MB on next launch; profiles with an explicit
   `ram=` keep it. This increases direct-memory use by ~256 MB and needs PS4
-  stability/OOM revalidation (not yet hardware-confirmed).
+  stability/OOM revalidation (not yet hardware-confirmed). **Reverted to 768M
+  after fresh-console 1.14 OOM reports (issue #2).**
 - **Menu IME for GLFW versions (PS4 testing)**: 1.14 Pre-Release 3,
   1.14.3-pre1 and 26.1-snapshot-7 log checks confirmed launches were clean, but
   menu text fields (Add Server, Create World name) did not open the PS4 IME.
@@ -1536,7 +1540,7 @@ rebuild):
   writes; `invalid_grant` unlinks `account.json`, transient failures preserve
   it. Log files use mode 0644; `diagnostics.cfg` off by default gates both
   modern and legacy native logs (legacy needs rebuilt PRXs).
-- `mc_launch.cpp`: JVM opts include `-Dos.name=FreeBSD`, default `-Xmx1024M` (was 768M in 1.09–1.13 pre-Round-6),
+- `mc_launch.cpp`: JVM opts include `-Dos.name=FreeBSD`, default `-Xmx768M` (hardware-validated; 1024M in 1.14 fresh installs OOM'd and was reverted),
   `CompressedClassSpaceSize=64m`, `ReservedCodeCacheSize=128m`,
   `MetaspaceSize=192m`, `-Dmax.bg.threads=3`,
   classpath (non-native jars + client.jar), native/tmp paths, `StackShadowPages=32`,
@@ -1544,7 +1548,7 @@ rebuild):
   `--enable-native-access=ALL-UNNAMED`,
   `--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED`, GC log, brand/version
   (`-Dminecraft.launcher.version=1.14`). Per-profile `ram_mb` (512–1536,
-  default 1024) selects `-Xmx<ram>M`; validated per-profile `jvm_args` are
+  default 768) selects `-Xmx<ram>M`; validated per-profile `jvm_args` are
   inserted before required options (Fabric appends its profile mainClass/JVM
   args afterward). `options.txt` perf profile writes
   `preferredGraphicsBackend:"vulkan"` for modern SDL/legacy 3.2.2 and 26.2,

@@ -56,7 +56,7 @@ The previous **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.
 - **Hardware-test fixes** — LWJGL 3.4.1 OpenAL ALC event/reopen entry points and the `ALC_SOFT_system_events` advertisement (fixing the 26.1 audio crash), and `--graphicsBackend vulkan` on 26.2 launches (preventing the OpenGL fallback).
 - **Java 25 compatibility** — launches pass `--sun-misc-unsafe-memory-access=allow` for `sun.misc.Unsafe` callers.
 - **Refusal boundaries** — `26.3-snapshot-1`–`3` and unsupported families stay `Not supported yet`; confirmed 26.4.1/26.3 and legacy GLFW paths are unchanged.
-- **Prior 1.13 features remain** — update checker, quiet startup check, version status labels and launch warnings, menu text-field IME trigger, prefilled crash reports and 1024 MB default Java heap.
+- **Prior 1.13 features remain** — update checker, quiet startup check, version status labels and launch warnings, menu text-field IME trigger, prefilled crash reports and 768 MB default Java heap.
 
 ## ✅ Supported versions
 
@@ -152,7 +152,7 @@ Clicking an editable text field in menus opens the **default PS4 system keyboard
 
 | Where | What it does |
 | :--- | :--- |
-| **Profiles** | Per-version profile with its own game folder, play count and last-played time. Set memory (512–1536 MB, default 1024), edit extra JVM options, rename or delete safely, pick one of 8 accent colors, and open Worlds, Screenshots, Resource packs and Fabric API. |
+| **Profiles** | Per-version profile with its own game folder, play count and last-played time. Set memory (512–1536 MB, default 768), edit extra JVM options, rename or delete safely, pick one of 8 accent colors, and open Worlds, Screenshots, Resource packs and Fabric API. |
 | **Worlds** | List, back up, restore or delete worlds. Version 2 backups include SHA-1 manifests; restore/delete first create an automatic safety backup. Legacy v1 backups restore with an unverified warning. |
 | **Resource packs** | Lists local packs in `resourcepacks/`; Cross enables/disables the selected pack in `options.txt` and keeps an `options.txt.bak` backup. Tessel never bundles packs. |
 | **Install Fabric** | Downloads official Fabric Loader metadata/libraries from Fabric servers, verifies them and creates/selects a Fabric profile. User mods go in the profile's `mods/` folder. |

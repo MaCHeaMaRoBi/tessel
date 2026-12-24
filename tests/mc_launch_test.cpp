@@ -244,7 +244,7 @@ int main(void) {
                    "/game", "/assets", "/natives", "/tmp", &spec, false);
     assert(spec.main_class == "net.minecraft.client.main.Main");
     assert(has_opt(spec.jvm_opts, "-Dos.name=FreeBSD"));
-    assert(has_opt(spec.jvm_opts, "-Xmx1024M"));
+    assert(has_opt(spec.jvm_opts, "-Xmx768M"));
     assert(has_opt(spec.jvm_opts, "-XX:CompressedClassSpaceSize=64m"));
     assert(has_opt(spec.jvm_opts, "-XX:ReservedCodeCacheSize=128m"));
     assert(has_opt(spec.jvm_opts, "-XX:MetaspaceSize=192m"));
@@ -387,14 +387,14 @@ int main(void) {
         assert(pspec.main_class == "net.minecraft.client.main.Main");
         assert(has_opt(pspec.jvm_opts, "-Djava.class.path=/cp"));
 
-        // Default/invalid RAM keeps 1024M; invalid args are ignored safely.
+        // Default/invalid RAM keeps 768M; invalid args are ignored safely.
         McLaunchSpec dspec;
         mc_launch_spec(&acct, "26.4", "36", "/cp", "/game", "/assets",
                        "/natives", "/tmp", &dspec, false, 0, NULL);
-        assert(has_opt(dspec.jvm_opts, "-Xmx1024M"));
+        assert(has_opt(dspec.jvm_opts, "-Xmx768M"));
         mc_launch_spec(&acct, "26.4", "36", "/cp", "/game", "/assets",
                        "/natives", "/tmp", &dspec, false, 200, "-Xmx2048M");
-        assert(has_opt(dspec.jvm_opts, "-Xmx1024M"));
+        assert(has_opt(dspec.jvm_opts, "-Xmx768M"));
         assert(!has_opt(dspec.jvm_opts, "-Xmx2048M"));
         mc_launch_spec(&acct, "26.4", "36", "/cp", "/game", "/assets",
                        "/natives", "/tmp", &dspec, false, 1536, "-XX:+UseSerialGC");

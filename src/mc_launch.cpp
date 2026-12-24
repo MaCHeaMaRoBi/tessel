@@ -328,10 +328,11 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
     // class space, thread stacks, native allocations and Mesa's GPU arena and
     // GARLIC buffers alike. The Orbis JDK's heap and class-space reservations
     // fall back to full physical direct-memory mappings when plain PROT_NONE
-    // reservations are refused, so keep them modest: 1024M default heap + 64m
+    // reservations are refused, so keep them modest: 768M default heap + 64m
     // class space plus the 128m code cache leaves flexible budget for
-    // metaspace and direct headroom for the game (the original 1.09 OOM fix
-    // used 768M; 1024M is the current default, pending hardware revalidation).
+    // metaspace and direct headroom for the game. The 1024M default tried in
+    // 1.14 exhausted direct memory on fresh consoles (VK out-of-memory at
+    // descriptor-pool creation), so 768M is the hardware-validated default.
     int heap_mb = (ram_mb >= PROFILE_RAM_MIN && ram_mb <= PROFILE_RAM_MAX)
                    ? ram_mb : PROFILE_RAM_DEFAULT;
     o.push_back(std::string("-Xmx") + std::to_string(heap_mb) + "M");

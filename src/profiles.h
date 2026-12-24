@@ -13,7 +13,7 @@
 #define PROFILE_FABRIC_LOADER_MAX 32
 #define PROFILE_RAM_MIN 512
 #define PROFILE_RAM_MAX 1536
-#define PROFILE_RAM_DEFAULT 1024
+#define PROFILE_RAM_DEFAULT 768
 #define PROFILE_JVM_ARGS_MAX TESSEL_JVM_ARGS_MAX
 #define MAX_PROFILE_TOMBSTONES 64
 #define PROFILE_PLAY_COUNT_MAX 1000000000u
@@ -37,7 +37,7 @@ struct LaunchProfile {
     char version[PROFILE_VERSION_MAX];
     char loader[PROFILE_LOADER_MAX];               // "vanilla" or "fabric"
     char fabric_loader[PROFILE_FABRIC_LOADER_MAX]; // Fabric Loader version
-    int ram_mb;                                    // 512..1536, default 1024
+    int ram_mb;                                    // 512..1536, default 768
     char jvm_args[PROFILE_JVM_ARGS_MAX];           // validated extra JVM options
     uint64_t last_played;                          // Unix UTC seconds, 0 = never
     unsigned int play_count;                       // saturating launch counter
