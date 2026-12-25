@@ -36,6 +36,9 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 | 🛠️ **Crash reports & updates** | Redacted crash viewer with prefilled GitHub issue drafts, GitHub release update checking and a quiet startup toggle. |
 | 💾 **Settings backup & resource packs** | Export/import safe launcher settings and enable/disable local resource packs without editing files by hand. |
 | 🏷️ **Clear version status** | `Confirmed`, `Experimental` and `Not supported yet` labels, with a launch warning on Experimental versions. |
+| 🔓 **FTP-friendly profile folders** | Profile game folders/subfolders are `0777` and launcher-created files `0666`, with a one-time migration for existing profiles. |
+| 🧱 **Modrinth browser** | Browse Mods, Shaders and Resource packs from a profile, search with the PS4 keyboard, verify SHA-512/SHA-1 and remove only Tessel-installed files. |
+| 🎨 **Optional Sodium + Iris** | One-tap install for supported OpenGL Fabric versions, with performance/RAM guidance and clear refusal on Vulkan shader targets. |
 
 ## 📊 Current status
 
@@ -53,7 +56,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 
 The previous **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`. Package hashes can differ between rebuilds because of PKG container metadata; the released 1.14 file is the hardware-tested build.
 
-**1.16 test package:** Round 9 is an unreleased test package on branch `round9` (profile folder permissions, Modrinth browser, optional Sodium + Iris installer for supported OpenGL Fabric versions, opt-in IME chat-suggestion mode, and README OptiFine FAQ). It has not been confirmed on PS4 and is not merged or released. The launcher/package version **1.16** is this test build.
+**1.16 test package:** Round 9 is an unreleased test package on branch `round9` (profile folder permissions, Modrinth browser, optional Sodium + Iris installer for supported OpenGL Fabric versions, opt-in IME chat-suggestion mode, and README OptiFine FAQ). It has not been confirmed on PS4 and is not merged or released. The launcher/package version **1.16** is this test build; the uploaded test package SHA-256 is `e14eb3ed835823a89135f9de51ea1b16a0d5e6bf0243919d6bf00e45610aaf56` (FTP readback matched).
 
 ### 🆕 What's new in 1.15
 
@@ -64,6 +67,15 @@ The previous **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.
 - **Crash report QR code** — the crash report page now renders a scannable QR code to the GitHub issues page.
 - **Status** — 1.6.4, 1.7.10 and 1.12.2 are **Confirmed** after PS4 tests; other numeric 1.6.4–1.12.2 releases map as **Experimental**. 1.6.2 and earlier, alpha/beta and snapshots/pre-releases stay **Not supported yet**.
 - **Prior 1.14 features remain** — 26.1/26.2 Confirmed, 26.4.1/26.3, all prior Confirmed versions and the 768 MB default Java heap.
+
+### 🆕 What's new in 1.16
+
+- **Profile folder permissions** — every profile game folder and its `mods`, `resourcepacks`, `shaderpacks`, `saves`, `screenshots`, `config` and `logs` folders is `0777`; launcher-created files in them are `0666`; one-time startup migration repairs existing profile folders; Minecraft runs under a permissive umask. Account/settings/config/tmp/natives/libraries/versions keep their existing modes.
+- **Modrinth browser** — Profiles → profile → **Browse Modrinth**: filter Mods, Shaders or Resource packs, search through the default PS4 keyboard, install verified files with required dependencies, and remove only manifest-owned Tessel-installed files. Uses only `api.modrinth.com` and `cdn.modrinth.com` with a descriptive User-Agent and rate-limit handling.
+- **Optional Sodium + Iris** — one-tap install for Fabric profiles on `26.1`, `26.1.1`, `26.1.2`, `1.21.11`, `1.20.4` and `1.20.1` (OpenGL), with performance/RAM warnings; `26.2`, `26.3` and `26.4.1` are marked not supported for shaders (Vulkan backend).
+- **Opt-in IME chat confirm mode** — Settings → Controls → **IME chat confirm mode**, off by default. When enabled for chat/command input, IME confirm leaves the chat box open for Minecraft suggestions, with R3 = Tab, D-pad Up/Down and R2 = Enter while active. Default Cross/Circle/R2/Touchpad mappings and menu fields are unchanged.
+- **OptiFine FAQ** — OptiFine is not implemented; use Sodium and Iris instead.
+- **Notes** — 1.6.4, 1.7.10 and 1.12.2 remain Confirmed; other versions between 1.6.4 and 1.12.2 remain Experimental; all modded/shader setups are Experimental until PS4 confirmation.
 
 ## ✅ Supported versions
 
@@ -278,7 +290,7 @@ The build produces `IV0000-TESS00001_00-TESSEL0000000000.pkg`. Do **not** use `m
 
 ## ⚖️ Legal & credits
 
-Tessel is an independent community project and is not affiliated with, endorsed by, or sponsored by Microsoft, Mojang Studios, Sony Interactive Entertainment, PlayStation, OpenOrbis, Mesa, LWJGL, SDL, FreeType, OpenAL, JNA, or any other third party. "Minecraft", "PlayStation", "PS4" and other names are trademarks of their respective owners.
+Tessel is an independent community project and is not affiliated with, endorsed by, or sponsored by Microsoft, Mojang Studios, Sony Interactive Entertainment, PlayStation, OpenOrbis, Mesa, LWJGL, SDL, FreeType, OpenAL, JNA, Modrinth, Sodium, Iris, OptiFine, or any other third party. "Minecraft", "PlayStation", "PS4" and other names are trademarks of their respective owners.
 
 - This repository does not contain Minecraft game files, account credentials, or Sony proprietary SDK binaries.
 - Release packages bundle the owned native PRX shims and the Orbis OpenJDK 25 runtime; see [`LEGAL.md`](LEGAL.md) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

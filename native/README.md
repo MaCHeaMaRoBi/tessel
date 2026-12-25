@@ -488,7 +488,10 @@ hardware confirmation is complete (released as v1.13).
 
 ## Round 9 (1.16 test package on `round9`, pending PS4 hardware confirmation)
 
-Round 9 adds profile-folder permissions, the Modrinth browser, optional Sodium + Iris install for supported OpenGL Fabric versions, and an opt-in IME chat-suggestion mode. Staged assets/hashes are reused for package version **1.16**; see HANDOFF.md for details and pending PS4 confirmation.
+Round 9 adds profile-folder permissions, the Modrinth browser, optional Sodium + Iris install for supported OpenGL Fabric versions, and an opt-in IME chat-suggestion mode. Staged assets/hashes are reused for package version **1.16** except the rebuilt SDL3 shim:
+- `assets/libSDL3.so` old confirmed SHA-256 `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`
+- `assets/libSDL3.so` new Round 9 SHA-256 `2195e642868b13840d6506ffa494bee8ff4f7cd6612a7438deb15d0987a1be5f` (`native/src/sdl3_shim.c`: opt-in `ime_chat_confirm=1` keeps chat IME confirm open for suggestions, R3=Tab / D-pad Up-Down / R2=Enter; default off path unchanged; rebuild via `.work/link_sdl.sh`).
+No other confirmed native PRX changes. Test package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.16, SHA-256 `e14eb3ed835823a89135f9de51ea1b16a0d5e6bf0243919d6bf00e45610aaf56` (FTP readback matched); unreleased pending PS4 confirmation. See HANDOFF.md for details.
 
 ## Round 8 (1.15 release, hardware-confirmed)
 
