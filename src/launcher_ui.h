@@ -32,6 +32,7 @@
 #include "whats_new.h"
 #include "update_checker.h"
 #include "modrinth.h"
+#include "sodium_iris.h"
 
 #ifndef TESSEL_VERSION
 #define TESSEL_VERSION "1.16"
@@ -47,7 +48,7 @@ enum Page {
     P_SETTINGS, P_CONTROLS, P_SETTINGS_BACKUP, P_SETTINGS_IMPORT_CONFIRM,
     P_RESOURCE_PACKS, P_CRASH_REPORT, P_WORLDS, P_WORLD_DETAIL,
     P_WORLD_BACKUPS, P_WORLD_RESTORE, P_WORLD_DELETE, P_MODRINTH, P_WHATS_NEW,
-    P_COUNT
+    P_PROFILE_SODIUM_IRIS, P_COUNT
 };
 
 enum Action {
@@ -62,7 +63,8 @@ enum Action {
     A_OPEN_CRASH_REPORT, A_PROFILE_WORLDS, A_WORLD_BACKUP,
     A_WORLD_RESTORE_LIST, A_WORLD_RESTORE_CONFIRM, A_WORLD_DELETE,
     A_WORLD_DELETE_CONFIRM, A_OPEN_WHATS_NEW, A_PROFILE_COLOR_CYCLE,
-    A_UPDATE_CHECK, A_UPDATE_QUIET_CYCLE, A_OPEN_MODRINTH
+    A_UPDATE_CHECK, A_UPDATE_QUIET_CYCLE, A_OPEN_MODRINTH,
+    A_PROFILE_INSTALL_SODIUM_IRIS, A_SODIUM_IRIS_CONFIRM
 };
 
 static const char BUG_REPORT_URL[] = CRASH_ISSUE_URL;
@@ -100,6 +102,7 @@ static const Item PROFILE_DETAIL_ITEMS[] = {
     {"Resource packs", A_PROFILE_RESOURCE_PACKS},
     {"Profile color", A_PROFILE_COLOR_CYCLE},
     {"Browse Modrinth", A_OPEN_MODRINTH},
+    {"Install Sodium + Iris", A_PROFILE_INSTALL_SODIUM_IRIS},
     {"Back", A_BACK},
 };
 static const Item PROFILE_DELETE_ITEMS[] = {
@@ -108,6 +111,10 @@ static const Item PROFILE_DELETE_ITEMS[] = {
 };
 static const Item PROFILE_FABRIC_API_ITEMS[] = {
     {"Install Fabric API", A_FABRIC_API_CONFIRM},
+    {"Cancel", A_BACK},
+};
+static const Item PROFILE_SODIUM_IRIS_ITEMS[] = {
+    {"Install Sodium + Iris", A_SODIUM_IRIS_CONFIRM},
     {"Cancel", A_BACK},
 };
 static const Item WORLD_LIST_ITEMS[] = {
@@ -180,15 +187,16 @@ static const Item *PAGE_ITEMS[P_COUNT] = {
     SCREENSHOT_ITEMS, SCREENSHOT_ITEMS, SETTING_ITEMS, CONTROL_ITEMS,
     SETTINGS_BACKUP_ITEMS, SETTINGS_IMPORT_CONFIRM_ITEMS, RESOURCE_PACK_ITEMS,
     CRASH_ITEMS, WORLD_LIST_ITEMS, WORLD_DETAIL_ITEMS, WORLD_LIST_ITEMS,
-    WORLD_RESTORE_ITEMS, WORLD_DELETE_ITEMS, MODRINTH_ITEMS, WHATS_NEW_ITEMS
+    WORLD_RESTORE_ITEMS, WORLD_DELETE_ITEMS, MODRINTH_ITEMS, WHATS_NEW_ITEMS,
+    PROFILE_SODIUM_IRIS_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 12, 2, 2, 1, 1, 11, 7, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 13, 2, 2, 1, 1, 11, 7, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
     "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls",
     "Back up settings", "Import settings", "Resource packs", "Crash report",
     "Worlds", "World", "Backups", "Restore world", "Delete world",
-    "Browse Modrinth", "What's new"
+    "Browse Modrinth", "What's new", "Sodium + Iris"
 };
 
 struct UiModel {
@@ -925,6 +933,8 @@ private:
         case A_UPDATE_CHECK: return IC_SIGNAL;
         case A_UPDATE_QUIET_CYCLE: return IC_SLIDERS;
         case A_OPEN_MODRINTH: return IC_LAYERS;
+        case A_PROFILE_INSTALL_SODIUM_IRIS: return IC_LAYERS;
+        case A_SODIUM_IRIS_CONFIRM: return IC_LAYERS;
         default: return IC_PLAY;
         }
     }
@@ -1834,6 +1844,17 @@ private:
             const char *mcv = (sn && sn->mc_version[0]) ? sn->mc_version : "-";
             snprintf(sub, sizeof(sub), "%s - Minecraft %s - %s.", pname, mcv,
                      modrinth_type_label(m.modrinth_filter));
+        } else if (m.page == P_PROFILE_SODIUM_IRIS) {
+            const LaunchProfile *p = sodium_iris_profile(m);
+            if (!p) snprintf(sub, sizeof(sub), "Sodium + Iris install.");
+            else if (sodium_iris_page_supported(m))
+                snprintf(sub, sizeof(sub), "Confirm pinned Fabric API, Sodium and Iris.");
+            else {
+                char sr[200] = "";
+                (void)sodium_iris_support(p->version, profiles_is_fabric(p), sr,
+                                          sizeof(sr));
+                snprintf(sub, sizeof(sub), "%s", sr);
+            }
         } else snprintf(sub, sizeof(sub), "Network and launcher information.");
         text_fit(sub, LEFT_X, 252, 20, dim(), LEFT_W);
 
@@ -1876,6 +1897,10 @@ private:
         }
         if (m.page == P_MODRINTH) {
             draw_modrinth_left(m);
+            return;
+        }
+        if (m.page == P_PROFILE_SODIUM_IRIS) {
+            draw_sodium_iris_left(m);
             return;
         }
 
@@ -2323,7 +2348,9 @@ private:
         if (!msg) return blue_hi();
         if (strstr(msg, "FAIL") || strstr(msg, "failed") || strstr(msg, "error") ||
             strstr(msg, "Error") || strstr(msg, "not supported") ||
-            strstr(msg, "missing"))
+            strstr(msg, "Not supported") || strstr(msg, "missing") ||
+            strstr(msg, "mismatch") || strstr(msg, "Another") ||
+            strstr(msg, "Blocked") || strstr(msg, "refused"))
             return red();
         if (strstr(msg, "OK") || strstr(msg, "Loaded") || strstr(msg, "done") ||
             strstr(msg, "renamed") || strstr(msg, "Active profile") ||
@@ -3159,7 +3186,8 @@ private:
         else if (m.sel == 8) hint = "Cross  Open resource packs";
         else if (m.sel == 9) hint = "Cross  Cycle profile color";
         else if (m.sel == 10) hint = "Cross  Open Modrinth browser";
-        else if (m.sel == 11) hint = "Cross  Back to profiles";
+        else if (m.sel == 11) hint = "Cross  Install Sodium + Iris (asks to confirm)";
+        else if (m.sel == 12) hint = "Cross  Back to profiles";
         glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
         text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
     }
@@ -3201,6 +3229,172 @@ private:
                                       : "Cross  Cancel";
         glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
         text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
+    }
+
+    static const LaunchProfile *sodium_iris_profile(const UiModel &m) {
+        if (!m.profiles || m.profile_index < 0 ||
+            m.profile_index >= m.profiles->count)
+            return NULL;
+        return &m.profiles->items[m.profile_index];
+    }
+
+    static bool sodium_iris_page_supported(const UiModel &m) {
+        const LaunchProfile *p = sodium_iris_profile(m);
+        if (!p) return false;
+        return sodium_iris_support(p->version, profiles_is_fabric(p), NULL,
+                                   0) == SODIUM_IRIS_SUPPORTED;
+    }
+
+    void draw_sodium_iris_left(const UiModel &m) {
+        if (sodium_iris_page_supported(m)) {
+            draw_menu_row(LEFT_X, 292, LEFT_W, 76, "Install Sodium + Iris",
+                          IC_LAYERS, m.sel == 0);
+            draw_menu_row(LEFT_X, 292 + 86, LEFT_W, 76, "Cancel", IC_BACK,
+                          m.sel == 1);
+        } else {
+            draw_menu_row(LEFT_X, 292, LEFT_W, 76, "Back", IC_BACK,
+                          m.sel == 0);
+        }
+    }
+
+    void draw_profile_sodium_iris(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const LaunchProfile *p = sodium_iris_profile(m);
+        if (!p) {
+            text("Profile unavailable", ix, PANEL_Y + 96, 42, text());
+            return;
+        }
+        char reason[220] = "";
+        SodiumIrisSupport st = sodium_iris_support(
+            p->version, profiles_is_fabric(p), reason, sizeof(reason));
+        char gd[256], mods[320], shader[320];
+        if (!profiles_game_dir(p, gd, sizeof(gd)))
+            snprintf(gd, sizeof(gd), "/data/tessel/game");
+        snprintf(mods, sizeof(mods), "%s/mods", gd);
+        snprintf(shader, sizeof(shader), "%s/shaderpacks", gd);
+        if (st != SODIUM_IRIS_SUPPORTED) {
+            text("Sodium + Iris not supported", ix, PANEL_Y + 96, 42, text());
+            panel(ix, PANEL_Y + 150, 1000, 92, 18, c(12, 24, 44),
+                  c(38, 62, 104), 1);
+            fill_circle(ix + 30, PANEL_Y + 196, 6, red());
+            text_fit(p->name, ix + 54, PANEL_Y + 188, 28, text(), 900);
+            char pline[180];
+            snprintf(pline, sizeof(pline), "Minecraft %s  -  %s", p->version,
+                     profiles_is_fabric(p) ? "Fabric" : "Vanilla / non-Fabric");
+            text_fit(pline, ix + 54, PANEL_Y + 218, 18, dim(), 900);
+
+            panel(ix, PANEL_Y + 262, 1000, 168, 18, c(36, 18, 26),
+                  c(120, 54, 66), 1);
+            fill_circle(ix + 30, PANEL_Y + 300, 6, red());
+            text("Not available for this profile", ix + 54, PANEL_Y + 292, 24,
+                 red());
+            draw_wrapped_text(reason, ix + 28, PANEL_Y + 334, 21, text_soft(),
+                              944, 2, 26);
+            text("One-tap installs are enabled only for Minecraft 26.1, 26.1.1,",
+                 ix, PANEL_Y + 456, 20, dim());
+            text("26.1.2, 1.21.11, 1.20.4 and 1.20.1 on Fabric profiles using",
+                 ix, PANEL_Y + 486, 20, dim());
+            text("the OpenGL backend. Vulkan-backend versions (26.2, 26.3 and",
+                 ix, PANEL_Y + 516, 20, dim());
+            text("26.4.x) are not supported for shaders.", ix,
+                 PANEL_Y + 546, 20, dim());
+            text("No files were downloaded and no profile settings were changed.",
+                 ix, PANEL_Y + 592, 19, dim());
+            glyph_circle(ix + 15, PANEL_Y + 656, 15, red());
+            text_vc("Circle  Back to profile", ix + 42, PANEL_Y + 656, 21,
+                    c(126, 188, 255));
+            return;
+        }
+
+        const SodiumIrisPinned *pin = sodium_iris_pin(p->version);
+        if (!pin) {
+            text("Pinned versions unavailable", ix, PANEL_Y + 96, 42, text());
+            return;
+        }
+        text("Install Sodium + Iris?", ix, PANEL_Y + 96, 42, text());
+        panel(ix, PANEL_Y + 142, 1000, 70, 18, c(12, 24, 44),
+              c(38, 62, 104), 1);
+        fill_circle(ix + 30, PANEL_Y + 177, 6, blue_hi());
+        text_fit(p->name, ix + 54, PANEL_Y + 168, 26, text(), 880);
+        char pline[200];
+        snprintf(pline, sizeof(pline), "Minecraft %s  -  Fabric Loader %s",
+                 p->version,
+                 p->fabric_loader[0] ? p->fabric_loader : "not set");
+        text_fit(pline, ix + 54, PANEL_Y + 196, 17, dim(), 900);
+
+        panel(ix, PANEL_Y + 222, 1000, 124, 18, c(12, 24, 44),
+              c(38, 62, 104), 1);
+        text("Pinned Modrinth versions (exact IDs, SHA-512 verified before install)",
+             ix + 24, PANEL_Y + 246, 17, dim());
+        char line[240];
+        snprintf(line, sizeof(line), "Fabric API   %s   (%s)",
+                 pin->fabric_api_display, pin->fabric_api_version_id);
+        text_fit(line, ix + 24, PANEL_Y + 272, 20, text_soft(), 952);
+        snprintf(line, sizeof(line), "Sodium       %s   (%s)",
+                 pin->sodium_display, pin->sodium_version_id);
+        text_fit(line, ix + 24, PANEL_Y + 298, 20, text_soft(), 952);
+        snprintf(line, sizeof(line), "Iris         %s   (%s)",
+                 pin->iris_display, pin->iris_version_id);
+        text_fit(line, ix + 24, PANEL_Y + 324, 20, text_soft(), 952);
+
+        panel(ix, PANEL_Y + 356, 1000, 80, 18, c(12, 24, 44),
+              c(38, 62, 104), 1);
+        text("Mods folder", ix + 24, PANEL_Y + 378, 16, dim());
+        text_fit(mods, ix + 210, PANEL_Y + 376, 19, text_soft(), 760);
+        text("Shaderpacks folder", ix + 24, PANEL_Y + 410, 16, dim());
+        text_fit(shader, ix + 210, PANEL_Y + 408, 19, text_soft(), 760);
+
+        panel(ix, PANEL_Y + 446, 1000, 146, 18, c(32, 25, 18),
+              c(102, 77, 48), 1);
+        text_fit("Performance: expect lower FPS and a long first shader compile.",
+                 ix + 24, PANEL_Y + 472, 19, amber(), 952);
+        text_fit("Use lightweight shader packs and render distance 4-6.",
+                 ix + 24, PANEL_Y + 496, 19, text_soft(), 952);
+        char ramline[220];
+        snprintf(ramline, sizeof(ramline),
+                 "Memory: suggested %d MB (current %d MB). 512/768 MB are not recommended.",
+                 SODIUM_IRIS_RAM_RECOMMENDED, p->ram_mb);
+        text_fit(ramline, ix + 24, PANEL_Y + 520, 19,
+                 sodium_iris_ram_advice(p->ram_mb) == SODIUM_IRIS_RAM_OK
+                     ? text_soft() : amber(), 952);
+        text_fit("Shaderpacks are not downloaded; add .zip packs to the shaderpacks folder.",
+                 ix + 24, PANEL_Y + 544, 18, text_soft(), 952);
+        text_fit("Existing Sodium/Iris/Fabric API jars are never overwritten.",
+                 ix + 24, PANEL_Y + 568, 18, dim(), 952);
+
+        const ModrinthSnapshot *sn = m.modrinth;
+        const char *msg = "Ready to install pinned mods (second Cross confirms).";
+        char statusline[280];
+        if (m.modrinth_busy) {
+            if (sn && sn->sodium_iris && sn->message[0])
+                msg = sn->message;
+            else if (!sn || !sn->sodium_iris)
+                msg = "Another Modrinth operation is in progress - Circle cancels";
+            else
+                msg = "Installing pinned mods...";
+        } else if (sn && sn->sodium_iris && sn->message[0]) {
+            msg = sn->message;
+        }
+        snprintf(statusline, sizeof(statusline), "%s", msg);
+        panel(ix, PANEL_Y + 602, 1000, 38, 14, c(12, 24, 44),
+              c(38, 62, 104), 1);
+        fill_circle(ix + 24, PANEL_Y + 621, 5, m.modrinth_busy ? blue_hi()
+                                                               : result_color(statusline));
+        text_fit(statusline, ix + 44, PANEL_Y + 617, 18,
+                 m.modrinth_busy ? blue_hi() : result_color(statusline), 936);
+        if (m.modrinth_busy && sn && sn->files_total > 0)
+            progress_bar(ix + 44, PANEL_Y + 633, 920, 5, sn->files_done,
+                         sn->files_total, blue_hi(), c(24, 38, 64));
+
+        const char *hint = "Cross  Select option";
+        if (m.modrinth_busy)
+            hint = "Circle  Cancel installation";
+        else if (m.sel == 0)
+            hint = "Cross  Confirm install of Fabric API + Sodium + Iris";
+        else
+            hint = "Cross  Cancel";
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 20, c(126, 188, 255));
     }
 
     void draw_profile_delete(const UiModel &m) {
@@ -3732,7 +3926,9 @@ private:
                         : (m.page == P_SCREENSHOT_VIEW) ? "List" : "Select";
         hints[nh].kind = 1; nh++;
         if (m.page != P_HOME) {
-            hints[nh].label = (m.page == P_MODRINTH && m.modrinth_busy)
+            hints[nh].label = ((m.page == P_MODRINTH ||
+                                m.page == P_PROFILE_SODIUM_IRIS) &&
+                               m.modrinth_busy)
                                   ? "Cancel" : "Back";
             hints[nh].kind = 2; nh++;
         }
@@ -3786,6 +3982,7 @@ private:
         case P_PROFILE_DETAIL: draw_profile_detail(m); break;
         case P_PROFILE_DELETE: draw_profile_delete(m); break;
         case P_PROFILE_FABRIC_API: draw_profile_fabric_api(m); break;
+        case P_PROFILE_SODIUM_IRIS: draw_profile_sodium_iris(m); break;
         case P_WORLDS: draw_worlds(m); break;
         case P_WORLD_DETAIL: draw_world_detail(m); break;
         case P_WORLD_BACKUPS: draw_world_backups(m); break;

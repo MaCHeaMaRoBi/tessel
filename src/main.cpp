@@ -54,6 +54,7 @@
 #include "whats_new.h"
 #include "update_checker.h"
 #include "modrinth.h"
+#include "sodium_iris.h"
 #include "fs_util.h"
 
 extern "C" int32_t tessel_launch_web_browser(const char *uri, void *param)
@@ -512,7 +513,36 @@ static bool profiles_sync_and_save(void) {
     return changed;
 }
 
-static const char *item_label(Page page, int i, char *buf, size_t sz) {
+static SodiumIrisSupport sodium_iris_profile_state(const LaunchProfile *p,
+                                                   char *reason,
+                                                   size_t reason_sz) {
+    if (!p) {
+        if (reason && reason_sz)
+            snprintf(reason, reason_sz, "Profile unavailable.");
+        return SODIUM_IRIS_UNSUPPORTED_INVALID;
+    }
+    return sodium_iris_support(p->version, profiles_is_fabric(p), reason,
+                               reason_sz);
+}
+
+static const char *item_label(Page page, int i, int profile_index, char *buf,
+                              size_t sz) {
+    if (page == P_PROFILE_SODIUM_IRIS) {
+        const LaunchProfile *p = (profile_index >= 0 &&
+                                  profile_index < g_profiles.count)
+                                     ? &g_profiles.items[profile_index] : NULL;
+        bool supported = sodium_iris_profile_state(p, NULL, 0) ==
+                         SODIUM_IRIS_SUPPORTED;
+        if (supported) {
+            if (i == 0) snprintf(buf, sz, "Install Sodium + Iris");
+            else if (i == 1) snprintf(buf, sz, "Cancel");
+            else snprintf(buf, sz, "-");
+        } else {
+            if (i == 0) snprintf(buf, sz, "Back");
+            else snprintf(buf, sz, "-");
+        }
+        return buf;
+    }
     if (page == P_VERSIONS) {
         if (i < g_version_count) {
             snprintf(buf, sz, "%s  (%s)", g_versions[i].id, g_versions[i].type);
@@ -2431,10 +2461,20 @@ int main(void) {
         else if (page == P_MODRINTH)
             count = modrinth_row_count(&g_modrinth_view, modrinth_filter,
                                        modrinth_mode);
+        else if (page == P_PROFILE_SODIUM_IRIS) {
+            const LaunchProfile *sp =
+                (detail_idx >= 0 && detail_idx < g_profiles.count)
+                    ? &g_profiles.items[detail_idx] : NULL;
+            count = (sodium_iris_profile_state(sp, NULL, 0) ==
+                     SODIUM_IRIS_SUPPORTED) ? 2 : 1;
+        }
         if (page == P_MODRINTH) {
             if (count < 1) count = 1;
             if (sel < 0) sel = 0;
             if (sel >= count) sel = count - 1;
+        }
+        if (page == P_PROFILE_SODIUM_IRIS) {
+            if (sel < 0 || sel >= count) sel = 0;
         }
         char label[128];
         if (page == P_WHATS_NEW) {
@@ -2452,7 +2492,8 @@ int main(void) {
         } else if (in.nav != 0) {
             int nv = in.nav % count;
             sel = (sel + nv + count) % count;
-            logf("select %s", item_label(page, sel, label, sizeof(label)));
+            logf("select %s", item_label(page, sel, detail_idx, label,
+                                         sizeof(label)));
             if (page == P_SCREENSHOTS) {
                 shot_list_sel = sel;
                 if (sel >= 0 && sel < g_shots.count)
@@ -2501,6 +2542,17 @@ int main(void) {
                 if (!fabric_api_busy()) {
                     snprintf(status, sizeof(status), "Fabric API install cancelled.");
                     logf("fabric api cancelled");
+                }
+            } else if (page == P_PROFILE_SODIUM_IRIS) {
+                if (modrinth_busy()) {
+                    modrinth_cancel();
+                    snprintf(status, sizeof(status),
+                             "Cancelling Sodium + Iris install...");
+                    logf("sodium+iris: cancel requested");
+                } else {
+                    page = P_PROFILE_DETAIL;
+                    sel = 11;
+                    logf("sodium+iris: back to profile");
                 }
             } else if (page == P_WORLDS) {
                 page = P_PROFILE_DETAIL;
@@ -2760,6 +2812,66 @@ int main(void) {
                 }
                 goto drawn;
             }
+            if (page == P_PROFILE_SODIUM_IRIS) {
+                if (detail_idx < 0 || detail_idx >= g_profiles.count) {
+                    page = P_PROFILES;
+                    sel = 0;
+                    goto drawn;
+                }
+                LaunchProfile &pp = g_profiles.items[detail_idx];
+                char sreason[220] = "";
+                SodiumIrisSupport sst =
+                    sodium_iris_profile_state(&pp, sreason, sizeof(sreason));
+                if (sst != SODIUM_IRIS_SUPPORTED) {
+                    if (sel == 0) {
+                        page = P_PROFILE_DETAIL;
+                        sel = 11;
+                        logf("sodium+iris: unsupported back to profile: %s",
+                             sreason);
+                        snprintf(status, sizeof(status), "%s", sreason);
+                    } else {
+                        snprintf(status, sizeof(status), "%s", sreason);
+                    }
+                    goto drawn;
+                }
+                if (sel == 0) {
+                    if (modrinth_busy()) {
+                        snprintf(status, sizeof(status),
+                                 "Sodium + Iris install in progress - Circle cancels");
+                        goto drawn;
+                    }
+                    char aerr[220] = "";
+                    if (modrinth_sodium_iris_begin(
+                            pp.name, pp.version, profiles_is_fabric(&pp),
+                            aerr, sizeof(aerr)) != 0) {
+                        snprintf(status, sizeof(status), "Sodium + Iris: %s",
+                                 aerr[0] ? aerr : "could not start install");
+                        logf("sodium+iris: start failed: %s", status);
+                    } else {
+                        modrinth_snapshot(&g_modrinth_view);
+                        snprintf(status, sizeof(status), "%s",
+                                 g_modrinth_view.message[0]
+                                     ? g_modrinth_view.message
+                                     : "Preparing Sodium + Iris install...");
+                        logf("sodium+iris: started profile=%s mc=%s", pp.name,
+                             pp.version);
+                    }
+                } else {
+                    if (modrinth_busy()) {
+                        modrinth_cancel();
+                        snprintf(status, sizeof(status),
+                                 "Cancelling Sodium + Iris install...");
+                        logf("sodium+iris: cancel requested");
+                    } else {
+                        page = P_PROFILE_DETAIL;
+                        sel = 11;
+                        snprintf(status, sizeof(status),
+                                 "Sodium + Iris install cancelled.");
+                        logf("sodium+iris: cancelled");
+                    }
+                }
+                goto drawn;
+            }
             if (page == P_CRASH_REPORT) {
                 open_bug_report(&g_crash_view, status, sizeof(status));
                 goto drawn;
@@ -2948,6 +3060,19 @@ int main(void) {
                              pp.name, pp.version,
                              profiles_is_fabric(&pp) ? 1 : 0);
                     }
+                } else if (sel == 11) {
+                    char sreason[220] = "";
+                    SodiumIrisSupport sst =
+                        sodium_iris_profile_state(&pp, sreason,
+                                                  sizeof(sreason));
+                    page = P_PROFILE_SODIUM_IRIS;
+                    sel = 0;
+                    snprintf(status, sizeof(status), "%s",
+                             sst == SODIUM_IRIS_SUPPORTED
+                                 ? "Sodium + Iris install (confirm)"
+                                 : sreason);
+                    logf("sodium+iris: open profile=%s mc=%s support=%d",
+                         pp.name, pp.version, (int)sst);
                 } else {
                     page = P_PROFILES;
                     sel = detail_idx;
@@ -3213,7 +3338,8 @@ int main(void) {
                 goto drawn;
             }
             Action a = (page == P_VERSIONS) ? A_BACK : PAGE_ITEMS[page][sel].action;
-            logf("activate %s", item_label(page, sel, label, sizeof(label)));
+            logf("activate %s", item_label(page, sel, detail_idx, label,
+                                           sizeof(label)));
             if (a == A_PLAY || a == A_OFFLINE) {
                 if (a == A_PLAY && auth_refresh_waiting()) {
                     snprintf(status, sizeof(status), "Play: refreshing sign-in, please wait...");

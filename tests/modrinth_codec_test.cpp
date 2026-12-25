@@ -425,12 +425,85 @@ static void test_dependency_resolver(void) {
     free(root);
 }
 
+static void test_pinned_helpers(void) {
+    ModrinthVersion v;
+    memset(&v, 0, sizeof(v));
+    fill_base_version(&v, "uGvVQBnw", "AANobbMI", "release", "listed",
+                      "client_only", "fabric", "2026-01-01T00:00:00Z");
+    snprintf(v.version_number, sizeof(v.version_number), "%s",
+             "mc26.1.1-0.8.9-fabric");
+    snprintf(v.game_versions[0], sizeof(v.game_versions[0]), "%s", "26.1");
+    assert(modrinth_version_matches_pin(&v, "AANobbMI", "uGvVQBnw",
+                                        "mc26.1.1-0.8.9-fabric", "26.1"));
+    assert(!modrinth_version_matches_pin(&v, "AANobbMI", "uGvVQBnw",
+                                         "mc26.1.1-0.8.9-fabric", "26.1.2"));
+    assert(!modrinth_version_matches_pin(&v, "AANobbMI", "wrongid",
+                                         "mc26.1.1-0.8.9-fabric", "26.1"));
+    assert(!modrinth_version_matches_pin(&v, "P7dR8mSH", "uGvVQBnw",
+                                         "mc26.1.1-0.8.9-fabric", "26.1"));
+    assert(!modrinth_version_matches_pin(&v, "AANobbMI", "uGvVQBnw",
+                                         "different-version", "26.1"));
+    v.version_type[0] = '\0';
+    snprintf(v.version_type, sizeof(v.version_type), "%s", "beta");
+    assert(!modrinth_version_matches_pin(&v, "AANobbMI", "uGvVQBnw",
+                                         "mc26.1.1-0.8.9-fabric", "26.1"));
+    snprintf(v.version_type, sizeof(v.version_type), "%s", "release");
+    v.status[0] = '\0';
+    snprintf(v.status, sizeof(v.status), "%s", "unlisted");
+    assert(!modrinth_version_matches_pin(&v, "AANobbMI", "uGvVQBnw",
+                                         "mc26.1.1-0.8.9-fabric", "26.1"));
+    snprintf(v.status, sizeof(v.status), "%s", "listed");
+    v.loaders[0][0] = '\0';
+    snprintf(v.loaders[0], sizeof(v.loaders[0]), "%s", "neoforge");
+    assert(!modrinth_version_matches_pin(&v, "AANobbMI", "uGvVQBnw",
+                                         "mc26.1.1-0.8.9-fabric", "26.1"));
+    assert(!modrinth_version_matches_pin(NULL, "AANobbMI", "uGvVQBnw",
+                                         "mc26.1.1-0.8.9-fabric", "26.1"));
+
+    // Iris dependency pinning overrides a stale Modrinth dependency version.
+    ModrinthVersion iris;
+    memset(&iris, 0, sizeof(iris));
+    fill_base_version(&iris, "s5eFLITc", "YL57xq9U", "release", "listed",
+                      "client_only", "fabric", "2026-01-01T00:00:00Z");
+    snprintf(iris.version_number, sizeof(iris.version_number), "%s",
+             "1.7.6+1.20.1");
+    snprintf(iris.game_versions[0], sizeof(iris.game_versions[0]), "%s",
+             "1.20.1");
+    iris.n_deps = 2;
+    snprintf(iris.deps[0].project_id, sizeof(iris.deps[0].project_id), "%s",
+             "AANobbMI");
+    snprintf(iris.deps[0].version_id, sizeof(iris.deps[0].version_id), "%s",
+             "ryOMVRuG");
+    snprintf(iris.deps[0].dependency_type,
+             sizeof(iris.deps[0].dependency_type), "%s", "required");
+    snprintf(iris.deps[1].project_id, sizeof(iris.deps[1].project_id), "%s",
+             "OPT12345");
+    snprintf(iris.deps[1].version_id, sizeof(iris.deps[1].version_id), "%s",
+             "OPTVER01");
+    snprintf(iris.deps[1].dependency_type,
+             sizeof(iris.deps[1].dependency_type), "%s", "optional");
+    assert(modrinth_pin_required_dependency(&iris, "AANobbMI", "OihdIimA"));
+    assert(strcmp(iris.deps[0].project_id, "AANobbMI") == 0);
+    assert(strcmp(iris.deps[0].version_id, "OihdIimA") == 0);
+    assert(strcmp(iris.deps[0].dependency_type, "required") == 0);
+    // Optional dependency is untouched.
+    assert(strcmp(iris.deps[1].version_id, "OPTVER01") == 0);
+    assert(strcmp(iris.deps[1].dependency_type, "optional") == 0);
+    // No matching project -> false, fields unchanged.
+    assert(!modrinth_pin_required_dependency(&iris, "NOPROJ01", "DEADBEEF"));
+    assert(strcmp(iris.deps[0].version_id, "OihdIimA") == 0);
+    assert(!modrinth_pin_required_dependency(NULL, "AANobbMI", "OihdIimA"));
+    assert(!modrinth_pin_required_dependency(&iris, "", "OihdIimA"));
+    assert(!modrinth_pin_required_dependency(&iris, "AANobbMI", ""));
+}
+
 int main(void) {
     test_search_parse_and_client_filter();
     test_version_parse_and_files();
     test_filtering_and_selection();
     test_urls_and_filenames();
     test_dependency_resolver();
+    test_pinned_helpers();
     printf("modrinth_codec_test: ok\n");
     return 0;
 }

@@ -577,6 +577,42 @@ bool modrinth_version_compatible(const ModrinthVersion *v,
     return true;
 }
 
+bool modrinth_version_matches_pin(const ModrinthVersion *v,
+                                  const char *project_id,
+                                  const char *version_id,
+                                  const char *version_number,
+                                  const char *mc_version) {
+    if (!v || !project_id || !version_id || !version_number || !mc_version)
+        return false;
+    if (!modrinth_id_valid(project_id) || !modrinth_id_valid(version_id))
+        return false;
+    if (strcmp(v->id, version_id) != 0) return false;
+    if (strcmp(v->project_id, project_id) != 0) return false;
+    if (strcmp(v->version_number, version_number) != 0) return false;
+    if (strcmp(v->version_type, "release") != 0) return false;
+    return modrinth_version_compatible(v, mc_version, MODRINTH_TYPE_MOD, true);
+}
+
+bool modrinth_pin_required_dependency(ModrinthVersion *v,
+                                      const char *project_id,
+                                      const char *version_id) {
+    if (!v || !modrinth_id_valid(project_id) || !modrinth_id_valid(version_id))
+        return false;
+    bool changed = false;
+    for (int i = 0; i < v->n_deps; i++) {
+        ModrinthDependency &dep = v->deps[i];
+        if (strcmp(dep.dependency_type, "required") != 0) continue;
+        if (!dep.project_id[0] || strcmp(dep.project_id, project_id) != 0)
+            continue;
+        snprintf(dep.project_id, sizeof(dep.project_id), "%s", project_id);
+        snprintf(dep.version_id, sizeof(dep.version_id), "%s", version_id);
+        snprintf(dep.dependency_type, sizeof(dep.dependency_type), "%s",
+                 "required");
+        changed = true;
+    }
+    return changed;
+}
+
 int modrinth_best_version_index(const ModrinthVersion *versions, int count,
                                 const char *mc_version,
                                 ModrinthProjectType type, bool is_fabric) {

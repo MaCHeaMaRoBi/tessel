@@ -8,6 +8,7 @@
 #include "modrinth_manifest.h"
 #include "profiles.h"
 #include "profile_perms.h"
+#include "sodium_iris.h"
 
 #include <cerrno>
 #include <cstdarg>
@@ -15,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <dirent.h>
 #include <fcntl.h>
 #include <mutex>
 #include <sys/stat.h>
@@ -27,6 +29,7 @@ enum ModrinthOp {
     MR_OP_VERSIONS,
     MR_OP_INSTALL,
     MR_OP_REMOVE,
+    MR_OP_SODIUM_IRIS,
 };
 
 struct ModrinthJobCtx {
@@ -575,6 +578,8 @@ struct InstallPlanItem {
     ModrinthProjectType type;
     ModrinthVersion version;
     ModrinthFile file;
+    char slug[64];
+    char title[128];
     char relative_path[300];
     char dir_path[700];
     char target[1000];
@@ -590,17 +595,135 @@ static int plan_find_path(const InstallPlanItem *plan, int n,
     return -1;
 }
 
+static bool fetch_pinned_version_cb(const char *version_id,
+                                    const char *project_id,
+                                    const char *version_number,
+                                    AsyncJob &job, uint64_t gen,
+                                    FetchCtx *fc, ModrinthVersion *out,
+                                    char *err, size_t err_sz) {
+    if (!fc || !out) {
+        set_err(err, err_sz, "Invalid pinned version fetch context");
+        return false;
+    }
+    if (!fetch_version_cb(version_id, out, fc, err, err_sz)) return false;
+    if (cancelled(job, gen)) {
+        set_err(err, err_sz, "Cancelled");
+        return false;
+    }
+    if (!modrinth_version_matches_pin(out, project_id, version_id,
+                                      version_number, fc->mctx->mc_version)) {
+        char msg[200];
+        snprintf(msg, sizeof(msg),
+                 "Pinned Modrinth version mismatch for %s (%s)",
+                 project_id, version_id);
+        set_err(err, err_sz, msg);
+        logf("modrinth sodium+iris: pinned validation failed project=%s version=%s got=%s/%s/%s mc=%s",
+             project_id, version_id, out->id, out->project_id,
+             out->version_number, fc->mctx->mc_version);
+        return false;
+    }
+    return true;
+}
+
+static void pinned_source_meta(const char *project_id, char *slug,
+                               size_t slug_sz, char *title, size_t title_sz) {
+    if (slug && slug_sz) slug[0] = '\0';
+    if (title && title_sz) title[0] = '\0';
+    if (project_id &&
+        strcmp(project_id, SODIUM_IRIS_FABRIC_API_PROJECT_ID) == 0) {
+        copy_bounded(slug, slug_sz, SODIUM_IRIS_FABRIC_API_SLUG);
+        copy_bounded(title, title_sz, SODIUM_IRIS_FABRIC_API_TITLE);
+    } else if (project_id &&
+               strcmp(project_id, SODIUM_IRIS_SODIUM_PROJECT_ID) == 0) {
+        copy_bounded(slug, slug_sz, SODIUM_IRIS_SODIUM_SLUG);
+        copy_bounded(title, title_sz, SODIUM_IRIS_SODIUM_TITLE);
+    } else if (project_id &&
+               strcmp(project_id, SODIUM_IRIS_IRIS_PROJECT_ID) == 0) {
+        copy_bounded(slug, slug_sz, SODIUM_IRIS_IRIS_SLUG);
+        copy_bounded(title, title_sz, SODIUM_IRIS_IRIS_TITLE);
+    }
+}
+
+// Refuses to install beside an existing user jar of Sodium, Iris or Fabric API
+// under any filename other than the pinned destination. Existing files are
+// never deleted or overwritten.
+static bool pinned_jar_conflict_check(const char *mods_dir,
+                                      const InstallPlanItem *plan,
+                                      int plan_count, char *err,
+                                      size_t err_sz) {
+    DIR *d = opendir(mods_dir);
+    if (!d) {
+        set_err(err, err_sz, "Could not read profile mods folder");
+        return false;
+    }
+    bool ok = true;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        if (!e->d_name[0] || strcmp(e->d_name, ".") == 0 ||
+            strcmp(e->d_name, "..") == 0)
+            continue;
+        SodiumIrisJarKind kind = sodium_iris_jar_kind(e->d_name);
+        if (kind == SODIUM_IRIS_JAR_NONE) continue;
+        char full[900];
+        if (snprintf(full, sizeof(full), "%s/%s", mods_dir, e->d_name) >=
+            (int)sizeof(full)) {
+            set_err(err, err_sz, "Profile mods folder path too long");
+            ok = false;
+            break;
+        }
+        unsigned short mode = 0;
+        if (tessel_lstat_mode(full, &mode) && S_ISDIR((mode_t)mode))
+            continue;
+        bool planned = false;
+        for (int i = 0; i < plan_count; i++) {
+            if (strcmp(plan[i].file.filename, e->d_name) == 0) {
+                planned = true;
+                break;
+            }
+        }
+        if (planned) continue;
+        char msg[240];
+        snprintf(msg, sizeof(msg),
+                 "Another %s jar is already in mods: %.100s. Remove it first.",
+                 sodium_iris_jar_kind_label(kind), e->d_name);
+        set_err(err, err_sz, msg);
+        logf("modrinth sodium+iris: conflict mods/%s kind=%s",
+             e->d_name, sodium_iris_jar_kind_label(kind));
+        ok = false;
+        break;
+    }
+    closedir(d);
+    return ok;
+}
+
 static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
                      char *err, size_t err_sz) {
     Wr result = WR_ERROR;
     ModrinthVersion *root =
         (ModrinthVersion *)calloc(1, sizeof(ModrinthVersion));
+    ModrinthVersion *pin_api =
+        (ModrinthVersion *)calloc(1, sizeof(ModrinthVersion));
+    ModrinthVersion *pin_sodium =
+        (ModrinthVersion *)calloc(1, sizeof(ModrinthVersion));
+    ModrinthVersion *pin_iris =
+        (ModrinthVersion *)calloc(1, sizeof(ModrinthVersion));
+    ModrinthVersion *combined = (ModrinthVersion *)calloc(
+        MODRINTH_MAX_RESOLVED_VERSIONS + 2, sizeof(ModrinthVersion));
+    ModrinthProjectType *combined_types = (ModrinthProjectType *)calloc(
+        MODRINTH_MAX_RESOLVED_VERSIONS + 2, sizeof(ModrinthProjectType));
     ModrinthResolvedSet *set =
         (ModrinthResolvedSet *)calloc(1, sizeof(ModrinthResolvedSet));
     ModrinthManifest *manifest =
         (ModrinthManifest *)calloc(1, sizeof(ModrinthManifest));
     InstallPlanItem *plan = (InstallPlanItem *)calloc(
-        MODRINTH_MAX_RESOLVED_VERSIONS, sizeof(InstallPlanItem));
+        MODRINTH_MAX_RESOLVED_VERSIONS + 2, sizeof(InstallPlanItem));
+    const ModrinthVersion *install_versions = NULL;
+    const ModrinthProjectType *install_types = NULL;
+    int install_count = 0;
+    const SodiumIrisPinned *pin = NULL;
+    bool pinned = (ctx->op == MR_OP_SODIUM_IRIS);
+    char mods_dir[700] = "";
+    char shader_dir[700] = "";
     char gd[512];
     char mpath[700];
     char merr[160];
@@ -615,7 +738,9 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
     time_t now = 0;
     long long installed_utc = 0;
     FetchCtx fc;
-    if (!root || !set || !manifest || !plan) {
+    if (!root || !set || !manifest || !plan ||
+        (pinned && (!pin_api || !pin_sodium || !pin_iris || !combined ||
+                    !combined_types))) {
         set_err(err, err_sz, "Out of memory preparing Modrinth install");
         goto cleanup;
     }
@@ -625,43 +750,156 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
         goto cleanup;
     }
     g_work.phase = MODRINTH_PHASE_RESOLVING;
-    set_work_message("Fetching version details...");
-    publish_progress();
     fc.job = &job;
     fc.gen = gen;
     fc.mctx = ctx;
-    if (!fetch_version_cb(ctx->version_id, root, &fc, err, err_sz)) {
-        result = cancelled(job, gen) ? WR_CANCELLED : WR_ERROR;
-        goto cleanup;
-    }
-    if (cancelled(job, gen)) {
-        result = WR_CANCELLED;
-        set_err(err, err_sz, "Cancelled");
-        goto cleanup;
-    }
-    if (ctx->project_id[0] &&
-        strcmp(root->project_id, ctx->project_id) != 0) {
-        set_err(err, err_sz, "Version does not belong to selected project");
-        goto cleanup;
-    }
-    if (!modrinth_version_compatible(root, ctx->mc_version, ctx->filter,
-                                     ctx->is_fabric)) {
-        set_err(err, err_sz,
-                "Selected version is not compatible with this profile");
-        goto cleanup;
-    }
-    copy_bounded(g_work.version_number, sizeof(g_work.version_number),
-                 root->version_number[0] ? root->version_number : root->id);
-    if (root->n_deps > 0) {
-        set_work_message("Resolving required dependencies...");
+    if (pinned) {
+        if (!ctx->is_fabric) {
+            set_err(err, err_sz, "Sodium + Iris requires a Fabric profile");
+            goto cleanup;
+        }
+        pin = sodium_iris_pin(ctx->mc_version);
+        if (!pin) {
+            set_err(err, err_sz,
+                    "Not supported: no pinned Sodium + Iris build for this Minecraft version");
+            goto cleanup;
+        }
+        set_work_message("Verifying pinned Fabric API, Sodium and Iris...");
         publish_progress();
-    }
-    if (!modrinth_resolve_dependencies(root, ctx->mc_version, ctx->filter,
-                                       ctx->is_fabric, fetch_version_cb,
-                                       fetch_project_versions_cb, &fc, set,
-                                       err, err_sz)) {
-        result = cancelled(job, gen) ? WR_CANCELLED : WR_ERROR;
-        goto cleanup;
+        if (!fetch_pinned_version_cb(pin->fabric_api_version_id,
+                                     SODIUM_IRIS_FABRIC_API_PROJECT_ID,
+                                     pin->fabric_api_version_number, job, gen,
+                                     &fc, pin_api, err, err_sz) ||
+            !fetch_pinned_version_cb(pin->sodium_version_id,
+                                     SODIUM_IRIS_SODIUM_PROJECT_ID,
+                                     pin->sodium_version_number, job, gen, &fc,
+                                     pin_sodium, err, err_sz) ||
+            !fetch_pinned_version_cb(pin->iris_version_id,
+                                     SODIUM_IRIS_IRIS_PROJECT_ID,
+                                     pin->iris_version_number, job, gen, &fc,
+                                     pin_iris, err, err_sz)) {
+            result = cancelled(job, gen) ? WR_CANCELLED : WR_ERROR;
+            goto cleanup;
+        }
+        if (cancelled(job, gen)) {
+            result = WR_CANCELLED;
+            set_err(err, err_sz, "Cancelled");
+            goto cleanup;
+        }
+        // Resolve Iris's required Sodium dependency through the existing
+        // installer, pinned to the audited Sodium version so stale Modrinth
+        // dependency pins (e.g. 1.20.1) cannot install a different Sodium.
+        (void)modrinth_pin_required_dependency(
+            pin_iris, SODIUM_IRIS_SODIUM_PROJECT_ID, pin->sodium_version_id);
+        if (pin_iris->n_deps > 0) {
+            set_work_message("Resolving required dependencies...");
+            publish_progress();
+        }
+        if (!modrinth_resolve_dependencies(
+                pin_iris, ctx->mc_version, MODRINTH_TYPE_MOD, true,
+                fetch_version_cb, fetch_project_versions_cb, &fc, set, err,
+                err_sz)) {
+            result = cancelled(job, gen) ? WR_CANCELLED : WR_ERROR;
+            goto cleanup;
+        }
+        bool have_sodium = false;
+        bool have_iris = false;
+        combined_types[0] = MODRINTH_TYPE_MOD;
+        combined[0] = *pin_api;
+        install_count = 1;
+        for (int i = 0; i < set->count; i++) {
+            const ModrinthVersion *v = &set->items[i];
+            if (strcmp(v->project_id, SODIUM_IRIS_FABRIC_API_PROJECT_ID) == 0)
+                continue; // already first
+            if (strcmp(v->project_id, SODIUM_IRIS_SODIUM_PROJECT_ID) == 0) {
+                if (strcmp(v->id, pin->sodium_version_id) != 0 ||
+                    strcmp(v->version_number, pin->sodium_version_number) != 0) {
+                    set_err(err, err_sz,
+                            "Dependency resolver selected an unexpected Sodium version");
+                    goto cleanup;
+                }
+                if (have_sodium) continue;
+                have_sodium = true;
+            } else if (strcmp(v->project_id,
+                              SODIUM_IRIS_IRIS_PROJECT_ID) == 0) {
+                if (strcmp(v->id, pin->iris_version_id) != 0 ||
+                    strcmp(v->version_number, pin->iris_version_number) != 0) {
+                    set_err(err, err_sz,
+                            "Dependency resolver selected an unexpected Iris version");
+                    goto cleanup;
+                }
+                if (have_iris) continue;
+                have_iris = true;
+            }
+            if (install_count >= MODRINTH_MAX_RESOLVED_VERSIONS) {
+                set_err(err, err_sz, "Too many files for pinned install");
+                goto cleanup;
+            }
+            combined[install_count] = *v;
+            combined_types[install_count] = MODRINTH_TYPE_MOD;
+            install_count++;
+        }
+        if (!have_iris) {
+            if (install_count >= MODRINTH_MAX_RESOLVED_VERSIONS) {
+                set_err(err, err_sz, "Too many files for pinned install");
+                goto cleanup;
+            }
+            combined[install_count] = *pin_iris;
+            combined_types[install_count] = MODRINTH_TYPE_MOD;
+            install_count++;
+        }
+        if (!have_sodium) {
+            if (install_count >= MODRINTH_MAX_RESOLVED_VERSIONS) {
+                set_err(err, err_sz, "Too many files for pinned install");
+                goto cleanup;
+            }
+            combined[install_count] = *pin_sodium;
+            combined_types[install_count] = MODRINTH_TYPE_MOD;
+            install_count++;
+        }
+        install_versions = combined;
+        install_types = combined_types;
+        copy_bounded(g_work.version_number, sizeof(g_work.version_number),
+                     pin->iris_display);
+    } else {
+        set_work_message("Fetching version details...");
+        publish_progress();
+        if (!fetch_version_cb(ctx->version_id, root, &fc, err, err_sz)) {
+            result = cancelled(job, gen) ? WR_CANCELLED : WR_ERROR;
+            goto cleanup;
+        }
+        if (cancelled(job, gen)) {
+            result = WR_CANCELLED;
+            set_err(err, err_sz, "Cancelled");
+            goto cleanup;
+        }
+        if (ctx->project_id[0] &&
+            strcmp(root->project_id, ctx->project_id) != 0) {
+            set_err(err, err_sz, "Version does not belong to selected project");
+            goto cleanup;
+        }
+        if (!modrinth_version_compatible(root, ctx->mc_version, ctx->filter,
+                                         ctx->is_fabric)) {
+            set_err(err, err_sz,
+                    "Selected version is not compatible with this profile");
+            goto cleanup;
+        }
+        copy_bounded(g_work.version_number, sizeof(g_work.version_number),
+                     root->version_number[0] ? root->version_number : root->id);
+        if (root->n_deps > 0) {
+            set_work_message("Resolving required dependencies...");
+            publish_progress();
+        }
+        if (!modrinth_resolve_dependencies(root, ctx->mc_version, ctx->filter,
+                                           ctx->is_fabric, fetch_version_cb,
+                                           fetch_project_versions_cb, &fc,
+                                           set, err, err_sz)) {
+            result = cancelled(job, gen) ? WR_CANCELLED : WR_ERROR;
+            goto cleanup;
+        }
+        install_versions = set->items;
+        install_types = set->types;
+        install_count = set->count;
     }
     g_work.warning_count =
         set->warning_count < MODRINTH_UI_WARNINGS
@@ -682,6 +920,14 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
     }
     if (!profile_perms_ensure_dir("/data/tessel", gd, NULL, err, err_sz))
         goto cleanup;
+    if (pinned) {
+        if (!modrinth_game_subdir(gd, "shaderpacks", true, shader_dir,
+                                  sizeof(shader_dir), err, err_sz))
+            goto cleanup;
+        if (!modrinth_game_subdir(gd, "mods", true, mods_dir,
+                                  sizeof(mods_dir), err, err_sz))
+            goto cleanup;
+    }
     if (!modrinth_manifest_path(gd, mpath, sizeof(mpath))) {
         set_err(err, err_sz, "Profile folder path too long");
         goto cleanup;
@@ -700,14 +946,14 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
     // existing file (even one previously installed by Tessel): a different
     // version with the same filename must be removed first.
     existing_manifest_entries = manifest->count;
-    for (int i = 0; i < set->count; i++) {
+    for (int i = 0; i < install_count; i++) {
         if (cancelled(job, gen)) {
             result = WR_CANCELLED;
             set_err(err, err_sz, "Cancelled");
             goto cleanup;
         }
-        const ModrinthVersion *v = &set->items[i];
-        ModrinthProjectType type = set->types[i];
+        const ModrinthVersion *v = &install_versions[i];
+        ModrinthProjectType type = install_types[i];
         ModrinthFile pf;
         if (!modrinth_pick_primary_file(v, &pf)) {
             set_err(err, err_sz,
@@ -726,6 +972,17 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
         it.type = type;
         it.version = *v;
         it.file = pf;
+        if (pinned) {
+            pinned_source_meta(v->project_id, it.slug, sizeof(it.slug),
+                               it.title, sizeof(it.title));
+        } else {
+            bool is_root = v->id[0] &&
+                           strcmp(v->id, ctx->version_id) == 0;
+            copy_bounded(it.slug, sizeof(it.slug),
+                         is_root ? ctx->slug : "");
+            copy_bounded(it.title, sizeof(it.title),
+                         is_root && ctx->title[0] ? ctx->title : "");
+        }
         if (snprintf(it.relative_path, sizeof(it.relative_path), "%s/%s",
                      modrinth_type_dir(type), pf.filename) >=
             (int)sizeof(it.relative_path)) {
@@ -809,6 +1066,9 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
         plan_count++;
     }
     (void)existing_manifest_entries;
+    if (pinned &&
+        !pinned_jar_conflict_check(mods_dir, plan, plan_count, err, err_sz))
+        goto cleanup;
     if (manifest->count + new_manifest_entries >
         MODRINTH_MANIFEST_MAX_FILES) {
         set_err(err, err_sz, "Installed-files manifest limit reached");
@@ -817,9 +1077,15 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
     if (to_download == 0) {
         fill_installed(&g_work, manifest);
         g_work.phase = MODRINTH_PHASE_INSTALLED;
-        set_work_message("Already installed: %s %s",
-                         ctx->title[0] ? ctx->title : ctx->slug,
-                         g_work.version_number);
+        if (pinned && pin) {
+            set_work_message("Already installed: Fabric API %s, Sodium %s, Iris %s.",
+                             pin->fabric_api_display, pin->sodium_display,
+                             pin->iris_display);
+        } else {
+            set_work_message("Already installed: %s %s",
+                             ctx->title[0] ? ctx->title : ctx->slug,
+                             g_work.version_number);
+        }
         result = WR_OK;
         goto cleanup;
     }
@@ -892,12 +1158,9 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
                      modrinth_type_api_name(it.type));
         copy_bounded(e.project_id, sizeof(e.project_id),
                      it.version.project_id);
-        bool is_root = it.version.id[0] &&
-                       strcmp(it.version.id, ctx->version_id) == 0;
-        copy_bounded(e.slug, sizeof(e.slug), is_root ? ctx->slug : "");
+        copy_bounded(e.slug, sizeof(e.slug), it.slug);
         copy_bounded(e.title, sizeof(e.title),
-                     is_root && ctx->title[0] ? ctx->title
-                                              : it.version.project_id);
+                     it.title[0] ? it.title : it.version.project_id);
         copy_bounded(e.version_id, sizeof(e.version_id), it.version.id);
         copy_bounded(e.version_number, sizeof(e.version_number),
                      it.version.version_number[0]
@@ -919,13 +1182,23 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
         goto rollback_manifest;
     fill_installed(&g_work, manifest);
     g_work.phase = MODRINTH_PHASE_INSTALLED;
-    set_work_message("Installed %s %s%s",
-                     ctx->title[0] ? ctx->title
-                                   : (ctx->slug[0] ? ctx->slug : "Modrinth project"),
-                     g_work.version_number,
-                     set->count > 1 ? " (+required dependencies)" : "");
-    logf("modrinth: installed project=%s version=%s files=%d warnings=%d",
-         ctx->project_id, ctx->version_id, to_download, g_work.warning_count);
+    if (pinned && pin) {
+        set_work_message("Installed Fabric API %s, Sodium %s, Iris %s.",
+                         pin->fabric_api_display, pin->sodium_display,
+                         pin->iris_display);
+        logf("modrinth: sodium+iris installed profile=%s mc=%s files=%d warnings=%d",
+             ctx->profile_name, ctx->mc_version, to_download,
+             g_work.warning_count);
+    } else {
+        set_work_message("Installed %s %s%s",
+                         ctx->title[0] ? ctx->title
+                                       : (ctx->slug[0] ? ctx->slug : "Modrinth project"),
+                         g_work.version_number,
+                         set->count > 1 ? " (+required dependencies)" : "");
+        logf("modrinth: installed project=%s version=%s files=%d warnings=%d",
+             ctx->project_id, ctx->version_id, to_download,
+             g_work.warning_count);
+    }
     result = WR_OK;
     goto cleanup;
 
@@ -958,6 +1231,11 @@ cleanup_parts:
     if (result == WR_OK) result = WR_ERROR;
 cleanup:
     free(root);
+    free(pin_api);
+    free(pin_sodium);
+    free(pin_iris);
+    free(combined);
+    free(combined_types);
     free(set);
     free(manifest);
     free(plan);
@@ -1048,6 +1326,9 @@ static void modrinth_worker(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen) {
     case MR_OP_VERSIONS: r = do_versions(ctx, job, gen, err, sizeof(err)); break;
     case MR_OP_INSTALL: r = do_install(ctx, job, gen, err, sizeof(err)); break;
     case MR_OP_REMOVE: r = do_remove(ctx, job, gen, err, sizeof(err)); break;
+    case MR_OP_SODIUM_IRIS:
+        r = do_install(ctx, job, gen, err, sizeof(err));
+        break;
     default: set_err(err, sizeof(err), "Unknown Modrinth operation"); break;
     }
     if (r == WR_CANCELLED) {
@@ -1277,6 +1558,48 @@ int modrinth_install_begin(const char *project_id, const char *slug,
     logf("modrinth: install project=%s version=%s profile=%s", project_id,
          version_id, profile_name);
     return begin_common(ctx, MR_OP_INSTALL, &g_init_snap, err, err_sz);
+}
+
+int modrinth_sodium_iris_begin(const char *profile_name, const char *mc_version,
+                               bool is_fabric, char *err, size_t err_sz) {
+    if (!valid_profile_mc(profile_name, mc_version)) {
+        set_err(err, err_sz, "Invalid profile or Minecraft version");
+        return -1;
+    }
+    char reason[220] = "";
+    SodiumIrisSupport sup =
+        sodium_iris_support(mc_version, is_fabric, reason, sizeof(reason));
+    if (sup != SODIUM_IRIS_SUPPORTED) {
+        set_err(err, err_sz,
+                reason[0] ? reason : "Sodium + Iris is not supported here");
+        return -1;
+    }
+    const SodiumIrisPinned *pin = sodium_iris_pin(mc_version);
+    if (!pin) {
+        set_err(err, err_sz, "No pinned Sodium + Iris versions found");
+        return -1;
+    }
+    ModrinthJobCtx *ctx = (ModrinthJobCtx *)calloc(1, sizeof(ModrinthJobCtx));
+    if (!ctx) {
+        set_err(err, err_sz, "Out of memory starting Sodium + Iris install");
+        return -1;
+    }
+    ctx->filter = MODRINTH_TYPE_MOD;
+    ctx->is_fabric = true;
+    copy_bounded(ctx->profile_name, sizeof(ctx->profile_name), profile_name);
+    copy_bounded(ctx->mc_version, sizeof(ctx->mc_version), mc_version);
+    prepare_snapshot(MODRINTH_TYPE_MOD, profile_name, mc_version, true, "",
+                     MODRINTH_PHASE_RESOLVING,
+                     "Verifying pinned Fabric API, Sodium and Iris...");
+    g_init_snap.sodium_iris = true;
+    copy_bounded(g_init_snap.project_title, sizeof(g_init_snap.project_title),
+                 "Sodium + Iris");
+    copy_bounded(g_init_snap.version_id, sizeof(g_init_snap.version_id),
+                 pin->iris_version_id);
+    logf("modrinth: sodium+iris begin profile=%s mc=%s api=%s sodium=%s iris=%s",
+         profile_name, mc_version, pin->fabric_api_version_id,
+         pin->sodium_version_id, pin->iris_version_id);
+    return begin_common(ctx, MR_OP_SODIUM_IRIS, &g_init_snap, err, err_sz);
 }
 
 int modrinth_remove_begin(const char *profile_name, const char *mc_version,

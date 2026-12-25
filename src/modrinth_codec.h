@@ -124,6 +124,18 @@ bool modrinth_version_matches(const ModrinthVersion *v, const char *mc_version,
 bool modrinth_version_compatible(const ModrinthVersion *v,
                                  const char *mc_version,
                                  ModrinthProjectType type, bool is_fabric);
+// Stricter check for pinned one-tap installs: exact id/project/API
+// version_number, release, listed, exact MC version and Fabric loader.
+bool modrinth_version_matches_pin(const ModrinthVersion *v,
+                                  const char *project_id,
+                                  const char *version_id,
+                                  const char *version_number,
+                                  const char *mc_version);
+// Rewrites every required dependency targeting project_id to the exact pinned
+// project_id/version_id. Returns true when at least one dependency matched.
+bool modrinth_pin_required_dependency(ModrinthVersion *v,
+                                      const char *project_id,
+                                      const char *version_id);
 int modrinth_best_version_index(const ModrinthVersion *versions, int count,
                                 const char *mc_version,
                                 ModrinthProjectType type, bool is_fabric);

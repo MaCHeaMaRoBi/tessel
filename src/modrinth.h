@@ -69,6 +69,7 @@ struct ModrinthUiInstalled {
 struct ModrinthSnapshot {
     ModrinthPhase phase;
     ModrinthProjectType filter;
+    bool sodium_iris; // true when the last operation is the pinned one-tap
     char profile_name[MODRINTH_UI_PROFILE_MAX];
     char mc_version[MODRINTH_UI_MC_MAX];
     bool is_fabric;
@@ -114,6 +115,13 @@ int modrinth_install_begin(const char *project_id, const char *slug,
 int modrinth_remove_begin(const char *profile_name, const char *mc_version,
                           bool is_fabric, const char *relative_path,
                           char *err, size_t err_sz);
+// Pinned one-tap Fabric API + Sodium + Iris install for a supported OpenGL
+// Minecraft version on a Fabric profile. Rejects unsupported versions (Vulkan
+// backend or no pinned build) and non-Fabric profiles before starting. Uses
+// the same worker, allowlist, rate limiting, verification, manifest and
+// progress/cancel snapshot as modrinth_install_begin.
+int modrinth_sodium_iris_begin(const char *profile_name, const char *mc_version,
+                               bool is_fabric, char *err, size_t err_sz);
 
 // Non-blocking poll: 0 idle, 1 busy, 2 once on terminal transition.
 int modrinth_tick(void);

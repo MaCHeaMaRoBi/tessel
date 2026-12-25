@@ -52,7 +52,8 @@ OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/http_p
               $(INTDIR)/loading_screen.o $(INTDIR)/scene2d_dtor.o $(INTDIR)/relaunch.o \
               $(INTDIR)/crash_report.o $(INTDIR)/qr_code.o $(INTDIR)/whats_new.o $(INTDIR)/update_checker.o \
               $(INTDIR)/sha512.o $(INTDIR)/modrinth_codec.o \
-              $(INTDIR)/modrinth_manifest.o $(INTDIR)/modrinth.o
+              $(INTDIR)/modrinth_manifest.o $(INTDIR)/modrinth.o \
+              $(INTDIR)/sodium_iris.o
 NATIVE_NAMES := libSDL3.so libvulkan.so.1 liblwjgl.so liblwjgl_vma.so \
                 liblwjgl_opengl.so liblwjgl_stb.so libopenal.so libfreetype.so \
                 libshaderc.so libspirv-cross.so libjnidispatch.so libGL.so.1 \
@@ -84,7 +85,7 @@ prepare:
 sce_sys/icon0.png: assets/icon0.png | prepare
 	cp $< $@
 
-$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/profile_perms.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h src/crash_report.h src/qr_code.h src/worlds.h src/world_manager.h src/whats_new.h src/update_checker.h src/modrinth.h src/modrinth_codec.h src/modrinth_manifest.h | prepare
+$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/profile_perms.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h src/crash_report.h src/qr_code.h src/worlds.h src/world_manager.h src/whats_new.h src/update_checker.h src/modrinth.h src/modrinth_codec.h src/modrinth_manifest.h src/sodium_iris.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/loading_screen.o: src/loading_screen.cpp src/loading_screen.h src/log.h Makefile | prepare
@@ -126,7 +127,10 @@ $(INTDIR)/modrinth_codec.o: src/modrinth_codec.cpp src/modrinth_codec.h src/http
 $(INTDIR)/modrinth_manifest.o: src/modrinth_manifest.cpp src/modrinth_manifest.h src/modrinth_codec.h src/fs_util.h src/http_policy.h src/sha1.h src/sha512.h third_party/cJSON.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
-$(INTDIR)/modrinth.o: src/modrinth.cpp src/modrinth.h src/modrinth_codec.h src/modrinth_manifest.h src/async_job.h src/fs_util.h src/http.h src/http_policy.h src/log.h src/profiles.h src/sha1.h src/sha512.h third_party/cJSON.h Makefile | prepare
+$(INTDIR)/modrinth.o: src/modrinth.cpp src/modrinth.h src/modrinth_codec.h src/modrinth_manifest.h src/sodium_iris.h src/async_job.h src/fs_util.h src/http.h src/http_policy.h src/log.h src/profiles.h src/sha1.h src/sha512.h third_party/cJSON.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/sodium_iris.o: src/sodium_iris.cpp src/sodium_iris.h src/mc_version.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/screenshot_image.o: src/screenshot_image.cpp src/screenshot_image.h src/screenshots.h src/fs_util.h Makefile | prepare
@@ -338,7 +342,11 @@ test:
 		tests/modrinth_manifest_test.cpp src/modrinth_manifest.cpp src/modrinth_codec.cpp \
 		src/http_policy.cpp src/sha512.cpp src/sha1.cpp src/profile_perms.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_modrinth_manifest
+	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_sodium_iris \
+		tests/sodium_iris_test.cpp src/sodium_iris.cpp src/mc_version.cpp $(INTDIR)/cJSON_host.o
+	./$(INTDIR)/test_sodium_iris
 	python3 tests/modrinth_source_test.py
+	python3 tests/sodium_iris_source_test.py
 	python3 tests/runtime_bundle_tool_test.py
 	python3 tests/dns_patch_test.py
 	python3 tests/exit_hook_class_test.py
