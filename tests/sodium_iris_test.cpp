@@ -124,11 +124,9 @@ static void test_ram_advice(void) {
     assert(sodium_iris_ram_advice(512) == SODIUM_IRIS_RAM_TOO_LOW);
     assert(sodium_iris_ram_advice(768) == SODIUM_IRIS_RAM_TOO_LOW);
     assert(sodium_iris_ram_advice(1023) == SODIUM_IRIS_RAM_TOO_LOW);
-    assert(sodium_iris_ram_advice(1024) ==
-           SODIUM_IRIS_RAM_BELOW_RECOMMENDED);
-    assert(sodium_iris_ram_advice(1280) ==
-           SODIUM_IRIS_RAM_BELOW_RECOMMENDED);
-    assert(sodium_iris_ram_advice(1536) == SODIUM_IRIS_RAM_OK);
+    assert(sodium_iris_ram_advice(1024) == SODIUM_IRIS_RAM_OK);
+    assert(sodium_iris_ram_advice(1280) == SODIUM_IRIS_RAM_TOO_HIGH);
+    assert(sodium_iris_ram_advice(1536) == SODIUM_IRIS_RAM_TOO_HIGH);
 }
 
 static void test_jar_conflicts(void) {

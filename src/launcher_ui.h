@@ -3353,7 +3353,7 @@ private:
                  ix + 24, PANEL_Y + 496, 19, text_soft(), 952);
         char ramline[220];
         snprintf(ramline, sizeof(ramline),
-                 "Memory: suggested %d MB (current %d MB). 512/768 MB are not recommended.",
+                 "Memory: suggested %d MB (current %d MB). 512/768 too low; 1280+ risks OOM.",
                  SODIUM_IRIS_RAM_RECOMMENDED, p->ram_mb);
         text_fit(ramline, ix + 24, PANEL_Y + 520, 19,
                  sodium_iris_ram_advice(p->ram_mb) == SODIUM_IRIS_RAM_OK

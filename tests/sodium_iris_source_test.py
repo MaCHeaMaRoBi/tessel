@@ -39,7 +39,7 @@ def main():
     assert "1.11.4+26.1-fabric" in pure
     assert "sodium_iris_is_vulkan_version" in hdr and pure
     assert "Not supported for shaders" in pure and "Vulkan backend" in pure
-    assert "SODIUM_IRIS_RAM_RECOMMENDED 1536" in hdr
+    assert "SODIUM_IRIS_RAM_RECOMMENDED 1024" in hdr
     assert "SODIUM_IRIS_RAM_MINIMUM 1024" in hdr
     assert "sodium_iris_jar_conflicts" in hdr and pure
     assert "sodium-fabric-" in pure and "iris-fabric-" in pure
@@ -107,7 +107,7 @@ def main():
     assert "Use lightweight shader packs and render distance 4-6." in ui
     assert "sodium_iris_ram_advice" in ui
     assert "Suggested %d MB" in ui or "suggested %d MB" in ui
-    assert "512/768 MB are not recommended" in ui
+    assert "512/768 too low; 1280+ risks OOM" in ui
     assert "Shaderpacks are not downloaded" in ui
     assert "never overwritten" in ui
     assert "Pinned Modrinth versions (exact IDs, SHA-512 verified before install)" in ui

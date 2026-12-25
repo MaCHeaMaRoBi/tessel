@@ -126,23 +126,33 @@ bool chmod_dir_nofollow(const char *path, unsigned mode) {
 bool chmod_file_nofollow(const char *path, unsigned mode) {
     unsigned short smode = 0;
     if (!tessel_lstat_mode(path, &smode) || !S_ISREG((mode_t)smode)) return false;
-    int flags = O_RDONLY;
+    /* Orbis/PS4 can reject fchmod on a read-only fd for regular files
+     * (profile migration previously stopped on servers.dat at 0600).
+     * Open writable first; fall back to read-only for read-only files. */
+    bool ok = false;
+    int saved = EACCES;
+    for (int attempt = 0; attempt < 2 && !ok; attempt++) {
+        int flags = attempt == 0 ? O_WRONLY : O_RDONLY;
 #ifdef O_NOFOLLOW
-    flags |= O_NOFOLLOW;
+        flags |= O_NOFOLLOW;
 #endif
 #ifdef O_NONBLOCK
-    flags |= O_NONBLOCK;
+        flags |= O_NONBLOCK;
 #endif
 #ifdef O_CLOEXEC
-    flags |= O_CLOEXEC;
+        flags |= O_CLOEXEC;
 #endif
-    int fd = open(path, flags);
-    if (fd < 0) return false;
-    bool ok = fchmod(fd, (mode_t)mode) == 0;
-    int saved = errno;
-    if (close(fd) != 0 && ok) {
-        ok = false;
+        int fd = open(path, flags);
+        if (fd < 0) {
+            saved = errno;
+            continue;
+        }
+        ok = fchmod(fd, (mode_t)mode) == 0;
         saved = errno;
+        if (close(fd) != 0 && ok) {
+            ok = false;
+            saved = errno;
+        }
     }
     errno = saved;
     return ok;

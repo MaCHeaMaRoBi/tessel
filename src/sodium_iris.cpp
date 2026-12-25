@@ -132,8 +132,7 @@ SodiumIrisSupport sodium_iris_support(const char *mc_version, bool is_fabric,
 
 SodiumIrisRamAdvice sodium_iris_ram_advice(int ram_mb) {
     if (ram_mb < SODIUM_IRIS_RAM_MINIMUM) return SODIUM_IRIS_RAM_TOO_LOW;
-    if (ram_mb < SODIUM_IRIS_RAM_RECOMMENDED)
-        return SODIUM_IRIS_RAM_BELOW_RECOMMENDED;
+    if (ram_mb > SODIUM_IRIS_RAM_RECOMMENDED) return SODIUM_IRIS_RAM_TOO_HIGH;
     return SODIUM_IRIS_RAM_OK;
 }
 

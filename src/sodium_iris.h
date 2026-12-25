@@ -17,7 +17,7 @@
 #define SODIUM_IRIS_IRIS_SLUG "iris"
 #define SODIUM_IRIS_IRIS_TITLE "Iris"
 
-#define SODIUM_IRIS_RAM_RECOMMENDED 1536
+#define SODIUM_IRIS_RAM_RECOMMENDED 1024
 #define SODIUM_IRIS_RAM_MINIMUM 1024
 
 enum SodiumIrisSupport {
@@ -32,6 +32,7 @@ enum SodiumIrisRamAdvice {
     SODIUM_IRIS_RAM_OK = 0,
     SODIUM_IRIS_RAM_BELOW_RECOMMENDED,
     SODIUM_IRIS_RAM_TOO_LOW,
+    SODIUM_IRIS_RAM_TOO_HIGH,
 };
 
 enum SodiumIrisJarKind {
@@ -68,8 +69,8 @@ bool sodium_iris_is_vulkan_version(const char *mc_version);
 SodiumIrisSupport sodium_iris_support(const char *mc_version, bool is_fabric,
                                       char *reason, size_t reason_sz);
 
-// Profile RAM suggestion: 1536 MB recommended, 1024 MB minimum; 512/768 MB
-// are not recommended.
+// Profile RAM suggestion: 1024 MB recommended (safer with Mesa shader
+// compilation + Vulkan arena); 512/768 MB are too low and 1280+ MB risks OOM.
 SodiumIrisRamAdvice sodium_iris_ram_advice(int ram_mb);
 
 // Filename-based conflict classification for existing user mods. Recognizes
