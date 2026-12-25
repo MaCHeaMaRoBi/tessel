@@ -38,7 +38,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 | 🏷️ **Clear version status** | `Confirmed`, `Experimental` and `Not supported yet` labels, with a launch warning on Experimental versions. |
 | 🔓 **FTP-friendly profile folders** | Profile game folders/subfolders are `0777` and launcher-created files `0666`, with a one-time migration for existing profiles. |
 | 🧱 **Modrinth browser** | Browse Mods, Shaders and Resource packs from a profile, search with the PS4 keyboard, verify SHA-512/SHA-1 and remove only Tessel-installed files. |
-| 🎨 **Optional Sodium + Iris** | One-tap install for supported OpenGL Fabric versions, with performance/RAM guidance and clear refusal on Vulkan shader targets. |
+| 🎨 **Optional Sodium + Iris** | One-tap install for supported OpenGL Fabric versions, with performance/RAM guidance (1024 MB profile memory suggested) and clear refusal on Vulkan shader targets. |
 
 ## 📊 Current status
 
@@ -56,7 +56,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 
 The previous **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`. Package hashes can differ between rebuilds because of PKG container metadata; the released 1.14 file is the hardware-tested build.
 
-**1.16 test package:** Round 9 is an unreleased test package on branch `round9` (profile folder permissions, Modrinth browser, optional Sodium + Iris installer for supported OpenGL Fabric versions, opt-in IME chat-suggestion mode, and README OptiFine FAQ). It has not been confirmed on PS4 and is not merged or released. The launcher/package version **1.16** is this test build; the uploaded test package SHA-256 is `e14eb3ed835823a89135f9de51ea1b16a0d5e6bf0243919d6bf00e45610aaf56` (FTP readback matched).
+**1.16 test package:** Round 9 is an unreleased test package on branch `round9` (profile folder permissions, Modrinth browser, optional Sodium + Iris installer for supported OpenGL Fabric versions, opt-in IME chat-suggestion mode, and README OptiFine FAQ). It has not been confirmed on PS4 and is not merged or released. The launcher/package version **1.16** is this test build; the uploaded test package SHA-256 is `608e7f3939954cafeb9fd15eeee690f67867da0f6abcb077b716d05a7d1a4fbf` (FTP readback matched).
 
 ### 🆕 What's new in 1.15
 
@@ -72,7 +72,7 @@ The previous **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.
 
 - **Profile folder permissions** — every profile game folder and its `mods`, `resourcepacks`, `shaderpacks`, `saves`, `screenshots`, `config` and `logs` folders is `0777`; launcher-created files in them are `0666`; one-time startup migration repairs existing profile folders; Minecraft runs under a permissive umask. Account/settings/config/tmp/natives/libraries/versions keep their existing modes.
 - **Modrinth browser** — Profiles → profile → **Browse Modrinth**: filter Mods, Shaders or Resource packs, search through the default PS4 keyboard, install verified files with required dependencies, and remove only manifest-owned Tessel-installed files. Uses only `api.modrinth.com` and `cdn.modrinth.com` with a descriptive User-Agent and rate-limit handling.
-- **Optional Sodium + Iris** — one-tap install for Fabric profiles on `26.1`, `26.1.1`, `26.1.2`, `1.21.11`, `1.20.4` and `1.20.1` (OpenGL), with performance/RAM warnings; `26.2`, `26.3` and `26.4.1` are marked not supported for shaders (Vulkan backend).
+- **Optional Sodium + Iris** — one-tap install for Fabric profiles on `26.1`, `26.1.1`, `26.1.2`, `1.21.11`, `1.20.4` and `1.20.1` (OpenGL), with performance/RAM warnings (1024 MB profile memory suggested; 512/768 MB is too low and 1280+ MB can exhaust Mesa shader-compile memory); `26.2`, `26.3` and `26.4.1` are marked not supported for shaders (Vulkan backend).
 - **Opt-in IME chat confirm mode** — Settings → Controls → **IME chat confirm mode**, off by default. When enabled for chat/command input, IME confirm leaves the chat box open for Minecraft suggestions, with R3 = Tab, D-pad Up/Down and R2 = Enter while active. Default Cross/Circle/R2/Touchpad mappings and menu fields are unchanged.
 - **OptiFine FAQ** — OptiFine is not implemented; use Sodium and Iris instead.
 - **Notes** — 1.6.4, 1.7.10 and 1.12.2 remain Confirmed; other versions between 1.6.4 and 1.12.2 remain Experimental; all modded/shader setups are Experimental until PS4 confirmation.
@@ -273,6 +273,7 @@ The build produces `IV0000-TESS00001_00-TESSEL0000000000.pkg`. Do **not** use `m
 | A version is refused as `Not supported yet` | It needs an unsupported native family or windowing stack. See [Supported versions](#-supported-versions). |
 | Text fields do not open the keyboard | Tap **Touchpad** as a fallback on the focused field, and reinstall the latest package so the rebuilt GLFW shims sync. |
 | Need logs for a bug report | Enable **Settings → Diagnostic logging**, reproduce the issue, and fetch the logs above. For Minecraft crashes use **Settings → Crash report**. |
+| Shader pack freezes or crashes while compiling | On Fabric with Sodium + Iris, set the profile **Memory** to 1024 MB (not 1536 MB) and remove or rename any old `/data/tessel/runtime_env.cfg` debug override (for example `ORBIS_ARENA_MIB=1536`) before relaunching; use lighter packs or render distance 4–6. |
 
 **Known limitations**
 
