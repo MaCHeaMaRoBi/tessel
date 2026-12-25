@@ -56,7 +56,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 
 The previous **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`. Package hashes can differ between rebuilds because of PKG container metadata; the released 1.14 file is the hardware-tested build.
 
-**1.16 test package:** Round 9 is an unreleased test package on branch `round9` (profile folder permissions, Modrinth browser, optional Sodium + Iris installer for supported OpenGL Fabric versions, opt-in IME chat-suggestion mode, and README OptiFine FAQ). It has not been confirmed on PS4 and is not merged or released. The launcher/package version **1.16** is this test build; the uploaded test package SHA-256 is `608e7f3939954cafeb9fd15eeee690f67867da0f6abcb077b716d05a7d1a4fbf` (FTP readback matched).
+**1.16 test package:** Round 9 is an unreleased test package on branch `round9` (profile folder permissions, Modrinth browser, optional Sodium + Iris installer for supported OpenGL Fabric versions, opt-in IME chat-suggestion mode, README OptiFine FAQ, and a rebuilt `libSDL3.so` with a Mesa NIR phi-serialization repair for OpenGL shader compilation). It has not been confirmed on PS4 and is not merged or released. The launcher/package version **1.16** is this test build; the uploaded test package SHA-256 is `69e2795460d98be1f6465d47404bdd15b694372b185b50484fa3aa63772d821a` (FTP readback matched).
 
 ### 🆕 What's new in 1.15
 
@@ -273,7 +273,7 @@ The build produces `IV0000-TESS00001_00-TESSEL0000000000.pkg`. Do **not** use `m
 | A version is refused as `Not supported yet` | It needs an unsupported native family or windowing stack. See [Supported versions](#-supported-versions). |
 | Text fields do not open the keyboard | Tap **Touchpad** as a fallback on the focused field, and reinstall the latest package so the rebuilt GLFW shims sync. |
 | Need logs for a bug report | Enable **Settings → Diagnostic logging**, reproduce the issue, and fetch the logs above. For Minecraft crashes use **Settings → Crash report**. |
-| Shader pack freezes or crashes while compiling | On Fabric with Sodium + Iris, set the profile **Memory** to 1024 MB (not 1536 MB) and remove or rename any old `/data/tessel/runtime_env.cfg` debug override (for example `ORBIS_ARENA_MIB=1536`) before relaunching; use lighter packs or render distance 4–6. |
+| Shader pack freezes or crashes while compiling | On Fabric with Sodium + Iris, set the profile **Memory** to 1024 MB (not 1536 MB) and remove or rename any old `/data/tessel/runtime_env.cfg` debug override (for example `ORBIS_ARENA_MIB=1536`) before relaunching; use lighter packs or render distance 4–6. The 1.16 test package also includes a Mesa NIR phi-serialization repair in the rebuilt `libSDL3.so`. |
 
 **Known limitations**
 
