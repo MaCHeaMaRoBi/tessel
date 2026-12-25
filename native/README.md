@@ -493,7 +493,7 @@ Round 9 adds profile-folder permissions, the Modrinth browser, optional Sodium +
 - `assets/libSDL3.so` keyboard-only Round 9 SHA-256 `2195e642868b13840d6506ffa494bee8ff4f7cd6612a7438deb15d0987a1be5f` (`native/src/sdl3_shim.c`: opt-in `ime_chat_confirm=1` keeps chat IME confirm open for suggestions, R3=Tab / D-pad Up-Down / R2=Enter; default off path unchanged; rebuild via `.work/link_sdl.sh`). Backup `.work/round9_libSDL3_keyboard.so`.
 - `assets/libSDL3.so` previous Round 9 diagnostic test build SHA-256 `b3ef285b9faa47710ec6e084edebe50c64c8cd88582559b8a294ae5f439c1b16` (keyboard opt-in plus external Mesa `nir_serialize.c` phi-serialization repair only; backup `.work/round9_libSDL3_serializer_69e279.so`).
 - `assets/libSDL3.so` current Round 9 test-package SHA-256 `f0409ea41efe99946748d55922dc6ca0bdb23e2985bc4e97acf1d7a46be84f92` (keyboard opt-in + upstream Mesa NIR memory-corruption fixes + `nir_serialize.c` phi-serialization repair; patches `.work/opencode/r9_mesa_upstream_fixes.patch` and `.work/opencode/r9_mesa_nir_serialize_repair.patch`, relinked via `.work/link_sdl.sh`).
-No other confirmed native PRX changes. Test package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.16, local SHA-256 `4d1c57586b0c81e9c0261647a7cc4b13c2cacde41c89dae3eae111acdf3c6672` (built locally; upload/readback pending console reachability); unreleased pending PS4 confirmation. See HANDOFF.md for details.
+No other confirmed native PRX changes. Test package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.16, SHA-256 `4d1c57586b0c81e9c0261647a7cc4b13c2cacde41c89dae3eae111acdf3c6672` (uploaded to `/data/pkg/`; FTP readback matched); unreleased pending PS4 confirmation. See HANDOFF.md for details.
 
 ## Round 8 (1.15 release, hardware-confirmed)
 
