@@ -497,7 +497,7 @@ hardware confirmation is complete (released as v1.13).
 
 Round 10 is a launcher theme and brand-icon change (single palette in `src/tessel_theme.h`); no native PRXs or staged assets changed. Staged 1.16 assets are reused for package version **1.17**:
 - `assets/libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324` (unchanged release build).
-- Test package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.17, SHA-256 `cade5611bd22b14cd4c2a526efa27a91cf1a9d445f86c47b1edc6a358063348b` (uploaded to `/data/pkg/`; FTP readback matched; exact copy `.work/round10_1.17_theme.pkg`); unreleased pending PS4 confirmation. See HANDOFF.md for details.
+- Test package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.17, SHA-256 `d0174da367aa5f606aad1a1b95b4079bd6a69339ef9cdd4b540a0e578d8a9da0` (uploaded to `/data/pkg/`; FTP readback matched; exact copy `.work/round10_1.17_theme.pkg`); unreleased pending PS4 confirmation. See HANDOFF.md for details.
 
 ## Round 9 (1.16 release, hardware-confirmed)
 

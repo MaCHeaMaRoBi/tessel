@@ -206,6 +206,7 @@ static UpdateCheckUiState g_update_ui = {};
 // tokens or account data). g_crash_view is owned by the UI thread.
 static const char CRASH_MARKER_PATH[] = "/data/tessel/last_launch.cfg";
 static CrashReportView g_crash_view;
+static char g_crash_issue_url[CRASH_ISSUE_URL_MAX + 1];
 static bool g_crash_auto_open = false;
 static bool g_crash_open_requested = false;
 static char g_crash_pending_error[CRASH_ERROR_MAX] = "";
@@ -1313,8 +1314,15 @@ static bool crash_load_for_ui(const char *game_dir, const char *profile,
                               CrashReportView *out) {
     const char *lits[4];
     int n = crash_collect_literals(auth, lits);
-    return crash_report_load(game_dir, profile, version, error, prev_crash,
-                             lits, n, out);
+    bool loaded = crash_report_load(game_dir, profile, version, error,
+                                    prev_crash, lits, n, out);
+    if (out) {
+        if (!crash_build_issue_url(out, TESSEL_VERSION, g_crash_issue_url,
+                                   sizeof(g_crash_issue_url)))
+            snprintf(g_crash_issue_url, sizeof(g_crash_issue_url), "%s",
+                     BUG_REPORT_URL);
+    }
+    return loaded;
 }
 
 static void update_check_start_quiet(void) {
@@ -3644,6 +3652,7 @@ drawn:
         model.screenshot_loading = g_shot_loading;
         model.screenshot_msg = g_shot_msg;
         model.crash = &g_crash_view;
+        model.crash_issue_url = g_crash_issue_url;
         model.crash_scroll = crash_scroll;
         model.worlds = &g_worlds;
         model.backups = &g_world_backups;

@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <string>
 
 static bool is_finder(const unsigned char *m, int dim, int fx, int fy) {
     for (int dy = 0; dy < 7; dy++) {
@@ -50,6 +51,14 @@ int main() {
     self_check("012345678901234567890123456789012345678901234567890123" // 54 -> v4
                "01",
                4);
+    // Large prefilled GitHub issue URLs fit versions above the old v4 limit.
+    std::string long_url(QR_CODE_MAX_BYTES, 'A');
+    unsigned char big[QR_CODE_MAX_DIM * QR_CODE_MAX_DIM];
+    int big_dim = qr_encode_byte_l(long_url.c_str(), big, sizeof(big), NULL);
+    assert(big_dim == 141); // version 31, level L
+    long_url.resize(1000);
+    big_dim = qr_encode_byte_l(long_url.c_str(), big, sizeof(big), NULL);
+    assert(big_dim == 105); // version 22
 
     unsigned char m[QR_CODE_MAX_DIM * QR_CODE_MAX_DIM];
     assert(qr_encode_byte_l(NULL, m, sizeof(m), NULL) == 0);

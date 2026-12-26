@@ -5,21 +5,25 @@
 
 namespace {
 
-struct VersionInfo {
-    int dim;
-    int total_codewords;
-    int data_codewords;
-    int ec_codewords;
+// Error correction level L block structure for QR versions 1-32.
+// Index 0 is unused. Values are the QR specification's EC codewords per
+// block and number of RS blocks. Level L never exceeds 30 EC codewords per
+// block; version 32 dim is 145 (well below the spec's version 40 dim 177).
+const int kEccPerBlock[QR_CODE_MAX_VERSION + 1] = {
+    0, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24,
+    28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30,
+};
+const int kBlocks[QR_CODE_MAX_VERSION + 1] = {
+    0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6,
+    6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17,
 };
 
-// Error correction level L, versions 1-4 (single Reed-Solomon block each).
-const VersionInfo kVersions[QR_CODE_MAX_VERSION + 1] = {
-    {0, 0, 0, 0},
-    {21, 26, 19, 7},
-    {25, 44, 34, 10},
-    {29, 70, 55, 15},
-    {33, 100, 80, 20},
-};
+const int kMaxDataCw = 2000;
+const int kMaxCodeWords = 2600;
+const int kMaxBlocks = 32;
+const int kMaxEcc = 32;
+const int kMaxBlockData = 160;
+const int kMaxAlign = 8;
 
 uint8_t g_gf_exp[512];
 uint8_t g_gf_log[256];
@@ -46,13 +50,13 @@ uint8_t gf_mul(uint8_t a, uint8_t b) {
 // Computes `ec_len` Reed-Solomon parity bytes for `data`.
 void rs_parity(const uint8_t *data, int data_len, int ec_len, uint8_t *parity) {
     // Generator polynomial (low-to-high while building, then reversed).
-    uint8_t low[33];
+    uint8_t low[kMaxEcc + 2];
     memset(low, 0, sizeof(low));
     low[0] = 1;
     int deg = 0;
     for (int i = 0; i < ec_len; i++) {
         uint8_t r = g_gf_exp[i];
-        uint8_t next[33];
+        uint8_t next[kMaxEcc + 2];
         memset(next, 0, sizeof(next));
         for (int j = 0; j <= deg; j++) {
             next[j] ^= gf_mul(low[j], r);
@@ -61,10 +65,10 @@ void rs_parity(const uint8_t *data, int data_len, int ec_len, uint8_t *parity) {
         memcpy(low, next, sizeof(low));
         deg++;
     }
-    uint8_t gen[33]; // high-to-low, gen[0] == 1
+    uint8_t gen[kMaxEcc + 2]; // high-to-low, gen[0] == 1
     for (int i = 0; i <= ec_len; i++) gen[i] = low[ec_len - i];
 
-    uint8_t rem[32];
+    uint8_t rem[kMaxEcc];
     memset(rem, 0, sizeof(rem));
     for (int i = 0; i < data_len; i++) {
         uint8_t factor = data[i] ^ rem[0];
@@ -90,6 +94,42 @@ bool qr_mask_bit(int mask, int x, int y) {
     case 7: return (((x + y) % 2 + (x * y) % 3) % 2) == 0;
     default: return false;
     }
+}
+
+int raw_modules_for_version(int ver) {
+    int result = (16 * ver + 128) * ver + 64;
+    if (ver >= 2) {
+        int num_align = ver / 7 + 2;
+        result -= (25 * num_align - 10) * num_align - 55;
+        if (ver >= 7) result -= 36;
+    }
+    return result;
+}
+
+int raw_codewords_for_version(int ver) {
+    return raw_modules_for_version(ver) / 8;
+}
+
+int data_codewords_for_version(int ver) {
+    return raw_codewords_for_version(ver) - kEccPerBlock[ver] * kBlocks[ver];
+}
+
+int alignment_positions(int version, int *out) {
+    if (version == 1) return 0;
+    int dim = 17 + 4 * version;
+    int count = version / 7 + 2;
+    if (count > kMaxAlign) return 0;
+    int step = (version == 32)
+        ? 26
+        : ((version * 4 + count * 2 + 1) / (count * 2 - 2)) * 2;
+    out[0] = 6;
+    int n = 1;
+    for (int i = 0, pos = dim - 7; i < count - 1; i++, pos -= step) {
+        for (int j = n; j > 1; j--) out[j] = out[j - 1];
+        out[1] = pos;
+        n++;
+    }
+    return n;
 }
 
 void reserve_format(int dim, uint8_t *out, uint8_t *func) {
@@ -128,9 +168,27 @@ void write_format_bits(int dim, int mask, uint8_t *out) {
     set(8, dim - 8, 1);
 }
 
+void draw_version_bits(int version, int dim, uint8_t *out, uint8_t *func) {
+    int rem = version;
+    for (int i = 0; i < 12; i++)
+        rem = (rem << 1) ^ ((rem >> 11) * 0x1F25);
+    int bits = (version << 12) | rem;
+    auto set = [&](int x, int y, uint8_t v) {
+        out[y * dim + x] = v ? 1 : 0;
+        func[y * dim + x] = 1;
+    };
+    for (int i = 0; i < 18; i++) {
+        uint8_t bit = (uint8_t)((bits >> i) & 1);
+        int a = dim - 11 + i % 3;
+        int b = i / 3;
+        set(a, b, bit);
+        set(b, a, bit);
+    }
+}
+
 void build_symbol(int version, int mask, const uint8_t *codewords,
                   int codeword_count, uint8_t *out) {
-    const int dim = kVersions[version].dim;
+    const int dim = 17 + 4 * version;
     memset(out, 0, (size_t)(dim * dim));
     uint8_t func[QR_CODE_MAX_DIM * QR_CODE_MAX_DIM];
     memset(func, 0, sizeof(func));
@@ -166,20 +224,29 @@ void build_symbol(int version, int mask, const uint8_t *codewords,
         set_func(6, i, v);
     }
 
-    // Alignment pattern (one for versions 2-4).
-    if (version >= 2) {
-        int cx = dim - 7;
-        int cy = dim - 7;
-        for (int dy = -2; dy <= 2; dy++) {
-            for (int dx = -2; dx <= 2; dx++) {
-                bool dark = dx == -2 || dx == 2 || dy == -2 || dy == 2 ||
-                            (dx == 0 && dy == 0);
-                set_func(cx + dx, cy + dy, dark ? 1 : 0);
+    // Alignment patterns (skip the three finder corners).
+    int pos[kMaxAlign];
+    int npos = alignment_positions(version, pos);
+    for (int i = 0; i < npos; i++) {
+        for (int j = 0; j < npos; j++) {
+            if ((i == 0 && j == 0) ||
+                (i == 0 && j == npos - 1) ||
+                (i == npos - 1 && j == 0))
+                continue;
+            int cx = pos[i];
+            int cy = pos[j];
+            for (int dy = -2; dy <= 2; dy++) {
+                for (int dx = -2; dx <= 2; dx++) {
+                    bool dark = dx == -2 || dx == 2 || dy == -2 || dy == 2 ||
+                                (dx == 0 && dy == 0);
+                    set_func(cx + dx, cy + dy, dark ? 1 : 0);
+                }
             }
         }
     }
 
     reserve_format(dim, out, func);
+    if (version >= 7) draw_version_bits(version, dim, out, func);
 
     // Data and error correction bits in the two-column zigzag.
     const int total_bits = codeword_count * 8;
@@ -290,18 +357,20 @@ int qr_encode_byte_l(const char *text, unsigned char *modules, size_t cap,
 
     int version = 0;
     for (int v = 1; v <= QR_CODE_MAX_VERSION; v++) {
-        int data_bits = kVersions[v].data_codewords * 8;
-        if (4 + 8 + (int)len * 8 <= data_bits) {
+        int count_bits = v <= 9 ? 8 : 16;
+        int need = 4 + count_bits + (int)len * 8;
+        if (need <= data_codewords_for_version(v) * 8) {
             version = v;
             break;
         }
     }
     if (version == 0) return 0;
-    const VersionInfo &vi = kVersions[version];
-    if (cap < (size_t)(vi.dim * vi.dim)) return 0;
+    const int dim = 17 + 4 * version;
+    if (cap < (size_t)(dim * dim)) return 0;
 
     gf_init();
-    uint8_t data_cw[80];
+    const int data_total = data_codewords_for_version(version);
+    uint8_t data_cw[kMaxDataCw];
     memset(data_cw, 0, sizeof(data_cw));
     int bit_pos = 0;
     auto append_bits = [&](unsigned value, int count) {
@@ -312,41 +381,81 @@ int qr_encode_byte_l(const char *text, unsigned char *modules, size_t cap,
         }
     };
     append_bits(0x4, 4); // byte mode
-    append_bits((unsigned)len, 8);
+    append_bits((unsigned)len, version <= 9 ? 8 : 16);
     for (size_t i = 0; i < len; i++)
         append_bits((unsigned char)text[i], 8);
 
-    int total_data_bits = vi.data_codewords * 8;
+    int total_data_bits = data_total * 8;
     int term = total_data_bits - bit_pos;
     if (term > 4) term = 4;
-    bit_pos += term; // terminator bits are zero
+    bit_pos += term;
     bit_pos = (bit_pos + 7) & ~7;
     bool pad_ec = true;
-    for (int p = bit_pos / 8; p < vi.data_codewords; p++) {
+    for (int p = bit_pos / 8; p < data_total; p++) {
         data_cw[p] = pad_ec ? 0xEC : 0x11;
         pad_ec = !pad_ec;
     }
 
-    uint8_t codewords[100];
-    memcpy(codewords, data_cw, (size_t)vi.data_codewords);
-    rs_parity(data_cw, vi.data_codewords, vi.ec_codewords,
-              codewords + vi.data_codewords);
-    int codeword_count = vi.data_codewords + vi.ec_codewords;
+    const int raw = raw_codewords_for_version(version);
+    const int num_blocks = kBlocks[version];
+    const int ecc_len = kEccPerBlock[version];
+    if (num_blocks > kMaxBlocks || ecc_len > kMaxEcc) return 0;
+    const int num_short_blocks = num_blocks - raw % num_blocks;
+    const int short_block_len = raw / num_blocks;
+    const int short_data_len = short_block_len - ecc_len;
+    if (short_data_len < 0 || short_data_len > kMaxBlockData) return 0;
+
+    uint8_t block_data[kMaxBlocks][kMaxBlockData];
+    uint8_t block_ecc[kMaxBlocks][kMaxEcc];
+    memset(block_data, 0, sizeof(block_data));
+    memset(block_ecc, 0, sizeof(block_ecc));
+    int data_pos = 0;
+    for (int b = 0; b < num_blocks; b++) {
+        int dat_len = short_data_len + (b < num_short_blocks ? 0 : 1);
+        if (dat_len > kMaxBlockData || data_pos + dat_len > data_total)
+            return 0;
+        memcpy(block_data[b], data_cw + data_pos, (size_t)dat_len);
+        data_pos += dat_len;
+        rs_parity(block_data[b], dat_len, ecc_len, block_ecc[b]);
+    }
+    if (data_pos != data_total) return 0;
+
+    uint8_t codewords[kMaxCodeWords];
+    memset(codewords, 0, sizeof(codewords));
+    int cw = 0;
+    int max_data_len = short_data_len +
+                       (num_blocks > num_short_blocks ? 1 : 0);
+    for (int i = 0; i < max_data_len; i++) {
+        for (int b = 0; b < num_blocks; b++) {
+            int dat_len = short_data_len + (b < num_short_blocks ? 0 : 1);
+            if (i < dat_len) {
+                if (cw >= kMaxCodeWords) return 0;
+                codewords[cw++] = block_data[b][i];
+            }
+        }
+    }
+    for (int i = 0; i < ecc_len; i++) {
+        for (int b = 0; b < num_blocks; b++) {
+            if (cw >= kMaxCodeWords) return 0;
+            codewords[cw++] = block_ecc[b][i];
+        }
+    }
+    if (cw != raw) return 0;
 
     uint8_t candidate[QR_CODE_MAX_DIM * QR_CODE_MAX_DIM];
     uint8_t best[QR_CODE_MAX_DIM * QR_CODE_MAX_DIM];
     int best_mask = 0;
     int best_penalty = -1;
     for (int mask = 0; mask < 8; mask++) {
-        build_symbol(version, mask, codewords, codeword_count, candidate);
-        int score = penalty_score(candidate, vi.dim);
+        build_symbol(version, mask, codewords, cw, candidate);
+        int score = penalty_score(candidate, dim);
         if (best_penalty < 0 || score < best_penalty) {
             best_penalty = score;
             best_mask = mask;
-            memcpy(best, candidate, (size_t)(vi.dim * vi.dim));
+            memcpy(best, candidate, (size_t)(dim * dim));
         }
     }
-    memcpy(modules, best, (size_t)(vi.dim * vi.dim));
+    memcpy(modules, best, (size_t)(dim * dim));
     if (mask_out) *mask_out = best_mask;
-    return vi.dim;
+    return dim;
 }
