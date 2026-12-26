@@ -2144,6 +2144,7 @@ int main(void) {
     char modrinth_confirm_path[300] = "";
     int shot_list_sel = 0;
     int crash_scroll = 0;
+    bool crash_qr_open = false;
     int whats_new_scroll = 0;
     Page crash_return_page = P_HOME;
     int crash_return_sel = 0;
@@ -2428,6 +2429,13 @@ int main(void) {
             }
         } else {
         in.poll();
+        if (page == P_CRASH_REPORT && crash_qr_open) {
+            if (in.cross || in.circle) {
+                crash_qr_open = false;
+                logf("crash: QR code closed");
+            }
+            goto drawn;
+        }
         if (page == P_VERSIONS && in.square) {
             g_show_snapshots = !g_show_snapshots;
             filter_versions_for_ui();
@@ -2882,7 +2890,8 @@ int main(void) {
                 goto drawn;
             }
             if (page == P_CRASH_REPORT) {
-                open_bug_report(&g_crash_view, status, sizeof(status));
+                crash_qr_open = true;
+                logf("crash: QR code opened");
                 goto drawn;
             }
             if (page == P_WHATS_NEW) {
@@ -3506,6 +3515,7 @@ int main(void) {
                     crash_return_page = P_SETTINGS;
                     crash_return_sel = sel;
                     crash_scroll = 0;
+                    crash_qr_open = false;
                     page = P_CRASH_REPORT;
                     sel = 0;
                     snprintf(status, sizeof(status),
@@ -3612,6 +3622,7 @@ drawn:
             page = P_CRASH_REPORT;
             sel = 0;
             crash_scroll = 0;
+            crash_qr_open = false;
             snprintf(status, sizeof(status),
                      "Play failed - crash report opened.");
             logf("crash: launch failure page opened (%d lines)",
@@ -3654,6 +3665,7 @@ drawn:
         model.crash = &g_crash_view;
         model.crash_issue_url = g_crash_issue_url;
         model.crash_scroll = crash_scroll;
+        model.crash_qr_open = crash_qr_open;
         model.worlds = &g_worlds;
         model.backups = &g_world_backups;
         model.world_folder = g_world_selected_folder;

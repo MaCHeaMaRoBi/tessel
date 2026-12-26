@@ -234,6 +234,7 @@ struct UiModel {
     const CrashReportView *crash;
     const char *crash_issue_url;
     int crash_scroll;
+    bool crash_qr_open;
     // World manager state (owned by main.cpp/world_manager.cpp).
     const WorldList *worlds;
     const WorldBackupList *backups;
@@ -427,35 +428,55 @@ private:
         if (t > 0) stroke_round_rect(x, y, w, h, r, t, line);
     }
 
-    void draw_qr_symbol(const char *text, int right_x, int center_y,
-                        int max_side) {
-        if (!text || !text[0] || max_side < 1) return;
+    static int qr_cache_get(const char *text, const unsigned char **mods) {
         static char cached_text[QR_CODE_MAX_BYTES + 1];
         static unsigned char cached_mods[QR_CODE_MAX_DIM * QR_CODE_MAX_DIM];
         static int cached_dim = 0;
+        if (mods) *mods = cached_mods;
+        if (!text || !text[0]) return 0;
         if (strcmp(text, cached_text) != 0) {
             cached_dim = qr_encode_byte_l(text, cached_mods,
                                           sizeof(cached_mods), NULL);
-            if (cached_dim > 0)
-                snprintf(cached_text, sizeof(cached_text), "%s", text);
-            else
+            if (cached_dim > 0) {
+                size_t n = strlen(text);
+                if (n > QR_CODE_MAX_BYTES) n = QR_CODE_MAX_BYTES;
+                memcpy(cached_text, text, n);
+                cached_text[n] = '\0';
+            } else {
                 cached_text[0] = '\0';
+            }
         }
-        if (cached_dim <= 0) return;
-        const int dim = cached_dim;
+        return cached_dim;
+    }
+
+    static int qr_side_for(const char *text, int max_side) {
+        if (max_side < 1) return 0;
+        int dim = qr_cache_get(text, NULL);
+        if (dim <= 0) return 0;
+        int module_px = max_side / (dim + 8);
+        if (module_px < 1) module_px = 1;
+        return (dim + 8) * module_px;
+    }
+
+    void draw_qr_centered(const char *text, int center_x, int top,
+                          int max_side) {
+        if (!text || !text[0] || max_side < 1) return;
+        const unsigned char *mods = NULL;
+        int dim = qr_cache_get(text, &mods);
+        if (dim <= 0 || !mods) return;
         const int quiet = 4;
         int total = dim + quiet * 2;
         int module_px = max_side / total;
         if (module_px < 1) module_px = 1;
         int side = total * module_px;
-        int x0 = right_x - side;
-        int y0 = center_y - side / 2;
+        int x0 = center_x - side / 2;
+        int y0 = top;
         Color bg = theme_color(tessel_theme::qr_bg);
         Color fg = theme_color(tessel_theme::qr_fg);
         rect(x0, y0, side, side, bg);
         for (int r = 0; r < dim; r++) {
             for (int c = 0; c < dim; c++) {
-                if (!cached_mods[r * dim + c]) continue;
+                if (!mods[r * dim + c]) continue;
                 rect(x0 + (c + quiet) * module_px,
                      y0 + (r + quiet) * module_px, module_px, module_px, fg);
             }
@@ -2542,25 +2563,58 @@ private:
         text_fit(why[0] ? why : "No exception recorded.", LEFT_X + 30, 422,
                  18, text_soft(), 500);
 
-        panel(LEFT_X, 468, LEFT_W, 340, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border),
+        panel(LEFT_X, 468, LEFT_W, 190, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border),
               1);
         text("Report a bug", LEFT_X + 30, 508, 22, text());
-        text("Cross or QR opens a", LEFT_X + 30, 540, 17, dim());
-        text("prefilled GitHub issue", LEFT_X + 30, 566, 17, dim());
-        text("with redacted logs.", LEFT_X + 30, 592, 17, dim());
-        glyph_cross(LEFT_X + 30, 640, 14, accent_hi());
-        text_vc("Cross  Report a bug", LEFT_X + 54, 640, 19,
+        text("Cross opens a large QR code to", LEFT_X + 30, 540, 17, dim());
+        text("scan with your phone. It prefills", LEFT_X + 30, 566, 17, dim());
+        text("a GitHub issue with redacted logs.", LEFT_X + 30, 592, 17,
+             dim());
+        glyph_cross(LEFT_X + 30, 628, 14, accent_hi());
+        text_vc("Cross  Report a bug", LEFT_X + 54, 628, 19,
                 accent_hi());
+
+        panel(LEFT_X, 680, LEFT_W, 122, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border),
+              1);
+        text("Navigation", LEFT_X + 30, 720, 20, text());
+        text("Up/down or stick scrolls the report one line at a time.",
+             LEFT_X + 30, 752, 18, dim());
+        text("Circle returns to the previous page.", LEFT_X + 30, 780, 18,
+             dim());
+    }
+
+    void draw_crash_qr_overlay(const UiModel &m) {
         const char *qr_url = (m.crash_issue_url && m.crash_issue_url[0])
                                  ? m.crash_issue_url : BUG_REPORT_URL;
-        draw_qr_symbol(qr_url, LEFT_X + LEFT_W - 26,
-                       468 + 340 / 2, 300);
+        round_rect_vgrad(0, 0, UI_W, UI_H, 0, bg_top(), bg_bottom());
+        int pw = 1080, ph = 1048;
+        int px = (UI_W - pw) / 2;
+        int py = (UI_H - ph) / 2;
+        round_rect(px + 8, py + 10, pw, ph, 32, theme_color(tessel_theme::shadow));
+        panel(px, py, pw, ph, 32, surface(), border_hi(), 2);
+        int cx = UI_W / 2;
+        text_center("Report a bug", cx, py + 62, 42, text());
+        char sub[160];
+        fit_text("Scan with your phone: prefilled GitHub issue with redacted crash/log summary.",
+                 21, 960, sub, sizeof(sub));
+        text_center(sub, cx, py + 100, 21, dim());
 
-        panel(LEFT_X, 830, LEFT_W, 78, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border),
-              1);
-        text("Navigation", LEFT_X + 30, 860, 18, text());
-        text("D-pad/stick scrolls; Circle returns.", LEFT_X + 30, 886, 16,
-             dim());
+        const int max_side = 840;
+        int side = qr_side_for(qr_url, max_side);
+        int hint_cy = py + ph - 36;
+        int area_top = py + 126;
+        int area_bottom = hint_cy - 24;
+        int top = area_top + (area_bottom - area_top - side) / 2;
+        if (top < area_top) top = area_top;
+        draw_qr_centered(qr_url, cx, top, max_side);
+
+        int gl = 26, ggap = 10, tgap = 14;
+        int label_w = text_w("Close", 21);
+        int total = gl + ggap + gl + tgap + label_w;
+        int hx = cx - total / 2;
+        glyph_cross(hx + gl / 2, hint_cy, gl / 2, accent_hi());
+        glyph_circle(hx + gl + ggap + gl / 2, hint_cy, gl / 2, error());
+        text_vc("Close", hx + gl + ggap + gl + tgap, hint_cy, 21, text_soft());
     }
 
     void draw_crash_report(const UiModel &m) {
@@ -4082,6 +4136,8 @@ inline void LauncherUI::draw_dynamic(const UiModel &m) {
     draw_left_column(m);
     draw_right_panel(m);
     draw_footer(m);
+    if (m.page == P_CRASH_REPORT && m.crash_qr_open)
+        draw_crash_qr_overlay(m);
 }
 
 inline void LauncherUI::draw_loading(const char *profile, const char *version, bool offline) {
