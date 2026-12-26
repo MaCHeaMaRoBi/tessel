@@ -207,6 +207,7 @@ static UpdateCheckUiState g_update_ui = {};
 static const char CRASH_MARKER_PATH[] = "/data/tessel/last_launch.cfg";
 static CrashReportView g_crash_view;
 static char g_crash_issue_url[CRASH_ISSUE_URL_MAX + 1];
+static char g_bug_report_url[CRASH_ISSUE_URL_MAX + 1];
 static bool g_crash_auto_open = false;
 static bool g_crash_open_requested = false;
 static char g_crash_pending_error[CRASH_ERROR_MAX] = "";
@@ -1429,25 +1430,6 @@ static void poll_update_check(char *status, size_t status_sz) {
     }
 }
 
-static void open_bug_report(const CrashReportView *crash, char *status,
-                            size_t status_sz) {
-    char url[CRASH_ISSUE_URL_MAX + 1];
-    bool prefilled = crash_build_issue_url(crash, TESSEL_VERSION, url,
-                                           sizeof(url));
-    if (!prefilled) snprintf(url, sizeof(url), "%s", BUG_REPORT_URL);
-    logf("bug report: opening %s (%u bytes, crash_data=%d)",
-         BUG_REPORT_URL, (unsigned)strlen(url), crash ? 1 : 0);
-    int32_t b_rc = tessel_launch_web_browser(url, NULL);
-    logf("bug report: LaunchWebBrowser rc=0x%08x", (unsigned)b_rc);
-    if (b_rc == 0)
-        snprintf(status, status_sz,
-                 prefilled && crash ? "Opened prefilled GitHub bug report"
-                                    : "Opened GitHub bug report page");
-    else
-        snprintf(status, status_sz,
-                 "Could not open browser; visit github.com/MaCHeaMaRoBi/tessel/issues/new");
-}
-
 static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D **scene_ptr,
                                LauncherUI *ui, char *status, size_t status_sz) {
     McAccount acct;
@@ -2104,6 +2086,10 @@ int main(void) {
     FT_Face face;
     if (!scene->InitFont(&face, "/app0/assets/font.ttf", 44)) die("font init failed");
     LauncherUI ui(scene, face);
+    if (!crash_build_issue_url(NULL, TESSEL_VERSION, g_bug_report_url,
+                               sizeof(g_bug_report_url)))
+        snprintf(g_bug_report_url, sizeof(g_bug_report_url), "%s",
+                 BUG_REPORT_URL);
     // The backdrop is static: paint it once into both Scene2D frame buffers so
     // the per-frame path only redraws interactive panels and text.
     scene->SetActiveFrameBuffer(0);
@@ -2144,7 +2130,7 @@ int main(void) {
     char modrinth_confirm_path[300] = "";
     int shot_list_sel = 0;
     int crash_scroll = 0;
-    bool crash_qr_open = false;
+    bool report_qr_open = false;
     int whats_new_scroll = 0;
     Page crash_return_page = P_HOME;
     int crash_return_sel = 0;
@@ -2429,10 +2415,10 @@ int main(void) {
             }
         } else {
         in.poll();
-        if (page == P_CRASH_REPORT && crash_qr_open) {
+        if (report_qr_open) {
             if (in.cross || in.circle) {
-                crash_qr_open = false;
-                logf("crash: QR code closed");
+                report_qr_open = false;
+                logf("report qr: closed");
             }
             goto drawn;
         }
@@ -2890,8 +2876,8 @@ int main(void) {
                 goto drawn;
             }
             if (page == P_CRASH_REPORT) {
-                crash_qr_open = true;
-                logf("crash: QR code opened");
+                report_qr_open = true;
+                logf("report qr: opened (crash)");
                 goto drawn;
             }
             if (page == P_WHATS_NEW) {
@@ -3497,7 +3483,8 @@ int main(void) {
                     break;
                 }
                 case A_REPORT_BUG:
-                    open_bug_report(NULL, status, sizeof(status));
+                    report_qr_open = true;
+                    logf("report qr: opened (settings)");
                     break;
                 case A_OPEN_CRASH_REPORT: {
                     const LaunchProfile *ap = profiles_active(&g_profiles);
@@ -3515,7 +3502,7 @@ int main(void) {
                     crash_return_page = P_SETTINGS;
                     crash_return_sel = sel;
                     crash_scroll = 0;
-                    crash_qr_open = false;
+                    report_qr_open = false;
                     page = P_CRASH_REPORT;
                     sel = 0;
                     snprintf(status, sizeof(status),
@@ -3622,7 +3609,7 @@ drawn:
             page = P_CRASH_REPORT;
             sel = 0;
             crash_scroll = 0;
-            crash_qr_open = false;
+            report_qr_open = false;
             snprintf(status, sizeof(status),
                      "Play failed - crash report opened.");
             logf("crash: launch failure page opened (%d lines)",
@@ -3663,9 +3650,10 @@ drawn:
         model.screenshot_loading = g_shot_loading;
         model.screenshot_msg = g_shot_msg;
         model.crash = &g_crash_view;
-        model.crash_issue_url = g_crash_issue_url;
+        model.report_qr_url = (page == P_CRASH_REPORT)
+                                  ? g_crash_issue_url : g_bug_report_url;
         model.crash_scroll = crash_scroll;
-        model.crash_qr_open = crash_qr_open;
+        model.report_qr_open = report_qr_open;
         model.worlds = &g_worlds;
         model.backups = &g_world_backups;
         model.world_folder = g_world_selected_folder;

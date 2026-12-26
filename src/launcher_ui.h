@@ -232,9 +232,9 @@ struct UiModel {
     const char *screenshot_msg;
     // Crash/log viewer state (owned by main.cpp).
     const CrashReportView *crash;
-    const char *crash_issue_url;
+    const char *report_qr_url;
     int crash_scroll;
-    bool crash_qr_open;
+    bool report_qr_open;
     // World manager state (owned by main.cpp/world_manager.cpp).
     const WorldList *worlds;
     const WorldBackupList *backups;
@@ -264,7 +264,9 @@ struct UiModel {
 
 class LauncherUI {
 public:
-    LauncherUI(Scene2D *scene, FT_Face f) : s(scene), face(f), cur_px(-1) {}
+    LauncherUI(Scene2D *scene, FT_Face f)
+        : s(scene), face(f), cur_px(-1), modal_was_open(false),
+          full_repaint_frames(0) {}
 
     // Full frame (backdrop + UI); used by the host preview renderer.
     void draw(const UiModel &m);
@@ -295,6 +297,8 @@ private:
     Scene2D *s;
     FT_Face face;
     int cur_px;
+    bool modal_was_open;
+    int full_repaint_frames;
 
     // ---- palette (single source: src/tessel_theme.h) ---------------------
     static Color theme_color(tessel_theme::Rgb v) {
@@ -2513,11 +2517,12 @@ private:
         text_fit("github.com/MaCHeaMaRoBi/tessel/issues/new", ix + 56, PANEL_Y + 352,
                  26, text(), 900);
         text("Tessel " TESSEL_VERSION, ix, PANEL_Y + 438, 18, dim());
-        text("Press Cross to open the new issue page in the PS4 web browser,", ix,
+        text("Press Cross to show a large QR code for the new issue page.", ix,
              PANEL_Y + 542, 21, dim());
-        text("or type the address on your phone or PC.", ix, PANEL_Y + 574, 21, dim());
+        text("Scan it with your phone, or type the address on your phone or PC.", ix,
+             PANEL_Y + 574, 21, dim());
         glyph_cross(ix + 15, PANEL_Y + 648, 15, accent_hi());
-        text_vc("Cross  Open bug report page", ix + 42, PANEL_Y + 648, 21,
+        text_vc("Cross  Show bug report QR code", ix + 42, PANEL_Y + 648, 21,
                 accent_hi());
     }
 
@@ -2607,9 +2612,9 @@ private:
              dim());
     }
 
-    void draw_crash_qr_overlay(const UiModel &m) {
-        const char *qr_url = (m.crash_issue_url && m.crash_issue_url[0])
-                                 ? m.crash_issue_url : BUG_REPORT_URL;
+    void draw_report_qr_overlay(const UiModel &m) {
+        const char *qr_url = (m.report_qr_url && m.report_qr_url[0])
+                                 ? m.report_qr_url : BUG_REPORT_URL;
         round_rect_vgrad(0, 0, UI_W, UI_H, 0, bg_top(), bg_bottom());
         int pw = 1080, ph = 1048;
         int px = (UI_W - pw) / 2;
@@ -2619,8 +2624,10 @@ private:
         int cx = UI_W / 2;
         text_center("Report a bug", cx, py + 62, 42, text());
         char sub[160];
-        fit_text("Scan with your phone: prefilled GitHub issue with redacted crash/log summary.",
-                 21, 960, sub, sizeof(sub));
+        const char *summary = (m.page == P_CRASH_REPORT)
+            ? "Scan with your phone: prefilled GitHub issue with redacted crash/log summary."
+            : "Scan with your phone: prefilled GitHub issue with Tessel version and bug template.";
+        fit_text(summary, 21, 960, sub, sizeof(sub));
         text_center(sub, cx, py + 100, 21, dim());
 
         const int max_side = 840;
@@ -4148,6 +4155,15 @@ private:
 };
 
 inline void LauncherUI::draw_dynamic(const UiModel &m) {
+    bool modal_open = m.report_qr_open;
+    if (modal_was_open && !modal_open) full_repaint_frames = 2;
+    modal_was_open = modal_open;
+    if (full_repaint_frames > 0) {
+        // The full-screen report QR overlay covers both frame buffers; repaint
+        // the static backdrop after it closes so no modal pixels remain.
+        draw_backdrop();
+        full_repaint_frames--;
+    }
     if (m.page == P_SCREENSHOT_VIEW) {
         draw_screenshot_view(m);
         draw_footer(m);
@@ -4160,8 +4176,7 @@ inline void LauncherUI::draw_dynamic(const UiModel &m) {
     draw_left_column(m);
     draw_right_panel(m);
     draw_footer(m);
-    if (m.page == P_CRASH_REPORT && m.crash_qr_open)
-        draw_crash_qr_overlay(m);
+    if (m.report_qr_open) draw_report_qr_overlay(m);
 }
 
 inline void LauncherUI::draw_loading(const char *profile, const char *version, bool offline) {
