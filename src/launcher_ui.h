@@ -2542,26 +2542,24 @@ private:
         text_fit(why[0] ? why : "No exception recorded.", LEFT_X + 30, 422,
                  18, text_soft(), 500);
 
-        panel(LEFT_X, 468, LEFT_W, 190, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border),
+        panel(LEFT_X, 468, LEFT_W, 340, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border),
               1);
         text("Report a bug", LEFT_X + 30, 508, 22, text());
-        text("Cross or the QR code opens a", LEFT_X + 30, 540, 17, dim());
-        text("prefilled GitHub issue with the", LEFT_X + 30, 566, 17, dim());
-        text("redacted crash/log summary.", LEFT_X + 30, 592, 17, dim());
-        glyph_cross(LEFT_X + 30, 628, 14, accent_hi());
-        text_vc("Cross  Report a bug", LEFT_X + 54, 628, 19,
+        text("Cross or QR opens a", LEFT_X + 30, 540, 17, dim());
+        text("prefilled GitHub issue", LEFT_X + 30, 566, 17, dim());
+        text("with redacted logs.", LEFT_X + 30, 592, 17, dim());
+        glyph_cross(LEFT_X + 30, 640, 14, accent_hi());
+        text_vc("Cross  Report a bug", LEFT_X + 54, 640, 19,
                 accent_hi());
         const char *qr_url = (m.crash_issue_url && m.crash_issue_url[0])
                                  ? m.crash_issue_url : BUG_REPORT_URL;
         draw_qr_symbol(qr_url, LEFT_X + LEFT_W - 26,
-                       468 + 190 / 2, 160);
+                       468 + 340 / 2, 300);
 
-        panel(LEFT_X, 680, LEFT_W, 122, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border),
+        panel(LEFT_X, 830, LEFT_W, 78, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border),
               1);
-        text("Navigation", LEFT_X + 30, 720, 20, text());
-        text("Up/down or stick scrolls the report one line at a time.",
-             LEFT_X + 30, 752, 18, dim());
-        text("Circle returns to the previous page.", LEFT_X + 30, 780, 18,
+        text("Navigation", LEFT_X + 30, 860, 18, text());
+        text("D-pad/stick scrolls; Circle returns.", LEFT_X + 30, 886, 16,
              dim());
     }
 
