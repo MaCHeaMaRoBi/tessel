@@ -1,4 +1,5 @@
 #include "qr_code.h"
+#include "auth.h"
 
 #include <cassert>
 #include <cstdio>
@@ -44,8 +45,62 @@ static void self_check(const char *url, int expect_version) {
     }
 }
 
+
+// The Microsoft device-code login QR must carry only the public device-login
+// URL. Account/token/message fields stay in AuthStatus for display/log/flow
+// logic but are never selected as QR input.
+static void test_microsoft_signin_qr_privacy() {
+    FILE *f = fopen("src/launcher_ui.h", "rb");
+    assert(f != NULL);
+    std::string src;
+    char buf[4096];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) src.append(buf, n);
+    assert(fclose(f) == 0);
+    size_t start = src.find("if (state == AUTH_WAITING && as) {");
+    assert(start != std::string::npos);
+    size_t end = src.find("return;", start);
+    assert(end != std::string::npos && end > start);
+    std::string block = src.substr(start, end - start);
+    assert(block.find("qr_side_for(as->verify_uri,") != std::string::npos);
+    assert(block.find("draw_qr_centered(as->verify_uri,") != std::string::npos);
+    const char *other_fields[] = {"user_code", "message", "profile_name",
+                                  "profile_id", "offline_name"};
+    for (size_t i = 0; i < sizeof(other_fields) / sizeof(other_fields[0]); i++) {
+        std::string a = std::string("qr_side_for(as->") + other_fields[i];
+        std::string b = std::string("draw_qr_centered(as->") + other_fields[i];
+        assert(block.find(a) == std::string::npos);
+        assert(block.find(b) == std::string::npos);
+    }
+
+    AuthStatus as;
+    memset(&as, 0, sizeof(as));
+    as.state = AUTH_WAITING;
+    snprintf(as.verify_uri, sizeof(as.verify_uri),
+             "https://www.microsoft.com/link");
+    snprintf(as.user_code, sizeof(as.user_code), "ABCD-EFGH");
+    snprintf(as.profile_name, sizeof(as.profile_name), "SecretPlayer");
+    snprintf(as.profile_id, sizeof(as.profile_id), "profile-id-xyz");
+    snprintf(as.message, sizeof(as.message),
+             "refresh_token=secretrefresh client_id=secretclient");
+    const char *qr_payload = as.verify_uri;
+    assert(strcmp(qr_payload, "https://www.microsoft.com/link") == 0);
+    const char *forbidden[] = {
+        "refresh_token", "client_id", "secretrefresh", "secretclient",
+        "SecretPlayer", "profile-id-xyz", "account.json", "settings.cfg",
+        "ABCD-EFGH",
+    };
+    for (size_t i = 0; i < sizeof(forbidden) / sizeof(forbidden[0]); i++) {
+        assert(strstr(qr_payload, forbidden[i]) == NULL);
+    }
+    unsigned char m[QR_CODE_MAX_DIM * QR_CODE_MAX_DIM];
+    int dim = qr_encode_byte_l(qr_payload, m, sizeof(m), NULL);
+    assert(dim == 25); // version 2, fits in the 330 px sign-in card
+}
+
 int main() {
     self_check("https://github.com/MaCHeaMaRoBi/tessel/issues/new", 3);
+    test_microsoft_signin_qr_privacy();
     self_check("HELLO", 1);
     self_check("01234567890123456789012345678901", 2); // 32 bytes -> v2
     self_check("012345678901234567890123456789012345678901234567890123" // 54 -> v4

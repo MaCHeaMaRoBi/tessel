@@ -606,7 +606,7 @@ static void test_issue_url(void) {
              "JNI_CreateJavaVM failed accessToken=secret123 user@example.com 192.168.1.44 /data/tessel/games/SecretPlayer/saves/My World/level.dat profile-id-xyz");
     snprintf(v.crash_summary, sizeof(v.crash_summary),
              "Description: Rendering overlay");
-    v.line_count = 6;
+    v.line_count = 8;
     const char *raw_lines[] = {
         "Launch failed",
         "java.lang.NullPointerException: boom",
@@ -614,6 +614,8 @@ static void test_issue_url(void) {
         "accessToken=secret123 user@example.com 192.168.1.44 /data/tessel/games/SecretPlayer/saves/My World/level.dat",
         "Caused by: java.io.IOException: disk full",
         "controls\x1b[31m\tand\nnewlines",
+        "client_id=12345678-abcd-ef00-1234-567890abcdef refresh_token=secretrefresh mc_access_token=secretmc",
+        "/data/tessel/settings.cfg /data/tessel/account.json username=SecretPlayer",
     };
     for (int i = 0; i < v.line_count; i++)
         snprintf(v.lines[i].text, sizeof(v.lines[i].text), "%s", raw_lines[i]);
@@ -623,6 +625,8 @@ static void test_issue_url(void) {
     v.lines[3].kind = CRASH_LINE_BODY;
     v.lines[4].kind = CRASH_LINE_ERROR;
     v.lines[5].kind = CRASH_LINE_BODY;
+    v.lines[6].kind = CRASH_LINE_BODY;
+    v.lines[7].kind = CRASH_LINE_BODY;
 
     char url[CRASH_ISSUE_URL_MAX + 1];
     assert(crash_build_issue_url(&v, "1.13", url, sizeof(url)));
@@ -639,6 +643,12 @@ static void test_issue_url(void) {
     assert(strstr(url, "SecretPlayer") == NULL);
     assert(strstr(url, "profile-id-xyz") == NULL);
     assert(strstr(url, "/data/tessel") == NULL);
+    assert(strstr(url, "12345678-abcd-ef00-1234-567890abcdef") == NULL);
+    assert(strstr(url, "client_id=12345678") == NULL);
+    assert(strstr(url, "secretrefresh") == NULL);
+    assert(strstr(url, "secretmc") == NULL);
+    assert(strstr(url, "settings.cfg") == NULL);
+    assert(strstr(url, "account.json") == NULL);
     for (size_t i = 0; i < n; i++) {
         if (url[i] == '%')
             assert(i + 2 < n && hex_digit(url[i + 1]) >= 0 &&
@@ -674,6 +684,15 @@ static void test_issue_url(void) {
     assert(body.find("192.168.1.44") == std::string::npos);
     assert(body.find("/data/tessel") == std::string::npos);
     assert(body.find("My World") == std::string::npos);
+    assert(body.find("12345678-abcd-ef00-1234-567890abcdef") == std::string::npos);
+    assert(body.find("secretrefresh") == std::string::npos);
+    assert(body.find("secretmc") == std::string::npos);
+    assert(body.find("settings.cfg") == std::string::npos);
+    assert(body.find("account.json") == std::string::npos);
+    assert(body.find("client_id=<redacted>") != std::string::npos);
+    assert(body.find("refresh_token=<redacted>") != std::string::npos);
+    assert(body.find("mc_access_token=<redacted>") != std::string::npos);
+    assert(body.find("username=<redacted>") != std::string::npos);
     assert(body.find('\x1b') == std::string::npos);
     assert(body.back() == '`');
 
