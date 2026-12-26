@@ -493,11 +493,11 @@ Experimental pending PS4 confirmation.
 remain a known native-set gap (do not claim them as confirmed). Round 6
 hardware confirmation is complete (released as v1.13).
 
-## Round 10 (1.17 test package on `round10`, pending PS4 hardware confirmation)
+## Round 10 (1.17 release, hardware-confirmed)
 
-Round 10 is a launcher theme and brand-icon change (single palette in `src/tessel_theme.h`); no native PRXs or staged assets changed. Staged 1.16 assets are reused for package version **1.17**:
+Round 10 is a launcher theme, brand-icon, QR-code and bug-report change (single palette in `src/tessel_theme.h`); no native PRXs or staged assets changed. Staged 1.16 assets are reused for package version **1.17**:
 - `assets/libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324` (unchanged release build).
-- Test package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.17, SHA-256 `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543` (uploaded to `/data/pkg/`; FTP readback matched; exact copy `.work/round10_1.17_theme.pkg`); unreleased pending PS4 confirmation. See HANDOFF.md for details.
+- Release package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.17, SHA-256 `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543` (uploaded to `/data/pkg/`; FTP readback matched; exact copy `.work/v1.17_release_new.pkg`); released as **v1.17**; see HANDOFF.md for details.
 
 ## Round 9 (1.16 release, hardware-confirmed)
 

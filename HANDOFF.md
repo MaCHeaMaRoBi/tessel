@@ -5,13 +5,17 @@ PS4 Slim FW 9.00, GoldHEN 2.4b18.14. Own C/C++/C shim code only; no unlicensed
 code/binaries, no DRM or ownership bypasses, no kernel work; game files only from
 Mojang official servers.
 
-`main` holds the released, hardware-confirmed **v1.16** package (Round 9;
-`round9` was fast-forward merged into `main`, tagged `v1.16`, released and
-deleted; SHA-256 `e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce`;
-exact copy preserved at `.work/v1.16_release_new.pkg`). The current launcher/package version is **1.17** —
-the Round 10 dark-green theme and app-icon test package on branch `round10`
-(unreleased, pending PS4 confirmation; not merged, pushed or released). **v1.16** is the latest
-released/hardware-confirmed package (hardware-confirmed on PS4 with
+`main` holds the released, hardware-confirmed **v1.17** package (Round 10;
+`round10` was fast-forward merged into `main`, tagged `v1.17`, released and
+deleted; SHA-256 `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543`;
+uploaded to `/data/pkg/` with matching FTP readback; exact copy preserved at
+`.work/v1.17_release_new.pkg`). The current launcher/package version is **1.17**
+— the Round 10 dark-green theme, brand-icon, QR-code and bug-report release; the
+theme palette lives in the single theme file `src/tessel_theme.h`, sampled from
+`assets/icon0.png` and the Tessel brand kit. **v1.16** is the previous
+released/hardware-confirmed package (Round 9; SHA-256
+`e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce`; exact copy
+preserved at `.work/v1.16_release_new.pkg`; hardware-confirmed on PS4 with
 BSL/ComplementaryReimagined shader rendering on Minecraft **26.1 only**).
 **v1.15** is the previous released/hardware-confirmed package (Round 8;
 SHA-256 `b7a2daec1a27f9b5f23dfe46d9593e37a3cde4ffb1813eed6f172c7de9c41b11`;
@@ -55,9 +59,9 @@ fast-forward merged into `main` at launcher/package version **1.15**,
 hardware-confirmed on PS4 and released as **v1.15** (`round8` deleted; 1.6.4,
 1.7.10 and 1.12.2 newly confirmed with the additive LWJGL 2.9.x set).
 
-## Round 10 (1.17 test package on `round10`, pending PS4 hardware confirmation)
+## Round 10 (1.17 release, hardware-confirmed)
 
-Round 10 is a launcher theme and brand-icon change on branch `round10` (unreleased; `main` remains released v1.16). The palette lives in `src/tessel_theme.h`, sampled from `assets/icon0.png` and the Tessel brand kit (Lime `#C6FF3D`, Mint `#14E0B0`, Teal `#0AA37F`, Ink `#101A16`, Carbon `#080D0B`, Mist `#F2FFF6`):
+Round 10 is merged into `main` as the released **v1.17** (tag `v1.17`; `round10` deleted). It is a launcher theme, brand-icon, QR-code and bug-report release. The palette lives in the single theme file `src/tessel_theme.h`, sampled from `assets/icon0.png` and the Tessel brand kit (Lime `#C6FF3D`, Mint `#14E0B0`, Teal `#0AA37F`, Ink `#101A16`, Carbon `#080D0B`, Mist `#F2FFF6`):
 
 - **Palette:** backdrop `#0B1511` -> `#060B08`; panel `#101C16`; panel highlight `#172922`; card fill `#0C1712`; borders `#254234` / `#1E3A2C`; selected row `#25543A` -> `#1D4130` with lime `#C6FF3D` border; text `#F2FFF6`; soft text `#D8EADF`; dim `#A9C4B5`; muted `#86A393`; accent/solid `#0A6655` with `#14E0B0`; progress track `#1A3328`.
 - **Backdrop arcs:** the thin rim highlight now uses the soft ribbon's radius with a 100 px inward offset (`draw_arc(..., offset, ...)`) instead of its own smaller circle, so it stays visibly inside the wider ribbon all the way across the curve rather than drifting out of it on the left.
@@ -67,7 +71,9 @@ Round 10 is a launcher theme and brand-icon change on branch `round10` (unreleas
 - **App icon brand mark:** the placeholder gradient `ps` tile in the top-left header was replaced with the app icon 5x5 tile mark (dark `#22311A` -> `#080D0B` rounded tile, column 0 lime `#C6FF3D`, column 1 rows 1-3 green `#6DF076`, center teal `#14E0B0`, unlit tile outlines `#4B631F`); the loading lockup uses the same mark. The icon is drawn from the palette and geometry, so no image asset or package layout file changed.
 - **Crash QR modal:** `qr_code.cpp` now supports QR versions 1-32 (level L, up to 1800 bytes; zbar-validated) so the crash QR encodes the exact `crash_build_issue_url()` prefilled GitHub issue URL (title + redacted crash/log summary), instead of the bare issues page. `g_crash_issue_url` is refreshed whenever the crash view loads. Pressing **Cross → Report a bug** on the crash viewer now opens a full-screen centered QR overlay (up to 840 px; 819 px at 7 px modules for the 1096-byte test URL, 745 px for 1800 bytes) with title/subtitle and a Cross/Circle close hint; Cross and Circle close the overlay and D-pad scroll is suppressed while it is open. The inline left card is back to a compact 190 px action card plus 122 px navigation panel (no duplicated small QR), and the crash page's Cross no longer launches the browser directly. Settings → Report a bug now also opens the same centered QR overlay using `g_bug_report_url` (`crash_build_issue_url(NULL, TESSEL_VERSION, ...)`: Tessel version + generic bug template, no crash logs) and updates its info page copy to `Cross Show bug report QR code`. `LauncherUI::draw_dynamic` repaints the full static backdrop for two frames after any report QR overlay closes so no modal pixels remain in either Scene2D frame buffer (host close-repaint simulation matches the normal crash page byte-for-byte). `zbarimg` decodes both the crash modal preview and the Settings bug QR preview to their exact URLs.
 - **Microsoft sign-in QR:** the Accounts `AUTH_WAITING` screen now splits into a left column (600 px address/code cards) and a right 360 px card showing a 330 px QR code (up to 334 px) encoding `AuthStatus.verify_uri` with the existing owned QR encoder; the caption says `Scan with your phone` / `Then enter the code`. The large device code remains on the left; QR generation is guarded when `verify_uri` is empty. `zbarimg` decodes the host preview to `https://www.microsoft.com/link`.
-- **Unchanged:** no other page layout, controls, IME, `ATTRIBUTE = 2`, Vulkan/native PRX, `assets/` image, or `/data/tessel` path changes. **Test package:** `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.17, SHA-256 `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543` (uploaded to `/data/pkg/` with FTP readback; exact copy `.work/round10_1.17_theme.pkg`). Unreleased pending PS4 confirmation.
+- **Privacy tests:** `tests/qr_code_test.cpp` asserts the Microsoft sign-in QR path uses only public `AuthStatus.verify_uri` (no user code, message, account/token fields or paths in the QR payload); `tests/crash_report_test.cpp` asserts the prefilled issue URL redacts access/refresh/Minecraft tokens, client ID, email, IP, username, profile id, account/settings paths and full personal paths while keeping the version/error summary.
+- **Unchanged:** no other page layout, controls, IME, `ATTRIBUTE = 2`, Vulkan/native PRX, `assets/` image, or `/data/tessel` path changes. No native PRX or staged asset changed from 1.16 (all 45 staged `assets/` files matched the package and console `/data/tessel/natives*`; `MC_CONFIRMED_VERSIONS` remains the 20 previously confirmed IDs).
+- **Verification:** `make test` and `make check-version` pass for 1.17 (including QR privacy, crash issue redaction and theme contrast tests). **Release package:** `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.17 (51 extracted files plus `PARAM_SFO`/`ICON0_PNG`; APP_VER 1.17, VERSION 1.17, ATTRIBUTE 2), uploaded to `/data/pkg/` and FTP readback matched SHA-256 `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543` (exact copy `.work/v1.17_release_new.pkg`; fresh rebuild extracted contents identical to the console-tested package; outer hash differs only from PKG metadata; GitHub release asset re-download matched). **Released** as **v1.17** on `main` (tag `v1.17`; `round10` merged and deleted).
 
 ## Round 9 (1.16 release, hardware-confirmed)
 
@@ -1231,12 +1237,17 @@ rebuild):
 5. Regression on confirmed versions: 26.4.1 passed; no new crash reports/log
    errors reported.
 
-## Working state (releases through v1.16 hardware-confirmed; 1.17 theme test on `round10`)
+## Working state (releases through v1.17 hardware-confirmed)
 
-- `round10` holds the unreleased **1.17** dark-green theme and app-icon test
-  package (pending PS4 confirmation; package `.work/round10_1.17_theme.pkg`).
-
-- v1.16 is the latest released/hardware-confirmed package (Round 9 merged into
+- v1.17 is the latest released/hardware-confirmed package (Round 10 merged into
+  `main`; `round10` deleted), SHA-256
+  `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543`
+  (uploaded to `/data/pkg/`; exact copy at `.work/v1.17_release_new.pkg`);
+  dark-green theme palette in the single file `src/tessel_theme.h`, QR codes
+  for report-a-bug/settings bug reports and Microsoft device sign-in, no native
+  PRX changes. Sodium + Iris shader rendering remains hardware-confirmed on
+  26.1 only.
+- v1.16 is the previous released/hardware-confirmed package (Round 9 merged into
   `main`; `round9` deleted), SHA-256
   `e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce`
   (uploaded to `/data/pkg/`; exact copy at `.work/v1.16_release_new.pkg`);
