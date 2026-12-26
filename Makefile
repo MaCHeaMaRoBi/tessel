@@ -36,6 +36,24 @@ LDFLAGS    := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr \
 
 JNI_INC    := /usr/lib/jvm/java-25-openjdk/include
 
+# Build-target check for the shipped LWJGL 2 compatibility jar. The official
+# LWJGL 2 API jar is a Mojang runtime library and is never bundled here; pass
+# LWJGL2_API_JAR=/path/to/lwjgl-2.9.4-nightly-20150209.jar if not already in
+# the local scratch tree.
+LWJGL2_API_JAR ?= $(firstword $(wildcard \
+    .work/opencode/legacy_audit/libs/1.12.2/org/lwjgl/lwjgl/lwjgl/2.9.4-nightly-20150209/lwjgl-2.9.4-nightly-20150209.jar \
+    .work/opencode/lwjgl2_112/lwjgl-2.9.4-nightly-20150209.jar))
+LWJGL2_COMPAT_SOURCES := \
+    java/org/lwjgl/LinuxSysImplementation.java \
+    java/org/lwjgl/opengl/LinuxContextImplementation.java \
+    java/org/lwjgl/opengl/LinuxDisplay.java \
+    java/org/lwjgl/opengl/TesselBridge.java \
+    java/org/lwjgl/opengl/TesselPeerInfo.java \
+    java/org/tessel/compat/TesselClipboard.java \
+    java/org/tessel/compat/TesselGraphicsEnvironment.java \
+    java/org/tessel/compat/TesselToolkit.java
+LWJGL2_COMPAT_JAR := $(INTDIR)/tessel-lwjgl2-compat.jar
+
 OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/http_policy.o $(INTDIR)/async_job.o \
               $(INTDIR)/auth.o $(INTDIR)/auth_codec.o $(INTDIR)/auth_refresh.o $(INTDIR)/sha1.o $(INTDIR)/mc_version.o \
               $(INTDIR)/mc_download.o $(INTDIR)/mc_install.o $(INTDIR)/cJSON.o $(INTDIR)/graphics.o \
@@ -360,9 +378,25 @@ test:
 check-version:
 	python3 tools/check_version.py
 
+# Rebuild the owned LWJGL 2 compatibility jar from repo Java sources and
+# compare every entry with the shipped asset (contents only; jar metadata is
+# ignored). Does not modify assets/ or any package output.
+lwjgl2-compat-jar:
+	@test -f "$(LWJGL2_API_JAR)" || { \
+		echo "Missing $(LWJGL2_API_JAR); set LWJGL2_API_JAR to the official lwjgl-2.9.4-nightly-20150209.jar"; \
+		exit 1; \
+	}
+	mkdir -p $(INTDIR)
+	rm -rf $(INTDIR)/lwjgl2_compat_classes
+	mkdir -p $(INTDIR)/lwjgl2_compat_classes
+	javac -cp "$(LWJGL2_API_JAR)" --add-exports java.desktop/sun.java2d=ALL-UNNAMED \
+		-d $(INTDIR)/lwjgl2_compat_classes $(LWJGL2_COMPAT_SOURCES)
+	jar --create --file $(LWJGL2_COMPAT_JAR) -C $(INTDIR)/lwjgl2_compat_classes .
+	python3 tools/check_jar_contents.py assets/tessel-lwjgl2-compat.jar $(LWJGL2_COMPAT_JAR)
+
 clean:
 	rm -rf build eboot.bin pkg.gp4 *.pkg sce_module sce_sys
 
-.PHONY: all prepare clean test check-version
+.PHONY: all prepare clean test check-version lwjgl2-compat-jar
 
 -include $(OBJS:.o=.d)
