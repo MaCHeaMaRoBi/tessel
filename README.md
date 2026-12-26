@@ -56,7 +56,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 
 The previous **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`. Package hashes can differ between rebuilds because of PKG container metadata; the released 1.14 file is the hardware-tested build.
 
-**1.16 test package:** Round 9 is an unreleased test package on branch `round9` (profile folder permissions, Modrinth browser, optional Sodium + Iris installer for supported OpenGL Fabric versions, opt-in IME chat-suggestion mode, README OptiFine FAQ, and a rebuilt `libSDL3.so` with upstream Mesa NIR memory-corruption fixes plus the NIR phi-serialization repair for OpenGL shader compilation). It has not been confirmed on PS4 and is not merged or released. The launcher/package version **1.16** is this test build; the uploaded test package SHA-256 is `4d1c57586b0c81e9c0261647a7cc4b13c2cacde41c89dae3eae111acdf3c6672` (FTP readback matched; exact local copy `.work/round9_1.16_test.pkg`).
+**1.16 test package:** Round 9 is an unreleased test package on branch `round9` (profile folder permissions, Modrinth browser, optional Sodium + Iris installer for supported OpenGL Fabric versions, opt-in IME chat-suggestion mode, D-pad Left = Shift quick-move, README OptiFine FAQ, and a rebuilt `libSDL3.so` with a safe large-chunk `realloc` fix for the Orbis musl mmap-shrink overflow, upstream Mesa NIR memory-corruption fixes and the NIR phi-serialization repair for OpenGL shader compilation). It has not been confirmed on PS4 and is not merged or released. The launcher/package version **1.16** is this test build; the uploaded test package SHA-256 is `2882dad728a2d937eea66a5950dd7109a8c389a77f0420eb208f9ccf6a0650f0` (FTP readback matched; exact local copy `.work/round9_1.16_dpadshift.pkg`), with rebuilt `libSDL3.so` SHA-256 `9ab973474c312f2f448d20717e084bcba5123f594085f9618a2f25ee7c66a614` (FTP readback matched).
 
 ### 🆕 What's new in 1.15
 
@@ -73,7 +73,9 @@ The previous **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.
 - **Profile folder permissions** — every profile game folder and its `mods`, `resourcepacks`, `shaderpacks`, `saves`, `screenshots`, `config` and `logs` folders is `0777`; launcher-created files in them are `0666`; one-time startup migration repairs existing profile folders; Minecraft runs under a permissive umask. Account/settings/config/tmp/natives/libraries/versions keep their existing modes.
 - **Modrinth browser** — Profiles → profile → **Browse Modrinth**: filter Mods, Shaders or Resource packs, search through the default PS4 keyboard, install verified files with required dependencies, and remove only manifest-owned Tessel-installed files. Uses only `api.modrinth.com` and `cdn.modrinth.com` with a descriptive User-Agent and rate-limit handling.
 - **Optional Sodium + Iris** — one-tap install for Fabric profiles on `26.1`, `26.1.1`, `26.1.2`, `1.21.11`, `1.20.4` and `1.20.1` (OpenGL), with performance/RAM warnings (1024 MB profile memory suggested; 512/768 MB is too low and 1280+ MB can exhaust Mesa shader-compile memory); `26.2`, `26.3` and `26.4.1` are marked not supported for shaders (Vulkan backend).
+- **D-pad Left = Shift** — in menus, inventory and chests, hold D-pad Left as Shift and press Cross to quick-move items between slots (the left stick still moves the cursor left); in gameplay Circle or D-pad Left holds Shift for sneak.
 - **Opt-in IME chat confirm mode** — Settings → Controls → **IME chat confirm mode**, off by default. When enabled for chat/command input, IME confirm leaves the chat box open for Minecraft suggestions, with R3 = Tab, D-pad Up/Down and R2 = Enter while active. Default Cross/Circle/R2/Touchpad mappings and menu fields are unchanged.
+- **Shader stability** — `libSDL3.so` adds a safe `realloc` path for large Mesa NIR buffers on Orbis musl (fixing a heap overflow when shrinking 256 KiB mmap-backed chunks), plus upstream Mesa NIR memory-corruption fixes and a NIR phi-serialization repair.
 - **OptiFine FAQ** — OptiFine is not implemented; use Sodium and Iris instead.
 - **Notes** — 1.6.4, 1.7.10 and 1.12.2 remain Confirmed; other versions between 1.6.4 and 1.12.2 remain Experimental; all modded/shader setups are Experimental until PS4 confirmation.
 
@@ -141,7 +143,8 @@ Tessel labels every Minecraft version so you know what to expect:
 
 | Control | Action |
 | :--- | :--- |
-| D-pad / left stick | Move cursor or selection |
+| Left stick / D-pad Up, Down, Right | Move cursor or selection |
+| D-pad Left (hold) | Shift — quick-move items with Cross (click) |
 | Cross | Select / Play |
 | Circle | Back / cancel |
 | Touchpad | Open the PS4 keyboard for a focused text field (fallback) |
@@ -156,11 +159,12 @@ Because Minecraft Java has no native PS4 gamepad API, Tessel's SDL shim translat
 | Left stick | Move (`WASD`) |
 | Right stick | Camera look |
 | R2 / L2 | Attack / destroy · Use / place |
-| Cross / Circle | Jump / fly up · Sneak / fly down |
+| Cross / Circle / D-pad Left | Jump / fly up · Sneak / fly down (`Shift`) |
+| Cross + D-pad Left | Quick-move items between inventory/chest slots |
 | Triangle / Square | Inventory (`E`) · Swap off-hand (`F`) |
 | L1 / R1 | Previous / next hotbar slot |
 | D-pad up / down | Toggle perspective (`F5`) · Drop item (`Q`) |
-| D-pad right / left | Open chat (`T`) · Unbound (no Java emote) |
+| D-pad right / left | Open chat (`T`) · Sneak / quick-move (`Shift`) |
 | L3 / R3 | Sprint (hold or toggle) · Debug overlay (`F3`) |
 | Touchpad / Options | Player list (`Tab`) · Pause (`Esc`) |
 
@@ -273,7 +277,7 @@ The build produces `IV0000-TESS00001_00-TESSEL0000000000.pkg`. Do **not** use `m
 | A version is refused as `Not supported yet` | It needs an unsupported native family or windowing stack. See [Supported versions](#-supported-versions). |
 | Text fields do not open the keyboard | Tap **Touchpad** as a fallback on the focused field, and reinstall the latest package so the rebuilt GLFW shims sync. |
 | Need logs for a bug report | Enable **Settings → Diagnostic logging**, reproduce the issue, and fetch the logs above. For Minecraft crashes use **Settings → Crash report**. |
-| Shader pack freezes or crashes while compiling | On Fabric with Sodium + Iris, set the profile **Memory** to 1024 MB (not 1536 MB) and remove or rename any old `/data/tessel/runtime_env.cfg` debug override (for example `ORBIS_ARENA_MIB=1536`) before relaunching; use lighter packs or render distance 4–6. The 1.16 test package includes upstream Mesa NIR memory-corruption fixes and a Mesa NIR phi-serialization repair in the rebuilt `libSDL3.so`. |
+| Shader pack freezes or crashes while compiling | On Fabric with Sodium + Iris, set the profile **Memory** to 1024 MB (not 1536 MB) and remove or rename any old `/data/tessel/runtime_env.cfg` debug override (for example `ORBIS_ARENA_MIB=1536`) before relaunching; use lighter packs or render distance 4–6. The 1.16 test package includes a safe large-buffer `realloc` fix, upstream Mesa NIR memory-corruption fixes and a Mesa NIR phi-serialization repair in the rebuilt `libSDL3.so`. |
 
 **Known limitations**
 

@@ -1760,11 +1760,12 @@ static void pump_pad(void) {
     bool off_btn = g_ctl.swap_face ? triangle : square;
 
     if (!g_relative_mouse) {
-        /* Menu / inventory cursor mode: 12 px per 60 Hz frame at full stick. */
+        /* Menu / inventory cursor mode: 12 px per 60 Hz frame at full stick.
+         * D-pad Left is held as Shift (quick-move: Shift + Cross/click) and
+         * no longer moves the cursor; the left stick still moves left. */
         bool chat_confirm = g_ctl.ime_chat_confirm && g_chat_confirm_active;
         float dx = stick_curve(lx, dz) * (12.0f * 60.0f * dt);
         float dy = stick_curve(ly, dz) * (12.0f * 60.0f * dt);
-        if (left) dx -= 8.0f * 60.0f * dt;
         if (right) dx += 8.0f * 60.0f * dt;
         if (up && !chat_confirm) dy -= 8.0f * 60.0f * dt;
         if (down && !chat_confirm) dy += 8.0f * 60.0f * dt;
@@ -1838,7 +1839,7 @@ static void pump_pad(void) {
         }
         if (up != p_up) p_up = up;
         if (down != p_down) p_down = down;
-        if (left != p_left) p_left = left;
+        if (left != p_left) { p_left = left; set_key(SDL_SCANCODE_LSHIFT, left); }
         if (right != p_right) p_right = right;
     } else {
         /* In-world gameplay: PS4 console-style layout. */
@@ -1859,7 +1860,13 @@ static void pump_pad(void) {
         set_mouse_button(1, attack_btn);
         set_mouse_button(3, use_btn);
         if (cross != p_cross) { p_cross = cross; set_key(SDL_SCANCODE_SPACE, cross); }
-        if (circle != p_circle) { p_circle = circle; set_key(SDL_SCANCODE_LSHIFT, circle); }
+        /* Circle = sneak and D-pad Left = Shift (sneak/quick-move), combined
+         * so releasing one while the other is held keeps Shift down. */
+        if (circle != p_circle || left != p_left) {
+            p_circle = circle;
+            p_left = left;
+            set_key(SDL_SCANCODE_LSHIFT, circle || left);
+        }
         if (inv_btn != p_triangle) { p_triangle = inv_btn; set_key(SDL_SCANCODE_E, inv_btn); }
         if (off_btn != p_square) { p_square = off_btn; set_key(SDL_SCANCODE_F, off_btn); }
         if (options != p_options) { p_options = options; set_key(SDL_SCANCODE_ESCAPE, options); }
@@ -1870,7 +1877,6 @@ static void pump_pad(void) {
             if (right && g_ctl.ime_chat_confirm) g_chat_entry_hint_ns = now;
             set_key(SDL_SCANCODE_T, right);
         }
-        if (left != p_left) p_left = left; /* D-pad left: no Java emote equivalent */
         if (g_ctl.sprint_toggle) {
             if (l3 != p_l3) {
                 p_l3 = l3;

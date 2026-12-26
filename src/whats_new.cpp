@@ -20,7 +20,7 @@ struct RawNote {
 // at runtime via the {VERSION} placeholder (never hard-coded here).
 static const RawNote kNotes[] = {
     {WHATS_NEW_HEADING, "What's new in Tessel {VERSION}"},
-    {WHATS_NEW_BODY, "Profile folders, mod browsing and chat input updates."},
+    {WHATS_NEW_BODY, "Profile folders, mod browsing, controls and stability updates."},
     {WHATS_NEW_BLANK, ""},
 
     {WHATS_NEW_HEADING, "Profile folders"},
@@ -40,6 +40,17 @@ static const RawNote kNotes[] = {
     {WHATS_NEW_BULLET, "Off by default: confirmed input stays unchanged."},
     {WHATS_NEW_BULLET, "Controls > IME chat confirm mode keeps chat open."},
     {WHATS_NEW_BULLET, "R3 = Tab, D-pad Up/Down, R2 = Enter when active."},
+    {WHATS_NEW_BLANK, ""},
+
+    {WHATS_NEW_HEADING, "Controls"},
+    {WHATS_NEW_BULLET, "D-pad Left = Shift: hold with Cross to quick-move items."},
+    {WHATS_NEW_BULLET, "Left stick still moves the menu and inventory cursor."},
+    {WHATS_NEW_BULLET, "Circle or D-pad Left still sneak in gameplay."},
+    {WHATS_NEW_BLANK, ""},
+
+    {WHATS_NEW_HEADING, "Stability"},
+    {WHATS_NEW_BULLET, "Fixed large realloc overflow and Mesa NIR corruption."},
+    {WHATS_NEW_BULLET, "Shader compilation is stable on supported OpenGL Fabric."},
     {WHATS_NEW_BLANK, ""},
 
     {WHATS_NEW_HEADING, "Notes"},

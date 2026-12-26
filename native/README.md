@@ -52,6 +52,7 @@ binaries/assets are tracked in git.
 | --- | --- |
 | `src/sdl3_shim.c` | Real SDL3 core shim: window/display/EGL GL path, event queue, PS4 pad → SDL mouse/keyboard bridge, PS4 system IME keyboard dialog integration (including menu text-field click clipboard probe and Touchpad fallback → `SDL_StartTextInput` on legacy GLFW clients), clipboard, Vulkan loader bridge + `tessel_vk_cursor_state` hook |
 | `src/sdl_stubs.c` | Generated link-only SDL3 stubs for the remaining LWJGL SDL symbol set (do not hand-edit; edit only if removing symbols implemented in `sdl3_shim.c`) |
+| `src/realloc_safe.c` | `realloc` interposer linked with `-Wl,--wrap=realloc` into `libSDL3.so`: routes chunks at/above 192 KiB through `malloc` + bounded `min(old,new)` copy + `free` to avoid the OpenOrbis musl mmap-shrink overflow; smaller heap chunks keep musl's normal in-place `realloc` |
 | `src/vulkan_shim.c` | `libvulkan.so.1` loader entry point over Mesa RADV Orbis (`vk_icdGetInstanceProcAddr`): loader-style `vkEnumerateInstanceLayerProperties`, Mesa logging env, present/submit diagnostics |
 | `src/lwjgl_glue.c` | POSIX dlopen/dlsym/dlclose over Orbis modules, LWJGL library-path override (handle/path registry), Orbis JDK PRX contract hooks |
 | `src/lwjgl2_shim.c` | Owned LWJGL 2 platform bridge for Experimental 1.6.4–1.12.2: loads the confirmed `/data/tessel/natives/libSDL3.so` for EGL/Mesa zink fixed-function GL, window/context, pad→mouse/keyboard SDL3 event queue and IME/clipboard; exposes `TesselBridge` JNI and `extgl_*` hooks. Compiled into `assets/liblwjgl2.so` with upstream LWJGL 2.9.x generated GL/AL JNI wrappers |
@@ -104,10 +105,16 @@ include dirs:
 - `<repo>/orbis-compat/include` (orbis_log.h etc.)
 - `-isystem $TC/include`
 
+Compile `src/realloc_safe.c` with the same target flags and link it with
+`-Wl,--wrap=realloc`. It only changes `realloc` for chunks at/above 192 KiB
+(the OpenOrbis musl mmap-backed shrink overflow); smaller heap chunks use the
+normal musl path.
+
 The link (see host `.work/link_sdl.sh`; recreate if missing) combines:
 
-- `sdl/sdl3_shim.o.new`, `sdl/sdl_stubs.o`, `core/orbis_tls.o.new`,
-  `core/orbis_contract.o`, `$ORBISCOMPAT/build/crt/crtlib.o`
+- `sdl/sdl3_shim.o.new`, `sdl/sdl_stubs.o`, `sdl/realloc_safe.o`,
+  `core/orbis_tls.o.new`, `core/orbis_contract.o`,
+  `$ORBISCOMPAT/build/crt/crtlib.o` and `-Wl,--wrap=realloc`
 - Mesa static archives: `libaddrlib.a`, `libamd_common.a`, `libEGL.a`,
   `libzink.a`, `libdri.a`, `libgallium-26.3.0-devel.a`, `libswdri.a`,
   `libzinkwinsys.a`, `libGLESv1_CM.a`, `libGLESv2.a`, `libglapi.a`,
@@ -488,12 +495,14 @@ hardware confirmation is complete (released as v1.13).
 
 ## Round 9 (1.16 test package on `round9`, pending PS4 hardware confirmation)
 
-Round 9 adds profile-folder permissions, the Modrinth browser, optional Sodium + Iris install for supported OpenGL Fabric versions, and an opt-in IME chat-suggestion mode. Staged assets/hashes are reused for package version **1.16** except the rebuilt SDL3 shim:
+Round 9 adds profile-folder permissions, the Modrinth browser, optional Sodium + Iris install for supported OpenGL Fabric versions, D-pad Left = Shift quick-move/sneak, an opt-in IME chat-suggestion mode, and a rebuilt SDL3 shim with the Orbis musl large-realloc fix and Mesa NIR fixes. Staged assets/hashes are reused for package version **1.16** except the rebuilt SDL3 shim:
 - `assets/libSDL3.so` old confirmed SHA-256 `d97705d473245f7c6d721847c6ae61c1eb69008d0b633183d69034343f14eb97`
 - `assets/libSDL3.so` keyboard-only Round 9 SHA-256 `2195e642868b13840d6506ffa494bee8ff4f7cd6612a7438deb15d0987a1be5f` (`native/src/sdl3_shim.c`: opt-in `ime_chat_confirm=1` keeps chat IME confirm open for suggestions, R3=Tab / D-pad Up-Down / R2=Enter; default off path unchanged; rebuild via `.work/link_sdl.sh`). Backup `.work/round9_libSDL3_keyboard.so`.
 - `assets/libSDL3.so` previous Round 9 diagnostic test build SHA-256 `b3ef285b9faa47710ec6e084edebe50c64c8cd88582559b8a294ae5f439c1b16` (keyboard opt-in plus external Mesa `nir_serialize.c` phi-serialization repair only; backup `.work/round9_libSDL3_serializer_69e279.so`).
-- `assets/libSDL3.so` current Round 9 test-package SHA-256 `f0409ea41efe99946748d55922dc6ca0bdb23e2985bc4e97acf1d7a46be84f92` (keyboard opt-in + upstream Mesa NIR memory-corruption fixes + `nir_serialize.c` phi-serialization repair; patches `.work/opencode/r9_mesa_upstream_fixes.patch` and `.work/opencode/r9_mesa_nir_serialize_repair.patch`, relinked via `.work/link_sdl.sh`).
-No other confirmed native PRX changes. Test package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.16, SHA-256 `4d1c57586b0c81e9c0261647a7cc4b13c2cacde41c89dae3eae111acdf3c6672` (uploaded to `/data/pkg/`; FTP readback matched); unreleased pending PS4 confirmation. See HANDOFF.md for details.
+- `assets/libSDL3.so` previous Round 9 test-package SHA-256 `f0409ea41efe99946748d55922dc6ca0bdb23e2985bc4e97acf1d7a46be84f92` (keyboard opt-in + upstream Mesa NIR memory-corruption fixes + `nir_serialize.c` phi-serialization repair; patches `.work/opencode/r9_mesa_upstream_fixes.patch` and `.work/opencode/r9_mesa_nir_serialize_repair.patch`, relinked via `.work/link_sdl.sh`).
+- `assets/libSDL3.so` shader-fix release-candidate SHA-256 `c9920a9d90f661d1dbf86767bbc3a9bc5d3cbe5c84bdf160a8786ccfb8c161dc` (`native/src/realloc_safe.c` safe large-chunk `realloc` + Mesa NIR fixes + serializer repair; backup `.work/round9_libSDL3_reallocfix.so`; package `.work/round9_1.16_reallocfix.pkg` SHA-256 `ec1c7d72f0d537a6ee787cfdffdbf9ef5aa89280123a9a46a0058b4c1bf8c08a`). User-confirmed on PS4: ComplementaryReimagined renders in-world and Options → Video Settings stays responsive.
+- `assets/libSDL3.so` current Round 9 test-package SHA-256 `9ab973474c312f2f448d20717e084bcba5123f594085f9618a2f25ee7c66a614` (safe `realloc` + Mesa NIR fixes + D-pad Left = Shift quick-move in menus/inventory/chests and Circle or D-pad Left = Shift sneak in gameplay; backup `.work/round9_libSDL3_dpadshift.so`).
+No other confirmed native PRX changes. Test package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.16, SHA-256 `2882dad728a2d937eea66a5950dd7109a8c389a77f0420eb208f9ccf6a0650f0` (uploaded to `/data/pkg/`; FTP readback matched; exact copy `.work/round9_1.16_dpadshift.pkg`); unreleased pending PS4 confirmation. See HANDOFF.md for details.
 
 ## Round 8 (1.15 release, hardware-confirmed)
 

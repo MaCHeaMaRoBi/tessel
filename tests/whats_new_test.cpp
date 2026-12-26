@@ -94,6 +94,8 @@ int main(void) {
     bool saw_modrinth = false;
     bool saw_sodium = false;
     bool saw_ime = false;
+    bool saw_dpad_shift = false;
+    bool saw_stability = false;
     bool saw_optifine = false;
     bool saw_vulkan = false;
     bool saw_existing = false;
@@ -108,6 +110,8 @@ int main(void) {
         if (strstr(ln.text, "Modrinth")) saw_modrinth = true;
         if (strstr(ln.text, "Sodium + Iris")) saw_sodium = true;
         if (strstr(ln.text, "IME chat confirm")) saw_ime = true;
+        if (strstr(ln.text, "D-pad Left = Shift")) saw_dpad_shift = true;
+        if (strstr(ln.text, "realloc overflow")) saw_stability = true;
         if (strstr(ln.text, "OptiFine")) saw_optifine = true;
         if (strstr(ln.text, "Vulkan")) saw_vulkan = true;
         if (strstr(ln.text, "Existing confirmed")) saw_existing = true;
@@ -116,6 +120,8 @@ int main(void) {
     assert(saw_modrinth);
     assert(saw_sodium);
     assert(saw_ime);
+    assert(saw_dpad_shift);
+    assert(saw_stability);
     assert(saw_optifine);
     assert(saw_vulkan);
     assert(saw_existing);
