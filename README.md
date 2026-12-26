@@ -10,8 +10,8 @@
 
 **A native PS4 launcher and runtime for Minecraft: Java Edition.**
 
-[![Latest release](https://img.shields.io/badge/latest_release-v1.15-brightgreen?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases)
-[![Previous release](https://img.shields.io/badge/previous_release-v1.14-blue?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.14)
+[![Latest release](https://img.shields.io/badge/latest_release-v1.16-brightgreen?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases)
+[![Previous release](https://img.shields.io/badge/previous_release-v1.15-blue?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.15)
 [![Platform](https://img.shields.io/badge/platform-PS4_Orbis-blue?style=flat-square)](#requirements)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-blue?style=flat-square)](LICENSE)
 
@@ -44,9 +44,9 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 
 | Channel | Version | Branch | Status |
 | :--- | :---: | :---: | :--- |
-| ✅ Stable release | **v1.15** | `main` | Hardware-confirmed on PS4 |
-| 🧪 Test package | **v1.16** | `round9` | Unreleased; Round 9 pending PS4 confirmation |
-| 🏷️ Previous release | **v1.14** | tag `v1.14` | Available for rollback |
+| ✅ Stable release | **v1.16** | `main` | Hardware-confirmed on PS4 (shaders on 26.1 only) |
+| 🏷️ Previous release | **v1.15** | tag `v1.15` | Available for rollback |
+| 🏷️ Older release | **v1.14** | tag `v1.14` | Available for rollback |
 | 🏷️ Older release | **v1.13** | tag `v1.13` | Available for rollback |
 | 🏷️ Older release | **v1.12** | tag `v1.12` | Available for rollback |
 
@@ -56,7 +56,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 
 The previous **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`. Package hashes can differ between rebuilds because of PKG container metadata; the released 1.14 file is the hardware-tested build.
 
-**1.16 test package:** Round 9 is an unreleased test package on branch `round9` (profile folder permissions, Modrinth browser, optional Sodium + Iris installer for supported OpenGL Fabric versions, opt-in IME chat-suggestion mode, D-pad Left = Shift quick-move, README OptiFine FAQ, and a rebuilt `libSDL3.so` with a safe large-chunk `realloc` fix for the Orbis musl mmap-shrink overflow, upstream Mesa NIR memory-corruption fixes, the NIR phi-serialization repair and a Mesa GFX6/7 SMEM constant-load out-of-bounds clamp for OpenGL shader compilation). It has not been confirmed on PS4 and is not merged or released. The launcher/package version **1.16** is this test build; the uploaded test package SHA-256 is `e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce` (FTP readback matched; exact local copy `.work/round9_1.16_smemfix.pkg`), with rebuilt clean release `libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324` (FTP readback matched; console `/data/tessel/natives/libSDL3.so` synced; copy `.work/round9_libSDL3_smemfix.so`). The clean release package was installed on PS4 and user-confirmed for BSL/ComplementaryReimagined rendering with no CE-36329-3 (Fabric 26.1 + Sodium 0.8.7 + Iris 1.10.9, clean exit); the full Round 9 feature suite is still pending confirmation.
+**1.16 release:** Round 9 adds profile folder permissions, a Modrinth browser, one-tap Sodium + Iris install for supported OpenGL Fabric versions, opt-in IME chat-confirm mode, a README OptiFine FAQ, D-pad Left = Shift, and a rebuilt `libSDL3.so` with a safe large-chunk `realloc` fix, upstream Mesa NIR memory-corruption fixes, the NIR phi-serialization repair and the Mesa GFX6/7 SMEM constant-load clamp. Hardware-confirmed on PS4 for BSL/ComplementaryReimagined shader rendering on Minecraft **26.1 only** (Fabric 26.1 + Sodium 0.8.7 + Iris 1.10.9); all other shader versions remain Experimental. The launcher/package version **1.16** is this release; the released `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 is `e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce` (FTP readback matched; exact copy preserved at `.work/v1.16_release_new.pkg`), with released `libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324`. The clean release package matched the console-tested package contents exactly (51 extracted files plus `param.sfo`/`icon0.png`); no new version IDs were added to `MC_CONFIRMED_VERSIONS`.
 
 ### 🆕 What's new in 1.15
 
@@ -77,7 +77,7 @@ The previous **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.
 - **Opt-in IME chat confirm mode** — Settings → Controls → **IME chat confirm mode**, off by default. When enabled for chat/command input, IME confirm leaves the chat box open for Minecraft suggestions, with R3 = Tab, D-pad Up/Down and R2 = Enter while active. Default Cross/Circle/R2/Touchpad mappings and menu fields are unchanged.
 - **Shader stability** — `libSDL3.so` adds a safe `realloc` path for large Mesa NIR buffers on Orbis musl (fixing a heap overflow when shrinking 256 KiB mmap-backed chunks), upstream Mesa NIR memory-corruption fixes, a NIR phi-serialization repair, and a GFX6/7 SMEM fix that clamps `load_constant` offsets against shader constant-data size (BSL's dynamically indexed `denseFogColor[isEyeInWater - 2]` could load at byte offset `-24`, wrapping past the mapped window into a VM fault/CE-36329-3). The release PRX is built clean with no diagnostic instrumentation.
 - **OptiFine FAQ** — OptiFine is not implemented; use Sodium and Iris instead.
-- **Notes** — 1.6.4, 1.7.10 and 1.12.2 remain Confirmed; other versions between 1.6.4 and 1.12.2 remain Experimental; all modded/shader setups are Experimental until PS4 confirmation.
+- **Notes** — 1.6.4, 1.7.10 and 1.12.2 remain Confirmed; other versions between 1.6.4 and 1.12.2 remain Experimental; Sodium + Iris shader rendering is hardware-confirmed on **26.1 only** (all other shader versions and modded setups remain Experimental).
 
 ## ✅ Supported versions
 
@@ -121,7 +121,7 @@ Tessel labels every Minecraft version so you know what to expect:
 
 ### Install Tessel on your PS4
 
-1. **Get the package.** Use the latest stable **v1.15** release. The filename is `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
+1. **Get the package.** Use the latest stable **v1.16** release. The filename is `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
 2. **Upload it to the console** (replace `<PS4_IP>`):
 
    ```sh
@@ -277,7 +277,7 @@ The build produces `IV0000-TESS00001_00-TESSEL0000000000.pkg`. Do **not** use `m
 | A version is refused as `Not supported yet` | It needs an unsupported native family or windowing stack. See [Supported versions](#-supported-versions). |
 | Text fields do not open the keyboard | Tap **Touchpad** as a fallback on the focused field, and reinstall the latest package so the rebuilt GLFW shims sync. |
 | Need logs for a bug report | Enable **Settings → Diagnostic logging**, reproduce the issue, and fetch the logs above. For Minecraft crashes use **Settings → Crash report**. |
-| Shader pack freezes or crashes while compiling | On Fabric with Sodium + Iris, set the profile **Memory** to 1024 MB (not 1536 MB) and remove or rename any old `/data/tessel/runtime_env.cfg` debug override (for example `ORBIS_ARENA_MIB=1536`) before relaunching; use lighter packs or render distance 4–6. The 1.16 test package includes a safe large-buffer `realloc` fix, upstream Mesa NIR memory-corruption fixes, the NIR phi-serialization repair and the GFX6/7 SMEM constant-load clamp (fixes the BSL/ComplementaryReimagined GPU fault) in the rebuilt `libSDL3.so`. |
+| Shader pack freezes or crashes while compiling | On Fabric with Sodium + Iris, use light shader packs first, expect a long first load, and remove or rename any old `/data/tessel/runtime_env.cfg` debug override (for example `ORBIS_ARENA_MIB=1536`) before relaunching. The 1.16 release includes a safe large-buffer `realloc` fix, upstream Mesa NIR memory-corruption fixes, the NIR phi-serialization repair and the GFX6/7 SMEM constant-load clamp (fixes the BSL/ComplementaryReimagined GPU fault) in the rebuilt `libSDL3.so`; shader rendering is confirmed on Minecraft 26.1 only. |
 
 **Known limitations**
 
@@ -285,9 +285,9 @@ The build produces `IV0000-TESS00001_00-TESSEL0000000000.pkg`. Do **not** use `m
 - Online Play requires a Mojang-approved Entra client ID.
 - `26.1`/`26.2` are hardware-confirmed on the GLFW 3.4.1 set (26.1 OpenGL, 26.2 Vulkan); 26.2 launches pass `--graphicsBackend vulkan`; `26.3-snapshot-1`–`3` stay unsupported and `26.3` snapshots with unstaged modules are a known caveat.
 - If relaunch is rejected, Tessel falls back to clean `"exit"` and finally `_exit(0)` rather than idling.
-- **v1.15** is the latest released/hardware-confirmed package; **v1.14**, **v1.13** and **v1.12** remain available for rollback.
+- **v1.16** is the latest released/hardware-confirmed package; **v1.15**, **v1.14**, **v1.13** and **v1.12** remain available for rollback.
 - 1.6.4, 1.7.10 and 1.12.2 are hardware-confirmed on the LWJGL 2.9.x set; other numeric 1.6.4–1.12.2 releases remain Experimental.
-- `round9` holds the unreleased **v1.16** test package (Round 9 changes; pending PS4 confirmation).
+- Sodium + Iris shader rendering is hardware-confirmed on **26.1 only**; all other shader versions remain Experimental. Vulkan versions (26.2, 26.3, 26.4.1) are not supported for shaders; OptiFine is not supported.
 
 ## ❓ FAQ
 
@@ -304,9 +304,8 @@ Tessel is an independent community project and is not affiliated with, endorsed 
 
 ## 🗂️ Branches & further reading
 
-- `main` — latest released, hardware-confirmed **v1.15** package.
-- `v1.14` / `v1.13` / `v1.12` tags — previous hardware-confirmed releases, available for rollback.
-- `round9` — unreleased **v1.16** test package (Round 9; pending PS4 confirmation).
+- `main` — latest released, hardware-confirmed **v1.16** package.
+- `v1.15` / `v1.14` / `v1.13` / `v1.12` tags — previous hardware-confirmed releases, available for rollback.
 - [`HANDOFF.md`](HANDOFF.md) — current hardware test state, environment, known issues and next steps.
 - [`native/README.md`](native/README.md) — native PRX stack, ABI notes and PRX build/link recipes.
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — detailed release history (Rounds 2–7) and full source map.
