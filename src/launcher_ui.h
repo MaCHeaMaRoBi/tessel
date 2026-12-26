@@ -983,7 +983,10 @@ private:
     }
 
     // ---- backdrop --------------------------------------------------------
-    void draw_arc(int cx, int cy, int R, int thick, Color col,
+    // Draws a horizontal-thickness arc band. `offset` shifts the band inward
+    // from the outer radius curve, letting an inner highlight follow the same
+    // arc as its parent band instead of drifting out of it as the x changes.
+    void draw_arc(int cx, int cy, int R, int thick, int offset, Color col,
                   int rx, int ry, int rw, int rh) {
         int x0 = cx - R;
         if (x0 < rx) x0 = rx;
@@ -997,7 +1000,7 @@ private:
             long long rem = r2 - (long long)dx * dx;
             if (rem < 0) continue;
             int root = isqrt_i((int)rem);
-            int y = cy - root;
+            int y = cy - root + offset;
             int y1 = y + thick;
             if (y1 <= ry || y >= ry + rh) continue;
             if (y < ry) y = ry;
@@ -1026,10 +1029,11 @@ private:
             y = y1;
         }
         // Soft sweeping ribbons, like the PS4 dynamic menu backdrop.
-        draw_arc(2100, 1250, 1900, 170, theme_color(tessel_theme::backdrop_arc_deep), rx, ry, rw, rh);
-        draw_arc(2100, 1250, 1600, 150, theme_color(tessel_theme::backdrop_arc_mid), rx, ry, rw, rh);
-        draw_arc(2100, 1250, 1300, 130, theme_color(tessel_theme::backdrop_arc_soft), rx, ry, rw, rh);
-        draw_arc(2100, 1250, 1200, 3, theme_color(tessel_theme::backdrop_arc_rim), rx, ry, rw, rh);
+        draw_arc(2100, 1250, 1900, 170, 0, theme_color(tessel_theme::backdrop_arc_deep), rx, ry, rw, rh);
+        draw_arc(2100, 1250, 1600, 150, 0, theme_color(tessel_theme::backdrop_arc_mid), rx, ry, rw, rh);
+        draw_arc(2100, 1250, 1300, 130, 0, theme_color(tessel_theme::backdrop_arc_soft), rx, ry, rw, rh);
+        // Keep the thin rim inside the soft ribbon across the whole arc.
+        draw_arc(2100, 1250, 1300, 3, 100, theme_color(tessel_theme::backdrop_arc_rim), rx, ry, rw, rh);
     }
 
     void draw_backdrop() {
