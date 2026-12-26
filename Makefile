@@ -2,7 +2,7 @@
 # Requires OO_PS4_TOOLCHAIN pointing at the OpenOrbis v0.5.4 tree.
 
 TITLE      := TESSEL
-VERSION    := 1.16
+VERSION    := 1.17
 TITLE_ID   := TESS00001
 CONTENT_ID := IV0000-TESS00001_00-TESSEL0000000000
 
@@ -350,6 +350,9 @@ test:
 	clang++ -std=c++17 -Wall -Wextra -DLAUNCHER_HOST_PREVIEW -Isrc -o $(INTDIR)/test_text_utf8 \
 		tests/text_render_utf8_test.cpp
 	./$(INTDIR)/test_text_utf8
+	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_theme_contrast \
+		tests/theme_contrast_test.cpp
+	./$(INTDIR)/test_theme_contrast
 	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_sha512 \
 		tests/sha512_test.cpp src/sha512.cpp
 	./$(INTDIR)/test_sha512

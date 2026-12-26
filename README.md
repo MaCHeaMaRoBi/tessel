@@ -45,6 +45,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 | Channel | Version | Branch | Status |
 | :--- | :---: | :---: | :--- |
 | ✅ Stable release | **v1.16** | `main` | Hardware-confirmed on PS4 (shaders on 26.1 only) |
+| 🧪 Test package | **v1.17** | `round10` | Unreleased; color-only dark-green theme pending PS4 confirmation |
 | 🏷️ Previous release | **v1.15** | tag `v1.15` | Available for rollback |
 | 🏷️ Older release | **v1.14** | tag `v1.14` | Available for rollback |
 | 🏷️ Older release | **v1.13** | tag `v1.13` | Available for rollback |
@@ -56,7 +57,9 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 
 The previous **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`. Package hashes can differ between rebuilds because of PKG container metadata; the released 1.14 file is the hardware-tested build.
 
-**1.16 release:** Round 9 adds profile folder permissions, a Modrinth browser, one-tap Sodium + Iris install for supported OpenGL Fabric versions, opt-in IME chat-confirm mode, a README OptiFine FAQ, D-pad Left = Shift, and a rebuilt `libSDL3.so` with a safe large-chunk `realloc` fix, upstream Mesa NIR memory-corruption fixes, the NIR phi-serialization repair and the Mesa GFX6/7 SMEM constant-load clamp. Hardware-confirmed on PS4 for BSL/ComplementaryReimagined shader rendering on Minecraft **26.1 only** (Fabric 26.1 + Sodium 0.8.7 + Iris 1.10.9); all other shader versions remain Experimental. The launcher/package version **1.16** is this release; the released `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 is `e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce` (FTP readback matched; exact copy preserved at `.work/v1.16_release_new.pkg`), with released `libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324`. The clean release package matched the console-tested package contents exactly (51 extracted files plus `param.sfo`/`icon0.png`); no new version IDs were added to `MC_CONFIRMED_VERSIONS`.
+**1.16 release (historical):** Round 9 adds profile folder permissions, a Modrinth browser, one-tap Sodium + Iris install for supported OpenGL Fabric versions, opt-in IME chat-confirm mode, a README OptiFine FAQ, D-pad Left = Shift, and a rebuilt `libSDL3.so` with a safe large-chunk `realloc` fix, upstream Mesa NIR memory-corruption fixes, the NIR phi-serialization repair and the Mesa GFX6/7 SMEM constant-load clamp. Hardware-confirmed on PS4 for BSL/ComplementaryReimagined shader rendering on Minecraft **26.1 only** (Fabric 26.1 + Sodium 0.8.7 + Iris 1.10.9); all other shader versions remain Experimental. The 1.16 release package is this build; the released `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 is `e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce` (FTP readback matched; exact copy preserved at `.work/v1.16_release_new.pkg`), with released `libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324`. The clean release package matched the console-tested package contents exactly (51 extracted files plus `param.sfo`/`icon0.png`); no new version IDs were added to `MC_CONFIRMED_VERSIONS`.
+
+**1.17 test package:** Round 10 is an unreleased color-only test package on branch `round10` that applies a dark-green launcher palette sampled from the app icon/brand kit (`src/tessel_theme.h`) across every launcher page, with contrast-tested text and distinct semantic states; layout, controls, behavior, native PRXs and console paths are unchanged. The launcher/package version **1.17** is this test build; the uploaded test package SHA-256 is `0e17b250a34fe4afc59e736a4de40f07aa0380b4829d4510a72e364bc830ef17` (exact local copy `.work/round10_1.17_theme.pkg`). Not merged, pushed or released; pending PS4 confirmation.
 
 ### 🆕 What's new in 1.15
 
@@ -288,6 +291,7 @@ The build produces `IV0000-TESS00001_00-TESSEL0000000000.pkg`. Do **not** use `m
 - **v1.16** is the latest released/hardware-confirmed package; **v1.15**, **v1.14**, **v1.13** and **v1.12** remain available for rollback.
 - 1.6.4, 1.7.10 and 1.12.2 are hardware-confirmed on the LWJGL 2.9.x set; other numeric 1.6.4–1.12.2 releases remain Experimental.
 - Sodium + Iris shader rendering is hardware-confirmed on **26.1 only**; all other shader versions remain Experimental. Vulkan versions (26.2, 26.3, 26.4.1) are not supported for shaders; OptiFine is not supported.
+- `round10` holds the unreleased **v1.17** color-only dark-green theme test package (pending PS4 confirmation).
 
 ## ❓ FAQ
 
@@ -306,6 +310,7 @@ Tessel is an independent community project and is not affiliated with, endorsed 
 
 - `main` — latest released, hardware-confirmed **v1.16** package.
 - `v1.15` / `v1.14` / `v1.13` / `v1.12` tags — previous hardware-confirmed releases, available for rollback.
+- `round10` — unreleased **v1.17** color-only dark-green theme test package (pending PS4 confirmation).
 - [`HANDOFF.md`](HANDOFF.md) — current hardware test state, environment, known issues and next steps.
 - [`native/README.md`](native/README.md) — native PRX stack, ABI notes and PRX build/link recipes.
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — detailed release history (Rounds 2–7) and full source map.

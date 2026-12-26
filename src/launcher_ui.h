@@ -14,6 +14,7 @@
 #include "preview_scene2d.h"
 #endif
 #include "text_render.h"
+#include "tessel_theme.h"
 
 #include "mc_version.h"
 #include "auth.h"
@@ -35,7 +36,7 @@
 #include "sodium_iris.h"
 
 #ifndef TESSEL_VERSION
-#define TESSEL_VERSION "1.16"
+#define TESSEL_VERSION "1.17"
 #endif
 
 // ---------------------------------------------------------------------------
@@ -293,29 +294,31 @@ private:
     FT_Face face;
     int cur_px;
 
-    // ---- palette ---------------------------------------------------------
-    static Color c(int r, int g, int b) {
-        Color v; v.r = (uint8_t)r; v.g = (uint8_t)g; v.b = (uint8_t)b; return v;
+    // ---- palette (single source: src/tessel_theme.h) ---------------------
+    static Color theme_color(tessel_theme::Rgb v) {
+        Color out;
+        out.r = v.r;
+        out.g = v.g;
+        out.b = v.b;
+        return out;
     }
-    Color bg_top()        const { return c(11, 19, 36); }
-    Color bg_bottom()     const { return c(5, 9, 18); }
-    Color surface()       const { return c(14, 23, 41); }
-    Color surface_hi()    const { return c(19, 30, 53); }
-    Color surface_lo()    const { return c(11, 19, 35); }
-    Color border()        const { return c(34, 52, 84); }
-    Color border_hi()     const { return c(56, 84, 132); }
-    Color text()          const { return c(244, 247, 252); }
-    Color text_soft()     const { return c(212, 222, 238); }
-    Color dim()           const { return c(158, 174, 198); }
-    Color muted()         const { return c(122, 140, 170); }
-    Color blue()          const { return c(0, 112, 209); }
-    Color blue_top()      const { return c(22, 134, 245); }
-    Color blue_bottom()   const { return c(0, 96, 198); }
-    Color blue_hi()       const { return c(108, 186, 255); }
-    Color blue_pale()     const { return c(178, 216, 255); }
-    Color green()         const { return c(92, 218, 146); }
-    Color amber()         const { return c(248, 192, 96); }
-    Color red()           const { return c(255, 122, 128); }
+    Color bg_top()        const { return theme_color(tessel_theme::backdrop_top); }
+    Color bg_bottom()     const { return theme_color(tessel_theme::backdrop_bottom); }
+    Color surface()       const { return theme_color(tessel_theme::panel); }
+    Color surface_hi()    const { return theme_color(tessel_theme::panel_highlight); }
+    Color surface_lo()    const { return theme_color(tessel_theme::panel_low); }
+    Color border()        const { return theme_color(tessel_theme::border); }
+    Color border_hi()     const { return theme_color(tessel_theme::border_strong); }
+    Color text()          const { return theme_color(tessel_theme::text); }
+    Color text_soft()     const { return theme_color(tessel_theme::text_soft); }
+    Color dim()           const { return theme_color(tessel_theme::dim); }
+    Color muted()         const { return theme_color(tessel_theme::muted); }
+    Color accent()        const { return theme_color(tessel_theme::accent_solid); }
+    Color accent_hi()     const { return theme_color(tessel_theme::accent_lime); }
+    Color accent_pale()   const { return theme_color(tessel_theme::accent_pale); }
+    Color success()       const { return theme_color(tessel_theme::success); }
+    Color warning()       const { return theme_color(tessel_theme::warning); }
+    Color error()         const { return theme_color(tessel_theme::error); }
 
     // ---- small integer helpers ------------------------------------------
     static int imin(int a, int b) { return a < b ? a : b; }
@@ -433,8 +436,8 @@ private:
         int side = (dim + quiet * 2) * module_px;
         int x0 = right_x - side;
         int y0 = center_y - side / 2;
-        Color bg = c(246, 249, 253);
-        Color fg = c(8, 12, 20);
+        Color bg = theme_color(tessel_theme::qr_bg);
+        Color fg = theme_color(tessel_theme::qr_fg);
         rect(x0, y0, side, side, bg);
         for (int r = 0; r < dim; r++) {
             for (int c = 0; c < dim; c++) {
@@ -870,7 +873,7 @@ private:
     }
 
     void glyph_cross(int cx, int cy, int r, Color col) {
-        stroke_circle(cx, cy, r, imax(2, r / 7), c(96, 116, 150));
+        stroke_circle(cx, cy, r, imax(2, r / 7), theme_color(tessel_theme::glyph_ring));
         int a = r * 32 / 100;
         int t = imax(2, r / 8);
         line(cx - a, cy - a, cx + a, cy + a, t, col);
@@ -878,12 +881,12 @@ private:
     }
 
     void glyph_circle(int cx, int cy, int r, Color col) {
-        stroke_circle(cx, cy, r, imax(2, r / 7), c(96, 116, 150));
+        stroke_circle(cx, cy, r, imax(2, r / 7), theme_color(tessel_theme::glyph_ring));
         stroke_circle(cx, cy, r * 30 / 100, imax(2, r / 7), col);
     }
 
     void glyph_dpad(int cx, int cy, int r, Color col) {
-        stroke_circle(cx, cy, r, imax(2, r / 7), c(96, 116, 150));
+        stroke_circle(cx, cy, r, imax(2, r / 7), theme_color(tessel_theme::glyph_ring));
         int a = r * 46 / 100;
         int t = imax(3, r / 5);
         rect(cx - a, cy - t / 2, 2 * a, t, col);
@@ -984,10 +987,10 @@ private:
             y = y1;
         }
         // Soft sweeping ribbons, like the PS4 dynamic menu backdrop.
-        draw_arc(2100, 1250, 1900, 170, c(8, 16, 32), rx, ry, rw, rh);
-        draw_arc(2100, 1250, 1600, 150, c(10, 21, 41), rx, ry, rw, rh);
-        draw_arc(2100, 1250, 1300, 130, c(12, 26, 50), rx, ry, rw, rh);
-        draw_arc(2100, 1250, 1200, 3, c(22, 52, 98), rx, ry, rw, rh);
+        draw_arc(2100, 1250, 1900, 170, theme_color(tessel_theme::backdrop_arc_deep), rx, ry, rw, rh);
+        draw_arc(2100, 1250, 1600, 150, theme_color(tessel_theme::backdrop_arc_mid), rx, ry, rw, rh);
+        draw_arc(2100, 1250, 1300, 130, theme_color(tessel_theme::backdrop_arc_soft), rx, ry, rw, rh);
+        draw_arc(2100, 1250, 1200, 3, theme_color(tessel_theme::backdrop_arc_rim), rx, ry, rw, rh);
     }
 
     void draw_backdrop() {
@@ -997,19 +1000,22 @@ private:
     // ---- header ----------------------------------------------------------
     void draw_header(const UiModel &m) {
         // Brand mark.
-        round_rect_vgrad(LEFT_X, 44, 52, 52, 14, blue_top(), blue_bottom());
-        text_center("ps", LEFT_X + 26, baseline_vc(70, 26), 26, text());
+        round_rect_vgrad(LEFT_X, 44, 52, 52, 14,
+                         theme_color(tessel_theme::brand_top),
+                         theme_color(tessel_theme::brand_bottom));
+        text_center("ps", LEFT_X + 26, baseline_vc(70, 26), 26,
+                    theme_color(tessel_theme::brand_text));
         text_vc("tessel", LEFT_X + 72, 70, 36, text());
         int divx = LEFT_X + 72 + text_w("tessel", 36) + 24;
-        rect(divx, 54, 2, 34, c(48, 68, 104));
+        rect(divx, 54, 2, 34, theme_color(tessel_theme::panel_highlight_line));
         text_vc("Minecraft: Java Edition", divx + 24, 71, 20, dim());
 
         // Account pill on the right.
         const char *label = "Not signed in";
         Color dot = muted();
         if (m.auth) {
-            if (m.auth->state == AUTH_WAITING) { label = "Signing in..."; dot = blue_hi(); }
-            else if (m.auth->profile_name[0]) { label = m.auth->profile_name; dot = green(); }
+            if (m.auth->state == AUTH_WAITING) { label = "Signing in..."; dot = accent_hi(); }
+            else if (m.auth->profile_name[0]) { label = m.auth->profile_name; dot = success(); }
         }
         char shown[64];
         fit_text(label, 20, 194, shown, sizeof(shown));
@@ -1023,11 +1029,14 @@ private:
     // ---- left column -----------------------------------------------------
     void row_surface(int x, int y, int w, int h, bool selected) {
         if (selected) {
-            round_rect_vgrad(x, y, w, h, 18, blue_top(), blue_bottom());
-            stroke_round_rect(x, y, w, h, 18, 2, c(102, 184, 255));
+            round_rect_vgrad(x, y, w, h, 18,
+                             theme_color(tessel_theme::selected_top),
+                             theme_color(tessel_theme::selected_bottom));
+            stroke_round_rect(x, y, w, h, 18, 2,
+                              theme_color(tessel_theme::selected_border));
         } else {
             round_rect(x, y, w, h, 18, surface_lo());
-            stroke_round_rect(x, y, w, h, 18, 1, c(30, 46, 74));
+            stroke_round_rect(x, y, w, h, 18, 1, theme_color(tessel_theme::row_border));
         }
     }
 
@@ -1035,7 +1044,7 @@ private:
                        IconId ic, bool selected) {
         row_surface(x, y, w, h, selected);
         int cy = y + h / 2;
-        Color ic_col = selected ? text() : c(150, 174, 212);
+        Color ic_col = selected ? text() : theme_color(tessel_theme::icon_dim);
         Color tx_col = selected ? text() : text_soft();
         icon(ic, x + 26, cy - 14, 28, ic_col);
         int tx = x + 26 + 28 + 22;
@@ -1058,10 +1067,10 @@ private:
         up[n] = '\0';
 
         Color fg, bg, br;
-        if (strcmp(raw, "release") == 0) { fg = c(118, 236, 170); bg = c(17, 49, 37); br = c(30, 86, 62); }
-        else if (strcmp(raw, "snapshot") == 0) { fg = c(250, 203, 110); bg = c(54, 41, 16); br = c(104, 76, 26); }
-        else { fg = c(164, 184, 214); bg = c(26, 39, 62); br = c(47, 68, 104); }
-        if (on_blue) { fg = c(232, 244, 255); bg = c(5, 76, 162); br = c(122, 190, 255); }
+        if (strcmp(raw, "release") == 0) { fg = success(); bg = theme_color(tessel_theme::success_bg); br = theme_color(tessel_theme::success_border); }
+        else if (strcmp(raw, "snapshot") == 0) { fg = warning(); bg = theme_color(tessel_theme::warning_bg); br = theme_color(tessel_theme::warning_border); }
+        else { fg = theme_color(tessel_theme::badge_default_fg); bg = theme_color(tessel_theme::badge_default_bg); br = theme_color(tessel_theme::badge_default_border); }
+        if (on_blue) { fg = theme_color(tessel_theme::selected_badge_text); bg = theme_color(tessel_theme::selected_badge_bg); br = theme_color(tessel_theme::selected_badge_border); }
 
         int tw = tracked_w(up, 14, 1);
         int bw = tw + 22;
@@ -1075,17 +1084,9 @@ private:
     int visible_version_rows() const { return 7; }
 
     Color profile_accent(int color_id) const {
-        switch (color_id) {
-        case PROFILE_COLOR_TEAL: return c(64, 210, 190);
-        case PROFILE_COLOR_GREEN: return c(118, 236, 170);
-        case PROFILE_COLOR_AMBER: return c(250, 203, 110);
-        case PROFILE_COLOR_ORANGE: return c(255, 150, 90);
-        case PROFILE_COLOR_PINK: return c(255, 120, 160);
-        case PROFILE_COLOR_PURPLE: return c(176, 140, 255);
-        case PROFILE_COLOR_GRAY: return c(164, 184, 214);
-        case PROFILE_COLOR_BLUE:
-        default: return c(96, 176, 255);
-        }
+        if (color_id < 0 || color_id >= PROFILE_COLOR_COUNT)
+            color_id = PROFILE_COLOR_BLUE;
+        return theme_color(tessel_theme::profile_colors[color_id]);
     }
 
     void draw_profile_color_dot(int cx, int cy, int r, int color_id,
@@ -1093,18 +1094,18 @@ private:
         Color fill = profile_accent(color_id);
         fill_circle(cx, cy, r, fill);
         stroke_circle(cx, cy, r, 2,
-                      selected ? c(232, 244, 255) : c(30, 46, 74));
+                      selected ? theme_color(tessel_theme::selected_badge_text) : theme_color(tessel_theme::row_border));
     }
 
     Color version_status_color(McVersionStatus st, bool selected = false) const {
         switch (st) {
             case MC_VERSION_STATUS_CONFIRMED:
-                return selected ? c(202, 255, 224) : green();
+                return selected ? theme_color(tessel_theme::success_selected) : success();
             case MC_VERSION_STATUS_EXPERIMENTAL:
-                return selected ? c(255, 236, 180) : amber();
+                return selected ? theme_color(tessel_theme::warning_selected) : warning();
             case MC_VERSION_STATUS_NOT_SUPPORTED:
             default:
-                return selected ? c(255, 205, 210) : red();
+                return selected ? theme_color(tessel_theme::error_selected) : error();
         }
     }
 
@@ -1135,7 +1136,7 @@ private:
                             LIST_W - 52);
                 badge(v.type, LEFT_X + LIST_W - 22, cy - 14, selected, true);
             } else {
-                icon(IC_BACK, LEFT_X + 26, cy - 14, 28, selected ? text() : c(150, 174, 212));
+                icon(IC_BACK, LEFT_X + 26, cy - 14, 28, selected ? text() : theme_color(tessel_theme::icon_dim));
                 text_vc("Back", LEFT_X + 26 + 28 + 20, cy, 24,
                         selected ? text() : text_soft());
             }
@@ -1145,12 +1146,12 @@ private:
             int track_x = LEFT_X + LIST_W + 12;
             int track_y = y0;
             int track_h = visible * rh + (visible - 1) * gap;
-            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            round_rect(track_x, track_y, 6, track_h, 3, theme_color(tessel_theme::scroll_track));
             int thumb_h = track_h * visible / count;
             if (thumb_h < 52) thumb_h = 52;
             int range = count - visible;
             int thumb_y = track_y + (range > 0 ? (track_h - thumb_h) * first / range : 0);
-            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, theme_color(tessel_theme::scroll_thumb));
         }
         char info[96];
         if (vc > 0) {
@@ -1202,16 +1203,16 @@ private:
                 if (i == active) {
                     int bw = 86, bx = LEFT_X + LIST_W - 22 - bw;
                     round_rect(bx, cy - 14, bw, 28, 14,
-                               selected ? c(5, 76, 162) : c(17, 49, 37));
+                               selected ? theme_color(tessel_theme::selected_badge_bg) : theme_color(tessel_theme::success_bg));
                     stroke_round_rect(bx, cy - 14, bw, 28, 14, 1,
-                                      selected ? c(122, 190, 255) : c(30, 86, 62));
+                                      selected ? theme_color(tessel_theme::selected_badge_border) : theme_color(tessel_theme::success_border));
                     text_center("ACTIVE", bx + bw / 2, baseline_vc(cy, 13), 13,
-                                selected ? c(232, 244, 255) : c(118, 236, 170));
+                                selected ? theme_color(tessel_theme::selected_badge_text) : success());
                 } else if (strcmp(p.name, p.version) != 0) {
                     text_fit_right(p.version, LEFT_X + LIST_W - 22, cy, 18, dim(), 160);
                 }
             } else {
-                icon(IC_BACK, LEFT_X + 26, cy - 14, 28, selected ? text() : c(150, 174, 212));
+                icon(IC_BACK, LEFT_X + 26, cy - 14, 28, selected ? text() : theme_color(tessel_theme::icon_dim));
                 text_vc("Back", LEFT_X + 26 + 28 + 20, cy, 24,
                         selected ? text() : text_soft());
             }
@@ -1220,12 +1221,12 @@ private:
             int track_x = LEFT_X + LIST_W + 12;
             int track_y = y0;
             int track_h = visible * rh + (visible - 1) * gap;
-            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            round_rect(track_x, track_y, 6, track_h, 3, theme_color(tessel_theme::scroll_track));
             int thumb_h = track_h * visible / count;
             if (thumb_h < 52) thumb_h = 52;
             int range = count - visible;
             int thumb_y = track_y + (range > 0 ? (track_h - thumb_h) * first / range : 0);
-            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, theme_color(tessel_theme::scroll_thumb));
         }
         char info[96];
         const LaunchProfile *ap = profiles_active(m.profiles);
@@ -1259,12 +1260,12 @@ private:
             int track_x = LEFT_X + LEFT_W + 12;
             int track_y = y0;
             int track_h = visible * rh + (visible - 1) * gap;
-            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            round_rect(track_x, track_y, 6, track_h, 3, theme_color(tessel_theme::scroll_track));
             int thumb_h = track_h * visible / count;
             if (thumb_h < 52) thumb_h = 52;
             int range = count - visible;
             int thumb_y = track_y + (range > 0 ? (track_h - thumb_h) * first / range : 0);
-            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, theme_color(tessel_theme::scroll_thumb));
         }
     }
 
@@ -1335,13 +1336,13 @@ private:
                 format_last_played(w.last_played_ms, played, sizeof(played));
                 snprintf(pline, sizeof(pline), "Last played: %s", played);
                 text_fit(pline, LEFT_X + 26, y + 60, 15,
-                         selected ? c(224, 238, 255) : dim(), LIST_W - 26 - 26);
+                         selected ? theme_color(tessel_theme::selected_dim) : dim(), LIST_W - 26 - 26);
                 char szbuf[32];
                 format_size(w.size_bytes, szbuf, sizeof(szbuf));
                 text_fit_right(szbuf, LEFT_X + LIST_W - 22, y + 33, 17,
                                dim(), 96);
             } else {
-                icon(IC_BACK, LEFT_X + 26, cy - 14, 28, selected ? text() : c(150, 174, 212));
+                icon(IC_BACK, LEFT_X + 26, cy - 14, 28, selected ? text() : theme_color(tessel_theme::icon_dim));
                 text_vc("Back", LEFT_X + 26 + 28 + 20, cy, 24,
                         selected ? text() : text_soft());
             }
@@ -1350,12 +1351,12 @@ private:
             int track_x = LEFT_X + LIST_W + 12;
             int track_y = y0;
             int track_h = visible * rh + (visible - 1) * gap;
-            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            round_rect(track_x, track_y, 6, track_h, 3, theme_color(tessel_theme::scroll_track));
             int thumb_h = track_h * visible / count;
             if (thumb_h < 52) thumb_h = 52;
             int range = count - visible;
             int thumb_y = track_y + (range > 0 ? (track_h - thumb_h) * first / range : 0);
-            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, theme_color(tessel_theme::scroll_thumb));
         }
         char info[96];
         if (m.world_busy && m.world_job && m.world_job->op == WORLD_OP_SCAN_WORLDS)
@@ -1399,13 +1400,13 @@ private:
                 else
                     snprintf(cline, sizeof(cline), "Created: %s UTC", when);
                 text_fit(cline, LEFT_X + 26, y + 60, 15,
-                         selected ? c(224, 238, 255) : dim(), LIST_W - 26 - 26);
+                         selected ? theme_color(tessel_theme::selected_dim) : dim(), LIST_W - 26 - 26);
                 char szbuf[32];
                 format_size(b.size_bytes, szbuf, sizeof(szbuf));
                 text_fit_right(szbuf, LEFT_X + LIST_W - 22, y + 33, 17,
                                dim(), 96);
             } else {
-                icon(IC_BACK, LEFT_X + 26, cy - 14, 28, selected ? text() : c(150, 174, 212));
+                icon(IC_BACK, LEFT_X + 26, cy - 14, 28, selected ? text() : theme_color(tessel_theme::icon_dim));
                 text_vc("Back", LEFT_X + 26 + 28 + 20, cy, 24,
                         selected ? text() : text_soft());
             }
@@ -1414,12 +1415,12 @@ private:
             int track_x = LEFT_X + LIST_W + 12;
             int track_y = y0;
             int track_h = visible * rh + (visible - 1) * gap;
-            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            round_rect(track_x, track_y, 6, track_h, 3, theme_color(tessel_theme::scroll_track));
             int thumb_h = track_h * visible / count;
             if (thumb_h < 52) thumb_h = 52;
             int range = count - visible;
             int thumb_y = track_y + (range > 0 ? (track_h - thumb_h) * first / range : 0);
-            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, theme_color(tessel_theme::scroll_thumb));
         }
         char info[96];
         if (m.world_busy && m.world_job && m.world_job->op == WORLD_OP_SCAN_BACKUPS)
@@ -1469,13 +1470,13 @@ private:
             int cy = y + rh / 2;
             if (i < sc) {
                 icon(IC_LAYERS, LEFT_X + 26, cy - 14, 28,
-                     selected ? text() : c(150, 174, 212));
+                     selected ? text() : theme_color(tessel_theme::icon_dim));
                 text_fit_vc(m.screenshots->names[i], LEFT_X + 26 + 28 + 20,
                             cy, 21, selected ? text() : text_soft(),
                             LIST_W - 26 - 28 - 20 - 18);
             } else {
                 icon(IC_BACK, LEFT_X + 26, cy - 14, 28,
-                     selected ? text() : c(150, 174, 212));
+                     selected ? text() : theme_color(tessel_theme::icon_dim));
                 text_vc("Back", LEFT_X + 26 + 28 + 20, cy, 24,
                         selected ? text() : text_soft());
             }
@@ -1484,12 +1485,12 @@ private:
             int track_x = LEFT_X + LIST_W + 12;
             int track_y = y0;
             int track_h = visible * rh + (visible - 1) * gap;
-            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            round_rect(track_x, track_y, 6, track_h, 3, theme_color(tessel_theme::scroll_track));
             int thumb_h = track_h * visible / count;
             if (thumb_h < 52) thumb_h = 52;
             int range = count - visible;
             int thumb_y = track_y + (range > 0 ? (track_h - thumb_h) * first / range : 0);
-            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, theme_color(tessel_theme::scroll_thumb));
         }
         char info[96];
         snprintf(info, sizeof(info), "%d screenshot%s", sc, sc == 1 ? "" : "s");
@@ -1518,25 +1519,25 @@ private:
             if (i < pc) {
                 const ResourcePackEntry &e = m.resource_packs->items[i];
                 icon(IC_LAYERS, LEFT_X + 26, cy - 14, 28,
-                     selected ? text() : c(150, 174, 212));
+                     selected ? text() : theme_color(tessel_theme::icon_dim));
                 int bw = 62, bx = LEFT_X + LIST_W - 22 - bw;
                 text_fit_vc(e.name, LEFT_X + 26 + 28 + 20, cy, 21,
                             selected ? text() : text_soft(),
                             LIST_W - 26 - 28 - 20 - 18 - bw - 12);
                 round_rect(bx, cy - 14, bw, 28, 14,
-                           e.enabled ? (selected ? c(5, 76, 162) : c(17, 49, 37))
-                                     : (selected ? c(24, 42, 72) : c(24, 34, 52)));
+                           e.enabled ? (selected ? theme_color(tessel_theme::selected_badge_bg) : theme_color(tessel_theme::success_bg))
+                                     : (selected ? theme_color(tessel_theme::disabled_selected_fill) : theme_color(tessel_theme::disabled_fill)));
                 stroke_round_rect(bx, cy - 14, bw, 28, 14, 1,
                                   e.enabled
-                                      ? (selected ? c(122, 190, 255) : c(30, 86, 62))
-                                      : c(46, 62, 92));
+                                      ? (selected ? theme_color(tessel_theme::selected_badge_border) : theme_color(tessel_theme::success_border))
+                                      : theme_color(tessel_theme::disabled_border));
                 text_center(e.enabled ? "ON" : "OFF", bx + bw / 2,
                             baseline_vc(cy, 12), 12,
-                            e.enabled ? (selected ? c(232, 244, 255) : c(118, 236, 170))
+                            e.enabled ? (selected ? theme_color(tessel_theme::selected_badge_text) : success())
                                       : dim());
             } else {
                 icon(IC_BACK, LEFT_X + 26, cy - 14, 28,
-                     selected ? text() : c(150, 174, 212));
+                     selected ? text() : theme_color(tessel_theme::icon_dim));
                 text_vc("Back", LEFT_X + 26 + 28 + 20, cy, 24,
                         selected ? text() : text_soft());
             }
@@ -1545,12 +1546,12 @@ private:
             int track_x = LEFT_X + LIST_W + 12;
             int track_y = y0;
             int track_h = visible * rh + (visible - 1) * gap;
-            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            round_rect(track_x, track_y, 6, track_h, 3, theme_color(tessel_theme::scroll_track));
             int thumb_h = track_h * visible / count;
             if (thumb_h < 52) thumb_h = 52;
             int range = count - visible;
             int thumb_y = track_y + (range > 0 ? (track_h - thumb_h) * first / range : 0);
-            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, theme_color(tessel_theme::scroll_thumb));
         }
         int enabled = 0;
         for (int i = 0; i < pc; i++)
@@ -1643,12 +1644,12 @@ private:
             int track_x = LEFT_X + LEFT_W + 12;
             int track_y = y0;
             int track_h = visible * rh + (visible - 1) * gap;
-            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            round_rect(track_x, track_y, 6, track_h, 3, theme_color(tessel_theme::scroll_track));
             int thumb_h = track_h * visible / count;
             if (thumb_h < 52) thumb_h = 52;
             int range = count - visible;
             int thumb_y = track_y + (range > 0 ? (track_h - thumb_h) * first / range : 0);
-            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, theme_color(tessel_theme::scroll_thumb));
         }
         char info[180];
         snprintf(info, sizeof(info), "%d result%s - %d version%s - %d installed",
@@ -1694,20 +1695,20 @@ private:
                  modrinth_type_label(m.modrinth_filter),
                  (sn && sn->query[0]) ? sn->query : "(empty)");
         text_fit(line2, ix, PANEL_Y + 190, 22, text_soft(), 1000);
-        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+        rect(ix, PANEL_Y + 224, 1000, 1, theme_color(tessel_theme::divider));
 
         const char *msg = (sn && sn->message[0]) ? sn->message
                                                  : "Ready to browse Modrinth.";
         Color sc = result_color(msg);
-        panel(ix, PANEL_Y + 246, 1000, 196, 18, c(12, 24, 44),
-              c(38, 62, 104), 1);
-        fill_circle(ix + 32, PANEL_Y + 286, 6, m.modrinth_busy ? blue_hi() : sc);
+        panel(ix, PANEL_Y + 246, 1000, 196, 18, theme_color(tessel_theme::card_fill),
+              theme_color(tessel_theme::card_border), 1);
+        fill_circle(ix + 32, PANEL_Y + 286, 6, m.modrinth_busy ? accent_hi() : sc);
         text("Status", ix + 56, PANEL_Y + 278, 18, dim());
         char ph[160];
         snprintf(ph, sizeof(ph), "%s%s",
                  sn ? modrinth_phase_label(sn->phase) : "Idle",
                  m.modrinth_busy ? "..." : "");
-        text_fit(ph, ix + 56, PANEL_Y + 316, 26, m.modrinth_busy ? blue_hi() : sc,
+        text_fit(ph, ix + 56, PANEL_Y + 316, 26, m.modrinth_busy ? accent_hi() : sc,
                  900);
         text_fit(msg, ix + 56, PANEL_Y + 352, 21, text_soft(), 900);
         if (m.modrinth_busy && sn && sn->files_total > 0) {
@@ -1715,7 +1716,8 @@ private:
             snprintf(prog, sizeof(prog), "%d/%d files", sn->files_done,
                      sn->files_total);
             progress_bar(ix + 56, PANEL_Y + 388, 700, 10, sn->files_done,
-                         sn->files_total, blue_hi(), c(24, 38, 64));
+                         sn->files_total, theme_color(tessel_theme::progress_fill),
+                         theme_color(tessel_theme::progress_track));
             if (sn->bytes_total > 0) {
                 char b1[64], b2[64];
                 format_size((long long)sn->bytes_done, b1, sizeof(b1));
@@ -1732,7 +1734,7 @@ private:
         if (sn && sn->warning_count > 0) {
             int shown = sn->warning_count < 3 ? sn->warning_count : 3;
             for (int i = 0; i < shown; i++) {
-                text_fit(sn->warnings[i], ix, y, 18, amber(), 1000);
+                text_fit(sn->warnings[i], ix, y, 18, warning(), 1000);
                 y += 23;
             }
             if (sn->warning_count > shown) {
@@ -1740,7 +1742,7 @@ private:
                 snprintf(more, sizeof(more), "+%d more dependency warning%s",
                          sn->warning_count - shown,
                          sn->warning_count - shown == 1 ? "" : "s");
-                text_fit(more, ix, y, 18, amber(), 1000);
+                text_fit(more, ix, y, 18, warning(), 1000);
                 y += 23;
             } else {
                 y += 4;
@@ -1776,8 +1778,8 @@ private:
             hint = "Cross twice on a version  Install with required dependencies";
         else
             hint = "Cross  Search (IME), change filter or select a result";
-        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
-        text_vc(hint, ix + 42, PANEL_Y + 656, 20, c(126, 188, 255));
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 20, accent_hi());
     }
 
     void draw_left_column(const UiModel &m) {
@@ -1933,16 +1935,27 @@ private:
     void panel_shell() {
         panel(RIGHT_X, PANEL_Y, RIGHT_W, PANEL_H, 28, surface(), border(), 1);
         // Subtle inner top edge highlight.
-        rect(RIGHT_X + 34, PANEL_Y + 1, RIGHT_W - 68, 1, c(40, 60, 96));
+        rect(RIGHT_X + 34, PANEL_Y + 1, RIGHT_W - 68, 1, theme_color(tessel_theme::panel_highlight_line));
     }
 
     // ---- home ------------------------------------------------------------
     void draw_pixel_block(int x, int y, int cell) {
         // 16x16 grass block, deterministic pixel texture.
-        rect(x - 5, y - 5, cell * 16 + 10, cell * 16 + 10, c(6, 13, 26));
-        rect(x - 2, y - 2, cell * 16 + 4, cell * 16 + 4, c(54, 88, 140));
-        const Color grass[4] = {c(78, 154, 56), c(103, 181, 72), c(124, 203, 92), c(62, 127, 46)};
-        const Color dirt[5] = {c(139, 90, 59), c(122, 75, 48), c(154, 106, 72), c(107, 64, 40), c(90, 53, 32)};
+        rect(x - 5, y - 5, cell * 16 + 10, cell * 16 + 10, theme_color(tessel_theme::shadow));
+        rect(x - 2, y - 2, cell * 16 + 4, cell * 16 + 4, theme_color(tessel_theme::block_border));
+        const Color grass[4] = {
+            theme_color(tessel_theme::art_grass[0]),
+            theme_color(tessel_theme::art_grass[1]),
+            theme_color(tessel_theme::art_grass[2]),
+            theme_color(tessel_theme::art_grass[3]),
+        };
+        const Color dirt[5] = {
+            theme_color(tessel_theme::art_dirt[0]),
+            theme_color(tessel_theme::art_dirt[1]),
+            theme_color(tessel_theme::art_dirt[2]),
+            theme_color(tessel_theme::art_dirt[3]),
+            theme_color(tessel_theme::art_dirt[4]),
+        };
         for (int r = 0; r < 16; r++) {
             for (int col = 0; col < 16; col++) {
                 int h = (r * 73 + col * 37 + ((r * col) % 17) * 11) % 12;
@@ -1963,7 +1976,7 @@ private:
             }
         }
         // Dark outline + top-left sheen.
-        stroke_round_rect(x - 1, y - 1, cell * 16 + 2, cell * 16 + 2, 0, 1, c(8, 16, 30));
+        stroke_round_rect(x - 1, y - 1, cell * 16 + 2, cell * 16 + 2, 0, 1, theme_color(tessel_theme::block_outline));
     }
 
     struct ActionCopy { const char *title; const char *l1; const char *l2; const char *hint; };
@@ -1984,10 +1997,10 @@ private:
         if (!m.auth) { snprintf(out, outsz, "Not signed in"); return; }
         if (m.auth->state == AUTH_WAITING) {
             snprintf(out, outsz, "Signing in...");
-            *dot = blue_hi();
+            *dot = accent_hi();
         } else if (m.auth->profile_name[0]) {
             snprintf(out, outsz, "%s", m.auth->profile_name);
-            *dot = green();
+            *dot = success();
         } else {
             snprintf(out, outsz, "Not signed in");
         }
@@ -1998,11 +2011,11 @@ private:
         int top = PANEL_Y + 56;
 
         text("Minecraft", ix, top + 76, 72, text());
-        text("Java Edition", ix, top + 138, 46, blue_hi());
+        text("Java Edition", ix, top + 138, 46, accent_hi());
         text("Play Java Edition on your PS4 with a Microsoft account,", ix, top + 200, 22, dim());
         text("or jump straight in with a local offline profile.", ix, top + 232, 22, dim());
 
-        rect(ix, top + 272, 520, 1, c(34, 52, 84));
+        rect(ix, top + 272, 520, 1, theme_color(tessel_theme::divider));
 
         const LaunchProfile *ap = profiles_active(m.profiles);
         const char *ap_name = ap ? ap->name : MC_VERSION_ID;
@@ -2022,12 +2035,12 @@ private:
         text_fit(acct, col2 + 22, top + 358, 26, text(), 280);
 
         ActionCopy cp = home_copy(m.sel);
-        rect(ix, top + 398, 520, 1, c(34, 52, 84));
+        rect(ix, top + 398, 520, 1, theme_color(tessel_theme::divider));
         text(cp.title, ix, top + 446, 30, text());
         text_fit(cp.l1, ix, top + 486, 21, dim(), 520);
         text_fit(cp.l2, ix, top + 516, 21, dim(), 520);
-        glyph_cross(ix + 15, top + 556, 15, blue_hi());
-        text_vc(cp.hint, ix + 42, top + 556, 21, c(126, 188, 255));
+        glyph_cross(ix + 15, top + 556, 15, accent_hi());
+        text_vc(cp.hint, ix + 42, top + 556, 21, accent_hi());
 
         // Launch warning.
         McVersionStatus active_status = mc_version_status_for_id(ap_ver, NULL);
@@ -2037,31 +2050,31 @@ private:
                 text_fit(warn, ix, top + 614, 20,
                          version_status_color(active_status), 520);
         } else {
-            text("Game loading may take up to a minute.", ix, top + 614, 20, red());
+            text("Game loading may take up to a minute.", ix, top + 614, 20, error());
         }
-        text("A loading screen is shown while Minecraft starts.", ix, top + 644, 20, red());
+        text("A loading screen is shown while Minecraft starts.", ix, top + 644, 20, error());
 
         // Game tile.
         int tile = 352;
         int tx = RIGHT_X + RIGHT_W - 56 - tile;
         int ty = top + 36;
-        round_rect(tx + 6, ty + 12, tile, tile, 36, c(6, 12, 24));
-        round_rect_vgrad(tx, ty, tile, tile, 36, c(16, 29, 53), c(9, 17, 33));
-        stroke_round_rect(tx, ty, tile, tile, 36, 2, c(58, 92, 148));
+        round_rect(tx + 6, ty + 12, tile, tile, 36, theme_color(tessel_theme::shadow));
+        round_rect_vgrad(tx, ty, tile, tile, 36, theme_color(tessel_theme::tile_top), theme_color(tessel_theme::tile_bottom));
+        stroke_round_rect(tx, ty, tile, tile, 36, 2, theme_color(tessel_theme::tile_border));
         draw_pixel_block(tx + (tile - 288) / 2, ty + (tile - 288) / 2, 18);
     }
 
     // ---- accounts --------------------------------------------------------
     void draw_avatar(int cx, int cy, int r, const char *name) {
-        fill_circle(cx, cy, r, blue());
-        stroke_circle(cx, cy, r, 2, c(96, 176, 255));
+        fill_circle(cx, cy, r, accent());
+        stroke_circle(cx, cy, r, 2, theme_color(tessel_theme::avatar_border));
         if (name && name[0]) {
             char initial[2] = {name[0], 0};
             if (initial[0] >= 'a' && initial[0] <= 'z') initial[0] = (char)(initial[0] - 32);
             int px = 52;
             text_center(initial, cx, baseline_vc(cy, px), px, text());
         } else {
-            icon(IC_USER, cx - 24, cy - 24, 48, c(170, 200, 240));
+            icon(IC_USER, cx - 24, cy - 24, 48, theme_color(tessel_theme::avatar_icon));
         }
     }
 
@@ -2086,10 +2099,10 @@ private:
         draw_avatar(av_cx, av_cy, 60, name);
         int tx = ix + 152;
         text_fit(name, tx, av_cy - 6, 42, text(), 760);
-        fill_circle(tx + 6, av_cy + 30, 5, green());
-        text("Local offline profile", tx + 22, av_cy + 38, 22, green());
+        fill_circle(tx + 6, av_cy + 30, 5, success());
+        text("Local offline profile", tx + 22, av_cy + 38, 22, success());
 
-        rect(ix, PANEL_Y + 366, 1000, 1, c(34, 52, 84));
+        rect(ix, PANEL_Y + 366, 1000, 1, theme_color(tessel_theme::divider));
         int c1 = ix, c2 = ix + 360, c3 = ix + 720;
         text("Player name", c1, PANEL_Y + 408, 18, dim());
         text_fit(name, c1, PANEL_Y + 450, 28, text(), 330);
@@ -2100,9 +2113,9 @@ private:
 
         text("Renaming keeps your player ID and existing offline worlds.", ix,
              PANEL_Y + 548, 21, dim());
-        glyph_cross(ix + 15, PANEL_Y + 624, 15, blue_hi());
+        glyph_cross(ix + 15, PANEL_Y + 624, 15, accent_hi());
         text_vc("Cross  Change name with the PS4 keyboard", ix + 42, PANEL_Y + 624, 21,
-                c(126, 188, 255));
+                accent_hi());
     }
 
     void draw_accounts(const UiModel &m) {
@@ -2120,12 +2133,12 @@ private:
 
         if (state == AUTH_WAITING && as) {
             // Step 1: address.
-            panel(ix, PANEL_Y + 174, 1000, 116, 18, c(12, 24, 46), c(38, 62, 104), 1);
+            panel(ix, PANEL_Y + 174, 1000, 116, 18, theme_color(tessel_theme::card_wait_fill), theme_color(tessel_theme::card_border), 1);
             text("Open this address in a browser", ix + 36, PANEL_Y + 212, 20, dim());
-            text_fit(as->verify_uri, ix + 36, PANEL_Y + 256, 26, blue_hi(), 928);
+            text_fit(as->verify_uri, ix + 36, PANEL_Y + 256, 26, accent_hi(), 928);
 
             // Step 2: code.
-            panel(ix, PANEL_Y + 310, 1000, 190, 20, c(11, 23, 46), blue(), 2);
+            panel(ix, PANEL_Y + 310, 1000, 190, 20, theme_color(tessel_theme::card_wait_fill), accent(), 2);
             text("Enter this code", ix + 36, PANEL_Y + 350, 20, dim());
             if (as->user_code[0])
                 text_tracked_center(as->user_code, ix + 500, PANEL_Y + 464, 60, text(), 10);
@@ -2135,7 +2148,7 @@ private:
             int dots = 1 + (m.frame / 24) % 3;
             char line[64];
             snprintf(line, sizeof(line), "Waiting for authorization%.*s", dots, "...");
-            text(line, ix, PANEL_Y + 562, 24, blue_hi());
+            text(line, ix, PANEL_Y + 562, 24, accent_hi());
             if (as->message[0])
                 text_fit(as->message, ix, PANEL_Y + 602, 20, dim(), 1000);
             text("This screen updates automatically when sign-in finishes.", ix,
@@ -2151,8 +2164,8 @@ private:
         int tx = ix + 152;
         if (signed_in) {
             text_fit(as->profile_name, tx, av_cy - 6, 42, text(), 760);
-            fill_circle(tx + 6, av_cy + 30, 5, green());
-            text("Signed in to Microsoft", tx + 22, av_cy + 38, 22, green());
+            fill_circle(tx + 6, av_cy + 30, 5, success());
+            text("Signed in to Microsoft", tx + 22, av_cy + 38, 22, success());
         } else {
             text("Not signed in", tx, av_cy - 6, 40, text());
             text("No Microsoft account on this console", tx, av_cy + 38, 21, dim());
@@ -2160,16 +2173,16 @@ private:
 
         int y = PANEL_Y + 386;
         if (state == AUTH_ERROR && as && as->message[0]) {
-            draw_message_box(ix, y, 1000, 88, as->message, red(), c(42, 22, 28), c(120, 52, 62));
+            draw_message_box(ix, y, 1000, 88, as->message, error(), theme_color(tessel_theme::error_bg), theme_color(tessel_theme::error_border));
             y += 112;
         } else if (state == AUTH_DONE && signed_in) {
             draw_message_box(ix, y, 1000, 88,
                 "Account saved on this console. Ready to play Minecraft: Java Edition.",
-                green(), c(14, 40, 32), c(34, 94, 68));
+                success(), theme_color(tessel_theme::success_bg), theme_color(tessel_theme::success_border));
             y += 112;
         } else if (as && as->message[0]) {
-            draw_message_box(ix, y, 1000, 88, as->message, blue_hi(),
-                             c(14, 27, 50), c(38, 62, 104));
+            draw_message_box(ix, y, 1000, 88, as->message, accent_hi(),
+                             theme_color(tessel_theme::card_wait_fill), theme_color(tessel_theme::card_border));
             y += 112;
         } else if (signed_in) {
             text("Ready to play Minecraft: Java Edition.", ix, y + 20, 22, dim());
@@ -2189,12 +2202,12 @@ private:
             int by = PANEL_Y + 520;
             if (by < y + 20) by = y + 20;
             text("How sign-in works", ix, by, 22, text());
-            icon(IC_SIGNIN, ix, by + 22, 26, blue_hi());
+            icon(IC_SIGNIN, ix, by + 22, 26, accent_hi());
             text("Choose Sign in with Microsoft from the menu.", ix + 40, by + 42, 20, dim());
-            fill_circle(ix + 13, by + 73, 4, blue_hi());
+            fill_circle(ix + 13, by + 73, 4, accent_hi());
             text("Open the web address on your phone or PC and enter the code.",
                  ix + 40, by + 82, 20, dim());
-            fill_circle(ix + 13, by + 113, 4, blue_hi());
+            fill_circle(ix + 13, by + 113, 4, accent_hi());
             text("Keep the console online until your profile is saved.", ix + 40, by + 122, 20, dim());
         }
     }
@@ -2213,12 +2226,12 @@ private:
                                    const char *title) {
         if (!m.install) return;
         const InstallStatus *is = m.install;
-        Color sc = blue_hi();
-        if (is->phase == INST_ERROR) sc = red();
-        else if (is->phase == INST_DONE) sc = green();
-        Color line = (is->phase == INST_ERROR) ? c(120, 52, 62) :
-                     (is->phase == INST_DONE) ? c(34, 94, 68) : c(38, 62, 104);
-        panel(x, y, w, h, 18, c(12, 24, 44), line, 1);
+        Color sc = accent_hi();
+        if (is->phase == INST_ERROR) sc = error();
+        else if (is->phase == INST_DONE) sc = success();
+        Color line = (is->phase == INST_ERROR) ? theme_color(tessel_theme::error_border) :
+                     (is->phase == INST_DONE) ? theme_color(tessel_theme::success_border) : theme_color(tessel_theme::card_border);
+        panel(x, y, w, h, 18, theme_color(tessel_theme::card_fill), line, 1);
         fill_circle(x + 28, y + 38, 5, sc);
         if (title && title[0]) {
             text(title, x + 48, y + 46, 24, text());
@@ -2234,7 +2247,8 @@ private:
                  x + 28, y + 82, 20, dim(), w - 56);
         if (is->phase != INST_DONE && is->phase != INST_ERROR) {
             progress_bar(x + 28, y + h - 26, w - 56, 10,
-                         is->done, is->total, blue_hi(), c(24, 38, 64));
+                         is->done, is->total, theme_color(tessel_theme::progress_fill),
+                         theme_color(tessel_theme::progress_track));
             if (is->total > 0) {
                 char pct[32];
                 snprintf(pct, sizeof(pct), "%d%%",
@@ -2275,13 +2289,13 @@ private:
                 else if (is->phase == INST_ERROR) title = "Install failed";
                 draw_install_progress_box(m, ix, PANEL_Y + 294, 1000, 136, title);
             } else {
-                rect(ix, PANEL_Y + 294, 1000, 1, c(34, 52, 84));
+                rect(ix, PANEL_Y + 294, 1000, 1, theme_color(tessel_theme::divider));
                 text("Download", ix, PANEL_Y + 336, 18, dim());
                 text("client.jar", ix, PANEL_Y + 378, 26, text());
                 int c2 = ix + 380;
                 text("Then install", c2, PANEL_Y + 336, 18, dim());
                 text("libraries, assets, logging config", c2, PANEL_Y + 378, 26, text());
-                rect(ix, PANEL_Y + 422, 1000, 1, c(34, 52, 84));
+                rect(ix, PANEL_Y + 422, 1000, 1, theme_color(tessel_theme::divider));
             }
 
             if (m.install_busy && is && strcmp(is->version_id, v.id) != 0) {
@@ -2304,7 +2318,7 @@ private:
             }
             text(m.show_snapshots ? "Square  Hide snapshots"
                                   : "Square  Show snapshots",
-                 ix, PANEL_Y + 680, 20, c(126, 188, 255));
+                 ix, PANEL_Y + 680, 20, accent_hi());
         } else {
             bool empty = (m.version_count <= 0);
             text(empty ? "No versions loaded" : "Version library", ix, PANEL_Y + 96, 42, text());
@@ -2319,7 +2333,7 @@ private:
                 text("install its client, libraries, assets and logging configuration.", ix,
                      PANEL_Y + 208, 22, dim());
             }
-            rect(ix, PANEL_Y + 266, 1000, 1, c(34, 52, 84));
+            rect(ix, PANEL_Y + 266, 1000, 1, theme_color(tessel_theme::divider));
             text("Loaded versions", ix, PANEL_Y + 316, 18, dim());
             char cnt[32];
             if (m.version_count > 0) snprintf(cnt, sizeof(cnt), "%d", m.version_count);
@@ -2332,7 +2346,7 @@ private:
             int c3 = ix + 720;
             text("Source", c3, PANEL_Y + 316, 18, dim());
             text("Mojang manifest", c3, PANEL_Y + 360, 28, text());
-            rect(ix, PANEL_Y + 404, 1000, 1, c(34, 52, 84));
+            rect(ix, PANEL_Y + 404, 1000, 1, theme_color(tessel_theme::divider));
 
             if (m.install_busy) {
                 draw_install_progress_box(m, ix, PANEL_Y + 452, 1000, 142,
@@ -2340,25 +2354,25 @@ private:
             }
             text(m.show_snapshots ? "Square  Hide snapshots"
                                   : "Square  Show snapshots",
-                 ix, PANEL_Y + 640, 20, c(126, 188, 255));
+                 ix, PANEL_Y + 640, 20, accent_hi());
         }
     }
 
     // ---- settings --------------------------------------------------------
     Color result_color(const char *msg) {
-        if (!msg) return blue_hi();
+        if (!msg) return accent_hi();
         if (strstr(msg, "FAIL") || strstr(msg, "failed") || strstr(msg, "error") ||
             strstr(msg, "Error") || strstr(msg, "not supported") ||
             strstr(msg, "Not supported") || strstr(msg, "missing") ||
             strstr(msg, "mismatch") || strstr(msg, "Another") ||
             strstr(msg, "Blocked") || strstr(msg, "refused"))
-            return red();
+            return error();
         if (strstr(msg, "OK") || strstr(msg, "Loaded") || strstr(msg, "done") ||
             strstr(msg, "renamed") || strstr(msg, "Active profile") ||
             strstr(msg, "Installed Fabric") || strstr(msg, "Exported") ||
             strstr(msg, "Imported"))
-            return green();
-        return blue_hi();
+            return success();
+        return accent_hi();
     }
 
     void draw_diagnostics_settings(const UiModel &m) {
@@ -2370,13 +2384,13 @@ private:
              PANEL_Y + 156, 22, dim());
         text("Leave off for normal play; enabling can slow the game and use disk.", ix,
              PANEL_Y + 188, 22, dim());
-        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+        rect(ix, PANEL_Y + 224, 1000, 1, theme_color(tessel_theme::divider));
 
         panel(ix, PANEL_Y + 268, 1000, 112, 18,
-              on ? c(14, 40, 32) : c(12, 24, 44),
-              on ? c(34, 94, 68) : c(38, 62, 104), 1);
-        fill_circle(ix + 32, PANEL_Y + 324, 6, on ? green() : muted());
-        text(on ? "On" : "Off", ix + 56, PANEL_Y + 316, 30, on ? green() : text());
+              on ? theme_color(tessel_theme::success_bg) : theme_color(tessel_theme::card_fill),
+              on ? theme_color(tessel_theme::success_border) : theme_color(tessel_theme::card_border), 1);
+        fill_circle(ix + 32, PANEL_Y + 324, 6, on ? success() : muted());
+        text(on ? "On" : "Off", ix + 56, PANEL_Y + 316, 30, on ? success() : text());
         text(on ? "Writes vk_shim.log, mesa.log and sdl.log on the console."
                 : "No extra Vulkan, Mesa or SDL diagnostic logs are written.",
              ix + 56, PANEL_Y + 352, 20, dim());
@@ -2385,9 +2399,9 @@ private:
         text("/data/tessel/diagnostics.cfg", ix, PANEL_Y + 478, 26, text());
         text("Changes take effect the next time Minecraft launches.", ix,
              PANEL_Y + 542, 21, dim());
-        glyph_cross(ix + 15, PANEL_Y + 624, 15, blue_hi());
+        glyph_cross(ix + 15, PANEL_Y + 624, 15, accent_hi());
         text_vc("Cross  Toggle diagnostic logging", ix + 42, PANEL_Y + 624, 21,
-                c(126, 188, 255));
+                accent_hi());
     }
 
     void draw_bug_report_settings(const UiModel &m) {
@@ -2398,10 +2412,10 @@ private:
              PANEL_Y + 156, 22, dim());
         text("Crash report prefills a redacted summary; add steps and expected results.", ix,
              PANEL_Y + 188, 22, dim());
-        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+        rect(ix, PANEL_Y + 224, 1000, 1, theme_color(tessel_theme::divider));
 
-        panel(ix, PANEL_Y + 268, 1000, 112, 18, c(12, 24, 44), c(38, 62, 104), 1);
-        fill_circle(ix + 32, PANEL_Y + 324, 6, blue_hi());
+        panel(ix, PANEL_Y + 268, 1000, 112, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border), 1);
+        fill_circle(ix + 32, PANEL_Y + 324, 6, accent_hi());
         text("GitHub Issues", ix + 56, PANEL_Y + 316, 20, dim());
         text_fit("github.com/MaCHeaMaRoBi/tessel/issues/new", ix + 56, PANEL_Y + 352,
                  26, text(), 900);
@@ -2409,9 +2423,9 @@ private:
         text("Press Cross to open the new issue page in the PS4 web browser,", ix,
              PANEL_Y + 542, 21, dim());
         text("or type the address on your phone or PC.", ix, PANEL_Y + 574, 21, dim());
-        glyph_cross(ix + 15, PANEL_Y + 648, 15, blue_hi());
+        glyph_cross(ix + 15, PANEL_Y + 648, 15, accent_hi());
         text_vc("Cross  Open bug report page", ix + 42, PANEL_Y + 648, 21,
-                c(126, 188, 255));
+                accent_hi());
     }
 
     void draw_crash_settings(const UiModel &m) {
@@ -2421,15 +2435,15 @@ private:
              PANEL_Y + 156, 22, dim());
         text("crash-reports/ file for the active profile.", ix,
              PANEL_Y + 188, 22, dim());
-        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+        rect(ix, PANEL_Y + 224, 1000, 1, theme_color(tessel_theme::divider));
 
         char gd[256] = "/data/tessel/game";
         const LaunchProfile *ap = profiles_active(m.profiles);
         if (ap) (void)profiles_game_dir(ap, gd, sizeof(gd));
         char latest[CRASH_PATH_MAX] = "";
         (void)crash_latest_log_path(gd, latest, sizeof(latest));
-        panel(ix, PANEL_Y + 264, 1000, 150, 18, c(12, 24, 44),
-              c(38, 62, 104), 1);
+        panel(ix, PANEL_Y + 264, 1000, 150, 18, theme_color(tessel_theme::card_fill),
+              theme_color(tessel_theme::card_border), 1);
         text("Latest log path (copy into a bug report)", ix + 28,
              PANEL_Y + 304, 18, dim());
         int py = draw_wrapped_text(latest[0] ? latest : "(no log path)",
@@ -2444,25 +2458,25 @@ private:
              ix, PANEL_Y + 554, 20, dim());
         text("displayed log paths into a GitHub issue.",
              ix, PANEL_Y + 586, 20, dim());
-        glyph_cross(ix + 15, PANEL_Y + 664, 15, blue_hi());
+        glyph_cross(ix + 15, PANEL_Y + 664, 15, accent_hi());
         text_vc("Cross  View crash report and logs", ix + 42,
-                PANEL_Y + 664, 21, c(126, 188, 255));
+                PANEL_Y + 664, 21, accent_hi());
     }
 
     void draw_crash_report_left(const UiModel &m) {
         const CrashReportView *cr = m.crash;
         bool failed = cr && cr->launch_failed;
         bool evidence = cr && cr->has_crash_evidence;
-        Color dot = failed ? red() : (evidence ? amber() : blue_hi());
-        Color fill = failed ? c(42, 22, 28) : c(12, 24, 44);
-        Color line = failed ? c(120, 52, 62) : c(38, 62, 104);
+        Color dot = failed ? error() : (evidence ? warning() : accent_hi());
+        Color fill = failed ? theme_color(tessel_theme::error_bg) : theme_color(tessel_theme::card_fill);
+        Color line = failed ? theme_color(tessel_theme::error_border) : theme_color(tessel_theme::card_border);
         panel(LEFT_X, 292, LEFT_W, 154, 18, fill, line, 1);
         fill_circle(LEFT_X + 30, 330, 6, dot);
         const char *title = failed ? "Launch failed"
                           : evidence ? "Crash evidence found"
                                      : "Latest log and crash report";
         text_fit(title, LEFT_X + 50, 340, 25,
-                 failed ? red() : (evidence ? amber() : text()), 480);
+                 failed ? error() : (evidence ? warning() : text()), 480);
         char prof[160];
         if (cr && (cr->profile[0] || cr->version[0]))
             snprintf(prof, sizeof(prof), "%s  -  Minecraft %s",
@@ -2480,19 +2494,19 @@ private:
         text_fit(why[0] ? why : "No exception recorded.", LEFT_X + 30, 422,
                  18, text_soft(), 500);
 
-        panel(LEFT_X, 468, LEFT_W, 190, 18, c(12, 24, 44), c(38, 62, 104),
+        panel(LEFT_X, 468, LEFT_W, 190, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border),
               1);
         text("Report a bug", LEFT_X + 30, 508, 22, text());
         text("Cross opens a prefilled GitHub", LEFT_X + 30, 540, 17, dim());
         text("issue. Scan the QR code to open", LEFT_X + 30, 566, 17, dim());
         text("the GitHub issues page.", LEFT_X + 30, 592, 17, dim());
-        glyph_cross(LEFT_X + 30, 628, 14, blue_hi());
+        glyph_cross(LEFT_X + 30, 628, 14, accent_hi());
         text_vc("Cross  Report a bug", LEFT_X + 54, 628, 19,
-                c(126, 188, 255));
+                accent_hi());
         draw_qr_symbol(BUG_REPORT_URL, LEFT_X + LEFT_W - 26,
                        468 + 190 / 2, 4);
 
-        panel(LEFT_X, 680, LEFT_W, 122, 18, c(12, 24, 44), c(38, 62, 104),
+        panel(LEFT_X, 680, LEFT_W, 122, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border),
               1);
         text("Navigation", LEFT_X + 30, 720, 20, text());
         text("Up/down or stick scrolls the report one line at a time.",
@@ -2508,8 +2522,8 @@ private:
         int body_lh = 25;
         int card_y = PANEL_Y + 24;
         int card_h = 164;
-        panel(ix, card_y, 1000, card_h, 18, c(12, 24, 44),
-              c(38, 62, 104), 1);
+        panel(ix, card_y, 1000, card_h, 18, theme_color(tessel_theme::card_fill),
+              theme_color(tessel_theme::card_border), 1);
         text("Copy log path into your bug report", ix + 26, card_y + 26, 17,
              dim());
         const char *latest =
@@ -2537,10 +2551,10 @@ private:
                 if (i >= total) break;
                 const CrashLine &ln = cr->lines[i];
                 Color col = text_soft();
-                if (ln.kind == CRASH_LINE_HEADER) col = blue_hi();
-                else if (ln.kind == CRASH_LINE_ERROR) col = red();
+                if (ln.kind == CRASH_LINE_HEADER) col = accent_hi();
+                else if (ln.kind == CRASH_LINE_ERROR) col = error();
                 else if (ln.kind == CRASH_LINE_DIM) col = dim();
-                else if (ln.kind == CRASH_LINE_TRUNCATED) col = amber();
+                else if (ln.kind == CRASH_LINE_TRUNCATED) col = warning();
                 text_fit(ln.text, ix, body_y + 18 + r * body_lh, 18, col, 950);
             }
         }
@@ -2548,14 +2562,14 @@ private:
             int track_x = ix + 982;
             int track_y = body_y + 4;
             int track_h = CRASH_VISIBLE_LINES * body_lh - 8;
-            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            round_rect(track_x, track_y, 6, track_h, 3, theme_color(tessel_theme::scroll_track));
             int thumb_h = track_h * CRASH_VISIBLE_LINES / total;
             if (thumb_h < 48) thumb_h = 48;
             if (thumb_h > track_h) thumb_h = track_h;
             int range = total - CRASH_VISIBLE_LINES;
             int thumb_y = track_y +
                           (range > 0 ? (track_h - thumb_h) * first / range : 0);
-            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, theme_color(tessel_theme::scroll_thumb));
         }
         char info[96];
         if (total > 0) {
@@ -2569,29 +2583,29 @@ private:
         text(info, ix, PANEL_Y + PANEL_H - 22, 18, dim());
         if (cr && cr->truncated)
             text_right("Report truncated (see full log files)", ix + 1000,
-                       PANEL_Y + PANEL_H - 22, 18, amber());
+                       PANEL_Y + PANEL_H - 22, 18, warning());
     }
 
     void draw_whats_new_left(const UiModel &m) {
         const char *ver = (m.whats_new && m.whats_new->version[0])
                               ? m.whats_new->version : TESSEL_VERSION;
-        panel(LEFT_X, 292, LEFT_W, 154, 18, c(12, 24, 44), c(38, 62, 104), 1);
-        fill_circle(LEFT_X + 30, 330, 6, blue_hi());
+        panel(LEFT_X, 292, LEFT_W, 154, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border), 1);
+        fill_circle(LEFT_X + 30, 330, 6, accent_hi());
         char title[128];
         snprintf(title, sizeof(title), "Tessel %s release notes", ver);
         text_fit(title, LEFT_X + 50, 340, 25, text(), 480);
         text("Launcher polish and compatibility", LEFT_X + 30, 384, 19, dim());
         text("improvements in this update.", LEFT_X + 30, 412, 19, dim());
 
-        panel(LEFT_X, 468, LEFT_W, 220, 18, c(12, 24, 44), c(38, 62, 104), 1);
+        panel(LEFT_X, 468, LEFT_W, 220, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border), 1);
         text("Navigation", LEFT_X + 30, 512, 22, text());
         text("Up/down or stick scrolls the notes.", LEFT_X + 30, 552, 18,
              dim());
         text("Cross or Circle closes this page.", LEFT_X + 30, 582, 18, dim());
         text("Reopen from Settings > What's new.", LEFT_X + 30, 612, 18, dim());
-        glyph_cross(LEFT_X + 30, 654, 15, blue_hi());
+        glyph_cross(LEFT_X + 30, 654, 15, accent_hi());
         text_vc("Cross  Close release notes", LEFT_X + 56, 654, 20,
-                c(126, 188, 255));
+                accent_hi());
     }
 
     void draw_whats_new(const UiModel &m) {
@@ -2603,7 +2617,7 @@ private:
         text_fit(head, ix, PANEL_Y + 96, 42, text(), 1000);
         text("Shown once after an update - scroll for all release notes.", ix,
              PANEL_Y + 148, 20, dim());
-        rect(ix, PANEL_Y + 176, 1000, 1, c(34, 52, 84));
+        rect(ix, PANEL_Y + 176, 1000, 1, theme_color(tessel_theme::divider));
 
         int body_y = PANEL_Y + 214;
         int body_lh = 25;
@@ -2621,7 +2635,7 @@ private:
                 const WhatsNewLine &ln = wn->lines[i];
                 if (ln.kind == WHATS_NEW_BLANK) continue;
                 Color col = text_soft();
-                if (ln.kind == WHATS_NEW_HEADING) col = blue_hi();
+                if (ln.kind == WHATS_NEW_HEADING) col = accent_hi();
                 else if (ln.kind == WHATS_NEW_BODY) col = dim();
                 text_fit(ln.text, ix + 8, body_y + r * body_lh, 18, col, 940);
             }
@@ -2630,14 +2644,14 @@ private:
             int track_x = ix + 982;
             int track_y = body_y;
             int track_h = WHATS_NEW_VISIBLE_LINES * body_lh - 8;
-            round_rect(track_x, track_y, 6, track_h, 3, c(22, 34, 58));
+            round_rect(track_x, track_y, 6, track_h, 3, theme_color(tessel_theme::scroll_track));
             int thumb_h = track_h * WHATS_NEW_VISIBLE_LINES / total;
             if (thumb_h < 48) thumb_h = 48;
             if (thumb_h > track_h) thumb_h = track_h;
             int range = total - WHATS_NEW_VISIBLE_LINES;
             int thumb_y = track_y +
                           (range > 0 ? (track_h - thumb_h) * first / range : 0);
-            round_rect(track_x, thumb_y, 6, thumb_h, 3, c(96, 152, 224));
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, theme_color(tessel_theme::scroll_thumb));
         }
         char info[96];
         if (total > 0) {
@@ -2659,10 +2673,10 @@ private:
              PANEL_Y + 156, 22, dim());
         text("The page also opens automatically once after an update.", ix,
              PANEL_Y + 188, 22, dim());
-        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
-        panel(ix, PANEL_Y + 268, 1000, 140, 18, c(12, 24, 44), c(38, 62, 104),
+        rect(ix, PANEL_Y + 224, 1000, 1, theme_color(tessel_theme::divider));
+        panel(ix, PANEL_Y + 268, 1000, 140, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border),
               1);
-        fill_circle(ix + 32, PANEL_Y + 328, 6, blue_hi());
+        fill_circle(ix + 32, PANEL_Y + 328, 6, accent_hi());
         text("Installed version", ix + 56, PANEL_Y + 318, 20, dim());
         text("Tessel " TESSEL_VERSION, ix + 56, PANEL_Y + 360, 30, text());
         text("Highlights, fixes and compatibility changes in this release.",
@@ -2671,9 +2685,9 @@ private:
              PANEL_Y + 462, 21, dim());
         text("Cross or Circle closes and returns to Settings.", ix,
              PANEL_Y + 494, 21, dim());
-        glyph_cross(ix + 15, PANEL_Y + 648, 15, blue_hi());
+        glyph_cross(ix + 15, PANEL_Y + 648, 15, accent_hi());
         text_vc("Cross  Open release notes", ix + 42, PANEL_Y + 648, 21,
-                c(126, 188, 255));
+                accent_hi());
     }
 
     void draw_fabric_settings(const UiModel &m) {
@@ -2701,10 +2715,10 @@ private:
              PANEL_Y + 156, 22, dim());
         text("create/select a Fabric profile. Mods are user-supplied only.", ix,
              PANEL_Y + 188, 22, dim());
-        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+        rect(ix, PANEL_Y + 224, 1000, 1, theme_color(tessel_theme::divider));
 
-        panel(ix, PANEL_Y + 252, 1000, 150, 18, c(12, 24, 44), c(38, 62, 104), 1);
-        fill_circle(ix + 32, PANEL_Y + 288, 6, blue_hi());
+        panel(ix, PANEL_Y + 252, 1000, 150, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border), 1);
+        fill_circle(ix + 32, PANEL_Y + 288, 6, accent_hi());
         snprintf(line, sizeof(line), "Fabric profile: %s (Minecraft %s)",
                  fp.name, fp.version);
         text_fit(line, ix + 56, PANEL_Y + 296, 22, text(), 900);
@@ -2727,9 +2741,9 @@ private:
             text_fit(fs->message, ix, PANEL_Y + 562, 21,
                      result_color(fs->message), 1000);
         }
-        glyph_cross(ix + 15, PANEL_Y + 660, 15, blue_hi());
+        glyph_cross(ix + 15, PANEL_Y + 660, 15, accent_hi());
         text_vc("Cross  Install Fabric and select profile", ix + 42,
-                PANEL_Y + 660, 21, c(126, 188, 255));
+                PANEL_Y + 660, 21, accent_hi());
     }
 
     void draw_settings_backup_summary(const UiModel &m) {
@@ -2740,18 +2754,18 @@ private:
              PANEL_Y + 156, 22, dim());
         text("No account data, sign-in tokens or client ID are ever included.", ix,
              PANEL_Y + 188, 22, dim());
-        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
-        panel(ix, PANEL_Y + 268, 1000, 112, 18, c(12, 24, 44), c(38, 62, 104), 1);
-        fill_circle(ix + 32, PANEL_Y + 324, 6, blue_hi());
+        rect(ix, PANEL_Y + 224, 1000, 1, theme_color(tessel_theme::divider));
+        panel(ix, PANEL_Y + 268, 1000, 112, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border), 1);
+        fill_circle(ix + 32, PANEL_Y + 324, 6, accent_hi());
         text("Backup file", ix + 56, PANEL_Y + 316, 20, dim());
         text("/data/tessel/settings_backup.cfg", ix + 56, PANEL_Y + 352, 26, text());
         text("Includes controls, diagnostic logging and launch profiles", ix,
              PANEL_Y + 438, 21, dim());
         text("(RAM, JVM options, names, versions, colors and play counts).", ix,
              PANEL_Y + 470, 21, dim());
-        glyph_cross(ix + 15, PANEL_Y + 648, 15, blue_hi());
+        glyph_cross(ix + 15, PANEL_Y + 648, 15, accent_hi());
         text_vc("Cross  Open backup options", ix + 42, PANEL_Y + 648, 21,
-                c(126, 188, 255));
+                accent_hi());
     }
 
     void draw_settings_backup(const UiModel &m) {
@@ -2761,7 +2775,7 @@ private:
         text(title, ix, PANEL_Y + 96, 42, text());
         text("Backup file: /data/tessel/settings_backup.cfg", ix,
              PANEL_Y + 156, 22, dim());
-        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+        rect(ix, PANEL_Y + 224, 1000, 1, theme_color(tessel_theme::divider));
         if (m.sel == 0) {
             text("Writes controls, diagnostic logging and launch profile", ix,
                  PANEL_Y + 286, 22, dim());
@@ -2769,9 +2783,9 @@ private:
                  PANEL_Y + 318, 22, dim());
             text("Account data, tokens and the client ID are excluded.", ix,
                  PANEL_Y + 382, 22, text_soft());
-            glyph_cross(ix + 15, PANEL_Y + 648, 15, blue_hi());
+            glyph_cross(ix + 15, PANEL_Y + 648, 15, accent_hi());
             text_vc("Cross  Export settings", ix + 42, PANEL_Y + 648, 21,
-                    c(126, 188, 255));
+                    accent_hi());
         } else if (m.sel == 1) {
             text("Reads the backup file and replaces controls, diagnostic", ix,
                  PANEL_Y + 286, 22, dim());
@@ -2779,9 +2793,9 @@ private:
                  PANEL_Y + 318, 22, dim());
             text("Game folders, worlds, screenshots and account files are kept.", ix,
                  PANEL_Y + 382, 22, text_soft());
-            glyph_cross(ix + 15, PANEL_Y + 648, 15, blue_hi());
+            glyph_cross(ix + 15, PANEL_Y + 648, 15, accent_hi());
             text_vc("Cross  Review import", ix + 42, PANEL_Y + 648, 21,
-                    c(126, 188, 255));
+                    accent_hi());
         } else {
             text("Choose Export settings or Import settings on the left.", ix,
                  PANEL_Y + 320, 24, dim());
@@ -2791,8 +2805,8 @@ private:
     void draw_settings_import_confirm(const UiModel &m) {
         int ix = RIGHT_X + 56;
         text("Import and overwrite settings?", ix, PANEL_Y + 96, 42, text());
-        panel(ix, PANEL_Y + 150, 1000, 96, 18, c(36, 18, 26), c(120, 54, 66), 1);
-        fill_circle(ix + 30, PANEL_Y + 198, 6, red());
+        panel(ix, PANEL_Y + 150, 1000, 96, 18, theme_color(tessel_theme::error_bg), theme_color(tessel_theme::error_border), 1);
+        fill_circle(ix + 30, PANEL_Y + 198, 6, error());
         text_fit("/data/tessel/settings_backup.cfg", ix + 54, PANEL_Y + 210,
                  28, text(), 900);
         text("This replaces controls.cfg, diagnostics.cfg and launch_profiles.cfg.", ix,
@@ -2803,8 +2817,8 @@ private:
              PANEL_Y + 370, 22, dim());
         const char *hint = m.sel == 0 ? "Cross  Import settings"
                                       : "Cross  Cancel";
-        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
-        text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 21, accent_hi());
     }
 
     void draw_update_check_settings(const UiModel &m) {
@@ -2814,7 +2828,7 @@ private:
              PANEL_Y + 156, 22, dim());
         text("background and never downloads or installs anything.", ix,
              PANEL_Y + 188, 22, dim());
-        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+        rect(ix, PANEL_Y + 224, 1000, 1, theme_color(tessel_theme::divider));
 
         const UpdateCheckResult *r = m.update_check;
         int phase = m.update_check_phase;
@@ -2829,7 +2843,7 @@ private:
             snprintf(head, sizeof(head), "Checking for updates...");
             snprintf(detail, sizeof(detail),
                      "Contacting the official GitHub release API over HTTPS.");
-            col = blue_hi();
+            col = accent_hi();
         } else if (phase == UPDATE_CHECK_AVAILABLE && r) {
             const char *latest = r->latest_version[0] ? r->latest_version : "new";
             snprintf(head, sizeof(head), "Update available: Tessel %s", latest);
@@ -2841,7 +2855,7 @@ private:
                 snprintf(detail, sizeof(detail),
                          "Installed Tessel %s; a newer release is available.",
                          current);
-            col = amber();
+            col = warning();
         } else if (phase == UPDATE_CHECK_UP_TO_DATE) {
             snprintf(head, sizeof(head), "Tessel %s is up to date", current);
             if (r && r->latest_tag[0])
@@ -2850,16 +2864,16 @@ private:
             else
                 snprintf(detail, sizeof(detail),
                          "No newer release was found on GitHub.");
-            col = green();
+            col = success();
         } else if (phase == UPDATE_CHECK_FAILED && manual) {
             snprintf(head, sizeof(head), "Update check failed");
             snprintf(detail, sizeof(detail),
                      "Could not reach GitHub or read its release response.");
-            col = red();
+            col = error();
         } else if (phase == UPDATE_CHECK_CANCELLED && manual) {
             snprintf(head, sizeof(head), "Update check cancelled");
             snprintf(detail, sizeof(detail), "The check was stopped.");
-            col = amber();
+            col = warning();
         } else {
             snprintf(head, sizeof(head), "Not checked yet");
             snprintf(detail, sizeof(detail),
@@ -2867,8 +2881,8 @@ private:
             col = text_soft();
         }
 
-        panel(ix, PANEL_Y + 252, 1000, 250, 18, c(12, 24, 44),
-              c(38, 62, 104), 1);
+        panel(ix, PANEL_Y + 252, 1000, 250, 18, theme_color(tessel_theme::card_fill),
+              theme_color(tessel_theme::card_border), 1);
         fill_circle(ix + 32, PANEL_Y + 292, 6, col);
         text("Status", ix + 56, PANEL_Y + 284, 18, dim());
         text_fit(head, ix + 56, PANEL_Y + 324, 26, col, 900);
@@ -2892,9 +2906,9 @@ private:
         snprintf(q, sizeof(q), "Quiet startup check: %s",
                  m.update_quiet_check ? "On" : "Off");
         text(q, ix, PANEL_Y + 614, 19, dim());
-        glyph_cross(ix + 15, PANEL_Y + 664, 15, blue_hi());
+        glyph_cross(ix + 15, PANEL_Y + 664, 15, accent_hi());
         text_vc(running ? "Cross  Check again" : "Cross  Check for updates now",
-                ix + 42, PANEL_Y + 664, 21, c(126, 188, 255));
+                ix + 42, PANEL_Y + 664, 21, accent_hi());
     }
 
     void draw_update_quiet_settings(const UiModel &m) {
@@ -2905,14 +2919,14 @@ private:
              PANEL_Y + 156, 22, dim());
         text("launcher starts. Available updates show a notice; failures stay silent.", ix,
              PANEL_Y + 188, 22, dim());
-        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+        rect(ix, PANEL_Y + 224, 1000, 1, theme_color(tessel_theme::divider));
 
         panel(ix, PANEL_Y + 268, 1000, 112, 18,
-              on ? c(14, 40, 32) : c(12, 24, 44),
-              on ? c(34, 94, 68) : c(38, 62, 104), 1);
-        fill_circle(ix + 32, PANEL_Y + 324, 6, on ? green() : muted());
+              on ? theme_color(tessel_theme::success_bg) : theme_color(tessel_theme::card_fill),
+              on ? theme_color(tessel_theme::success_border) : theme_color(tessel_theme::card_border), 1);
+        fill_circle(ix + 32, PANEL_Y + 324, 6, on ? success() : muted());
         text(on ? "On" : "Off", ix + 56, PANEL_Y + 316, 30,
-             on ? green() : text());
+             on ? success() : text());
         text(on ? "Available updates appear as a notice when the check finishes."
                 : "Tessel will not check for updates automatically at startup.",
              ix + 56, PANEL_Y + 352, 20, dim());
@@ -2922,9 +2936,9 @@ private:
              PANEL_Y + 542, 21, dim());
         text("Checks only contact the official GitHub release API over HTTPS.", ix,
              PANEL_Y + 574, 21, dim());
-        glyph_cross(ix + 15, PANEL_Y + 648, 15, blue_hi());
+        glyph_cross(ix + 15, PANEL_Y + 648, 15, accent_hi());
         text_vc("Cross  Toggle quiet startup check", ix + 42, PANEL_Y + 648,
-                21, c(126, 188, 255));
+                21, accent_hi());
     }
 
     void draw_settings(const UiModel &m) {
@@ -2966,8 +2980,8 @@ private:
              PANEL_Y + 156, 22, dim());
         text("reach the Minecraft services.", ix, PANEL_Y + 188, 22, dim());
 
-        panel(ix, PANEL_Y + 230, 1000, 108, 18, c(12, 24, 44), c(38, 62, 104), 1);
-        fill_circle(ix + 32, PANEL_Y + 284, 6, blue_hi());
+        panel(ix, PANEL_Y + 230, 1000, 108, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border), 1);
+        fill_circle(ix + 32, PANEL_Y + 284, 6, accent_hi());
         text("piston-meta.mojang.com", ix + 56, PANEL_Y + 276, 26, text());
         text("/mc/game/version_manifest_v2.json", ix + 56, PANEL_Y + 310, 20, dim());
 
@@ -2982,7 +2996,7 @@ private:
             text("No network test has been run yet.", ix, PANEL_Y + 438, 22, dim());
         }
 
-        rect(ix, PANEL_Y + 484, 1000, 1, c(34, 52, 84));
+        rect(ix, PANEL_Y + 484, 1000, 1, theme_color(tessel_theme::divider));
         int c1 = ix, c2 = ix + 360, c3 = ix + 720;
         const LaunchProfile *ap = profiles_active(m.profiles);
         text("Target version", c1, PANEL_Y + 532, 18, dim());
@@ -2993,8 +3007,8 @@ private:
         text("Local profile", c3, PANEL_Y + 576, 28, text());
 
         if (m.sel == 0) {
-            glyph_cross(ix + 15, PANEL_Y + 660, 15, blue_hi());
-            text_vc("Cross  Run network test", ix + 42, PANEL_Y + 660, 21, c(126, 188, 255));
+            glyph_cross(ix + 15, PANEL_Y + 660, 15, accent_hi());
+            text_vc("Cross  Run network test", ix + 42, PANEL_Y + 660, 21, accent_hi());
         }
     }
 
@@ -3015,13 +3029,13 @@ private:
             draw_profile_color_dot(ix + 16, PANEL_Y + 82, 14, p.color, false);
             text_fit(head, ix + 42, PANEL_Y + 96, 42, text(), 958);
             if (is_active) {
-                fill_circle(ix + 8, PANEL_Y + 140, 6, green());
-                text("Active profile", ix + 26, PANEL_Y + 148, 21, green());
+                fill_circle(ix + 8, PANEL_Y + 140, 6, success());
+                text("Active profile", ix + 26, PANEL_Y + 148, 21, success());
             } else {
                 fill_circle(ix + 8, PANEL_Y + 140, 6, muted());
                 text("Inactive profile", ix + 26, PANEL_Y + 148, 21, dim());
             }
-            rect(ix, PANEL_Y + 190, 1000, 1, c(34, 52, 84));
+            rect(ix, PANEL_Y + 190, 1000, 1, theme_color(tessel_theme::divider));
 
             char gd[256];
             if (!profiles_game_dir(&p, gd, sizeof(gd))) snprintf(gd, sizeof(gd), "/data/tessel/game");
@@ -3034,10 +3048,10 @@ private:
                 char warn[192];
                 if (mc_version_experimental_warning(p.version, warn,
                                                     sizeof(warn)))
-                    text_fit(warn, ix, PANEL_Y + 322, 16, amber(), 1000);
+                    text_fit(warn, ix, PANEL_Y + 322, 16, warning(), 1000);
             }
 
-            rect(ix, PANEL_Y + 332, 1000, 1, c(34, 52, 84));
+            rect(ix, PANEL_Y + 332, 1000, 1, theme_color(tessel_theme::divider));
             if (profiles_is_fabric(&p)) {
                 char fline[200], mods[320];
                 snprintf(fline, sizeof(fline),
@@ -3064,22 +3078,22 @@ private:
                 char warn[192];
                 if (mc_version_experimental_warning(p.version, warn,
                                                     sizeof(warn)))
-                    text_fit(warn, ix, PANEL_Y + 622, 17, amber(), 1000);
+                    text_fit(warn, ix, PANEL_Y + 622, 17, warning(), 1000);
             }
 
             if (is_active) {
-                panel(ix, PANEL_Y + 456, 1000, 92, 18, c(12, 24, 44), c(38, 62, 104), 1);
-                fill_circle(ix + 30, PANEL_Y + 502, 5, green());
+                panel(ix, PANEL_Y + 456, 1000, 92, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border), 1);
+                fill_circle(ix + 30, PANEL_Y + 502, 5, success());
                 text_fit("Play and Play Offline launch this profile.",
                          ix + 52, PANEL_Y + 511, 21, text_soft(), 920);
             } else {
-                panel(ix, PANEL_Y + 456, 1000, 92, 18, c(11, 23, 46), blue(), 2);
-                fill_circle(ix + 30, PANEL_Y + 502, 5, blue_hi());
+                panel(ix, PANEL_Y + 456, 1000, 92, 18, theme_color(tessel_theme::card_wait_fill), accent(), 2);
+                fill_circle(ix + 30, PANEL_Y + 502, 5, accent_hi());
                 text("Press Cross to open this profile's options.", ix + 52,
                      PANEL_Y + 511, 21, text_soft());
-                glyph_cross(ix + 15, PANEL_Y + 624, 15, blue_hi());
+                glyph_cross(ix + 15, PANEL_Y + 624, 15, accent_hi());
                 text_vc("Cross  Open profile options", ix + 42, PANEL_Y + 624, 21,
-                        c(126, 188, 255));
+                        accent_hi());
             }
         } else {
             text("Launch profiles", ix, PANEL_Y + 96, 42, text());
@@ -3087,14 +3101,14 @@ private:
             if (ap) {
                 char line[160];
                 snprintf(line, sizeof(line), "%s  -  Minecraft %s", ap->name, ap->version);
-                panel(ix, PANEL_Y + 156, 1000, 108, 18, c(12, 24, 44), c(38, 62, 104), 1);
-                fill_circle(ix + 32, PANEL_Y + 210, 6, green());
+                panel(ix, PANEL_Y + 156, 1000, 108, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border), 1);
+                fill_circle(ix + 32, PANEL_Y + 210, 6, success());
                 text("Active profile", ix + 56, PANEL_Y + 202, 18, dim());
                 text_fit(line, ix + 56, PANEL_Y + 238, 26, text(), 900);
                 char warn[192];
                 if (mc_version_experimental_warning(ap->version, warn,
                                                     sizeof(warn)))
-                    text_fit(warn, ix, PANEL_Y + 294, 19, amber(), 1000);
+                    text_fit(warn, ix, PANEL_Y + 294, 19, warning(), 1000);
             }
             text("Choose a profile on the left and press Cross to open its options.", ix,
                  PANEL_Y + 328, 22, dim());
@@ -3121,13 +3135,13 @@ private:
         draw_profile_color_dot(ix + 16, PANEL_Y + 82, 14, p.color, false);
         text_fit(p.name, ix + 42, PANEL_Y + 96, 42, text(), 958);
         if (is_active) {
-            fill_circle(ix + 8, PANEL_Y + 140, 6, green());
-            text("Active profile", ix + 26, PANEL_Y + 148, 21, green());
+            fill_circle(ix + 8, PANEL_Y + 140, 6, success());
+            text("Active profile", ix + 26, PANEL_Y + 148, 21, success());
         } else {
             fill_circle(ix + 8, PANEL_Y + 140, 6, muted());
             text("Inactive profile", ix + 26, PANEL_Y + 148, 21, dim());
         }
-        rect(ix, PANEL_Y + 176, 1000, 1, c(34, 52, 84));
+        rect(ix, PANEL_Y + 176, 1000, 1, theme_color(tessel_theme::divider));
 
         char gd[256];
         if (!profiles_game_dir(&p, gd, sizeof(gd))) snprintf(gd, sizeof(gd), "/data/tessel/game");
@@ -3153,13 +3167,13 @@ private:
             text("Saves, options.txt, screenshots and logs stay in this folder.", ix,
                  PANEL_Y + 382, 20, dim());
         }
-        rect(ix, PANEL_Y + 426, 1000, 1, c(34, 52, 84));
+        rect(ix, PANEL_Y + 426, 1000, 1, theme_color(tessel_theme::divider));
 
         text("Memory (RAM)", ix, PANEL_Y + 464, 18, dim());
         char ramtxt[64];
         snprintf(ramtxt, sizeof(ramtxt), "%d MB%s", p.ram_mb,
                  p.ram_mb == PROFILE_RAM_DEFAULT ? " (default)" : "");
-        text(ramtxt, ix, PANEL_Y + 502, 28, blue_hi());
+        text(ramtxt, ix, PANEL_Y + 502, 28, accent_hi());
         int c3 = ix + 320;
         text("Extra JVM options", c3, PANEL_Y + 464, 18, dim());
         text_fit(p.jvm_args[0] ? p.jvm_args : "None", c3, PANEL_Y + 502, 24,
@@ -3170,7 +3184,7 @@ private:
         snprintf(playtxt, sizeof(playtxt), "%u play%s", p.play_count,
                  p.play_count == 1 ? "" : "s");
         text("Last played", ix, PANEL_Y + 548, 18, dim());
-        text(when, ix, PANEL_Y + 586, 24, blue_hi());
+        text(when, ix, PANEL_Y + 586, 24, accent_hi());
         text("Play count", c3, PANEL_Y + 548, 18, dim());
         text(playtxt, c3, PANEL_Y + 586, 24, text());
 
@@ -3189,8 +3203,8 @@ private:
         else if (m.sel == 10) hint = "Cross  Open Modrinth browser";
         else if (m.sel == 11) hint = "Cross  Install Sodium + Iris (asks to confirm)";
         else if (m.sel == 12) hint = "Cross  Back to profiles";
-        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
-        text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 21, accent_hi());
     }
 
     void draw_profile_fabric_api(const UiModel &m) {
@@ -3206,11 +3220,11 @@ private:
             snprintf(gd, sizeof(gd), "/data/tessel/game");
         snprintf(mods, sizeof(mods), "%s/mods", gd);
         text("Install Fabric API?", ix, PANEL_Y + 96, 42, text());
-        panel(ix, PANEL_Y + 150, 1000, 96, 18, c(12, 24, 44), c(38, 62, 104), 1);
-        fill_circle(ix + 30, PANEL_Y + 198, 6, blue_hi());
+        panel(ix, PANEL_Y + 150, 1000, 96, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border), 1);
+        fill_circle(ix + 30, PANEL_Y + 198, 6, accent_hi());
         text_fit(p.name, ix + 54, PANEL_Y + 210, 30, text(), 900);
         if (!profiles_is_fabric(&p)) {
-            text("Fabric API requires a Fabric profile.", ix, PANEL_Y + 296, 24, red());
+            text("Fabric API requires a Fabric profile.", ix, PANEL_Y + 296, 24, error());
         } else {
             text("Downloads the official Fabric API jar from maven.fabricmc.net,",
                  ix, PANEL_Y + 296, 24, dim());
@@ -3228,8 +3242,8 @@ private:
         }
         const char *hint = m.sel == 0 ? "Cross  Install Fabric API"
                                       : "Cross  Cancel";
-        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
-        text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 21, accent_hi());
     }
 
     static const LaunchProfile *sodium_iris_profile(const UiModel &m) {
@@ -3275,20 +3289,20 @@ private:
         snprintf(shader, sizeof(shader), "%s/shaderpacks", gd);
         if (st != SODIUM_IRIS_SUPPORTED) {
             text("Sodium + Iris not supported", ix, PANEL_Y + 96, 42, text());
-            panel(ix, PANEL_Y + 150, 1000, 92, 18, c(12, 24, 44),
-                  c(38, 62, 104), 1);
-            fill_circle(ix + 30, PANEL_Y + 196, 6, red());
+            panel(ix, PANEL_Y + 150, 1000, 92, 18, theme_color(tessel_theme::card_fill),
+                  theme_color(tessel_theme::card_border), 1);
+            fill_circle(ix + 30, PANEL_Y + 196, 6, error());
             text_fit(p->name, ix + 54, PANEL_Y + 188, 28, text(), 900);
             char pline[180];
             snprintf(pline, sizeof(pline), "Minecraft %s  -  %s", p->version,
                      profiles_is_fabric(p) ? "Fabric" : "Vanilla / non-Fabric");
             text_fit(pline, ix + 54, PANEL_Y + 218, 18, dim(), 900);
 
-            panel(ix, PANEL_Y + 262, 1000, 168, 18, c(36, 18, 26),
-                  c(120, 54, 66), 1);
-            fill_circle(ix + 30, PANEL_Y + 300, 6, red());
+            panel(ix, PANEL_Y + 262, 1000, 168, 18, theme_color(tessel_theme::error_bg),
+                  theme_color(tessel_theme::error_border), 1);
+            fill_circle(ix + 30, PANEL_Y + 300, 6, error());
             text("Not available for this profile", ix + 54, PANEL_Y + 292, 24,
-                 red());
+                 error());
             draw_wrapped_text(reason, ix + 28, PANEL_Y + 334, 21, text_soft(),
                               944, 2, 26);
             text("One-tap installs are enabled only for Minecraft 26.1, 26.1.1,",
@@ -3301,9 +3315,9 @@ private:
                  PANEL_Y + 546, 20, dim());
             text("No files were downloaded and no profile settings were changed.",
                  ix, PANEL_Y + 592, 19, dim());
-            glyph_circle(ix + 15, PANEL_Y + 656, 15, red());
+            glyph_circle(ix + 15, PANEL_Y + 656, 15, error());
             text_vc("Circle  Back to profile", ix + 42, PANEL_Y + 656, 21,
-                    c(126, 188, 255));
+                    accent_hi());
             return;
         }
 
@@ -3313,9 +3327,9 @@ private:
             return;
         }
         text("Install Sodium + Iris?", ix, PANEL_Y + 96, 42, text());
-        panel(ix, PANEL_Y + 142, 1000, 70, 18, c(12, 24, 44),
-              c(38, 62, 104), 1);
-        fill_circle(ix + 30, PANEL_Y + 177, 6, blue_hi());
+        panel(ix, PANEL_Y + 142, 1000, 70, 18, theme_color(tessel_theme::card_fill),
+              theme_color(tessel_theme::card_border), 1);
+        fill_circle(ix + 30, PANEL_Y + 177, 6, accent_hi());
         text_fit(p->name, ix + 54, PANEL_Y + 168, 26, text(), 880);
         char pline[200];
         snprintf(pline, sizeof(pline), "Minecraft %s  -  Fabric Loader %s",
@@ -3323,8 +3337,8 @@ private:
                  p->fabric_loader[0] ? p->fabric_loader : "not set");
         text_fit(pline, ix + 54, PANEL_Y + 196, 17, dim(), 900);
 
-        panel(ix, PANEL_Y + 222, 1000, 124, 18, c(12, 24, 44),
-              c(38, 62, 104), 1);
+        panel(ix, PANEL_Y + 222, 1000, 124, 18, theme_color(tessel_theme::card_fill),
+              theme_color(tessel_theme::card_border), 1);
         text("Pinned Modrinth versions (exact IDs, SHA-512 verified before install)",
              ix + 24, PANEL_Y + 246, 17, dim());
         char line[240];
@@ -3338,17 +3352,17 @@ private:
                  pin->iris_display, pin->iris_version_id);
         text_fit(line, ix + 24, PANEL_Y + 324, 20, text_soft(), 952);
 
-        panel(ix, PANEL_Y + 356, 1000, 80, 18, c(12, 24, 44),
-              c(38, 62, 104), 1);
+        panel(ix, PANEL_Y + 356, 1000, 80, 18, theme_color(tessel_theme::card_fill),
+              theme_color(tessel_theme::card_border), 1);
         text("Mods folder", ix + 24, PANEL_Y + 378, 16, dim());
         text_fit(mods, ix + 210, PANEL_Y + 376, 19, text_soft(), 760);
         text("Shaderpacks folder", ix + 24, PANEL_Y + 410, 16, dim());
         text_fit(shader, ix + 210, PANEL_Y + 408, 19, text_soft(), 760);
 
-        panel(ix, PANEL_Y + 446, 1000, 146, 18, c(32, 25, 18),
-              c(102, 77, 48), 1);
+        panel(ix, PANEL_Y + 446, 1000, 146, 18, theme_color(tessel_theme::warning_bg),
+              theme_color(tessel_theme::warning_border), 1);
         text_fit("Performance: expect lower FPS and a long first shader compile.",
-                 ix + 24, PANEL_Y + 472, 19, amber(), 952);
+                 ix + 24, PANEL_Y + 472, 19, warning(), 952);
         text_fit("Use lightweight shader packs and render distance 4-6.",
                  ix + 24, PANEL_Y + 496, 19, text_soft(), 952);
         char ramline[220];
@@ -3357,7 +3371,7 @@ private:
                  SODIUM_IRIS_RAM_RECOMMENDED, p->ram_mb);
         text_fit(ramline, ix + 24, PANEL_Y + 520, 19,
                  sodium_iris_ram_advice(p->ram_mb) == SODIUM_IRIS_RAM_OK
-                     ? text_soft() : amber(), 952);
+                     ? text_soft() : warning(), 952);
         text_fit("Shaderpacks are not downloaded; add .zip packs to the shaderpacks folder.",
                  ix + 24, PANEL_Y + 544, 18, text_soft(), 952);
         text_fit("Existing Sodium/Iris/Fabric API jars are never overwritten.",
@@ -3377,15 +3391,16 @@ private:
             msg = sn->message;
         }
         snprintf(statusline, sizeof(statusline), "%s", msg);
-        panel(ix, PANEL_Y + 602, 1000, 38, 14, c(12, 24, 44),
-              c(38, 62, 104), 1);
-        fill_circle(ix + 24, PANEL_Y + 621, 5, m.modrinth_busy ? blue_hi()
+        panel(ix, PANEL_Y + 602, 1000, 38, 14, theme_color(tessel_theme::card_fill),
+              theme_color(tessel_theme::card_border), 1);
+        fill_circle(ix + 24, PANEL_Y + 621, 5, m.modrinth_busy ? accent_hi()
                                                                : result_color(statusline));
         text_fit(statusline, ix + 44, PANEL_Y + 617, 18,
-                 m.modrinth_busy ? blue_hi() : result_color(statusline), 936);
+                 m.modrinth_busy ? accent_hi() : result_color(statusline), 936);
         if (m.modrinth_busy && sn && sn->files_total > 0)
             progress_bar(ix + 44, PANEL_Y + 633, 920, 5, sn->files_done,
-                         sn->files_total, blue_hi(), c(24, 38, 64));
+                         sn->files_total, theme_color(tessel_theme::progress_fill),
+                         theme_color(tessel_theme::progress_track));
 
         const char *hint = "Cross  Select option";
         if (m.modrinth_busy)
@@ -3394,8 +3409,8 @@ private:
             hint = "Cross  Confirm install of Fabric API + Sodium + Iris";
         else
             hint = "Cross  Cancel";
-        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
-        text_vc(hint, ix + 42, PANEL_Y + 656, 20, c(126, 188, 255));
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 20, accent_hi());
     }
 
     void draw_profile_delete(const UiModel &m) {
@@ -3407,8 +3422,8 @@ private:
         }
         const LaunchProfile &p = ps->items[m.profile_index];
         text("Delete profile?", ix, PANEL_Y + 96, 42, text());
-        panel(ix, PANEL_Y + 150, 1000, 96, 18, c(36, 18, 26), c(120, 54, 66), 1);
-        fill_circle(ix + 30, PANEL_Y + 198, 6, red());
+        panel(ix, PANEL_Y + 150, 1000, 96, 18, theme_color(tessel_theme::error_bg), theme_color(tessel_theme::error_border), 1);
+        fill_circle(ix + 30, PANEL_Y + 198, 6, error());
         text_fit(p.name, ix + 54, PANEL_Y + 210, 30, text(), 900);
         text("This removes the profile from launch_profiles.cfg.", ix,
              PANEL_Y + 296, 24, dim());
@@ -3421,8 +3436,8 @@ private:
              PANEL_Y + 446, 20, dim());
         const char *hint = m.sel == 0 ? "Cross  Delete profile (game folder kept)"
                                       : "Cross  Cancel";
-        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
-        text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 21, accent_hi());
     }
 
     void draw_resource_packs(const UiModel &m) {
@@ -3447,13 +3462,13 @@ private:
                  PANEL_Y + 176, 26, text());
             text("Place pack folders (with pack.mcmeta) or .zip files here:", ix,
                  PANEL_Y + 236, 21, dim());
-            panel(ix, PANEL_Y + 274, 1000, 72, 16, c(12, 24, 44), c(38, 62, 104), 1);
+            panel(ix, PANEL_Y + 274, 1000, 72, 16, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border), 1);
             text_fit(dir, ix + 26, PANEL_Y + 318, 22, text_soft(), 948);
             text("Tessel does not download or bundle resource packs.", ix,
                  PANEL_Y + 394, 20, dim());
-            glyph_circle(ix + 15, PANEL_Y + 464, 15, red());
+            glyph_circle(ix + 15, PANEL_Y + 464, 15, error());
             text_vc("Circle  Back to profile", ix + 42, PANEL_Y + 464, 21,
-                    c(126, 188, 255));
+                    accent_hi());
             return;
         }
         if (m.sel < 0 || m.sel >= pc) {
@@ -3467,25 +3482,25 @@ private:
             text(line, ix, PANEL_Y + 176, 26, text());
             text("Choose a pack on the left and press Cross to enable or disable it.",
                  ix, PANEL_Y + 240, 21, dim());
-            panel(ix, PANEL_Y + 286, 1000, 72, 16, c(12, 24, 44), c(38, 62, 104), 1);
+            panel(ix, PANEL_Y + 286, 1000, 72, 16, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border), 1);
             text_fit(dir, ix + 26, PANEL_Y + 330, 22, text_soft(), 948);
             text("Changes are saved to this profile's options.txt.", ix,
                  PANEL_Y + 406, 20, dim());
-            glyph_cross(ix + 15, PANEL_Y + 476, 15, blue_hi());
+            glyph_cross(ix + 15, PANEL_Y + 476, 15, accent_hi());
             text_vc("Cross  Back to profile", ix + 42, PANEL_Y + 476, 21,
-                    c(126, 188, 255));
+                    accent_hi());
             return;
         }
         const ResourcePackEntry &e = rl->items[m.sel];
         text_fit(e.name, ix, PANEL_Y + 96, 42, text(), 1000);
         if (e.enabled) {
-            fill_circle(ix + 8, PANEL_Y + 140, 6, green());
-            text("Enabled", ix + 26, PANEL_Y + 148, 21, green());
+            fill_circle(ix + 8, PANEL_Y + 140, 6, success());
+            text("Enabled", ix + 26, PANEL_Y + 148, 21, success());
         } else {
             fill_circle(ix + 8, PANEL_Y + 140, 6, muted());
             text("Disabled", ix + 26, PANEL_Y + 148, 21, dim());
         }
-        rect(ix, PANEL_Y + 190, 1000, 1, c(34, 52, 84));
+        rect(ix, PANEL_Y + 190, 1000, 1, theme_color(tessel_theme::divider));
 
         text("Type", ix, PANEL_Y + 238, 18, dim());
         text(e.is_zip ? "ZIP archive" : "Folder", ix, PANEL_Y + 284, 30, text());
@@ -3498,8 +3513,8 @@ private:
         text("Packs folder", ix, PANEL_Y + 342, 18, dim());
         text_fit(dir, ix, PANEL_Y + 378, 21, text_soft(), 1000);
 
-        panel(ix, PANEL_Y + 424, 1000, 96, 18, c(12, 24, 44), c(38, 62, 104), 1);
-        fill_circle(ix + 30, PANEL_Y + 470, 5, blue_hi());
+        panel(ix, PANEL_Y + 424, 1000, 96, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border), 1);
+        fill_circle(ix + 30, PANEL_Y + 470, 5, accent_hi());
         text_fit("Changes are saved in options.txt for this profile.",
                  ix + 52, PANEL_Y + 462, 20, text_soft(), 920);
         text_fit("The previous file is kept as options.txt.bak before each change.",
@@ -3507,10 +3522,10 @@ private:
 
         text("Changes take effect the next time Minecraft launches.", ix,
              PANEL_Y + 560, 20, dim());
-        glyph_cross(ix + 15, PANEL_Y + 636, 15, blue_hi());
+        glyph_cross(ix + 15, PANEL_Y + 636, 15, accent_hi());
         text_vc(e.enabled ? "Cross  Disable selected pack"
                           : "Cross  Enable selected pack",
-                ix + 42, PANEL_Y + 636, 21, c(126, 188, 255));
+                ix + 42, PANEL_Y + 636, 21, accent_hi());
     }
 
     void draw_world_progress_box(const UiModel &m, int x, int y, int w, int h) {
@@ -3528,12 +3543,12 @@ private:
             title = "Restoring legacy backup";
         else if (ws->op == WORLD_OP_RESTORE) title = "Restoring backup";
         else if (ws->op == WORLD_OP_DELETE) title = "Deleting world";
-        Color sc = blue_hi();
-        if (ws->phase == WORLD_JOB_ERROR) sc = red();
-        else if (ws->phase == WORLD_JOB_DONE) sc = green();
-        Color line = (ws->phase == WORLD_JOB_ERROR) ? c(120, 52, 62) :
-                     (ws->phase == WORLD_JOB_DONE) ? c(34, 94, 68) : c(38, 62, 104);
-        panel(x, y, w, h, 18, c(12, 24, 44), line, 1);
+        Color sc = accent_hi();
+        if (ws->phase == WORLD_JOB_ERROR) sc = error();
+        else if (ws->phase == WORLD_JOB_DONE) sc = success();
+        Color line = (ws->phase == WORLD_JOB_ERROR) ? theme_color(tessel_theme::error_border) :
+                     (ws->phase == WORLD_JOB_DONE) ? theme_color(tessel_theme::success_border) : theme_color(tessel_theme::card_border);
+        panel(x, y, w, h, 18, theme_color(tessel_theme::card_fill), line, 1);
         fill_circle(x + 28, y + 38, 5, sc);
         text(title, x + 48, y + 46, 24, text());
         if (ws->world_folder[0]) {
@@ -3549,8 +3564,9 @@ private:
             int pct = total > 0 ? (int)((done * 100) / total) : 0;
             if (pct < 0) pct = 0;
             if (pct > 100) pct = 100;
-            progress_bar(x + 28, y + h - 26, w - 56, 10, pct, 100, blue_hi(),
-                         c(24, 38, 64));
+            progress_bar(x + 28, y + h - 26, w - 56, 10, pct, 100,
+                         theme_color(tessel_theme::progress_fill),
+                         theme_color(tessel_theme::progress_track));
             if (total > 0) {
                 char pctbuf[32];
                 snprintf(pctbuf, sizeof(pctbuf), "%d%%", pct);
@@ -3568,7 +3584,7 @@ private:
                         m.world_job->op == WORLD_OP_SCAN_WORLDS;
         if (w) {
             text_fit(w->display_name, ix, PANEL_Y + 96, 42, text(), 1000);
-            rect(ix, PANEL_Y + 136, 1000, 1, c(34, 52, 84));
+            rect(ix, PANEL_Y + 136, 1000, 1, theme_color(tessel_theme::divider));
             text("World folder", ix, PANEL_Y + 176, 18, dim());
             text_fit(w->folder, ix, PANEL_Y + 214, 24, text_soft(), 1000);
             char sz[48], played[64];
@@ -3581,13 +3597,13 @@ private:
             if (scanning) {
                 draw_world_progress_box(m, ix, PANEL_Y + 386, 1000, 142);
             } else {
-                panel(ix, PANEL_Y + 386, 1000, 92, 18, c(11, 23, 46), blue(), 2);
-                fill_circle(ix + 30, PANEL_Y + 432, 5, blue_hi());
+                panel(ix, PANEL_Y + 386, 1000, 92, 18, theme_color(tessel_theme::card_wait_fill), accent(), 2);
+                fill_circle(ix + 30, PANEL_Y + 432, 5, accent_hi());
                 text("Press Cross to open backup, restore and delete options.",
                      ix + 52, PANEL_Y + 441, 21, text_soft());
-                glyph_cross(ix + 15, PANEL_Y + 552, 15, blue_hi());
+                glyph_cross(ix + 15, PANEL_Y + 552, 15, accent_hi());
                 text_vc("Cross  Open world options", ix + 42, PANEL_Y + 552, 21,
-                        c(126, 188, 255));
+                        accent_hi());
             }
         } else {
             text("Worlds", ix, PANEL_Y + 96, 42, text());
@@ -3618,7 +3634,7 @@ private:
             return;
         }
         text_fit(w->display_name, ix, PANEL_Y + 96, 42, text(), 1000);
-        rect(ix, PANEL_Y + 136, 1000, 1, c(34, 52, 84));
+        rect(ix, PANEL_Y + 136, 1000, 1, theme_color(tessel_theme::divider));
         text("World folder", ix, PANEL_Y + 176, 18, dim());
         text_fit(w->folder, ix, PANEL_Y + 214, 24, text_soft(), 1000);
         char sz[48], played[64];
@@ -3643,8 +3659,8 @@ private:
         else if (m.sel == 1) hint = "Cross  Choose a backup to restore";
         else if (m.sel == 2) hint = "Cross  Delete world (asks to confirm)";
         else if (m.sel == 3) hint = "Cross  Back to worlds";
-        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
-        text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 21, accent_hi());
     }
 
     void draw_world_backups(const UiModel &m) {
@@ -3670,7 +3686,7 @@ private:
         }
         text("Backup", ix, PANEL_Y + 96, 42, text());
         text_fit(b->id, ix, PANEL_Y + 176, 32, text(), 1000);
-        rect(ix, PANEL_Y + 212, 1000, 1, c(34, 52, 84));
+        rect(ix, PANEL_Y + 212, 1000, 1, theme_color(tessel_theme::divider));
         text("Profile", ix, PANEL_Y + 252, 18, dim());
         text_fit(b->profile[0] ? b->profile : "-", ix, PANEL_Y + 290, 24,
                  text_soft(), 420);
@@ -3689,27 +3705,27 @@ private:
         text_fit(b->world_folder, ix + 480, PANEL_Y + 382, 24, text_soft(), 480);
         if (b->legacy)
             text("Integrity: Legacy backup (no file hashes)",
-                 ix, PANEL_Y + 430, 20, amber());
+                 ix, PANEL_Y + 430, 20, warning());
         else
             text("Integrity: SHA-1 manifest (verified on restore)",
-                 ix, PANEL_Y + 430, 20, green());
+                 ix, PANEL_Y + 430, 20, success());
         if (b->origin == WORLD_BACKUP_ORIGIN_SAFETY_RESTORE)
             text("Automatic safety backup before restore", ix,
                  PANEL_Y + 466, 19, dim());
         else if (b->origin == WORLD_BACKUP_ORIGIN_SAFETY_DELETE)
             text("Automatic safety backup before delete", ix,
                  PANEL_Y + 466, 19, dim());
-        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
         text_vc("Cross  Restore this backup (asks to confirm)", ix + 42,
-                PANEL_Y + 656, 21, c(126, 188, 255));
+                PANEL_Y + 656, 21, accent_hi());
     }
 
     void draw_world_restore(const UiModel &m) {
         int ix = RIGHT_X + 56;
         const WorldBackup *b = find_backup_entry(m, m.backup_id);
         text("Restore backup?", ix, PANEL_Y + 96, 42, text());
-        panel(ix, PANEL_Y + 150, 1000, 96, 18, c(36, 32, 16), c(120, 96, 40), 1);
-        fill_circle(ix + 30, PANEL_Y + 198, 6, amber());
+        panel(ix, PANEL_Y + 150, 1000, 96, 18, theme_color(tessel_theme::warning_bg), theme_color(tessel_theme::warning_border), 1);
+        fill_circle(ix + 30, PANEL_Y + 198, 6, warning());
         text_fit(b ? b->id : (m.backup_id ? m.backup_id : "-"),
                  ix + 54, PANEL_Y + 210, 30, text(), 900);
         text("This replaces the current world folder and all its files:",
@@ -3722,7 +3738,7 @@ private:
              ix, PANEL_Y + 404, 20, dim());
         if (b && b->legacy) {
             text("Legacy backup: file hashes are unavailable; restore is unverified.",
-                 ix, PANEL_Y + 438, 20, amber());
+                 ix, PANEL_Y + 438, 20, warning());
         } else if (b && b->created_unix > 0) {
             char when[64] = "";
             worlds_format_utc_datetime(b->created_unix, when, sizeof(when));
@@ -3737,16 +3753,16 @@ private:
         }
         const char *hint = m.sel == 0 ? "Cross  Restore backup (replaces world)"
                                       : "Cross  Cancel";
-        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
-        text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 21, accent_hi());
     }
 
     void draw_world_delete(const UiModel &m) {
         int ix = RIGHT_X + 56;
         const WorldEntry *w = find_world_entry(m, m.world_folder);
         text("Delete world?", ix, PANEL_Y + 96, 42, text());
-        panel(ix, PANEL_Y + 150, 1000, 96, 18, c(36, 18, 26), c(120, 54, 66), 1);
-        fill_circle(ix + 30, PANEL_Y + 198, 6, red());
+        panel(ix, PANEL_Y + 150, 1000, 96, 18, theme_color(tessel_theme::error_bg), theme_color(tessel_theme::error_border), 1);
+        fill_circle(ix + 30, PANEL_Y + 198, 6, error());
         text_fit((w && w->display_name[0]) ? w->display_name :
                      (m.world_folder ? m.world_folder : "-"),
                  ix + 54, PANEL_Y + 210, 30, text(), 900);
@@ -3762,8 +3778,8 @@ private:
         }
         const char *hint = m.sel == 0 ? "Cross  Delete world permanently"
                                       : "Cross  Cancel";
-        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
-        text_vc(hint, ix + 42, PANEL_Y + 656, 21, c(126, 188, 255));
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 21, accent_hi());
     }
 
     void draw_screenshots(const UiModel &m) {
@@ -3785,10 +3801,10 @@ private:
             snprintf(dir, sizeof(dir), "%s/screenshots", gd);
             text("Use the in-game screenshot key to save a PNG here:", ix,
                  PANEL_Y + 254, 22, dim());
-            panel(ix, PANEL_Y + 292, 1000, 72, 16, c(12, 24, 44), c(38, 62, 104), 1);
+            panel(ix, PANEL_Y + 292, 1000, 72, 16, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border), 1);
             text_fit(dir, ix + 26, PANEL_Y + 336, 23, text_soft(), 948);
-            glyph_circle(ix + 15, PANEL_Y + 440, 15, red());
-            text_vc("Circle  Back", ix + 42, PANEL_Y + 440, 21, c(126, 188, 255));
+            glyph_circle(ix + 15, PANEL_Y + 440, 15, error());
+            text_vc("Circle  Back", ix + 42, PANEL_Y + 440, 21, accent_hi());
             return;
         }
         // Left column already shows the list; right panel displays selected
@@ -3806,13 +3822,13 @@ private:
             text("%d screenshots available.", ix, PANEL_Y + 180, 24, dim());
             text("Choose a screenshot on the left to preview it, or press Cross to view it fullscreen.",
                  ix, PANEL_Y + 250, 21, dim());
-            panel(ix, PANEL_Y + 316, 1000, 72, 16, c(12, 24, 44), c(38, 62, 104), 1);
+            panel(ix, PANEL_Y + 316, 1000, 72, 16, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border), 1);
             text_fit(dir, ix + 26, PANEL_Y + 360, 23, text_soft(), 948);
             return;
         }
         const char *name = sl->names[m.sel];
         int bx = ix, by = PANEL_Y + 70, bw = 1000, bh = 480;
-        panel(bx, by, bw, bh, 16, c(6, 12, 24), c(34, 52, 84), 1);
+        panel(bx, by, bw, bh, 16, theme_color(tessel_theme::shadow), theme_color(tessel_theme::divider), 1);
         if (m.screenshot_loading) {
             text_center("Loading screenshot...", bx + bw / 2, by + bh / 2 + 8, 26, text_soft());
         } else if (m.screenshot_rgba && m.screenshot_w > 0 && m.screenshot_h > 0) {
@@ -3820,7 +3836,7 @@ private:
             screenshot_fit(m.screenshot_w, m.screenshot_h, bx + 8, by + 8,
                            bw - 16, bh - 16, &dx, &dy, &dw, &dh);
             if (dw > 0 && dh > 0) {
-                rect(dx - 2, dy - 2, dw + 4, dh + 4, c(34, 52, 84));
+                rect(dx - 2, dy - 2, dw + 4, dh + 4, theme_color(tessel_theme::divider));
                 tessel_blit_rgba_scaled(s, m.screenshot_rgba,
                                         m.screenshot_w, m.screenshot_h,
                                         dx, dy, dw, dh);
@@ -3828,7 +3844,7 @@ private:
         } else {
             text_center(m.screenshot_msg && m.screenshot_msg[0]
                             ? m.screenshot_msg : "Preview unavailable",
-                        bx + bw / 2, by + bh / 2 + 8, 24, red());
+                        bx + bw / 2, by + bh / 2 + 8, 24, error());
         }
         text_fit(name, ix, PANEL_Y + 556, 20, text_soft(), 720);
         char counttxt[64];
@@ -3839,8 +3855,8 @@ private:
             snprintf(dims, sizeof(dims), "%dx%d", m.screenshot_w, m.screenshot_h);
             text(dims, ix, PANEL_Y + 592, 18, dim());
         }
-        glyph_cross(ix + 15, PANEL_Y + 656, 15, blue_hi());
-        text_vc("Cross  View fullscreen", ix + 42, PANEL_Y + 656, 20, c(126, 188, 255));
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
+        text_vc("Cross  View fullscreen", ix + 42, PANEL_Y + 656, 20, accent_hi());
     }
 
     void draw_screenshot_view(const UiModel &m) {
@@ -3882,7 +3898,7 @@ private:
              PANEL_Y + 156, 22, dim());
         text("Changes take effect the next time Minecraft launches.", ix,
              PANEL_Y + 188, 22, dim());
-        rect(ix, PANEL_Y + 224, 1000, 1, c(34, 52, 84));
+        rect(ix, PANEL_Y + 224, 1000, 1, theme_color(tessel_theme::divider));
 
         if (ctl && m.sel >= 0 && m.sel < CTRL_OPT_COUNT) {
             static const char *desc[CTRL_OPT_COUNT] = {
@@ -3895,20 +3911,20 @@ private:
                 "Off: IME confirm sends chat/command. On: keeps chat open for suggestions (R3 Tab, D-pad arrows, R2 Enter).",
             };
             text(controls_option_label(m.sel), ix, PANEL_Y + 294, 34, text());
-            text(controls_option_value(ctl, m.sel), ix, PANEL_Y + 352, 30, blue_hi());
+            text(controls_option_value(ctl, m.sel), ix, PANEL_Y + 352, 30, accent_hi());
             text_fit(desc[m.sel], ix, PANEL_Y + 418, 22, dim(), 1000);
-            panel(ix, PANEL_Y + 484, 1000, 92, 18, c(12, 24, 44), c(38, 62, 104), 1);
-            fill_circle(ix + 30, PANEL_Y + 530, 5, green());
+            panel(ix, PANEL_Y + 484, 1000, 92, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border), 1);
+            fill_circle(ix + 30, PANEL_Y + 530, 5, success());
             text("Saved to /data/tessel/controls.cfg", ix + 52, PANEL_Y + 539, 21, text_soft());
-            glyph_cross(ix + 15, PANEL_Y + 644, 15, blue_hi());
-            text_vc("Cross  Change value", ix + 42, PANEL_Y + 644, 21, c(126, 188, 255));
+            glyph_cross(ix + 15, PANEL_Y + 644, 15, accent_hi());
+            text_vc("Cross  Change value", ix + 42, PANEL_Y + 644, 21, accent_hi());
         } else {
             text("Choose an option on the left and press Cross to change it.", ix,
                  PANEL_Y + 292, 24, dim());
             text("Settings save automatically to /data/tessel/controls.cfg.", ix,
                  PANEL_Y + 334, 22, dim());
-            glyph_cross(ix + 15, PANEL_Y + 420, 15, blue_hi());
-            text_vc("Cross  Select option", ix + 42, PANEL_Y + 420, 21, c(126, 188, 255));
+            glyph_cross(ix + 15, PANEL_Y + 420, 15, accent_hi());
+            text_vc("Cross  Select option", ix + 42, PANEL_Y + 420, 21, accent_hi());
         }
     }
 
@@ -3948,9 +3964,9 @@ private:
         int hcy = FOOTER_Y + FOOTER_H / 2;
         for (int i = 0; i < nh; i++) {
             int cy = hcy;
-            if (hints[i].kind == 0) glyph_dpad(hx + gl / 2, cy, gl / 2, c(180, 195, 220));
-            else if (hints[i].kind == 1) glyph_cross(hx + gl / 2, cy, gl / 2, blue_hi());
-            else glyph_circle(hx + gl / 2, cy, gl / 2, red());
+            if (hints[i].kind == 0) glyph_dpad(hx + gl / 2, cy, gl / 2, theme_color(tessel_theme::glyph));
+            else if (hints[i].kind == 1) glyph_cross(hx + gl / 2, cy, gl / 2, accent_hi());
+            else glyph_circle(hx + gl / 2, cy, gl / 2, error());
             text_vc(hints[i].label, hx + gl + gtext_gap, cy, 20, dim());
             hx += gl + gtext_gap + text_w(hints[i].label, 20) + gap_item;
         }
@@ -3967,7 +3983,8 @@ private:
             fill_circle(dot_cx, FOOTER_Y + 34, 6, sc);
             text_fit_vc(st, text_x, FOOTER_Y + 34, 24, text_soft(), maxw);
             progress_bar(text_x, FOOTER_Y + 58, imin(760, maxw), 8,
-                         is->done, is->total, blue_hi(), c(24, 38, 64));
+                         is->done, is->total, theme_color(tessel_theme::progress_fill),
+                         theme_color(tessel_theme::progress_track));
         } else {
             fill_circle(dot_cx, FOOTER_Y + FOOTER_H / 2, 6, sc);
             text_fit_vc(st, text_x, FOOTER_Y + FOOTER_H / 2, 24, text_soft(), maxw);
@@ -4031,12 +4048,16 @@ inline void LauncherUI::draw_loading(const char *profile, const char *version, b
     int total_w = mark + gap + text_w(word, word_px);
     int bx = cx - total_w / 2;
     int by = 296;
-    round_rect_vgrad(bx, by, mark, mark, 24, blue_top(), blue_bottom());
-    stroke_round_rect(bx, by, mark, mark, 24, 2, c(102, 184, 255));
-    text_center("ps", bx + mark / 2, baseline_vc(by + mark / 2, 44), 44, text());
+    round_rect_vgrad(bx, by, mark, mark, 24,
+                     theme_color(tessel_theme::brand_top),
+                     theme_color(tessel_theme::brand_bottom));
+    stroke_round_rect(bx, by, mark, mark, 24, 2,
+                      theme_color(tessel_theme::selected_border));
+    text_center("ps", bx + mark / 2, baseline_vc(by + mark / 2, 44), 44,
+                theme_color(tessel_theme::brand_text));
     text_vc(word, bx + mark + gap, by + mark / 2, word_px, text());
 
-    rect(cx - 300, by + mark + 56, 600, 1, c(34, 52, 84));
+    rect(cx - 300, by + mark + 56, 600, 1, theme_color(tessel_theme::divider));
 
     text_center("Starting Minecraft...", cx, 548, 52, text());
 
@@ -4053,7 +4074,7 @@ inline void LauncherUI::draw_loading(const char *profile, const char *version, b
     if (mc_version_experimental_warning(shown_ver, warn, sizeof(warn))) {
         char fitwarn[256];
         fit_text(warn, 24, 1180, fitwarn, sizeof(fitwarn));
-        text_center(fitwarn, cx, 686, 24, amber());
+        text_center(fitwarn, cx, 686, 24, warning());
     } else {
         text_center("Loading the Java runtime and game files.", cx, 686, 24, dim());
     }
@@ -4061,12 +4082,12 @@ inline void LauncherUI::draw_loading(const char *profile, const char *version, b
 
     int bar_w = 620, bar_h = 8;
     int bar_x = cx - bar_w / 2, bar_y = 784;
-    round_rect(bar_x, bar_y, bar_w, bar_h, bar_h / 2, c(24, 38, 64));
+    round_rect(bar_x, bar_y, bar_w, bar_h, bar_h / 2, theme_color(tessel_theme::progress_track));
     int seg_w = 190;
-    round_rect(bar_x + (bar_w - seg_w) / 2, bar_y, seg_w, bar_h, bar_h / 2, blue_hi());
+    round_rect(bar_x + (bar_w - seg_w) / 2, bar_y, seg_w, bar_h, bar_h / 2, accent_hi());
 
     panel(LEFT_X, FOOTER_Y, FOOTER_W, FOOTER_H, 24, surface_lo(), border(), 1);
-    fill_circle(LEFT_X + 40, FOOTER_Y + FOOTER_H / 2, 6, blue_hi());
+    fill_circle(LEFT_X + 40, FOOTER_Y + FOOTER_H / 2, 6, accent_hi());
     text_vc("Please wait - Minecraft will appear when it is ready.",
             LEFT_X + 60, FOOTER_Y + FOOTER_H / 2, 24, text_soft());
     text_right("Tessel " TESSEL_VERSION,

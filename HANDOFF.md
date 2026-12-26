@@ -7,10 +7,11 @@ Mojang official servers.
 
 `main` holds the released, hardware-confirmed **v1.16** package (Round 9;
 `round9` was fast-forward merged into `main`, tagged `v1.16`, released and
-deleted). The current launcher/package version is **1.16** (SHA-256
-`e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce`;
-uploaded to `/data/pkg/` with matching FTP readback; exact copy preserved at
-`.work/v1.16_release_new.pkg`; hardware-confirmed on PS4 with
+deleted; SHA-256 `e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce`;
+exact copy preserved at `.work/v1.16_release_new.pkg`). The current launcher/package version is **1.17** —
+the Round 10 color-only dark-green theme test package on branch `round10`
+(unreleased, pending PS4 confirmation; not merged, pushed or released). **v1.16** is the latest
+released/hardware-confirmed package (hardware-confirmed on PS4 with
 BSL/ComplementaryReimagined shader rendering on Minecraft **26.1 only**).
 **v1.15** is the previous released/hardware-confirmed package (Round 8;
 SHA-256 `b7a2daec1a27f9b5f23dfe46d9593e37a3cde4ffb1813eed6f172c7de9c41b11`;
@@ -53,6 +54,16 @@ and 26.2 newly confirmed with the GLFW 3.4.1 native set). Round 8 is
 fast-forward merged into `main` at launcher/package version **1.15**,
 hardware-confirmed on PS4 and released as **v1.15** (`round8` deleted; 1.6.4,
 1.7.10 and 1.12.2 newly confirmed with the additive LWJGL 2.9.x set).
+
+## Round 10 (1.17 test package on `round10`, pending PS4 hardware confirmation)
+
+Round 10 is a color-only launcher theme change on branch `round10` (unreleased; `main` remains released v1.16). The palette lives in `src/tessel_theme.h`, sampled from `assets/icon0.png` and the Tessel brand kit (Lime `#C6FF3D`, Mint `#14E0B0`, Teal `#0AA37F`, Ink `#101A16`, Carbon `#080D0B`, Mist `#F2FFF6`):
+
+- **Palette:** backdrop `#0B1511` -> `#060B08`; panel `#101C16`; panel highlight `#172922`; card fill `#0C1712`; borders `#254234` / `#1E3A2C`; selected row `#25543A` -> `#1D4130` with lime `#C6FF3D` border; text `#F2FFF6`; soft text `#D8EADF`; dim `#A9C4B5`; muted `#86A393`; accent/solid `#0A6655` with `#14E0B0`; progress track `#1A3328`.
+- **Semantic states:** success `#14E0B0` (mint/teal, distinct from lime accent) on `#0E2A22`; warning `#FFD166` on `#2B2410`; error `#FF7A86` on `#2A151A`. Selected-row variants use `#5CF2D0` / `#FFE08A` / `#FFB3BA`.
+- **Contrast:** `tests/theme_contrast_test.cpp` passes; every text/background pair is >=4.5:1 (minimum `error_selected` on selected row `5.15:1`; `muted` on panel highlight `5.57:1`; `muted` on panel `6.40:1`; `error` on panel `6.99:1`; `success` on panel `10.27:1`; `warning` on panel `12.14:1`; `text` on panel `17.01:1`; text on error box `13.73:1`, success box `12.20:1`, warning box `12.30:1`). All graphical UI pairs >=3:1; 8 saved profile color indexes remain valid and distinct on green panels (blue `#5FB4FF`, teal `#2DE2C4`, green `#7CFF8A`, amber `#FFD166`, orange `#FF9F5A`, pink `#FF7AB8`, purple `#C59BFF`, gray `#C0D6C9`).
+- **Preview:** host preview PNGs rendered to `.work/round10_preview_main_menu.png`, `.work/round10_preview_settings.png`, `.work/round10_preview_versions.png` and `.work/round10_preview_error.png` (not committed).
+- **Unchanged:** no layout, behavior, controls, IME, `ATTRIBUTE = 2`, Vulkan/native PRX, `assets/` image, or `/data/tessel` path changes. **Test package:** `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.17, SHA-256 `0e17b250a34fe4afc59e736a4de40f07aa0380b4829d4510a72e364bc830ef17` (uploaded to `/data/pkg/` with FTP readback; exact copy `.work/round10_1.17_theme.pkg`). Unreleased pending PS4 confirmation.
 
 ## Round 9 (1.16 release, hardware-confirmed)
 
@@ -1216,7 +1227,10 @@ rebuild):
 5. Regression on confirmed versions: 26.4.1 passed; no new crash reports/log
    errors reported.
 
-## Working state (releases through v1.16 hardware-confirmed)
+## Working state (releases through v1.16 hardware-confirmed; 1.17 theme test on `round10`)
+
+- `round10` holds the unreleased **1.17** color-only dark-green theme test
+  package (pending PS4 confirmation; package `.work/round10_1.17_theme.pkg`).
 
 - v1.16 is the latest released/hardware-confirmed package (Round 9 merged into
   `main`; `round9` deleted), SHA-256
