@@ -119,6 +119,15 @@ inline constexpr Rgb active_badge_bg = success_bg;
 inline constexpr Rgb active_badge_border = success_border;
 inline constexpr Rgb active_badge_text = success;
 
+// App icon (assets/icon0.png) 5x5 tile mark.
+inline constexpr Rgb icon_bg_top = rgb(0x22311A);
+inline constexpr Rgb icon_bg_bottom = rgb(0x080D0B);
+inline constexpr Rgb icon_border = rgb(0x2D4A30);
+inline constexpr Rgb icon_tile_outline = rgb(0x4B631F);
+inline constexpr Rgb icon_tile_lime = rgb(0xC6FF3D);
+inline constexpr Rgb icon_tile_green = rgb(0x6DF076);
+inline constexpr Rgb icon_tile_teal = rgb(0x14E0B0);
+
 // QR codes.
 inline constexpr Rgb qr_bg = mist;
 inline constexpr Rgb qr_fg = rgb(0x08100C);

@@ -997,14 +997,48 @@ private:
         draw_backdrop_region(0, 0, UI_W, UI_H);
     }
 
+    // App icon mark: rounded dark-green tile with the 5x5 tile grid from
+    // assets/icon0.png (column 0 lime, column 1 rows 1-3 green, center teal).
+    void draw_tessel_icon(int x, int y, int size, int radius) {
+        if (size <= 0) return;
+        round_rect_vgrad(x, y, size, size, radius,
+                         theme_color(tessel_theme::icon_bg_top),
+                         theme_color(tessel_theme::icon_bg_bottom));
+        stroke_round_rect(x, y, size, size, radius, 1,
+                          theme_color(tessel_theme::icon_border));
+        int pad = (size * 112 + 256) / 512;
+        int gap = (size * 8 + 256) / 512;
+        if (gap < 1) gap = 1;
+        int tile = (size - 2 * pad - 4 * gap) / 5;
+        if (tile < 3) tile = 3;
+        int grid = 5 * tile + 4 * gap;
+        int gx = x + (size - grid) / 2;
+        int gy = y + (size - grid) / 2;
+        int tr = imax(1, tile / 4);
+        for (int row = 0; row < 5; row++) {
+            for (int col = 0; col < 5; col++) {
+                int tx = gx + col * (tile + gap);
+                int ty = gy + row * (tile + gap);
+                bool lit = (col == 0) ||
+                           (col == 1 && row >= 1 && row <= 3) ||
+                           (col == 2 && row == 2);
+                if (!lit) {
+                    stroke_round_rect(tx, ty, tile, tile, tr, 1,
+                                      theme_color(tessel_theme::icon_tile_outline));
+                    continue;
+                }
+                tessel_theme::Rgb fill = tessel_theme::icon_tile_lime;
+                if (col == 1) fill = tessel_theme::icon_tile_green;
+                else if (col == 2) fill = tessel_theme::icon_tile_teal;
+                round_rect(tx, ty, tile, tile, tr, theme_color(fill));
+            }
+        }
+    }
+
     // ---- header ----------------------------------------------------------
     void draw_header(const UiModel &m) {
-        // Brand mark.
-        round_rect_vgrad(LEFT_X, 44, 52, 52, 14,
-                         theme_color(tessel_theme::brand_top),
-                         theme_color(tessel_theme::brand_bottom));
-        text_center("ps", LEFT_X + 26, baseline_vc(70, 26), 26,
-                    theme_color(tessel_theme::brand_text));
+        // App icon brand mark.
+        draw_tessel_icon(LEFT_X, 44, 52, 14);
         text_vc("tessel", LEFT_X + 72, 70, 36, text());
         int divx = LEFT_X + 72 + text_w("tessel", 36) + 24;
         rect(divx, 54, 2, 34, theme_color(tessel_theme::panel_highlight_line));
@@ -4048,13 +4082,7 @@ inline void LauncherUI::draw_loading(const char *profile, const char *version, b
     int total_w = mark + gap + text_w(word, word_px);
     int bx = cx - total_w / 2;
     int by = 296;
-    round_rect_vgrad(bx, by, mark, mark, 24,
-                     theme_color(tessel_theme::brand_top),
-                     theme_color(tessel_theme::brand_bottom));
-    stroke_round_rect(bx, by, mark, mark, 24, 2,
-                      theme_color(tessel_theme::selected_border));
-    text_center("ps", bx + mark / 2, baseline_vc(by + mark / 2, 44), 44,
-                theme_color(tessel_theme::brand_text));
+    draw_tessel_icon(bx, by, mark, 24);
     text_vc(word, bx + mark + gap, by + mark / 2, word_px, text());
 
     rect(cx - 300, by + mark + 56, 600, 1, theme_color(tessel_theme::divider));
