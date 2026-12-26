@@ -2202,26 +2202,50 @@ private:
 
         if (state == AUTH_WAITING && as) {
             // Step 1: address.
-            panel(ix, PANEL_Y + 174, 1000, 116, 18, theme_color(tessel_theme::card_wait_fill), theme_color(tessel_theme::card_border), 1);
+            panel(ix, PANEL_Y + 174, 600, 116, 18, theme_color(tessel_theme::card_wait_fill), theme_color(tessel_theme::card_border), 1);
             text("Open this address in a browser", ix + 36, PANEL_Y + 212, 20, dim());
-            text_fit(as->verify_uri, ix + 36, PANEL_Y + 256, 26, accent_hi(), 928);
+            text_fit(as->verify_uri, ix + 36, PANEL_Y + 256, 26, accent_hi(), 528);
 
             // Step 2: code.
-            panel(ix, PANEL_Y + 310, 1000, 190, 20, theme_color(tessel_theme::card_wait_fill), accent(), 2);
+            panel(ix, PANEL_Y + 310, 600, 190, 20, theme_color(tessel_theme::card_wait_fill), accent(), 2);
             text("Enter this code", ix + 36, PANEL_Y + 350, 20, dim());
             if (as->user_code[0])
-                text_tracked_center(as->user_code, ix + 500, PANEL_Y + 464, 60, text(), 10);
+                text_tracked_center(as->user_code, ix + 300, PANEL_Y + 464, 60, text(), 10);
             else
-                text_center("------", ix + 500, PANEL_Y + 464, 60, dim());
+                text_center("------", ix + 300, PANEL_Y + 464, 60, dim());
+
+            // Scan shortcut for the same device-code sign-in URL.
+            int qx = ix + 640, qy = PANEL_Y + 174, qw = 360, qh = 420;
+            panel(qx, qy, qw, qh, 18, theme_color(tessel_theme::card_wait_fill),
+                  theme_color(tessel_theme::card_border), 1);
+            text_center("Scan with your phone", qx + qw / 2, qy + 30, 18, dim());
+            const int qr_max = 334;
+            int qr_side = qr_side_for(as->verify_uri, qr_max);
+            int qr_area_top = qy + 46;
+            int qr_area_h = 334;
+            if (qr_side > 0) {
+                int qr_top = qr_area_top + (qr_area_h - qr_side) / 2;
+                draw_qr_centered(as->verify_uri, qx + qw / 2, qr_top, qr_max);
+            } else {
+                text_center("QR code unavailable", qx + qw / 2,
+                            qy + qh / 2, 20, dim());
+            }
+            text_center("Then enter the code", qx + qw / 2, qy + 402, 16,
+                        dim());
 
             int dots = 1 + (m.frame / 24) % 3;
             char line[64];
             snprintf(line, sizeof(line), "Waiting for authorization%.*s", dots, "...");
             text(line, ix, PANEL_Y + 562, 24, accent_hi());
-            if (as->message[0])
-                text_fit(as->message, ix, PANEL_Y + 602, 20, dim(), 1000);
-            text("This screen updates automatically when sign-in finishes.", ix,
-                 PANEL_Y + 642, 20, dim());
+            if (as->message[0]) {
+                char shown[160];
+                fit_text(as->message, 20, 600, shown, sizeof(shown));
+                text(shown, ix, PANEL_Y + 602, 20, dim());
+            }
+            char note[160];
+            fit_text("This screen updates automatically when sign-in finishes.",
+                     20, 600, note, sizeof(note));
+            text(note, ix, PANEL_Y + 642, 20, dim());
             return;
         }
 
