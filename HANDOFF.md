@@ -66,12 +66,15 @@ Sodium + Iris confirmation offer for profiles below 1024 MB (`Raise RAM to 1024
 MB + install` / `Install without changing RAM` / `Cancel`) that changes RAM
 only on the confirmed action, saves atomically, and respects the 512-1536 MB
 cap (1024 MB remains the audited shader minimum; 1280+ keeps the OOM warning).
+Also fixes a false crash page after a clean 1.20.1 shader exit when Iris's
+Open Shader Pack Folder action logs a handled `Couldn't open url ... xdg-open`
+error on Orbis (user-confirmed 1.20.1 shaders work; no new Confirmed version).
 No native PRX changed in Round 13; the default `26.4.1` launch, controls, IME,
 paths and confirmed behavior are unchanged. `make test`/`make check-version`
 pass. User-reported partial PS4 test from the earlier Round 12 build: **USB
 keyboard works on 26.1**; mouse, other versions, the updated 720p cursor scale
 and all Round 13 shader/OpenGL/RAM UI still need PS4 confirmation.
-Current test package SHA-256 `3d6b7a96fb7483044f0daadf306434c8c5106895a47310cdb1f18ad6664100f6`
+Current test package SHA-256 `6e1d74cef0d213b1ff981c3ff11ba0dc271487d0baaa49a4a22574fa36d07ae9`
 (uploaded to `/data/pkg/` with matching FTP readback; copies
 `.work/v1.20_test_shaders_more.pkg`/`.work/v1.20_test_shaders_more_readback.pkg`);
 **1.20 is an unreleased test package pending PS4 confirmation — do not merge,
@@ -85,7 +88,7 @@ kit.
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.20** | 13 | `3d6b7a96fb7483044f0daadf306434c8c5106895a47310cdb1f18ad6664100f6` | `.work/v1.20_test_shaders_more.pkg`; test package on `shaders-more` (Round 12 features + expanded Sodium + Iris pins, 26.4.1 opt-in Experimental OpenGL backend, explicit 1024 MB RAM-raise offer; no native PRX changes in Round 13), uploaded to `/data/pkg/` with matching readback `.work/v1.20_test_shaders_more_readback.pkg`; awaiting PS4 confirmation (unreleased). Diff vs earlier `38e71c09...` extracted build: `eboot.bin`, `assets/libSDL3.so`, `assets/libvulkan.so.1` (the latter two carry Round 12's already-staged 720p cursor-scale rebuilds). Prior Round 12 build `5a0cbc7b...` preserved at `.work/v1.20_test.pkg`. |
+| **v1.20** | 13 | `6e1d74cef0d213b1ff981c3ff11ba0dc271487d0baaa49a4a22574fa36d07ae9` | `.work/v1.20_test_shaders_more.pkg`; test package on `shaders-more` (Round 12 features + expanded Sodium + Iris pins, 26.4.1 opt-in Experimental OpenGL backend, explicit 1024 MB RAM-raise offer, clean 1.20.1 shader-exit false crash-page fix; no native PRX changes in Round 13), uploaded to `/data/pkg/` with matching readback `.work/v1.20_test_shaders_more_readback.pkg`; awaiting PS4 confirmation (unreleased). Diff vs earlier `38e71c09...` extracted build: `eboot.bin`, `assets/libSDL3.so`, `assets/libvulkan.so.1` (the latter two carry Round 12's already-staged 720p cursor-scale rebuilds). Prior Round 13 build `3d6b7a96...` preserved at `.work/v1.20_test_shaders_more_3d6b7a96.pkg`; prior Round 12 build `5a0cbc7b...` preserved at `.work/v1.20_test.pkg`. |
 | **v1.19** | 11 | `918b4b09fbdc42f84d2e54f5bbeecf4ec12c1d19233f6d5a5da947d48c6844f1` | `.work/v1.19_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; exact tested console package attached to GitHub release; hardware-confirmed on PS4 (resolution changer 720p, `26.3-snapshot-1..3`, pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7`, `1.5.2`; shaders on 26.1 only) |
 | **v1.18** | issue #5 | `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` | `.work/v1.18_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; hardware-confirmed on PS4 (issue #5 Sodium + Iris + existing Fabric API verified) |
 | **v1.17** | 10 | `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543` | `.work/v1.17_release_new.pkg`; FTP readback matched; clean release contents identical to console-tested package (51 extracted files plus `PARAM_SFO`/`ICON0_PNG`); outer hash differs only from PKG metadata |

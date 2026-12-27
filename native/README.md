@@ -607,7 +607,7 @@ hardware confirmation is complete (released as v1.13).
 Round 13 changes **no native PRX, staged asset or native-set mapping**; the
 five Round 12 staged PRXs below are reused unchanged for the final 1.20 test
 package (`IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256
-`3d6b7a96fb7483044f0daadf306434c8c5106895a47310cdb1f18ad6664100f6`, uploaded
+`6e1d74cef0d213b1ff981c3ff11ba0dc271487d0baaa49a4a22574fa36d07ae9`, uploaded
 to `/data/pkg/` with matching FTP readback; copy
 `.work/v1.20_test_shaders_more.pkg`). Launcher-side only: expanded pinned Fabric
 API + Sodium + Iris versions (new shader versions stay Experimental), opt-in
