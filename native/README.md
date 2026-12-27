@@ -16,12 +16,15 @@ auto-created by the OpenOrbis `create-gp4` CLI, so keep the staged files flat
 in `assets/`. No PRX binaries, compatibility jar, runtime bundle or staged
 assets are tracked in git.
 
-Current release is **v1.19** (Round 11, hardware-confirmed on PS4). Branch
-`shaders-more` (from `round12`) carries the unreleased **v1.20** test package
-(Round 12 Accounts sign-in notice, opt-in JVM processor/GC/JIT diagnostic
-logging, optional USB keyboard/mouse input default Off and resolution-scaled
-720p software cursor; Round 13 expanded pinned Sodium + Iris versions, opt-in
-Experimental 26.4.1 OpenGL backend and explicit 1024 MB shader RAM offer).
+Current release is **v1.20** (Round 12 + Round 13, released from `main`/tag
+`v1.20`; package SHA-256
+`2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`;
+exact tested copy `.work/v1.20_test_shaders_more.pkg` attached to the GitHub
+release). Round 12 adds the Accounts sign-in notice, opt-in JVM processor/GC/
+JIT diagnostic logging, optional USB keyboard/mouse input default Off and
+resolution-scaled 720p software cursor; Round 13 adds expanded pinned Sodium +
+Iris versions, the opt-in Experimental 26.4.1 OpenGL backend, the explicit
+1024 MB shader RAM offer, and benign handling of clean shader-exit log errors.
 Round 12 rebuilt `libSDL3.so`, `libvulkan.so.1` and
 `libglfw322.so`/`libglfw340.so`/`libglfw341.so`; all other PRXs unchanged.
 Round 13 changes only one native PRX: `assets/libspirv-cross.so` was relinked
@@ -30,8 +33,12 @@ OpenGL startup SIGSEGV in `spvc_context_create_compiler`; all other Round 12
 assets and native-set mappings are reused. 26.4.1 OpenGL uses the existing
 Modern SDL set, `libSDL3.so` EGL/zink GL path, `liblwjgl_opengl.so` and the
 relinked `libspirv-cross.so`, while the default 26.4.1 Vulkan launch is
-unchanged. **v1.18** is the previous hardware-confirmed package. Release
-history by round:
+unchanged. **v1.19** is the previous hardware-confirmed package.
+Shader rendering was hardware-tested on 26.1, 1.20.1, 1.21.1 and 26.4.1
+(OpenGL opt-in); all other shader versions remain Experimental and untested.
+**USB input status:** USB keyboard was tested on 26.1 only; USB mouse has
+never been tested; USB input was not tested on other versions (USB input is
+not marked hardware-confirmed). Release history by round:
 
 - **Round 3 (1.10, hardware-confirmed):** rebuilt/relinked TLS/contract/
   diagnostics and OpenAL PRXs (SDL3, Vulkan, GL, GLFW, modern/legacy LWJGL,
@@ -68,7 +75,7 @@ history by round:
   returning `OrbisFontManager` so the Orbis module initializers run). The
   launcher also initializes Scene2D's frame-buffer count/index before drawing
   (launcher text fix).
-- **Round 12 (1.20, test package partially confirmed):** rebuilt
+- **Round 12 (1.20, released):** rebuilt
   `libSDL3.so`, `libvulkan.so.1` and
   `libglfw322.so`/`libglfw340.so`/`libglfw341.so` for optional USB
   keyboard/mouse input (public `libSceKeyboard`/`libSceMouse` sysmodules,
@@ -76,8 +83,9 @@ history by round:
   duplicate char synthesis) and resolution-scaled 720p software cursor
   (`wsi_orbis.c` and GL fallback scale by `height / 1080`; `libvulkan.so.1`
   relinked from the current patched Mesa tree). All other PRXs unchanged.
-  User reported USB keyboard works on 26.1; mouse/cursor-scale still pending.
-- **Round 13 (1.20, `shaders-more`, pending PS4 confirmation):** relinked
+  USB keyboard was tested on 26.1 only; USB mouse has not been tested and USB
+  input was not tested on other versions.
+- **Round 13 (1.20, released):** relinked
   `assets/libspirv-cross.so` with Orbis TLS (`db49242f...`) to fix the 26.4.1
   OpenGL startup crash in SPIRV-Cross; no other PRX or native-set mapping
   changed and the Round 12 five-PRX set is reused. Launcher adds 15 more
@@ -85,7 +93,9 @@ history by round:
   `26.4.1` OpenGL (existing Modern SDL `/data/tessel/natives/` set;
   `libSDL3.so` EGL/zink + existing `liblwjgl_opengl.so` + relinked
   `libspirv-cross.so`; default Vulkan launch byte-identical) and the explicit
-  1024 MB shader RAM-raise confirmation offer.
+  1024 MB shader RAM-raise confirmation offer. Shader rendering was
+  hardware-tested on 26.1, 1.20.1, 1.21.1 and 26.4.1 (OpenGL opt-in); all
+  other shader versions remain Experimental and untested.
 
 Detailed per-round notes, hashes and build recipes follow below. Release
 package hashes are recorded in `HANDOFF.md` and the per-round sections.
@@ -607,7 +617,7 @@ hardware-confirmed on PS4 in the 1.14 release.
 remain a known native-set gap (do not claim them as confirmed). Round 6
 hardware confirmation is complete (released as v1.13).
 
-## Round 13 (1.20, shaders-more test package)
+## Round 13 (1.20, released)
 
 Round 13 relinks **only `assets/libspirv-cross.so`** (old
 `390d2321ca5eceeb28a0bf96fa7920c0fd7f70deb544656b33bb3bc2b73c3329` -> new
@@ -622,18 +632,20 @@ archives) with `native/src/orbis_tls.c`, current `orbis_contract.c`,
 orbis-compat `crtlib.o`/`orbis_cxa_guard.o`/`orbis_mmap.o`/`orbis_log.o`,
 `native/patch_tls_relocs.py` (patched 1 DTPMOD64 relocation) and
 `create-fself --lib`; exports all 168 required `spvc_*` symbols, imports only
-`libkernel.so`, and has no debug instrumentation. Final 1.20 test package
+`libkernel.so`, and has no debug instrumentation. Final 1.20 released package
 `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256
 `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd` (uploaded to
-`/data/pkg/` with matching FTP readback; copy
-`.work/v1.20_test_shaders_more.pkg`). Launcher-side changes: expanded pinned
+`/data/pkg/` with matching FTP readback; exact tested copy
+`.work/v1.20_test_shaders_more.pkg` attached to the GitHub release). Launcher-side changes: expanded pinned
 Fabric API + Sodium + Iris versions (new shader versions stay Experimental),
 opt-in per-profile `26.4.1` OpenGL backend on the existing Modern SDL
 set/EGL-zink GL shim (`--graphicsBackend opengl` +
 `preferredGraphicsBackend:"opengl"`, default Vulkan unchanged), explicit
 1024 MB RAM-raise confirmation offer, and benign handling of Iris Open Shader
-Pack Folder `xdg-open` errors on clean exit. `26.2`, `26.3` and other `26.4.x`
-remain Vulkan-only for shaders.
+Pack Folder `xdg-open` errors on clean exit. Shader rendering was
+hardware-tested on 26.1, 1.20.1, 1.21.1 and 26.4.1 (OpenGL opt-in); all other
+shader versions remain Experimental and untested. `26.2`, `26.3` and other
+`26.4.x` remain Vulkan-only for shaders.
 
 ## Round 12 (1.20, optional USB mouse/keyboard)
 
@@ -649,10 +661,11 @@ with the scan-out height (`height / 1080`) so 720p looks the same size as
 `libvulkan.so.1` was relinked from the current patched Mesa tree. LWJGL2
 consumes the same SDL events without a PRX change. All other PRXs are
 unchanged. Rebuilt staged assets for package version **1.20** are the five
-PRXs below; test package `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256
+PRXs below; the earlier Round 12 test build `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256
 `5a0cbc7b6c1dec1ee868bd45da3bd083f0f5b08b5eb98c3de4c418b04072071c`
 (uploaded to `/data/pkg/` with matching FTP readback; copy
-`.work/v1.20_test.pkg`). The initial 1.20 test build had `libSDL3.so`
+`.work/v1.20_test.pkg`); final released package hash is in Round 13 above.
+The initial 1.20 test build had `libSDL3.so`
 `dafe679bd8af82b1683af1072c52d799a37b4fc054c3ab722a3f38d1b1ec2c82` before the
 720p cursor scaling fix.
 

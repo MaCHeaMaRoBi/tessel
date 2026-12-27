@@ -17,15 +17,14 @@ diaries and historical release notes.
 
 ## Current state
 
-`main` holds the released, hardware-confirmed **v1.19** package (Round 11;
-`round11` fast-forward merged into `main`, tagged `v1.19`, released and
-deleted; SHA-256
-`918b4b09fbdc42f84d2e54f5bbeecf4ec12c1d19233f6d5a5da947d48c6844f1`;
+`main` holds the released **v1.20** package (Round 12 + Round 13;
+`shaders-more` merged into `round12`, fast-forward merged into `main`, tagged
+`v1.20`, released and deleted; SHA-256
+`2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`;
 uploaded to `/data/pkg/` with matching FTP readback; exact tested copy
-preserved at `.work/v1.19_release_new.pkg` and attached to the GitHub release
-`https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.19`). Branch `shaders-more`
-(branched from `round12`) carries the unreleased **1.20** test package; the
-current launcher/package version is **1.20**.
+preserved at `.work/v1.20_test_shaders_more.pkg` and attached to the GitHub
+release). A fresh rebuild has the same 51 extracted files and differs only in
+outer PKG metadata hash. The current launcher/package version is **1.20**.
 Round 12 adds: an Accounts screen notice that Microsoft sign-in is currently
 unavailable and Play Offline is the way to play (sign-in code kept); opt-in
 Diagnostic logging of the JVM processor count and GC/JIT thread counts
@@ -75,16 +74,25 @@ used musl's `fs:0`/DTV TLS path; crasher `hs_err_123.log` showed SPIRV-Cross
 native stack, `sdl.log`/`mesa.log` showed EGL/zink up first). Only
 `libspirv-cross.so` changed natively in Round 13; the default `26.4.1` Vulkan
 launch, controls, IME, paths and confirmed behavior are unchanged. `make
-test`/`make check-version` pass. User-reported partial PS4 test from the
-earlier Round 12 build: **USB keyboard works on 26.1**; 1.20.1 shaders were
-user-confirmed working; 26.4.1 OpenGL needs retest with the relinked
-`libspirv-cross.so`; mouse, other versions, the updated 720p cursor scale and
-the rest of Round 13 shader/OpenGL/RAM UI still need PS4 confirmation.
-Current test package SHA-256 `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`
+test`/`make check-version` pass. User-reported PS4 results: 26.4.1 OpenGL with
+shaders works, 1.20.1 shaders work, and USB keyboard works on 26.1 only.
+**USB input status:** USB keyboard was tested on Minecraft 26.1 only; the USB
+mouse has never been tested; USB input was not tested on other versions, and
+USB input is not marked hardware-confirmed.
+**Shader test status:** shader rendering was hardware-tested on 26.1, 1.20.1,
+1.21.1 and 26.4.1 (OpenGL opt-in); all other shader versions remain
+Experimental and untested. This is docs-only shader status:
+`MC_CONFIRMED_VERSIONS` is unchanged (29 IDs) and newly supported shader
+versions stay Experimental.
+Known unfixed 26.4.1 OpenGL limitation: switching BSL profiles in-game (for
+example HIGH to MINIMUM) can exhaust Mesa/driver memory and crash in
+`nir_variable_clone`; the selected profile is saved before the crash. Restart
+and load the world directly, choose the profile before loading a world, or use
+720p/a lighter pack (see Shaders troubleshooting).
+Released package SHA-256 `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`
 (uploaded to `/data/pkg/` with matching FTP readback; copies
-`.work/v1.20_test_shaders_more.pkg`/`.work/v1.20_test_shaders_more_readback.pkg`);
-**1.20 is an unreleased test package pending PS4 confirmation — do not merge,
-push, tag or release until the user approves.**
+`.work/v1.20_test_shaders_more.pkg`/`.work/v1.20_test_shaders_more_readback.pkg`;
+exact tested copy attached to the GitHub release).
 **v1.19** is the previous released/hardware-confirmed package; **v1.18**
 remains available for rollback (`24d01b2d...`; `.work/v1.18_release_new.pkg`);
 **v1.17** remains available for rollback (`be1c6385...`;
@@ -94,7 +102,7 @@ kit.
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.20** | 13 | `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd` | `.work/v1.20_test_shaders_more.pkg`; test package on `shaders-more` (Round 12 features + expanded Sodium + Iris pins, 26.4.1 opt-in Experimental OpenGL backend, explicit 1024 MB RAM-raise offer, clean 1.20.1 shader-exit false crash-page fix, relinked `libspirv-cross.so` with Orbis TLS for 26.4.1 OpenGL; only native PRX changed in Round 13 is `libspirv-cross.so`), uploaded to `/data/pkg/` with matching readback `.work/v1.20_test_shaders_more_readback.pkg`; awaiting PS4 confirmation (unreleased). Diff vs earlier `38e71c09...` extracted build: `eboot.bin`, `assets/libSDL3.so`, `assets/libvulkan.so.1`, `assets/libspirv-cross.so` (the middle two carry Round 12's already-staged 720p cursor-scale rebuilds; `libspirv-cross.so` is new). Prior Round 13 builds `6e1d74ce...` preserved at `.work/v1.20_test_shaders_more_6e1d74ce.pkg` and `3d6b7a96...` at `.work/v1.20_test_shaders_more_3d6b7a96.pkg`; prior Round 12 build `5a0cbc7b...` preserved at `.work/v1.20_test.pkg`. |
+| **v1.20** | 13 | `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd` | `.work/v1.20_test_shaders_more.pkg` (exact tested copy, attached to GitHub release); released from `main` (Round 12 features + expanded Sodium + Iris pins, 26.4.1 opt-in Experimental OpenGL backend, explicit 1024 MB RAM-raise offer, clean 1.20.1 shader-exit false crash-page fix, relinked `libspirv-cross.so` with Orbis TLS for 26.4.1 OpenGL; six PRXs changed since v1.19: Round 12 five + Round 13 `libspirv-cross.so`), uploaded to `/data/pkg/` with matching readback `.work/v1.20_test_shaders_more_readback.pkg`. Tested scope: shaders on 26.1, 1.20.1, 1.21.1 and 26.4.1 (OpenGL opt-in); USB keyboard on 26.1 only; USB mouse and USB on other versions untested. Diff vs earlier `38e71c09...` extracted build: `eboot.bin`, `assets/libSDL3.so`, `assets/libvulkan.so.1`, `assets/libspirv-cross.so` (the middle two carry Round 12's already-staged 720p cursor-scale rebuilds; `libspirv-cross.so` is new). Prior Round 13 builds `6e1d74ce...` preserved at `.work/v1.20_test_shaders_more_6e1d74ce.pkg` and `3d6b7a96...` at `.work/v1.20_test_shaders_more_3d6b7a96.pkg`; prior Round 12 build `5a0cbc7b...` preserved at `.work/v1.20_test.pkg`. |
 | **v1.19** | 11 | `918b4b09fbdc42f84d2e54f5bbeecf4ec12c1d19233f6d5a5da947d48c6844f1` | `.work/v1.19_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; exact tested console package attached to GitHub release; hardware-confirmed on PS4 (resolution changer 720p, `26.3-snapshot-1..3`, pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7`, `1.5.2`; shaders on 26.1 only) |
 | **v1.18** | issue #5 | `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` | `.work/v1.18_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; hardware-confirmed on PS4 (issue #5 Sodium + Iris + existing Fabric API verified) |
 | **v1.17** | 10 | `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543` | `.work/v1.17_release_new.pkg`; FTP readback matched; clean release contents identical to console-tested package (51 extracted files plus `PARAM_SFO`/`ICON0_PNG`); outer hash differs only from PKG metadata |
@@ -116,9 +124,9 @@ kit.
   **v1.12** is the previous released/hardware-confirmed package (Round 5).
 - **v1.11** (Round 4), **v1.10** (`round3` merged/deleted) and **v1.09** remain
   available for rollback. `round6`, `round7`, `round8`, `round9`, `round10`,
-  `round11` and `fix-issue-5` were fast-forward merged into `main`, released
-  and deleted; `fabric-support` was left untouched. Tags `v1.00`–`v1.19` exist
-  in the repository; early release notes are in
+  `round11`, `round12`, `shaders-more` and `fix-issue-5` were merged into
+  `main`, released and deleted; `fabric-support` was left untouched. Tags
+  `v1.00`–`v1.20` exist in the repository; early release notes are in
   [Round 1 history](docs/history/round-1.md).
 - **Confirmed versions:** `MC_CONFIRMED_VERSIONS` has **29 IDs** (`26.4.1`,
   `26.3`, `1.16.5`, `1.13.2`, `1.14.2`, `1.20.1`, `1.20.4`, `1.21.11`,
@@ -126,25 +134,20 @@ kit.
   `1.14.3-pre1`, `26.1-snapshot-7`, `26.1`, `26.2`, `1.12.2`, `1.7.10`,
   `1.6.4`, `1.5.2`, `1.4.7`, `1.3.2`, `1.2.5`, `1.1`, `1.0`,
   `26.3-snapshot-1`, `26.3-snapshot-2`, `26.3-snapshot-3`). The 1.19 round
-  added the 9 PS4-confirmed IDs; other pre-1.6 releases remain Experimental;
-  Sodium + Iris shader rendering remains hardware-confirmed on **26.1 only**.
-- **Next steps:** PS4-test the Round 13 v1.20 package: `26.4.1` default
-  Vulkan launch unchanged; `26.4.1` opt-in OpenGL launch (expect
-  `--graphicsBackend opengl`, confirm no `SDL_GL_*` failure and `sdl.log` EGL/
-  zink, compare CPU/direct memory; switch back to Vulkan if GL fails, noting
-  the possible double-arena fallback risk); the expanded Sodium + Iris versions
-  with a light shader pack (e.g. `1.16.5`, `1.18.2`, `1.19.4`, `1.20.5`,
-  `1.20.6`, `1.21`, `1.21.2`, `1.21.4`, `1.21.6`, `1.21.9`, and `26.4.1` on
-  OpenGL; all Experimental); and the RAM offer on a 512/768 MB profile
-  (Cancel leaves RAM unchanged, Raise sets 1024 MB only on confirmation;
-  1280+ warning unchanged). Also finish the earlier USB/cursor list: 720p
-  cursor size after reinstall (cursor now scales by `height/1080`), USB mouse
+  added the 9 PS4-confirmed IDs; other pre-1.6 releases remain Experimental.
+  Shader rendering was hardware-tested on 26.1, 1.20.1, 1.21.1 and 26.4.1
+  (OpenGL opt-in); all other shader versions remain Experimental and untested
+  (docs-only shader status; `MC_CONFIRMED_VERSIONS` unchanged).
+- **Next steps:** Remaining test gaps after the v1.20 release: USB mouse
   look/buttons/wheel and sensitivity, pad+USB together, hotplug without stuck
-  inputs, Escape pause, direct typing and Touchpad IME fallback across the
-  remaining families, plus Accounts notice and Diagnostic logging JVM/GC/JIT
-  lines. Inspect `sdl.log`/`launcher.log` with Diagnostic logging on if USB
-  device open fails (the mouse ABI is community-documented, checked
-  defensively, and defaults Off). Launcher menus remain pad-only (mouse
+  inputs, Escape pause, direct typing and Touchpad IME fallback, USB input on
+  versions other than 26.1, and cursor-scale checks on remaining families.
+  Remaining Experimental shader versions (for example `1.16.5`, `1.18.2`,
+  `1.19.4`, `1.20.5`, `1.20.6`, `1.21`–`1.21.4`, `1.21.6`–`1.21.10` and
+  `26.4.1` profile-switch behavior) still need testing with light packs.
+  Optional follow-up: investigate the 26.4.1 OpenGL BSL profile-switch OOM
+  (`nir_variable_clone`, see Shaders troubleshooting); the 26.4.1 default
+  Vulkan launch remains unchanged. Launcher menus remain pad-only (mouse
   pointer/hit-testing in Scene2D is a separate change). Other known items:
   optionally fold `--patch-module=jdk.net=/data/tessel/jdkpatch` into
   `mc_launch.cpp`/package while clearing remote `jvm_extra.txt` to avoid
@@ -584,19 +587,24 @@ path no longer exists; the 1.06 transition details are in
   success is only claimed after user confirmation on PS4. Historical details of
   all confirmed runs and package hashes are in
   [`docs/history/`](docs/history/README.md).
-- **v1.20 test package (partially confirmed):** Accounts sign-in-unavailable
-  notice; Diagnostic logging of JVM processor/GC/JIT thread counts (F3 CPU 1x
-  is cosmetic OSHI reporting; JVM sees 6 CPUs); optional default-off USB
-  keyboard/mouse via public `libSceKeyboard`/`libSceMouse` sysmodules with
-  per-source pad merge, direct typing, sensitivity setting and hotplug cleanup;
-  software cursor scales with resolution (720p same on-screen size as 1080p).
-  Round 12 rebuilt `libSDL3.so`, `libvulkan.so.1` and
-  `libglfw322.so`/`libglfw340.so`/`libglfw341.so`; Round 13 changes no native
-  PRX and adds expanded Experimental Sodium + Iris pins, the opt-in 26.4.1
-  Experimental OpenGL backend, and the explicit 1024 MB Shader RAM offer.
-  **User reported USB keyboard works on 26.1.** USB mouse, other version
-  families, hotplug, the updated 720p cursor scale and all Round 13 shader/
-  OpenGL/RAM UI still need PS4 confirmation. Launcher menus stay pad-driven.
+- **v1.20 release:** Accounts sign-in-unavailable notice; Diagnostic logging
+  of JVM processor/GC/JIT thread counts (F3 CPU 1x is cosmetic OSHI reporting;
+  JVM sees 6 CPUs); optional default-off USB keyboard/mouse via public
+  `libSceKeyboard`/`libSceMouse` sysmodules with per-source pad merge, direct
+  typing, sensitivity setting and hotplug cleanup; software cursor scales with
+  resolution (720p same on-screen size as 1080p). Round 12 rebuilt
+  `libSDL3.so`, `libvulkan.so.1` and
+  `libglfw322.so`/`libglfw340.so`/`libglfw341.so`; Round 13 relinked only
+  `libspirv-cross.so` and adds expanded pinned Sodium + Iris versions, the
+  opt-in 26.4.1 Experimental OpenGL backend, the explicit 1024 MB Shader RAM
+  offer, and the clean shader-exit crash-report fix. **USB input status:** USB
+  keyboard was tested on 26.1 only; the USB mouse has never been tested; USB
+  input was not tested on other versions and is not marked hardware-confirmed.
+  **Shader test status:** shader rendering was hardware-tested on 26.1, 1.20.1,
+  1.21.1 and 26.4.1 (OpenGL opt-in); all other shader versions remain
+  Experimental and untested. USB mouse, other version families, hotplug, the
+  updated 720p cursor scale and remaining shader test versions still need PS4
+  testing. Launcher menus stay pad-driven.
 - **Current released feature set (v1.19):** 26.3 snapshots 1-3 and pre-1.6
   1.0-1.5.2, resolution changer, Scene2D text fix, and all prior rounds;
   previous v1.18 summary: issue #5 Sodium + Iris fixes
@@ -794,12 +802,14 @@ path no longer exists; the 1.06 transition details are in
   byte-identical/SHA-1 verified; 1.6.4 virtual asset tree; `extal_UnloadLibrary`
   leaves OpenAL PRX resident). Full details and attributions: see round history
   files and `docs/DEVELOPMENT.md`.
-- **Shader rendering scope:** Fabric 26.1 + Sodium 0.8.7 + Iris 1.10.9 with
-  BSL/ComplementaryReimagined is hardware-confirmed on **Minecraft 26.1 only**
-  (clean release v1.16, unchanged in v1.17/v1.18). All other shader versions
-  (including every Round 13 pin and 26.4.1 OpenGL) remain Experimental; `1.21.5`
-  has no pinned Sodium release; Vulkan-only `26.2`/`26.3`/other `26.4.x` do not
-  support shaders; OptiFine is not implemented.
+- **Shader rendering scope:** Shader rendering has been hardware-tested on
+  `26.1` (Fabric 26.1 + Sodium 0.8.7 + Iris 1.10.9; BSL/
+  ComplementaryReimagined), `1.20.1`, `1.21.1` and `26.4.1` (OpenGL opt-in).
+  All other shader versions remain Experimental and untested. This is a
+  docs-only test status; `MC_CONFIRMED_VERSIONS` (29 IDs) and version labels
+  are unchanged and newly supported shader versions stay Experimental.
+  `1.21.5` has no pinned Sodium release; Vulkan-only `26.2`/`26.3`/other
+  `26.4.x` do not support shaders; OptiFine is not implemented.
 
 ## Native PRX table
 
@@ -852,9 +862,10 @@ history files.
 | `assets/liblwjgl2.so` | `native/src/lwjgl2_shim.c`, `lwjgl2_al.c`, `orbis_contract.c`, `orbis_tls.c` + external LWJGL `lwjgl2.9.3` generated GL/AL JNI wrappers (BSD-3) | `0f40a33e202eceaba2f638b5f96c91e8e7819bea2446270a4929fa11bc0bf20d` | Owned LWJGL 2 platform bridge for 1.6.4–1.12.2 (EGL/Mesa zink fixed-function GL, input/IME/clipboard, OpenAL via shared `libopenal.so`); mapped as `liblwjgl64.so`/`liblwjgl.so` |
 | `assets/tessel-lwjgl2-compat.jar` | owned `java/org/lwjgl/...` and `java/org/tessel/compat/...` platform/AWT providers plus `LegacyLaunch` | `b7689893f98da1e5d4bed36cd70efb7ffd7bd26eab68741e67da6f864c0a1466` | Not a PRX: owned LWJGL 2 compat/AWT/clipboard/Toolkit/pre-1.6 LegacyLaunch layer (prepended to LWJGL2 classpath; mapped as `tessel-lwjgl2-compat.jar`) |
 
-Round 12 (1.20, pending PS4 confirmation) rebuilt five PRXs for optional USB
-keyboard/mouse input (default Off) and resolution-scaled 720p cursor (initial
-1.20 test build had `libSDL3.so` `dafe679b...` before cursor scaling):
+Round 12/13 (1.20, released) changed six PRXs since v1.19. Round 12 rebuilt
+five PRXs for optional USB keyboard/mouse input (default Off) and
+resolution-scaled 720p cursor (initial 1.20 test build had `libSDL3.so`
+`dafe679b...` before cursor scaling):
 - `libSDL3.so`: old (v1.19) `d91d54b480ead5b42ccc5695861e269c97259845ffbbe172ed3a5414165dcd5e`
   -> new `2ca9e8457f098da3f1b0e5794385f4fb501f53fda6e7c9079e8f086bf4860be8`
   (`-lSceMouse -lSceKeyboard` added; GL fallback cursor scaling).
@@ -868,6 +879,12 @@ keyboard/mouse input (default Off) and resolution-scaled 720p cursor (initial
   -> new `088e6306eac88b68ddf6cd5a77d7be02f119f24a3140578c0f295dc4741d9e6f`.
 - `libglfw341.so`: old `442b8d5240971c5805310bcb1a08a26c807b9c21f0fabee9574c61c3174c1368`
   -> new `3b2a310d317379973364de52e2e9567f8a4c610a5335244a9d7fa8ffdcb1ab9f`.
+- `libspirv-cross.so` (Round 13 only native PRX changed): old
+  `390d2321ca5eceeb28a0bf96fa7920c0fd7f70deb544656b33bb3bc2b73c3329`
+  -> new `db49242f8736af1f4860a6c5c2b172b7bf3b051dfdaa2d0b562bdba3150541a6`
+  (unmodified SPIRV-Cross relinked with Orbis TLS, `orbis_contract.c`,
+  orbis-compat objects and `native/patch_tls_relocs.py`; fixes the 26.4.1
+  OpenGL startup SIGSEGV in `spvc_context_create_compiler`).
 No other PRX changed. The native round note is in
 [`native/README.md`](native/README.md).
 
@@ -877,8 +894,9 @@ adds only `jdkpatch/desktop/sun/font/PlatformFontInfo.class` to the 1.19 bundle)
 `assets/font.ttf` (Gontserrat Regular, SIL OFL), `assets/icon0.png`
 and `assets/branding/`; `jdkpatch/jdk/net/BsdSocketOptions.class` hash is
 `583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`.
-`libfreetype.so`, `libshaderc.so` and `libspirv-cross.so` are external host
-builds (not rebuilt in recent rounds); `liblwjgl_vma.so` is the existing
+`libfreetype.so` and `libshaderc.so` are external host builds (not rebuilt in
+recent rounds); `libspirv-cross.so` is external SPIRV-Cross relinked in Round 13
+with Orbis TLS as listed above; `liblwjgl_vma.so` is the existing
 3.4.3/VMA 3.4.0 PRX (ABI-compatible with 26.2's VMA usage). Historical/superseded
 hashes (1.10/1.11 set, Round 5 `libopenal.so`, Round 6 `libSDL3.so`/`libglfw*`,
 Round 7 3.4.1 PRXs, and the entire Round 9 `libSDL3.so` progression) are
@@ -889,9 +907,11 @@ preserved in [Round 3](docs/history/round-3.md),
 ## Known limits
 
 - **Never claim hardware success until the user confirms it on PS4;** current
-  features listed above are hardware-confirmed through v1.19; the v1.20 test
-  package additions (Accounts notice, JVM diagnostic, optional USB
-  keyboard/mouse) await PS4 confirmation, and new Experimental versions remain
+  features listed above are confirmed through v1.20 only within the tested
+  scope: shaders on 26.1, 1.20.1, 1.21.1 and 26.4.1 (OpenGL opt-in); USB
+  keyboard on 26.1 only. USB input is not marked hardware-confirmed: USB mouse
+  has never been tested and USB input was not tested on other versions. All
+  other shader versions and newly supported Experimental versions remain
   unconfirmed. Explicit limits are below.
 - **Online Play:** Microsoft sign-in doesn't work at the moment, so Play Offline
   is the way to play. The sign-in setup remains documented for when it works
@@ -906,13 +926,15 @@ preserved in [Round 3](docs/history/round-3.md),
   controller-like but not exposed to Minecraft as a native gamepad. User
   expressed unhappiness with controls; mapping can be tuned (for example D-pad
   hotbar, sensitivity, menu navigation) only if requested. **USB mouse/keyboard
-  (v1.20 test package):** optional and default Off (Settings → Controls);
-  uses public PS4 `libSceKeyboard`/`libSceMouse` sysmodules (not internal
-  keyboard), merges with pad per source, releases held USB inputs on IME/quit/
-  hotplug, and skips GLFW synthetic chars for USB keys so text arrives once via
+  (v1.20):** optional and default Off (Settings → Controls); uses public PS4
+  `libSceKeyboard`/`libSceMouse` sysmodules (not internal keyboard), merges
+  with pad per source, releases held USB inputs on IME/quit/hotplug, and skips
+  GLFW synthetic chars for USB keys so text arrives once via
   `SDL_EVENT_TEXT_INPUT`. Touchpad still opens the system IME as the manual
-  fallback; launcher menus remain pad-only. Hardware confirmation on PS4 FW
-  9.00 is still required.
+  fallback; launcher menus remain pad-only. **USB input status:** USB keyboard
+  was tested on Minecraft 26.1 only; the USB mouse has never been tested; USB
+  input was not tested on other versions; USB input is not marked
+  hardware-confirmed. Other PS4 FW 9.00 testing is still required.
 - **Version limits:** only the 29 IDs in `MC_CONFIRMED_VERSIONS` are Confirmed.
   All other versions mapping to a supported family are Experimental (warning).
   `1.6.1`/`1.6.2`, alpha/beta/weekly snapshots and pre-releases (including
@@ -935,15 +957,21 @@ preserved in [Round 3](docs/history/round-3.md),
   launcher/LWJGL 2 set; the shipped LWJGL 2 crash fixes are AWT
   `SunGraphics2D` construction, big-endian LWJGL 2 event encoding, held Ctrl
   for the menu IME probe, and leaving the OpenAL PRX resident until relaunch.
-- **Shader limits:** Sodium + Iris shader rendering confirmed on **Minecraft
-  26.1 only** (Fabric 26.1 + Sodium 0.8.7 + Iris 1.10.9; BSL/
-  ComplementaryReimagined). All other shader versions remain Experimental;
-  `1.21.5` is refused (Sodium beta-only); Vulkan-only 26.2/26.3/other 26.4.x
-  are not supported for shaders; 26.4.1 can opt into Experimental OpenGL
-  (Modern SDL set, no PRX changes; default Vulkan launch unchanged); OptiFine is
-  closed-source/not redistributable and is not implemented (use Sodium + Iris;
-  official packages are not downloaded by Tessel except optional pinned
-  Sodium/Iris and Fabric API via Modrinth/official Maven).
+- **Shader limits:** Shader rendering has been hardware-tested on **26.1,
+  1.20.1, 1.21.1 and 26.4.1 (OpenGL opt-in)** (including Fabric 26.1 + Sodium
+  0.8.7 + Iris 1.10.9 with BSL/ComplementaryReimagined). All other shader
+  versions remain Experimental and untested; this is docs-only status and
+  does not change `MC_CONFIRMED_VERSIONS`. `1.21.5` is refused (Sodium
+  beta-only); Vulkan-only 26.2/26.3/other 26.4.x are not supported for shaders.
+  26.4.1 can opt into Experimental OpenGL on the existing Modern SDL set plus
+  the relinked `libspirv-cross.so`; the default Vulkan launch is unchanged.
+  26.4.1 OpenGL is slower than Vulkan and uses a lot of memory; switching BSL
+  profiles in-game can exhaust Mesa/driver memory (restart or choose the
+  profile before loading a world, or use 720p/a lighter pack; see Shaders
+  troubleshooting). OptiFine is closed-source/not redistributable and is not
+  implemented (use Sodium + Iris; official packages are not downloaded by
+  Tessel except optional pinned Sodium/Iris and Fabric API via
+  Modrinth/official Maven).
 - **Resolution:** profile resolution defaults to 1920x1080 and can be switched
   to 1280x720; higher resolutions use more GPU memory and may crash the Vulkan
   versions (see issues #3 and #6). If a Vulkan profile crashes, set its
@@ -972,13 +1000,14 @@ preserved in [Round 3](docs/history/round-3.md),
 ### Shaders troubleshooting
 
 Shader packs on PS4 are heavy: test with light packs first, expect a long first
-load, and use Minecraft/Fabric 26.1 for the hardware-confirmed Sodium + Iris
-path. The audited minimum is 1024 MB profile RAM (512/768 MB too low; 1280+ MB
-is flagged as OOM risk; the launcher now offers raising below 1024 MB to
-1024 MB only on explicit confirmation). Remove or rename any old
-`/data/tessel/runtime_env.cfg` debug override before relaunching. Vulkan-only
-versions (26.2, 26.3, other 26.4.x) do not support shaders; 26.4.1 OpenGL is
-Experimental; OptiFine is not supported.
+load, and use a hardware-tested version (26.1, 1.20.1, 1.21.1 or 26.4.1 with
+the opt-in OpenGL backend). The audited minimum is 1024 MB profile RAM
+(512/768 MB too low; 1280+ MB is flagged as OOM risk; the launcher now offers
+raising below 1024 MB to 1024 MB only on explicit confirmation). Remove or
+rename any old `/data/tessel/runtime_env.cfg` debug override before relaunching.
+Vulkan-only versions (26.2, 26.3, other 26.4.x) do not support shaders; 26.4.1
+OpenGL is Experimental and slower/more memory-heavy than Vulkan; OptiFine is
+not supported.
 
 - **Symptom: Fabric 26.1 + BSL/ComplementaryReimagined crash, CE-36329-3, or
   transparent/white rendering.** The GFX6/7 SMEM path ignored out-of-bounds
@@ -999,10 +1028,44 @@ Experimental; OptiFine is not supported.
   mmap-backed shrink path, overflowing when Mesa trimmed its NIR blob; fixed by
   `native/src/realloc_safe.c` (`-Wl,--wrap=realloc`) routing chunks ≥192 KiB
   through bounded `malloc` + `memcpy(min(old,new))` + `free`.
-- **Confirmed hardware scope:** Fabric 26.1 + Sodium 0.8.7 + Iris 1.10.9 with
-  BSL/ComplementaryReimagined rendered normally and exited cleanly on the clean
-  release package; 26.1 only. Every other shader version (including Round 13
-  pins and 26.4.1 OpenGL) remains Experimental.
+- **Symptom: 26.4.1 Experimental OpenGL crashes at startup before the window
+  finishes (SIGSEGV in `spvc_context_create_compiler`).** The old
+  `libspirv-cross.so` used musl's `fs:0`/DTV TLS path instead of Orbis TLS
+  (`hs_err_123.log` showed the SPIRV-Cross native stack; `sdl.log`/`mesa.log`
+  showed EGL/zink up first). Fixed by relinking unchanged SPIRV-Cross
+  `vulkan-sdk-1.4.370.0` with `native/src/orbis_tls.c`, current
+  `orbis_contract.c`, orbis-compat `crtlib.o`/`orbis_cxa_guard.o`/
+  `orbis_mmap.o`/`orbis_log.o` and `native/patch_tls_relocs.py` (patched 1
+  DTPMOD64 relocation); `assets/libspirv-cross.so` old
+  `390d2321...` -> new `db49242f...`. This was the only native PRX changed in
+  Round 13 and does not touch the default 26.4.1 Vulkan launch.
+- **Symptom: clean 1.20.1 shader exit opens a false crash page.** Iris's
+  **Open Shader Pack Folder** action logs a handled `Couldn't open url
+  'file:...'` error with a `xdg-open`/`Process creation is not supported on
+  Orbis` stack; `src/crash_report.cpp` now treats `Couldn't open url '` as a
+  benign block/line (commit `f182739`, covered by
+  `tests/crash_report_test.cpp`). Fixed; clean exits no longer trigger the
+  crash report page.
+- **Known unfixed limitation: 26.4.1 OpenGL switching BSL profile in-game
+  (e.g. HIGH -> MINIMUM) can freeze/crash right after Apply.** From the failed
+  run (`hs_err_71.log`): Mesa/RADV/zink in `libSDL3.so` crashed in
+  `nir_variable_clone` after `nir_variable_create_zeroed` returned `NULL`
+  (`gc_zalloc_size` failed; SI_ADDR `0x10`); `sdl.log` showed
+  `sceKernelAllocateDirectMemory(131072 KiB) failed 0x80020023` and fallback
+  to flexible memory; `latest.log` showed the new pipeline compile
+  (`Profile:MINIMUM`, `Creating pipeline for dimension minecraft:overworld`)
+  while the old HIGH pipeline/resources were still resident. The chosen
+  MINIMUM profile was saved before the crash. Workaround: relaunch and load
+  the world directly in the saved profile, or choose/change the shader profile
+  before loading a world (or restart after changing it), and try 720p or a
+  lighter pack if memory is tight. Not fixed in 1.20.
+- **Confirmed hardware scope:** Shader rendering was hardware-tested on
+  Minecraft 26.1 (Fabric 26.1 + Sodium 0.8.7 + Iris 1.10.9; BSL/
+  ComplementaryReimagined rendered normally and exited cleanly on the clean
+  release package), 1.20.1, 1.21.1 and 26.4.1 Experimental OpenGL. Every other
+  shader version (including newly enabled Round 13 pins) remains Experimental
+  and untested; this is docs-only shader status and does not change
+  `MC_CONFIRMED_VERSIONS`.
 
 ### Logs and diagnostics
 
