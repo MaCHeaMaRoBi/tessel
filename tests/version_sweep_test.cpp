@@ -83,7 +83,9 @@ static const VersionCase CASES[] = {
     {"26.4-pre-1", "3.4.3", MC_NATIVE_MODERN_SDL, "/data/tessel/natives", "36", 67, 0, 11, true},
     {"26.3", "3.4.3", MC_NATIVE_MODERN_SDL, "/data/tessel/natives", "34", 66, 0, 11, true},
     {"26.3-snapshot-4", "3.4.1", MC_NATIVE_MODERN_SDL, "/data/tessel/natives", "33", 68, 0, 12, true},
-    {"26.3-snapshot-1", "3.4.1", MC_NATIVE_UNSUPPORTED_GLFW, "", "33", 68, 0, 12, true},
+    {"26.3-snapshot-3", "3.4.1", MC_NATIVE_GLFW_341, "/data/tessel/natives-lwjgl/3.4.1", "33", 68, 0, 12, true},
+    {"26.3-snapshot-2", "3.4.1", MC_NATIVE_GLFW_341, "/data/tessel/natives-lwjgl/3.4.1", "33", 68, 0, 12, true},
+    {"26.3-snapshot-1", "3.4.1", MC_NATIVE_GLFW_341, "/data/tessel/natives-lwjgl/3.4.1", "33", 68, 0, 12, true},
     {"26.2", "3.4.1", MC_NATIVE_GLFW_341, "/data/tessel/natives-lwjgl/3.4.1", "32", 68, 0, 12, true},
     {"26.1", "3.4.1", MC_NATIVE_GLFW_341, "/data/tessel/natives-lwjgl/3.4.1", "30", 61, 0, 9, true},
     {"25w43a", "3.3.6", MC_NATIVE_UNSUPPORTED_GLFW, "", "28", 63, 0, 9, true},
@@ -120,7 +122,7 @@ int main(void) {
     std::vector<McVersion> entries(128);
     int n = 0;
     assert(manifest_parse(manifest.c_str(), entries.data(), (int)entries.size(), &n));
-    assert(n == 57);
+    assert(n == 59);
     entries.resize((size_t)n);
     assert(strcmp(entries[0].id, "26.4.1") == 0);
     assert(strcmp(entries[n - 1].id, "rd-132211") == 0);
@@ -178,7 +180,7 @@ int main(void) {
                    MC_VERSION_STATUS_CONFIRMED);
         }
         const char *unsupported_manifest[] = {
-            "25w43a", "26.3-snapshot-1",
+            "25w43a",
             "18w01a", "1.5.2", "a1.2.6",
         };
         for (size_t i = 0; i < sizeof(unsupported_manifest) /
@@ -190,6 +192,7 @@ int main(void) {
         }
         const char *experimental_manifest[] = {
             "26.4.1-rc-4", "26.4-pre-3", "26.3-snapshot-4",
+            "26.3-snapshot-3", "26.3-snapshot-2", "26.3-snapshot-1",
             "1.21.4", "1.14.4", "1.14 Pre-Release 1", "24w14potato",
             "3D Shareware v1.34", "1.20.6",
         };
@@ -351,7 +354,7 @@ int main(void) {
                "{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
                "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"},"
                "{\"name\":\"org.lwjgl:lwjgl-vulkan:3.4.1\"}]}") ==
-           MC_NATIVE_UNSUPPORTED_GLFW);
+           MC_NATIVE_GLFW_341);
     assert(version_native_plan(
                "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.3.6\"},"
                "{\"name\":\"org.lwjgl:lwjgl-glfw:3.3.6\"}]}") ==

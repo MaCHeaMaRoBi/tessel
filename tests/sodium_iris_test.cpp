@@ -10,6 +10,7 @@ static const char *const SUPPORTED[] = {
 
 static const char *const VULKAN[] = {
     "26.2", "26.2.1", "26.2-snapshot-1", "26.3", "26.3-snapshot-4",
+    "26.3-snapshot-1", "26.3-snapshot-2", "26.3-snapshot-3",
     "26.4", "26.4.1", "26.4.2",
 };
 

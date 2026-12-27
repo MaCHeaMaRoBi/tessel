@@ -126,10 +126,10 @@ Tessel labels every Minecraft version so you know what to expect:
 
 **Experimental** covers other versions that map to a supported native family — for example `1.13`/`1.13.1`, `1.14 Pre-Release 1`, `1.14.4`, `1.15.2`, `1.17.1`, `1.19`, `1.20.2`, `1.20.6`, `1.21.4`, `24w14potato`, `26.1-snapshot-8+`, `26w14a`, matching `26.2` snapshots/pre-releases and matching snapshots. Other numeric Minecraft releases in `1.6.4`–`1.12.2` map to the Experimental LWJGL 2.9.x native set (`/data/tessel/natives-lwjgl/2.9.x/`) until individually confirmed. Experimental versions show `Experimental: Minecraft <id> is not hardware-confirmed on PS4.` when launched.
 
-**Not supported yet** includes older LWJGL 2 versions (`1.6.2` and earlier, `1.5.2`, alpha/beta and pre-release/snapshot IDs), old LWJGL 3.1.2 snapshots, the LWJGL 3.3.6 outlier (`25w43a`), `26.3-snapshot-1`–`3`, and unknown or ambiguous families.
+**Not supported yet** includes older LWJGL 2 versions (`1.6.2` and earlier, `1.5.2`, alpha/beta and pre-release/snapshot IDs), old LWJGL 3.1.2 snapshots, the LWJGL 3.3.6 outlier (`25w43a`), and unknown or ambiguous families.
 
 > [!NOTE]
-> `26.1` (OpenGL) and `26.2` (Vulkan) use the staged GLFW 3.4.1/GLFWVulkan shim set and are hardware-confirmed on PS4 in 1.14. `26.3` snapshots that add unstaged `lwjgl-tinyfd`/`lwjgl-spng` modules are a known experimental caveat; `26.3-snapshot-1`–`3` stay refused. The 1.15 release's LWJGL 2.9.x path is hardware-confirmed on PS4 for 1.6.4, 1.7.10 and 1.12.2.
+> `26.1` (OpenGL) and `26.2` (Vulkan) use the staged GLFW 3.4.1/GLFWVulkan shim set and are hardware-confirmed on PS4 in 1.14. `26.3-snapshot-1`–`3` are Experimental on the same GLFW 3.4.1/GLFWVulkan set; `26.3-snapshot-4` and later use the Modern SDL path. The 1.15 release's LWJGL 2.9.x path is hardware-confirmed on PS4 for 1.6.4, 1.7.10 and 1.12.2.
 
 ## 🚀 Quick start
 
@@ -365,7 +365,7 @@ The input is the official Mojang runtime library `lwjgl-2.9.4-nightly-20150209.j
 
 - Minecraft Java has no native gamepad input API; Tessel's SDL shim exposes the pad as mouse/keyboard input rather than a native gamepad.
 - Online Play requires a Mojang-approved Entra client ID.
-- `26.1`/`26.2` are hardware-confirmed on the GLFW 3.4.1 set (26.1 OpenGL, 26.2 Vulkan); 26.2 launches pass `--graphicsBackend vulkan`; `26.3-snapshot-1`–`3` stay unsupported and `26.3` snapshots with unstaged modules are a known caveat.
+- `26.1`/`26.2` are hardware-confirmed on the GLFW 3.4.1 set (26.1 OpenGL, 26.2 Vulkan); 26.2 launches pass `--graphicsBackend vulkan`; `26.3-snapshot-1`–`3` are Experimental on the same set with Vulkan, and `26.3-snapshot-4+` use Modern SDL.
 - If relaunch is rejected, Tessel falls back to clean `"exit"` and finally `_exit(0)` rather than idling.
 - **v1.18** is the latest released/hardware-confirmed package; **v1.17**, **v1.16**, **v1.15**, **v1.14**, **v1.13** and **v1.12** remain available for rollback.
 - 1.6.4, 1.7.10 and 1.12.2 are hardware-confirmed on the LWJGL 2.9.x set; other numeric 1.6.4–1.12.2 releases remain Experimental.

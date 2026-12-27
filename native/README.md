@@ -670,7 +670,8 @@ Round 7 adds the guarded GLFW 3.4.1 shim/GLFWVulkan wrappers and a new optional
 LWJGL 3.4.1 native set for Minecraft `26.1` (OpenGL) and `26.2` (Vulkan), both
 hardware-confirmed on PS4 and added to `MC_CONFIRMED_VERSIONS` in the 1.14
 release. Other `3.4.1`-family entries remain Experimental.
-`26.3-snapshot-1`..3 remain unsupported.
+`26.3-snapshot-1`..3 are Experimental on the same GLFW 3.4.1/GLFWVulkan set;
+`26.3-snapshot-4+` use Modern SDL.
 
 - **`native/src/glfw_shim.c`**: `TESSEL_GLFW_341` implies
   `TESSEL_GLFW_EXTENDED` and reports version 3.4.1. Adds the seven LWJGL 3.4.1

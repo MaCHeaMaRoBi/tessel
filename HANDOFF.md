@@ -526,8 +526,9 @@ path no longer exists; the 1.06 transition details are in
   to `2.9.x` as **Experimental** until individually tested. **Not supported
   yet:** older LWJGL 2 versions (`1.6.1`/`1.6.2`, `1.5.2` and earlier,
   alpha/beta/weekly snapshots and pre-releases), old LWJGL 3.1.2 snapshots, the
-  LWJGL `3.3.6` outlier (`25w43a`), `26.3-snapshot-1`–`3`, and unknown or
-  ambiguous families. The launcher shows
+  LWJGL `3.3.6` outlier (`25w43a`), and unknown or ambiguous families.
+  `26.3-snapshot-1`–`3` are Experimental on the GLFW 3.4.1/GLFWVulkan set.
+  The launcher shows
   `Minecraft <version> is not supported yet (<reason>)` or
   `Minecraft <version> native files are missing - reinstall package`, refuses
   before downloading `client.jar`/without launching, and does not write a launch
@@ -767,10 +768,10 @@ preserved in [Round 3](docs/history/round-3.md),
   All other versions mapping to a supported family are Experimental (warning).
   Older LWJGL 2 versions (`1.6.1`/`1.6.2`, `1.5.2` and earlier, alpha/beta/
   weekly snapshots and pre-releases), old LWJGL 3.1.2 snapshots, the LWJGL
-  `3.3.6` outlier (`25w43a`), `26.3-snapshot-1`–`3`, and unknown/ambiguous
-  families are **Not supported yet**. `26.3` snapshots requiring unstaged
-  `lwjgl-tinyfd`/`lwjgl-spng` modules are a known Experimental native-set gap;
-  do not claim them confirmed. Round 8 Stage 2 (Java 25
+  `3.3.6` outlier (`25w43a`), and unknown/ambiguous families are **Not
+  supported yet**. `26.3-snapshot-1`–`3` are Experimental on the existing
+  GLFW 3.4.1/GLFWVulkan set; `26.3-snapshot-4+` use Modern SDL. Do not claim
+  them confirmed until PS4 testing. Round 8 Stage 2 (Java 25
   launchwrapper/headless AWT/legacy auth for older loaders) and Stage 3 are
   NO-GO/deferred. LWJGL 2 1.6.4 virtual asset tree adds ~1120 copies on
   1.6.4 install; JNA 4.4 expects native version 5.1.0 while shared

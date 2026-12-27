@@ -224,12 +224,17 @@ static bool has_library_prefix(const cJSON *root, const char *prefix, bool requi
 }
 
 // Minecraft 26.2 is the LWJGL 3.4.1 GLFW family that requires Vulkan
-// (GLFWVulkan); 26.3 snapshots 1-3 use the same metadata modules but stay
-// unsupported until separately enabled, so classify by the version JSON id.
-static bool id_is_26_2_family(const char *id) {
-    if (!id || strncmp(id, "26.2", 4) != 0) return false;
-    char c = id[4];
-    return c == '\0' || c == '-' || c == '.';
+// (GLFWVulkan); 26.3-snapshot-1..3 use the same metadata modules and become
+// Experimental on the same 3.4.1 set. Later 26.3 snapshots moved to Modern SDL.
+bool mc_version_id_uses_glfw341_vulkan(const char *id) {
+    if (!id || !id[0]) return false;
+    if (strncmp(id, "26.2", 4) == 0) {
+        char c = id[4];
+        if (c == '\0' || c == '-' || c == '.') return true;
+    }
+    return strcmp(id, "26.3-snapshot-1") == 0 ||
+           strcmp(id, "26.3-snapshot-2") == 0 ||
+           strcmp(id, "26.3-snapshot-3") == 0;
 }
 
 bool version_native_classify(const char *json, McNativeClassification *out) {
@@ -327,7 +332,7 @@ bool version_native_classify(const char *json, McNativeClassification *out) {
         else if (strcmp(out->lwjgl_version, "3.3.3") == 0)
             out->plan = MC_NATIVE_GLFW_333;
         else if (strcmp(out->lwjgl_version, "3.4.1") == 0 &&
-                 (!have_lwjgl_vulkan || id_is_26_2_family(version_id)))
+                 (!have_lwjgl_vulkan || mc_version_id_uses_glfw341_vulkan(version_id)))
             out->plan = MC_NATIVE_GLFW_341;
         else
             out->plan = MC_NATIVE_UNSUPPORTED_GLFW;
@@ -752,7 +757,7 @@ static McNativePlan plan_from_dotted_id(const int *p, int np,
         }
         if (minor == 3) {
             if (np == 2 && have_snap) {
-                if (snap >= 1 && snap <= 3) return MC_NATIVE_UNSUPPORTED_GLFW;
+                if (snap >= 1 && snap <= 3) return MC_NATIVE_GLFW_341;
                 if (snap >= 4) return MC_NATIVE_MODERN_SDL;
                 return MC_NATIVE_UNSUPPORTED_UNKNOWN;
             }

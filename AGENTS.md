@@ -92,8 +92,8 @@
   unchanged from 1.16.
 - Known limits: online sign-in may require Mojang app approval. `26.1`/`26.2`
   are hardware-confirmed on the GLFW 3.4.1 set (26.1 OpenGL, 26.2 Vulkan);
-  `26.3-snapshot-1`..3 remain unsupported and `26.3` snapshots with unstaged
-  `lwjgl-tinyfd`/`lwjgl-spng` remain a known Experimental caveat. Sodium +
+  `26.3-snapshot-1`..3 are Experimental on the GLFW 3.4.1/GLFWVulkan set;
+  `26.3-snapshot-4+` use Modern SDL. Sodium +
   Iris shader rendering is hardware-confirmed on Minecraft 26.1 only; all
   other shader versions remain Experimental and Vulkan versions (26.2/26.3/
   26.4.1) do not support shaders. 1.6.1, 1.6.2, 1.5.2 and earlier, alpha/beta

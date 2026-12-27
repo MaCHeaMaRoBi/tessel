@@ -237,7 +237,7 @@ rebuild/relink is required (the staged 1.10 native set is reused).
   space-containing IDs plus 23 version JSONs from `rd-132211` to `26.4.1`,
   each verified by raw-bytes SHA-1 against the manifest; metadata only, no game
   jars, no network). Round 4 shipped 21 version JSONs; Round 5 added unmodified
-  `1.20.4` (LWJGL 3.3.2) and `26.3-snapshot-1` (LWJGL 3.4.1 + GLFW, unsupported)
+  `1.20.4` (LWJGL 3.3.2) and `26.3-snapshot-1` (LWJGL 3.4.1 + GLFW, Experimental 3.4.1 set)
   fixtures to pin the extended classifier. It pins manifest/version/asset-index/
   log-config parsing, duplicate base-library handling and Linux native-artifact
   counts across old releases to the newest snapshots. At 1.11,
@@ -285,7 +285,8 @@ byte-identical to the released package across all 44 files).
   or play-count increment: LWJGL 2 clients (1.12.2 and earlier, including
   alpha/beta and early legacy metadata), old LWJGL 3.1.2 snapshots, the LWJGL
   `3.3.6` outlier (`25w43a`), LWJGL 3.4.1 GLFW builds (`26.1`, `26.2`,
-  `26.3-snapshot-1`..`3`), and other unknown or ambiguous GLFW families. The
+  and other unknown or ambiguous GLFW families; `26.3-snapshot-1`..`3` are
+  Experimental on the GLFW 3.4.1 set). The
   reasons are no compatible PS4 native set/shim for those LWJGL ABIs and/or
   unverified/ambiguous windowing metadata; the launcher shows a
   `Minecraft <version> is not supported yet (<reason>)` message instead of
@@ -549,7 +550,8 @@ separate commits so either can be dropped.
   `VK_KHR_surface`+`VK_EXT_headless_surface` WSI; the confirmed 26.4.1 Vulkan
   path is untouched. `src/mc_version.cpp` accepts the 26.2 family (by version
   JSON `id`) with `lwjgl-vulkan` on the same `MC_NATIVE_GLFW_341` plan, and
-  continues to refuse `26.3-snapshot-1`..3 and unidentified Vulkan metadata.
+  classifies `26.3-snapshot-1`..3 on the same 3.4.1 GLFWVulkan set and continues
+  to refuse unidentified Vulkan metadata.
   Manifest estimates map 26.2 release/patch/snapshots/pre-releases to
   `glfw-3.4.1`. `src/natives_sync.cpp` maps the existing confirmed
   `libvulkan.so.1`, `liblwjgl_vma.so`, `libshaderc.so` and
@@ -606,7 +608,7 @@ separate commits so either can be dropped.
   package rebuilt/uploaded at same version 1.14 (49 files); hardware
   confirmation is pending. Recommended checks: 26.1 OpenGL + menu IME, 26.2
   Vulkan backend/logs/no duplicate RADV arena, refusal boundaries
-  (`26.3-snapshot-1`..3, unknown), confirmed-version regressions and exact
+  (unknown), confirmed-version regressions and exact
   native-directory sync after install.
 
 Known limitations:
@@ -672,8 +674,8 @@ Known limitations:
     and do not rely on them without staged modules.
   - **Not supported yet:** LWJGL 2 clients (1.12.2 and earlier, including
     alpha/beta/early legacy metadata), old LWJGL 3.1.2 snapshots, the LWJGL
-    `3.3.6` outlier (`25w43a`), `26.3-snapshot-1`..`3`, and other
-    unknown/ambiguous families. The launcher shows
+    `3.3.6` outlier (`25w43a`), and other unknown/ambiguous families;
+    `26.3-snapshot-1`..`3` are Experimental on the GLFW 3.4.1 set. The launcher shows
     `Minecraft <version> is not supported yet (...)` and does not launch,
     install `client.jar`, open a crash report or count a play.
 - Redesigned launcher UI (`src/launcher_ui.h`) with alpha-blended FreeType text

@@ -403,8 +403,25 @@ int main(void) {
             "{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
             "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"},"
             "{\"name\":\"org.lwjgl:lwjgl-vulkan:3.4.1\"}]}", &ci));
-        assert(ci.plan == MC_NATIVE_UNSUPPORTED_GLFW);
-        assert(!mc_native_plan_supported(ci.plan));
+        assert(ci.plan == MC_NATIVE_GLFW_341);
+        assert(mc_native_plan_supported(ci.plan));
+        assert(version_native_classify(
+            "{\"id\":\"26.3-snapshot-2\",\"libraries\":["
+            "{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-vulkan:3.4.1\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_GLFW_341);
+        assert(version_native_classify(
+            "{\"id\":\"26.3-snapshot-3\",\"libraries\":["
+            "{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-glfw:3.4.1\"},"
+            "{\"name\":\"org.lwjgl:lwjgl-vulkan:3.4.1\"}]}", &ci));
+        assert(ci.plan == MC_NATIVE_GLFW_341);
+        assert(!mc_version_id_uses_glfw341_vulkan("26.3-snapshot-4"));
+        assert(mc_version_id_uses_glfw341_vulkan("26.3-snapshot-1"));
+        assert(mc_version_id_uses_glfw341_vulkan("26.3-snapshot-2"));
+        assert(mc_version_id_uses_glfw341_vulkan("26.3-snapshot-3"));
+        assert(!mc_version_id_uses_glfw341_vulkan("26.3"));
         // Non-matching lwjgl-vulkan rules are ignored for Linux x86_64.
         assert(version_native_classify(
             "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"
@@ -701,6 +718,9 @@ int main(void) {
             {"26.2-pre-1", "snapshot", MC_NATIVE_GLFW_341},
             {"26.2", "release", MC_NATIVE_GLFW_341},
             {"26.2.1", "release", MC_NATIVE_GLFW_341},
+            {"26.3-snapshot-1", "snapshot", MC_NATIVE_GLFW_341},
+            {"26.3-snapshot-2", "snapshot", MC_NATIVE_GLFW_341},
+            {"26.3-snapshot-3", "snapshot", MC_NATIVE_GLFW_341},
             {"26.3-snapshot-4", "snapshot", MC_NATIVE_MODERN_SDL},
             {"26.3-snapshot-10", "snapshot", MC_NATIVE_MODERN_SDL},
             {"26.3-pre-1", "snapshot", MC_NATIVE_MODERN_SDL},
@@ -733,8 +753,6 @@ int main(void) {
             {"1.13-pre2", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
             {"1.13-pre3", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
             {"25w43a", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
-            {"26.3-snapshot-1", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
-            {"26.3-snapshot-3", "snapshot", MC_NATIVE_UNSUPPORTED_GLFW},
             // Unknown/ambiguous/future IDs are never claimed as mapped.
             {"26.5", "release", MC_NATIVE_UNSUPPORTED_UNKNOWN},
             {"26.2.9", "release", MC_NATIVE_UNSUPPORTED_UNKNOWN},
@@ -781,7 +799,15 @@ int main(void) {
         assert(!mc_version_experimental_warning("26.2", wmsg, sizeof(wmsg)));
         assert(wmsg[0] == '\0');
         assert(mc_version_status_for_id("26.3-snapshot-1", "snapshot") ==
-               MC_VERSION_STATUS_NOT_SUPPORTED);
+               MC_VERSION_STATUS_EXPERIMENTAL);
+        assert(mc_version_status_for_id("26.3-snapshot-2", "snapshot") ==
+               MC_VERSION_STATUS_EXPERIMENTAL);
+        assert(mc_version_status_for_id("26.3-snapshot-3", "snapshot") ==
+               MC_VERSION_STATUS_EXPERIMENTAL);
+        assert(mc_version_experimental_warning("26.3-snapshot-1", wmsg,
+                                               sizeof(wmsg)));
+        assert(strncmp(wmsg, "Experimental:", 13) == 0);
+        assert(!mc_version_is_confirmed("26.3-snapshot-1"));
         // 26.1/26.2 snapshots and point releases remain Experimental.
         assert(!mc_version_is_confirmed("26.1-snapshot-11"));
         assert(mc_version_status_for_id("26.1-snapshot-11", "snapshot") ==

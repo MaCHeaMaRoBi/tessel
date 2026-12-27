@@ -997,9 +997,7 @@ static const char *const PERF_OPTIONS[][2] = {
 };
 
 static bool version_id_is_262(const char *version_id) {
-    if (!version_id || strncmp(version_id, "26.2", 4) != 0) return false;
-    char c = version_id[4];
-    return c == '\0' || c == '-' || c == '.';
+    return mc_version_id_uses_glfw341_vulkan(version_id);
 }
 
 static bool plan_prefers_opengl(McNativePlan plan, const char *version_id) {

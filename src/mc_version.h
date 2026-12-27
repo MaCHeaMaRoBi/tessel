@@ -74,6 +74,10 @@ bool version_asset_index_id(const char *json, char *out, size_t sz);
 // org.lwjgl:lwjgl library entry (e.g. "3.2.2" or "3.4.3-mojang").
 bool version_lwjgl_version(const char *json, char *out, size_t sz);
 
+// True for 26.2/26.2.x plus 26.3-snapshot-1..3, the LWJGL 3.4.1 GLFW clients
+// that require the Vulkan (GLFWVulkan) backend.
+bool mc_version_id_uses_glfw341_vulkan(const char *version_id);
+
 // Classifies which PS4 native set a version JSON can use. Pure host-testable
 // helper: classification is conservative and driven by the version JSON's
 // allowed Linux x86_64 LWJGL core version and windowing module

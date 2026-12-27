@@ -303,6 +303,19 @@ int main(void) {
         mc_launch_spec(&acct, "26.2-snapshot-1", "32", "/cp", "/game", "/assets",
                        "/natives", "/tmp", &v262s, false);
         assert(strcmp(arg_val(v262s.game_args, "--graphicsBackend"), "vulkan") == 0);
+        static const char *const SNAP263[] = {
+            "26.3-snapshot-1", "26.3-snapshot-2", "26.3-snapshot-3",
+        };
+        for (size_t i = 0; i < sizeof(SNAP263) / sizeof(SNAP263[0]); i++) {
+            McLaunchSpec vs;
+            mc_launch_spec(&acct, SNAP263[i], "33", "/cp", "/game", "/assets",
+                           "/natives", "/tmp", &vs, false);
+            assert(strcmp(arg_val(vs.game_args, "--graphicsBackend"), "vulkan") == 0);
+        }
+        McLaunchSpec v263rel;
+        mc_launch_spec(&acct, "26.3", "34", "/cp", "/game", "/assets",
+                       "/natives", "/tmp", &v263rel, false);
+        assert(arg_val(v263rel.game_args, "--graphicsBackend") == NULL);
     }
 
     // Offline mode: no JVM-level flag (JNI_CreateJavaVM rejects unknown
@@ -512,6 +525,19 @@ int main(void) {
         glfw262_text = read_file(p.c_str());
         assert(glfw262_text.find("preferredGraphicsBackend:\"vulkan\"\n") !=
                std::string::npos);
+        static const char *const SNAP263_OPT[] = {
+            "26.3-snapshot-1", "26.3-snapshot-2", "26.3-snapshot-3",
+        };
+        for (size_t i = 0; i < sizeof(SNAP263_OPT) / sizeof(SNAP263_OPT[0]); i++) {
+            write_file(p.c_str(), "preferredGraphicsBackend:\"opengl\"\n");
+            assert(mc_options_apply_perf(p.c_str(), e, sizeof(e),
+                                         MC_NATIVE_GLFW_341, SNAP263_OPT[i]));
+            glfw262_text = read_file(p.c_str());
+            assert(glfw262_text.find("preferredGraphicsBackend:\"vulkan\"\n") !=
+                   std::string::npos);
+            assert(glfw262_text.find("preferredGraphicsBackend:\"opengl\"") ==
+                   std::string::npos);
+        }
         write_file(p.c_str(), "preferredGraphicsBackend:\"vulkan\"\n");
         assert(mc_options_apply_perf(p.c_str(), e, sizeof(e),
                                      MC_NATIVE_GLFW_341, "26.1"));
