@@ -354,6 +354,38 @@ int main(void) {
         mc_launch_spec(&acct, "26.3", "34", "/cp", "/game", "/assets",
                        "/natives", "/tmp", &v263rel, false);
         assert(arg_val(v263rel.game_args, "--graphicsBackend") == NULL);
+
+        // Stage B: 26.4.1 default stays byte-identical (no backend flag).
+        // Only the opt-in OpenGL backend adds --graphicsBackend opengl.
+        McLaunchSpec v2641_default;
+        mc_launch_spec(&acct, "26.4.1", "36", "/cp", "/game", "/assets",
+                       "/natives", "/tmp", &v2641_default, false);
+        assert(arg_val(v2641_default.game_args, "--graphicsBackend") == NULL);
+        McLaunchSpec v2641_zero;
+        mc_launch_spec(&acct, "26.4.1", "36", "/cp", "/game", "/assets",
+                       "/natives", "/tmp", &v2641_zero, false, 0, NULL, 0);
+        assert(v2641_zero.game_args == v2641_default.game_args);
+        assert(v2641_zero.jvm_opts == v2641_default.jvm_opts);
+        McLaunchSpec v2641_gl;
+        mc_launch_spec(&acct, "26.4.1", "36", "/cp", "/game", "/assets",
+                       "/natives", "/tmp", &v2641_gl, false, 0, NULL, 1);
+        assert(strcmp(arg_val(v2641_gl.game_args, "--graphicsBackend"),
+                      "opengl") == 0);
+        assert(v2641_gl.game_args.size() % 2 == 0);
+        // Non-viable versions ignore the opt-in flag and keep their defaults.
+        McLaunchSpec v264_gl;
+        mc_launch_spec(&acct, "26.4", "36", "/cp", "/game", "/assets",
+                       "/natives", "/tmp", &v264_gl, false, 0, NULL, 1);
+        assert(arg_val(v264_gl.game_args, "--graphicsBackend") == NULL);
+        McLaunchSpec v261_gl;
+        mc_launch_spec(&acct, "26.1", "30", "/cp", "/game", "/assets",
+                       "/natives", "/tmp", &v261_gl, false, 0, NULL, 1);
+        assert(arg_val(v261_gl.game_args, "--graphicsBackend") == NULL);
+        McLaunchSpec v262_gl;
+        mc_launch_spec(&acct, "26.2", "32", "/cp", "/game", "/assets",
+                       "/natives", "/tmp", &v262_gl, false, 0, NULL, 1);
+        assert(strcmp(arg_val(v262_gl.game_args, "--graphicsBackend"),
+                      "vulkan") == 0);
     }
 
     // Offline mode: no JVM-level flag (JNI_CreateJavaVM rejects unknown
@@ -588,6 +620,42 @@ int main(void) {
         assert(mc_options_apply_perf(p.c_str(), e, sizeof(e), MC_NATIVE_MODERN_SDL));
         std::string text = read_file(p.c_str());
         assert(text.find("preferredGraphicsBackend:\"vulkan\"\n") != std::string::npos);
+
+        // Stage B: default 26.4.1 options stay byte-identical to today's
+        // output; only the opt-in OpenGL backend selects "opengl".
+        const char *seed =
+            "preferredGraphicsBackend:\"opengl\"\n"
+            "graphicsPreset:\"fancy\"\n"
+            "renderDistance:16\n";
+        write_file(p.c_str(), seed);
+        assert(mc_options_apply_perf(p.c_str(), e, sizeof(e),
+                                     MC_NATIVE_MODERN_SDL, "26.4.1"));
+        std::string v2641_default_opts = read_file(p.c_str());
+        assert(v2641_default_opts.find("preferredGraphicsBackend:\"vulkan\"\n") !=
+               std::string::npos);
+        assert(v2641_default_opts.find("preferredGraphicsBackend:\"opengl\"") ==
+               std::string::npos);
+        write_file(p.c_str(), seed);
+        assert(mc_options_apply_perf(p.c_str(), e, sizeof(e),
+                                     MC_NATIVE_MODERN_SDL, "26.4.1", 0));
+        assert(read_file(p.c_str()) == v2641_default_opts);
+        write_file(p.c_str(), seed);
+        assert(mc_options_apply_perf(p.c_str(), e, sizeof(e),
+                                     MC_NATIVE_MODERN_SDL, "26.4.1", 1));
+        std::string v2641_gl_opts = read_file(p.c_str());
+        assert(v2641_gl_opts.find("preferredGraphicsBackend:\"opengl\"\n") !=
+               std::string::npos);
+        assert(v2641_gl_opts.find("preferredGraphicsBackend:\"vulkan\"") ==
+               std::string::npos);
+        // Opt-in flag is ignored for non-viable versions.
+        write_file(p.c_str(), seed);
+        assert(mc_options_apply_perf(p.c_str(), e, sizeof(e),
+                                     MC_NATIVE_MODERN_SDL, "26.4", 1));
+        assert(read_file(p.c_str()) == v2641_default_opts);
+        write_file(p.c_str(), seed);
+        assert(mc_options_apply_perf(p.c_str(), e, sizeof(e),
+                                     MC_NATIVE_MODERN_SDL, "26.1", 1));
+        assert(read_file(p.c_str()) == v2641_default_opts);
 
         write_file(p.c_str(), "preferredGraphicsBackend:\"opengl\"\n");
         assert(mc_options_apply_perf(p.c_str(), e, sizeof(e), MC_NATIVE_LEGACY_322));

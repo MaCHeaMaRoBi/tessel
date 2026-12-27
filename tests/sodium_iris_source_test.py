@@ -45,6 +45,8 @@ def main():
         "JntuF9Ul", "g58ofrov",
         "vczmWJBj", "sFfidWgd", "a98UkgML",
         "tV4Gc0Zo",
+        # Stage B: 26.4.1 opt-in Experimental OpenGL pins.
+        "PBs6hru1", "Q5eO2uNw", "nBF8yX1c",
     ):
         assert f'"{version_id}"' in pure, version_id
     assert '"1.21.5"' not in pure
@@ -114,11 +116,29 @@ def main():
         "A_PROFILE_SCREENSHOTS", "A_PROFILE_INSTALL_FABRIC_API",
         "A_PROFILE_RESOURCE_PACKS", "A_PROFILE_COLOR_CYCLE",
         "A_OPEN_MODRINTH", "A_PROFILE_INSTALL_SODIUM_IRIS",
-        "A_PROFILE_RESOLUTION_CYCLE", "A_BACK",
+        "A_PROFILE_RESOLUTION_CYCLE", "A_PROFILE_GRAPHICS_CYCLE", "A_BACK",
     ]
     positions = [detail_items.index(a) for a in order]
     assert positions == sorted(positions)
     assert "Install Sodium + Iris" in detail_items
+    # Stage B: Graphics backend row is dynamic and hidden except on 26.4.1;
+    # default profile-detail layout keeps Back at index 13 for other versions.
+    assert "profile_graphics_backend_available" in ui
+    assert "profile_detail_row_count" in ui
+    assert "profile_detail_row_item" in ui
+    assert "A_PROFILE_GRAPHICS_CYCLE" in ui
+    assert "mc_version_id_opengl_backend_viable" in ui
+    assert "profile_graphics_backend_available" in read("src/mc_version.cpp") or "mc_version_id_opengl_backend_viable" in read("src/mc_version.cpp")
+    assert "Graphics backend: %s" in ui
+    assert "profile_graphics_backend_available(&pp)" in main
+    assert "profiles_next_graphics_backend" in main
+    assert "profile graphics backend:" in main
+    # Stage B: confirm page switches 26.4.1 to OpenGL explicitly.
+    assert "sodium_iris_requires_opengl_backend" in hdr and pure and main
+    assert "sodium_iris_requires_opengl_backend(pp.version)" in main
+    assert "PROFILE_GRAPHICS_OPENGL" in main
+    assert "OpenGL (Experimental)" in read("src/profiles.cpp")
+    assert "confirm switches this profile to OpenGL" in ui
     assert "P_PROFILE_SODIUM_IRIS" in ui and "draw_profile_sodium_iris" in ui
     assert "sodium_iris_page_supported" in ui
     assert "draw_sodium_iris_left" in ui

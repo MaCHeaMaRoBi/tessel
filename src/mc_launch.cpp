@@ -665,7 +665,8 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
                     const char *game_dir, const char *assets_dir,
                     const char *natives_dir, const char *tmp_dir,
                     McLaunchSpec *out, bool offline_mode,
-                    int ram_mb, const char *profile_jvm_args) {
+                    int ram_mb, const char *profile_jvm_args,
+                    int graphics_backend) {
     if (!acct || !out) return;
     out->main_class = "net.minecraft.client.main.Main";
     out->jvm_opts.clear();
@@ -745,6 +746,9 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
     // keeps this experimental profile on Vulkan; 26.1/26.4.x are unchanged.
     if (version_id_is_262(version_id))
         add_pair(g, "--graphicsBackend", "vulkan");
+    else if (graphics_backend == PROFILE_GRAPHICS_OPENGL &&
+             mc_version_id_opengl_backend_viable(version_id))
+        add_pair(g, "--graphicsBackend", "opengl");
 }
 
 bool mc_launch_apply_resolution(McLaunchSpec *out, int width, int height) {
@@ -1098,18 +1102,24 @@ static const char *perf_option_key(int i, bool legacy) {
 }
 
 static const char *perf_option_value(int i, McNativePlan plan,
-                                     const char *version_id, bool legacy) {
+                                     const char *version_id, bool legacy,
+                                     int graphics_backend) {
     int base = (int)(sizeof(PERF_OPTIONS) / sizeof(PERF_OPTIONS[0]));
     if (legacy && i >= base)
         return LEGACY_PERF_OPTIONS[i - base][1];
-    if (strcmp(PERF_OPTIONS[i][0], "preferredGraphicsBackend") == 0)
+    if (strcmp(PERF_OPTIONS[i][0], "preferredGraphicsBackend") == 0) {
+        if (graphics_backend == PROFILE_GRAPHICS_OPENGL &&
+            mc_version_id_opengl_backend_viable(version_id))
+            return "\"opengl\"";
         return plan_prefers_opengl(plan, version_id) ? "\"opengl\""
                                                     : "\"vulkan\"";
+    }
     return PERF_OPTIONS[i][1];
 }
 
 bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
-                           McNativePlan plan, const char *version_id) {
+                           McNativePlan plan, const char *version_id,
+                           int graphics_backend) {
     if (!path || !path[0]) {
         set_err(err, err_sz, "options path missing");
         return false;
@@ -1220,7 +1230,8 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
                         line = key;
                         line.push_back(':');
                         line += perf_option_value(i, plan, version_id,
-                                                  legacy_options);
+                                                  legacy_options,
+                                                  graphics_backend);
                         seen[(size_t)i] = true;
                         break;
                     }
@@ -1233,7 +1244,8 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
             if (!seen[(size_t)i]) {
                 out += perf_option_key(i, legacy_options);
                 out.push_back(':');
-                out += perf_option_value(i, plan, version_id, legacy_options);
+                out += perf_option_value(i, plan, version_id, legacy_options,
+                                         graphics_backend);
                 out.push_back('\n');
             }
         }

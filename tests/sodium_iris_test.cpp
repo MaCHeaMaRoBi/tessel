@@ -13,10 +13,14 @@ static const char *const SUPPORTED[] = {
     "1.19.4", "1.18.2", "1.16.5",
 };
 
+static const char *const OPENGL_REQUIRED[] = {
+    "26.4.1",
+};
+
 static const char *const VULKAN[] = {
     "26.2", "26.2.1", "26.2-snapshot-1", "26.3", "26.3-snapshot-4",
     "26.3-snapshot-1", "26.3-snapshot-2", "26.3-snapshot-3",
-    "26.4", "26.4.1", "26.4.2",
+    "26.4", "26.4.2",
 };
 
 static const char *const NO_BUILD[] = {
@@ -25,9 +29,9 @@ static const char *const NO_BUILD[] = {
 };
 
 static void test_pin_table(void) {
-    assert(sodium_iris_pin_count() == 21);
+    assert(sodium_iris_pin_count() == 22);
     assert(sodium_iris_pin_at(-1) == NULL);
-    assert(sodium_iris_pin_at(21) == NULL);
+    assert(sodium_iris_pin_at(22) == NULL);
     const SodiumIrisPinned *p = sodium_iris_pin("26.1");
     assert(p);
     assert(strcmp(p->fabric_api_version_id, "eWibLX0f") == 0);
@@ -151,6 +155,15 @@ static void test_pin_table(void) {
     assert(strcmp(sodium_iris_pin("1.21.9")->fabric_api_version_id, "vczmWJBj") == 0);
     assert(strcmp(sodium_iris_pin("1.21.10")->fabric_api_version_id, "tV4Gc0Zo") == 0);
 
+    p = sodium_iris_pin("26.4.1");
+    assert(p);
+    assert(strcmp(p->fabric_api_version_id, "PBs6hru1") == 0);
+    assert(strcmp(p->fabric_api_version_number, "0.170.1+26.4.1") == 0);
+    assert(strcmp(p->sodium_version_id, "Q5eO2uNw") == 0);
+    assert(strcmp(p->sodium_version_number, "mc26.4-0.9.4-fabric") == 0);
+    assert(strcmp(p->iris_version_id, "nBF8yX1c") == 0);
+    assert(strcmp(p->iris_version_number, "1.12.5+26.4.1-fabric") == 0);
+
     for (int i = 0; i < sodium_iris_pin_count(); i++) {
         const SodiumIrisPinned *x = sodium_iris_pin_at(i);
         assert(x);
@@ -174,11 +187,26 @@ static void test_support_gating(void) {
                                    sizeof(reason)) == SODIUM_IRIS_NEEDS_FABRIC);
         assert(strstr(reason, "Fabric profile") != NULL);
         assert(!sodium_iris_is_vulkan_version(SUPPORTED[i]));
+        assert(!sodium_iris_requires_opengl_backend(SUPPORTED[i]));
+    }
+    for (size_t i = 0; i < sizeof(OPENGL_REQUIRED) / sizeof(OPENGL_REQUIRED[0]); i++) {
+        const char *v = OPENGL_REQUIRED[i];
+        assert(sodium_iris_is_supported_version(v));
+        assert(sodium_iris_pin(v) != NULL);
+        assert(!sodium_iris_is_vulkan_version(v));
+        assert(sodium_iris_requires_opengl_backend(v));
+        assert(sodium_iris_support(v, true, reason, sizeof(reason)) ==
+               SODIUM_IRIS_SUPPORTED);
+        assert(strstr(reason, "Experimental OpenGL backend") != NULL);
+        assert(strstr(reason, "Supported") != NULL);
+        assert(sodium_iris_support(v, false, reason, sizeof(reason)) ==
+               SODIUM_IRIS_NEEDS_FABRIC);
     }
     for (size_t i = 0; i < sizeof(VULKAN) / sizeof(VULKAN[0]); i++) {
         assert(!sodium_iris_is_supported_version(VULKAN[i]));
         assert(sodium_iris_pin(VULKAN[i]) == NULL);
         assert(sodium_iris_is_vulkan_version(VULKAN[i]));
+        assert(!sodium_iris_requires_opengl_backend(VULKAN[i]));
         assert(sodium_iris_support(VULKAN[i], true, reason,
                                    sizeof(reason)) ==
                SODIUM_IRIS_UNSUPPORTED_VULKAN);
@@ -200,6 +228,10 @@ static void test_support_gating(void) {
            SODIUM_IRIS_UNSUPPORTED_INVALID);
     assert(sodium_iris_support(NULL, true, reason, sizeof(reason)) ==
            SODIUM_IRIS_UNSUPPORTED_INVALID);
+    assert(!sodium_iris_requires_opengl_backend(""));
+    assert(!sodium_iris_requires_opengl_backend(NULL));
+    assert(!sodium_iris_requires_opengl_backend("26.4"));
+    assert(!sodium_iris_requires_opengl_backend("26.1"));
     // NULL reason buffer is accepted.
     assert(sodium_iris_support("26.1", true, NULL, 0) ==
            SODIUM_IRIS_SUPPORTED);

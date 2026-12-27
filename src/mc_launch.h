@@ -45,12 +45,15 @@ struct McLaunchSpec {
 // ram_mb (512..1536) selects -Xmx; 0/invalid keeps the default 768M.
 // profile_jvm_args is a validated whitespace-separated option list inserted
 // after the base options and before launcher-required classpath/path options.
+// graphics_backend is 0 (default Vulkan/unchanged) or 1 (opt-in OpenGL for
+// mc_version_id_opengl_backend_viable versions, currently 26.4.1 only).
 void mc_launch_spec(const McAccount *acct, const char *version_id,
                     const char *asset_index, const char *classpath,
                     const char *game_dir, const char *assets_dir,
                     const char *natives_dir, const char *tmp_dir,
                     McLaunchSpec *out, bool offline_mode,
-                    int ram_mb = 0, const char *profile_jvm_args = NULL);
+                    int ram_mb = 0, const char *profile_jvm_args = NULL,
+                    int graphics_backend = 0);
 
 // Selects the assets directory passed to the game: regular assets root, or
 // <assets_root>/virtual/<asset_index_id> for an asset index with virtual:true.
@@ -97,7 +100,10 @@ bool mc_launch_apply_resolution(McLaunchSpec *out, int width, int height);
 // experimental GLFW plans (including MC_NATIVE_GLFW_341) select opengl so
 // they try the GLFW/OpenGL path. For MC_NATIVE_GLFW_341, version_id selects
 // the backend: 26.2 and its snapshots/pre-releases use Vulkan (GLFWVulkan),
-// while 26.1 stays on OpenGL; NULL defaults to OpenGL.
+// while 26.1 stays on OpenGL; NULL defaults to OpenGL. graphics_backend=1
+// (per-profile opt-in) selects opengl only for OpenGL-viable 26.4.1;
+// default 0 leaves every existing behavior byte-identical.
 bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
                            McNativePlan plan = MC_NATIVE_MODERN_SDL,
-                           const char *version_id = NULL);
+                           const char *version_id = NULL,
+                           int graphics_backend = 0);

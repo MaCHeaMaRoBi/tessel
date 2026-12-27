@@ -321,6 +321,7 @@ int main(void) {
     fbuf[fn] = '\0';
     assert(strstr(fbuf, "profile=legacy|1.20.1\n") != NULL);
     assert(strstr(fbuf, "profile=fab|26.4.1|fabric|0.20.1\n") != NULL);
+    assert(strstr(fbuf, "graphics=") == NULL); // default Vulkan adds no line
     ProfileStore r2;
     assert(profiles_load(fout, &r2));
     assert(r2.count == 2 && r2.active == 1 && profiles_is_fabric(&r2.items[1]));
@@ -334,6 +335,7 @@ int main(void) {
         t.count = 4;
         assert(t.items[0].ram_mb == PROFILE_RAM_DEFAULT);
         assert(t.items[0].resolution_h == PROFILE_RESOLUTION_DEFAULT);
+        assert(t.items[0].graphics_backend == PROFILE_GRAPHICS_VULKAN);
         assert(t.items[0].jvm_args[0] == '\0');
         assert(strcmp(profiles_resolution_name(1080), "1080p") == 0);
         assert(strcmp(profiles_resolution_name(720), "720p") == 0);
@@ -400,6 +402,69 @@ int main(void) {
         assert(tr.items[3].ram_mb == 1280);
         assert(tr.items[3].resolution_h == 720);
         assert(tr.items[0].resolution_h == PROFILE_RESOLUTION_DEFAULT);
+        // Graphics backend defaults to Vulkan and persists only non-default
+        // OpenGL; default saves stay byte-identical (no graphics= line).
+        assert(tr.items[0].graphics_backend == PROFILE_GRAPHICS_VULKAN);
+        assert(tr.items[3].graphics_backend == PROFILE_GRAPHICS_VULKAN);
+        assert(strcmp(profiles_graphics_backend_name(PROFILE_GRAPHICS_VULKAN),
+                      "vulkan") == 0);
+        assert(strcmp(profiles_graphics_backend_name(PROFILE_GRAPHICS_OPENGL),
+                      "opengl") == 0);
+        assert(strcmp(profiles_graphics_backend_label(PROFILE_GRAPHICS_VULKAN),
+                      "Vulkan") == 0);
+        assert(strcmp(profiles_graphics_backend_label(PROFILE_GRAPHICS_OPENGL),
+                      "OpenGL (Experimental)") == 0);
+        assert(profiles_valid_graphics_backend(PROFILE_GRAPHICS_VULKAN));
+        assert(profiles_valid_graphics_backend(PROFILE_GRAPHICS_OPENGL));
+        assert(!profiles_valid_graphics_backend(-1));
+        assert(!profiles_valid_graphics_backend(2));
+        assert(profiles_graphics_backend_from_name("vulkan") ==
+               PROFILE_GRAPHICS_VULKAN);
+        assert(profiles_graphics_backend_from_name("opengl") ==
+               PROFILE_GRAPHICS_OPENGL);
+        assert(profiles_graphics_backend_from_name("OpenGL") == -1);
+        assert(profiles_graphics_backend_from_name("") == -1);
+        assert(profiles_graphics_backend_from_name(NULL) == -1);
+        assert(profiles_next_graphics_backend(PROFILE_GRAPHICS_VULKAN) ==
+               PROFILE_GRAPHICS_OPENGL);
+        assert(profiles_next_graphics_backend(PROFILE_GRAPHICS_OPENGL) ==
+               PROFILE_GRAPHICS_VULKAN);
+        assert(profiles_set_graphics_backend(&t, 3, PROFILE_GRAPHICS_OPENGL));
+        assert(!profiles_set_graphics_backend(&t, 3, 2));
+        assert(!profiles_set_graphics_backend(&t, 99, PROFILE_GRAPHICS_OPENGL));
+        assert(!profiles_set_graphics_backend(NULL, 0, PROFILE_GRAPHICS_OPENGL));
+        assert(profiles_save(scfg, &t));
+        ProfileStore tg;
+        assert(profiles_load(scfg, &tg));
+        assert(tg.items[3].graphics_backend == PROFILE_GRAPHICS_OPENGL);
+        assert(tg.items[1].graphics_backend == PROFILE_GRAPHICS_VULKAN);
+        char tgtext[4096];
+        FILE *tgf = fopen(scfg, "rb");
+        assert(tgf);
+        size_t tgn = fread(tgtext, 1, sizeof(tgtext) - 1, tgf);
+        fclose(tgf);
+        tgtext[tgn] = '\0';
+        assert(strstr(tgtext, "graphics=Fabric 26.4.1|opengl\n") != NULL);
+        assert(strstr(tgtext, "graphics=1.16.5|") == NULL);
+        assert(strstr(tgtext, "graphics=legacy|") == NULL);
+        // Unknown/invalid graphics values are ignored on load.
+        char gcfg[256];
+        snprintf(gcfg, sizeof(gcfg), "%s/graphics_invalid.cfg", ROOT);
+        write_file(gcfg,
+            "profile=one|26.4.1\n"
+            "graphics=one|vulkan\n"
+            "graphics=one|metal\n"
+            "graphics=one|opengl\n"
+            "graphics=missing|opengl\n");
+        ProfileStore gi;
+        assert(profiles_load(gcfg, &gi));
+        assert(gi.count == 1 &&
+               gi.items[0].graphics_backend == PROFILE_GRAPHICS_OPENGL);
+        write_file(gcfg,
+            "profile=one|26.4.1\n"
+            "graphics=one|metal\n");
+        assert(profiles_load(gcfg, &gi));
+        assert(gi.items[0].graphics_backend == PROFILE_GRAPHICS_VULKAN);
         assert(profiles_is_fabric(&tr.items[3]) &&
                strcmp(tr.items[3].fabric_loader, "0.20.2") == 0);
         assert(strcmp(tr.items[3].jvm_args, "-XX:+UseSerialGC") == 0);
@@ -424,6 +489,7 @@ int main(void) {
         assert(profiles_load(cfg, &oldp));
         assert(oldp.items[0].ram_mb == PROFILE_RAM_DEFAULT &&
                oldp.items[0].resolution_h == PROFILE_RESOLUTION_DEFAULT &&
+               oldp.items[0].graphics_backend == PROFILE_GRAPHICS_VULKAN &&
                oldp.items[0].jvm_args[0] == '\0');
         // Settings lines may precede profile lines; invalid/orphan lines ignored.
         char setcfg[256];

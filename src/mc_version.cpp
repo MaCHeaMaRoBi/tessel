@@ -251,6 +251,10 @@ bool mc_version_id_uses_glfw341_vulkan(const char *id) {
            strcmp(id, "26.3-snapshot-3") == 0;
 }
 
+bool mc_version_id_opengl_backend_viable(const char *id) {
+    return id && strcmp(id, "26.4.1") == 0;
+}
+
 bool version_native_classify(const char *json, McNativeClassification *out) {
     if (!out) return false;
     memset(out, 0, sizeof(*out));

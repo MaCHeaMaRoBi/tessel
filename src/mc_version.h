@@ -78,6 +78,11 @@ bool version_lwjgl_version(const char *json, char *out, size_t sz);
 // that require the Vulkan (GLFWVulkan) backend.
 bool mc_version_id_uses_glfw341_vulkan(const char *version_id);
 
+// True for versions where the Modern SDL client has a working optional
+// OpenGL backend in Tessel (currently exact 26.4.1 only). Every other
+// version keeps its existing backend selection/default unchanged.
+bool mc_version_id_opengl_backend_viable(const char *version_id);
+
 // Exact pre-1.6 release IDs (1.0 through 1.5.2) that use the legacy
 // LaunchWrapper/Applet path, pre-1.6 resources and LWJGL 2.9.0.
 bool mc_version_is_pre_1_6_release(const char *version_id);

@@ -44,6 +44,12 @@ static const SodiumIrisPinned PINS[] = {
         "s5eFLITc", "1.7.6+1.20.1", "1.7.6+mc1.20.1",
     },
     {
+        "26.4.1",
+        "PBs6hru1", "0.170.1+26.4.1", "0.170.1+26.4.1",
+        "Q5eO2uNw", "mc26.4-0.9.4-fabric", "0.9.4+mc26.4",
+        "nBF8yX1c", "1.12.5+26.4.1-fabric", "1.12.5+mc26.4.1",
+    },
+    {
         "1.21.10",
         "tV4Gc0Zo", "0.138.4+1.21.10", "0.138.4+1.21.10",
         "sFfidWgd", "mc1.21.10-0.7.3-fabric", "0.7.3+mc1.21.10",
@@ -177,15 +183,24 @@ bool sodium_iris_is_supported_version(const char *mc_version) {
 bool sodium_iris_is_vulkan_version(const char *mc_version) {
     if (!mc_version || !mc_version[0]) return false;
     if (version_family_prefix(mc_version, "26.2") ||
-        version_family_prefix(mc_version, "26.3") ||
-        version_family_prefix(mc_version, "26.4"))
+        version_family_prefix(mc_version, "26.3"))
         return true;
+    if (version_family_prefix(mc_version, "26.4")) {
+        // 26.4.1 can opt into the Experimental OpenGL backend; 26.4/26.4.x
+        // without that gate remain Vulkan-only in Tessel.
+        return !mc_version_id_opengl_backend_viable(mc_version);
+    }
     McNativePlan plan = mc_version_id_plan_estimate(mc_version, NULL);
-    if (plan == MC_NATIVE_MODERN_SDL) return true;
+    if (plan == MC_NATIVE_MODERN_SDL)
+        return !mc_version_id_opengl_backend_viable(mc_version);
     if (plan == MC_NATIVE_GLFW_341 &&
         version_family_prefix(mc_version, "26.2"))
         return true;
     return false;
+}
+
+bool sodium_iris_requires_opengl_backend(const char *mc_version) {
+    return mc_version_id_opengl_backend_viable(mc_version);
 }
 
 SodiumIrisSupport sodium_iris_support(const char *mc_version, bool is_fabric,
@@ -202,10 +217,16 @@ SodiumIrisSupport sodium_iris_support(const char *mc_version, bool is_fabric,
                        "Sodium + Iris requires a Fabric profile.");
             return SODIUM_IRIS_NEEDS_FABRIC;
         }
-        set_reason(reason, reason_sz,
-                   "Supported: Fabric API %s, Sodium %s, Iris %s for Minecraft %s.",
-                   pin->fabric_api_display, pin->sodium_display,
-                   pin->iris_display, pin->mc_version);
+        if (sodium_iris_requires_opengl_backend(mc_version))
+            set_reason(reason, reason_sz,
+                       "Supported on the Experimental OpenGL backend: Fabric API %s, Sodium %s, Iris %s for Minecraft %s.",
+                       pin->fabric_api_display, pin->sodium_display,
+                       pin->iris_display, pin->mc_version);
+        else
+            set_reason(reason, reason_sz,
+                       "Supported: Fabric API %s, Sodium %s, Iris %s for Minecraft %s.",
+                       pin->fabric_api_display, pin->sodium_display,
+                       pin->iris_display, pin->mc_version);
         return SODIUM_IRIS_SUPPORTED;
     }
     if (sodium_iris_is_vulkan_version(mc_version)) {

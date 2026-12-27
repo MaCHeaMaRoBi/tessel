@@ -620,6 +620,45 @@ static const char *item_label(Page page, int i, int profile_index, char *buf,
             snprintf(buf, sz, "Back");
         return buf;
     }
+    if (page == P_PROFILE_DETAIL) {
+        const LaunchProfile *p = (profile_index >= 0 &&
+                                  profile_index < g_profiles.count)
+                                     ? &g_profiles.items[profile_index] : NULL;
+        int item = profile_detail_row_item(i, p);
+        if (item < 0) {
+            snprintf(buf, sz, "-");
+            return buf;
+        }
+        if (item == 1 && p) {
+            snprintf(buf, sz, "Memory (RAM): %d MB", p->ram_mb);
+            return buf;
+        }
+        if (item == 2 && p) {
+            snprintf(buf, sz, "Extra JVM options: %s",
+                     p->jvm_args[0] ? p->jvm_args : "none");
+            return buf;
+        }
+        if (item == 9 && p) {
+            snprintf(buf, sz, "Profile color: %s",
+                     profiles_color_label((int)p->color));
+            return buf;
+        }
+        if (item == 12 && p) {
+            int rh = profiles_valid_resolution(p->resolution_h)
+                         ? p->resolution_h : PROFILE_RESOLUTION_DEFAULT;
+            snprintf(buf, sz, "Resolution: %s",
+                     profiles_resolution_label(rh));
+            return buf;
+        }
+        if (item == 13 && p) {
+            int b = profiles_valid_graphics_backend((int)p->graphics_backend)
+                        ? (int)p->graphics_backend : PROFILE_GRAPHICS_VULKAN;
+            snprintf(buf, sz, "Graphics backend: %s",
+                     profiles_graphics_backend_label(b));
+            return buf;
+        }
+        return PROFILE_DETAIL_ITEMS[item].label;
+    }
     if (i < 0 || i >= PAGE_NITEMS[page]) {
         snprintf(buf, sz, "-");
         return buf;
@@ -1233,7 +1272,8 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
     }
     char opt_err[128] = "";
     if (!mc_options_apply_perf(opt_path, opt_err, sizeof(opt_err),
-                               native_set.info.plan, version_id))
+                               native_set.info.plan, version_id,
+                               profile->graphics_backend))
         logf("options patch: %s", opt_err);
     if (is_lwjgl2) {
         std::string unsealed_cp;
@@ -1254,7 +1294,8 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
     } else {
         mc_launch_spec(acct, version_id, asset_index, cp_str.c_str(),
                        game_dir, assets_dir, natives_dir, tmp_dir, spec, offline,
-                       profile->ram_mb, profile->jvm_args);
+                       profile->ram_mb, profile->jvm_args,
+                       profile->graphics_backend);
     }
     if (is_fabric) {
         spec->main_class = fabric_profile.main_class;
@@ -2527,6 +2568,12 @@ int main(void) {
             count = g_resource_packs.count + 1;
         else if (page == P_SCREENSHOT_VIEW)
             count = g_shots.count > 0 ? g_shots.count : 1;
+        else if (page == P_PROFILE_DETAIL) {
+            const LaunchProfile *sp =
+                (detail_idx >= 0 && detail_idx < g_profiles.count)
+                    ? &g_profiles.items[detail_idx] : NULL;
+            count = profile_detail_row_count(sp);
+        }
         else if (page == P_MODRINTH)
             count = modrinth_row_count(&g_modrinth_view, modrinth_filter,
                                        modrinth_mode);
@@ -2909,6 +2956,22 @@ int main(void) {
                                  "Sodium + Iris install in progress - Circle cancels");
                         goto drawn;
                     }
+                    if (sodium_iris_requires_opengl_backend(pp.version) &&
+                        pp.graphics_backend != PROFILE_GRAPHICS_OPENGL) {
+                        ProfileStore next = g_profiles;
+                        if (!profiles_set_graphics_backend(
+                                &next, detail_idx, PROFILE_GRAPHICS_OPENGL) ||
+                            !profiles_save(PROFILE_CFG, &next)) {
+                            snprintf(status, sizeof(status),
+                                     "Sodium + Iris: could not save OpenGL backend setting");
+                            logf("sodium+iris: failed to save OpenGL backend for %s",
+                                 pp.name);
+                            goto drawn;
+                        }
+                        g_profiles = next;
+                        logf("profile graphics backend: %s -> opengl (sodium+iris confirm)",
+                             g_profiles.items[detail_idx].name);
+                    }
                     char aerr[220] = "";
                     if (modrinth_sodium_iris_begin(
                             pp.name, pp.version, profiles_is_fabric(&pp),
@@ -3157,6 +3220,24 @@ int main(void) {
                     } else {
                         snprintf(status, sizeof(status),
                                  "Failed to save profile resolution setting");
+                    }
+                } else if (sel == 13 &&
+                           profile_graphics_backend_available(&pp)) {
+                    int nb = profiles_next_graphics_backend(
+                        (int)pp.graphics_backend);
+                    ProfileStore next = g_profiles;
+                    if (profiles_set_graphics_backend(&next, detail_idx, nb) &&
+                        profiles_save(PROFILE_CFG, &next)) {
+                        g_profiles = next;
+                        snprintf(status, sizeof(status),
+                                 "Profile graphics backend: %s",
+                                 profiles_graphics_backend_label(nb));
+                        logf("profile graphics backend: %s -> %s",
+                             g_profiles.items[detail_idx].name,
+                             profiles_graphics_backend_name(nb));
+                    } else {
+                        snprintf(status, sizeof(status),
+                                 "Failed to save profile graphics backend setting");
                     }
                 } else {
                     page = P_PROFILES;
@@ -3422,7 +3503,15 @@ int main(void) {
                 }
                 goto drawn;
             }
-            Action a = (page == P_VERSIONS) ? A_BACK : PAGE_ITEMS[page][sel].action;
+            const LaunchProfile *dp =
+                (detail_idx >= 0 && detail_idx < g_profiles.count)
+                    ? &g_profiles.items[detail_idx] : NULL;
+            int action_item = (page == P_PROFILE_DETAIL)
+                                  ? profile_detail_row_item(sel, dp) : sel;
+            Action a = (page == P_VERSIONS) ? A_BACK
+                      : (action_item >= 0 &&
+                         action_item < PAGE_NITEMS[page])
+                            ? PAGE_ITEMS[page][action_item].action : A_BACK;
             logf("activate %s", item_label(page, sel, detail_idx, label,
                                            sizeof(label)));
             if (a == A_PLAY || a == A_OFFLINE) {

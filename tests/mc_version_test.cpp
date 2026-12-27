@@ -422,6 +422,18 @@ int main(void) {
         assert(mc_version_id_uses_glfw341_vulkan("26.3-snapshot-2"));
         assert(mc_version_id_uses_glfw341_vulkan("26.3-snapshot-3"));
         assert(!mc_version_id_uses_glfw341_vulkan("26.3"));
+        // Stage B: only exact 26.4.1 can opt into the Experimental
+        // OpenGL backend; every other version keeps its existing default.
+        assert(mc_version_id_opengl_backend_viable("26.4.1"));
+        assert(!mc_version_id_opengl_backend_viable("26.4"));
+        assert(!mc_version_id_opengl_backend_viable("26.4.2"));
+        assert(!mc_version_id_opengl_backend_viable("26.4.1-snapshot-1"));
+        assert(!mc_version_id_opengl_backend_viable("26.3"));
+        assert(!mc_version_id_opengl_backend_viable("26.1"));
+        assert(!mc_version_id_opengl_backend_viable("1.21.11"));
+        assert(!mc_version_id_opengl_backend_viable("1.20.1"));
+        assert(!mc_version_id_opengl_backend_viable(""));
+        assert(!mc_version_id_opengl_backend_viable(NULL));
         // Non-matching lwjgl-vulkan rules are ignored for Linux x86_64.
         assert(version_native_classify(
             "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"

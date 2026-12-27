@@ -61,9 +61,13 @@ const SodiumIrisPinned *sodium_iris_pin_at(int index);
 const SodiumIrisPinned *sodium_iris_pin(const char *mc_version);
 bool sodium_iris_is_supported_version(const char *mc_version);
 
-// True for versions Tessel launches on the Vulkan backend: 26.2 family,
-// 26.3 family and 26.4 family. These are marked "Not supported for shaders".
+// True for versions Tessel launches exclusively on the Vulkan backend
+// (26.2/26.3 and 26.4 family except an OpenGL-viable 26.4.1). These are
+// marked "Not supported for shaders".
 bool sodium_iris_is_vulkan_version(const char *mc_version);
+// True when the pinned version requires the profile's opt-in OpenGL backend
+// (currently 26.4.1); the installer sets/confirms that backend before mods.
+bool sodium_iris_requires_opengl_backend(const char *mc_version);
 
 // Gates the one-tap action. Reasons are short user-facing sentences.
 SodiumIrisSupport sodium_iris_support(const char *mc_version, bool is_fabric,

@@ -66,7 +66,7 @@ enum Action {
     A_WORLD_DELETE_CONFIRM, A_OPEN_WHATS_NEW, A_PROFILE_COLOR_CYCLE,
     A_UPDATE_CHECK, A_UPDATE_QUIET_CYCLE, A_OPEN_MODRINTH,
     A_PROFILE_INSTALL_SODIUM_IRIS, A_SODIUM_IRIS_CONFIRM,
-    A_PROFILE_RESOLUTION_CYCLE
+    A_PROFILE_RESOLUTION_CYCLE, A_PROFILE_GRAPHICS_CYCLE
 };
 
 static const char BUG_REPORT_URL[] = CRASH_ISSUE_URL;
@@ -106,8 +106,34 @@ static const Item PROFILE_DETAIL_ITEMS[] = {
     {"Browse Modrinth", A_OPEN_MODRINTH},
     {"Install Sodium + Iris", A_PROFILE_INSTALL_SODIUM_IRIS},
     {"Resolution", A_PROFILE_RESOLUTION_CYCLE},
+    {"Graphics backend", A_PROFILE_GRAPHICS_CYCLE},
     {"Back", A_BACK},
 };
+
+// The Graphics backend row (index 13) is shown only for versions where the
+// opt-in OpenGL backend is viable (currently 26.4.1). Other profiles keep the
+// existing 14-row layout with Back at index 13.
+static inline bool profile_graphics_backend_available(const LaunchProfile *p) {
+    return p && mc_version_id_opengl_backend_viable(p->version);
+}
+
+static inline int profile_detail_row_count(const LaunchProfile *p) {
+    const int n = (int)(sizeof(PROFILE_DETAIL_ITEMS) /
+                        sizeof(PROFILE_DETAIL_ITEMS[0]));
+    return profile_graphics_backend_available(p) ? n : n - 1;
+}
+
+static inline int profile_detail_row_item(int row, const LaunchProfile *p) {
+    const int n = (int)(sizeof(PROFILE_DETAIL_ITEMS) /
+                        sizeof(PROFILE_DETAIL_ITEMS[0]));
+    if (!profile_graphics_backend_available(p)) {
+        if (row < n - 2) return row;
+        if (row == n - 2) return n - 1; // Back moves up one row
+        return -1;
+    }
+    return (row >= 0 && row < n) ? row : -1;
+}
+
 static const Item PROFILE_DELETE_ITEMS[] = {
     {"Delete profile (keep game folder)", A_DELETE_CONFIRM},
     {"Cancel", A_BACK},
@@ -196,7 +222,7 @@ static const Item *PAGE_ITEMS[P_COUNT] = {
     WORLD_RESTORE_ITEMS, WORLD_DELETE_ITEMS, MODRINTH_ITEMS, WHATS_NEW_ITEMS,
     PROFILE_SODIUM_IRIS_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 14, 2, 2, 1, 1, 11, 10, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 15, 2, 2, 1, 1, 11, 10, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
     "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls",
@@ -993,6 +1019,7 @@ private:
         case A_OPEN_MODRINTH: return IC_LAYERS;
         case A_PROFILE_INSTALL_SODIUM_IRIS: return IC_LAYERS;
         case A_PROFILE_RESOLUTION_CYCLE: return IC_SLIDERS;
+        case A_PROFILE_GRAPHICS_CYCLE: return IC_SLIDERS;
         case A_SODIUM_IRIS_CONFIRM: return IC_LAYERS;
         default: return IC_PLAY;
         }
@@ -1332,7 +1359,7 @@ private:
         const LaunchProfile *p = m.profiles && m.profile_index >= 0 &&
                                  m.profile_index < m.profiles->count
                                      ? &m.profiles->items[m.profile_index] : NULL;
-        int count = PAGE_NITEMS[P_PROFILE_DETAIL];
+        int count = profile_detail_row_count(p);
         int visible = visible_version_rows();
         int first = 0;
         if (count > visible) {
@@ -1343,10 +1370,12 @@ private:
         int y0 = 292, rh = 76, gap = 10;
         for (int r = 0; r < visible && first + r < count; r++) {
             int i = first + r;
+            int item = profile_detail_row_item(i, p);
+            if (item < 0) continue;
             char dyn[200];
-            const char *lbl = PAGE_DETAIL_LABEL(i, p, dyn, sizeof(dyn));
+            const char *lbl = PAGE_DETAIL_LABEL(item, p, dyn, sizeof(dyn));
             draw_menu_row(LEFT_X, y0 + r * (rh + gap), LEFT_W, rh, lbl,
-                          icon_for_action(PROFILE_DETAIL_ITEMS[i].action),
+                          icon_for_action(PROFILE_DETAIL_ITEMS[item].action),
                           i == m.sel);
         }
         if (count > visible) {
@@ -1544,6 +1573,13 @@ private:
                          ? p->resolution_h : PROFILE_RESOLUTION_DEFAULT;
             snprintf(buf, sz, "Resolution: %s",
                      profiles_resolution_label(rh));
+            return buf;
+        }
+        if (i == 13 && p) {
+            int b = profiles_valid_graphics_backend((int)p->graphics_backend)
+                        ? (int)p->graphics_backend : PROFILE_GRAPHICS_VULKAN;
+            snprintf(buf, sz, "Graphics backend: %s",
+                     profiles_graphics_backend_label(b));
             return buf;
         }
         return PROFILE_DETAIL_ITEMS[i].label;
@@ -3363,7 +3399,9 @@ private:
         else if (m.sel == 10) hint = "Cross  Open Modrinth browser";
         else if (m.sel == 11) hint = "Cross  Install Sodium + Iris (asks to confirm)";
         else if (m.sel == 12) hint = "Cross  Cycle resolution (1080p/720p)";
-        else if (m.sel == 13) hint = "Cross  Back to profiles";
+        else if (m.sel == 13 && profile_graphics_backend_available(&p))
+            hint = "Cross  Cycle graphics backend (Vulkan/OpenGL)";
+        else if (m.sel == 13 || m.sel == 14) hint = "Cross  Back to profiles";
         glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
         text_vc(hint, ix + 42, PANEL_Y + 656, 21, accent_hi());
     }
@@ -3466,16 +3504,18 @@ private:
                  error());
             draw_wrapped_text(reason, ix + 28, PANEL_Y + 334, 21, text_soft(),
                               944, 2, 26);
-            text("One-tap installs are enabled only for Minecraft 26.1, 26.1.1,",
+            text("One-tap installs cover the audited OpenGL-family versions",
                  ix, PANEL_Y + 456, 20, dim());
-            text("26.1.2, 1.21.11, 1.20.4 and 1.20.1 on Fabric profiles using",
+            text("1.16.5, 1.18.2, 1.19.4, 1.20.1, 1.20.4-1.20.6, 1.21-1.21.4,",
                  ix, PANEL_Y + 486, 20, dim());
-            text("the OpenGL backend. Vulkan-backend versions (26.2, 26.3 and",
+            text("1.21.6-1.21.11 and 26.1-26.1.2 on Fabric, plus 26.4.1 with",
                  ix, PANEL_Y + 516, 20, dim());
-            text("26.4.x) are not supported for shaders.", ix,
-                 PANEL_Y + 546, 20, dim());
+            text("the Experimental OpenGL backend. 26.2, 26.3 and other 26.4.x",
+                 ix, PANEL_Y + 546, 20, dim());
+            text("stay Vulkan-only; 1.21.5 has no pinned Sodium release.", ix,
+                 PANEL_Y + 576, 20, dim());
             text("No files were downloaded and no profile settings were changed.",
-                 ix, PANEL_Y + 592, 19, dim());
+                 ix, PANEL_Y + 608, 19, dim());
             glyph_circle(ix + 15, PANEL_Y + 656, 15, error());
             text_vc("Circle  Back to profile", ix + 42, PANEL_Y + 656, 21,
                     accent_hi());
@@ -3520,23 +3560,38 @@ private:
         text("Shaderpacks folder", ix + 24, PANEL_Y + 410, 16, dim());
         text_fit(shader, ix + 210, PANEL_Y + 408, 19, text_soft(), 760);
 
-        panel(ix, PANEL_Y + 446, 1000, 146, 18, theme_color(tessel_theme::warning_bg),
+        bool switch_opengl =
+            sodium_iris_requires_opengl_backend(p->version) &&
+            p->graphics_backend != PROFILE_GRAPHICS_OPENGL;
+        int warn_y = PANEL_Y + (switch_opengl ? 438 : 446);
+        int warn_h = switch_opengl ? 160 : 146;
+        panel(ix, warn_y, 1000, warn_h, 18, theme_color(tessel_theme::warning_bg),
               theme_color(tessel_theme::warning_border), 1);
+        int line_y = warn_y + 22;
+        if (switch_opengl) {
+            text_fit("Backend: confirm switches this profile to OpenGL (Experimental).",
+                     ix + 24, line_y, 19, warning(), 952);
+            line_y += 24;
+        }
         text_fit("Performance: expect lower FPS and a long first shader compile.",
-                 ix + 24, PANEL_Y + 472, 19, warning(), 952);
+                 ix + 24, line_y, 19, warning(), 952);
+        line_y += 24;
         text_fit("Use lightweight shader packs and render distance 4-6.",
-                 ix + 24, PANEL_Y + 496, 19, text_soft(), 952);
+                 ix + 24, line_y, 19, text_soft(), 952);
+        line_y += 24;
         char ramline[220];
         snprintf(ramline, sizeof(ramline),
                  "Memory: suggested %d MB (current %d MB). 512/768 too low; 1280+ risks OOM.",
                  SODIUM_IRIS_RAM_RECOMMENDED, p->ram_mb);
-        text_fit(ramline, ix + 24, PANEL_Y + 520, 19,
+        text_fit(ramline, ix + 24, line_y, 19,
                  sodium_iris_ram_advice(p->ram_mb) == SODIUM_IRIS_RAM_OK
                      ? text_soft() : warning(), 952);
+        line_y += 24;
         text_fit("Shaderpacks are not downloaded; add .zip packs to the shaderpacks folder.",
-                 ix + 24, PANEL_Y + 544, 18, text_soft(), 952);
+                 ix + 24, line_y, 18, text_soft(), 952);
+        line_y += 24;
         text_fit("Existing Sodium/Iris/Fabric API jars are never overwritten.",
-                 ix + 24, PANEL_Y + 568, 18, dim(), 952);
+                 ix + 24, line_y, 18, dim(), 952);
 
         const ModrinthSnapshot *sn = m.modrinth;
         const char *msg = "Ready to install pinned mods (second Cross confirms).";

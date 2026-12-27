@@ -33,6 +33,11 @@ enum ProfileColorId {
     PROFILE_COLOR_GRAY
 };
 
+enum ProfileGraphicsBackend {
+    PROFILE_GRAPHICS_VULKAN = 0, // default
+    PROFILE_GRAPHICS_OPENGL = 1  // opt-in Experimental (OpenGL-viable versions)
+};
+
 struct LaunchProfile {
     char name[PROFILE_NAME_MAX];
     char version[PROFILE_VERSION_MAX];
@@ -44,6 +49,7 @@ struct LaunchProfile {
     uint64_t last_played;                          // Unix UTC seconds, 0 = never
     unsigned int play_count;                       // saturating launch counter
     unsigned char color;                           // ProfileColorId, default blue
+    unsigned char graphics_backend;                // ProfileGraphicsBackend, default Vulkan
 };
 
 struct ProfileStore {
@@ -109,6 +115,15 @@ const char *profiles_color_label(int color_id); // "Blue", ...; "Blue" fallback
 int profiles_color_from_name(const char *name); // -1 if invalid
 int profiles_next_color(int current);           // cycles 0..COUNT-1
 bool profiles_set_color(ProfileStore *s, int index, int color_id);
+
+// Per-profile graphics backend persisted as graphics=<name>|<vulkan|opengl>
+// (non-default OpenGL only; old configs default to Vulkan, byte-identical).
+bool profiles_valid_graphics_backend(int backend);
+const char *profiles_graphics_backend_name(int backend);  // "vulkan"/"opengl"
+const char *profiles_graphics_backend_label(int backend); // "Vulkan"/"OpenGL (Experimental)"
+int profiles_graphics_backend_from_name(const char *name); // -1 invalid
+int profiles_next_graphics_backend(int current);
+bool profiles_set_graphics_backend(ProfileStore *s, int index, int backend);
 
 // Rename/delete profile metadata. Renaming does not touch disk folders by
 // itself; callers validate/mutate a copy then use profiles_move_game_dir()

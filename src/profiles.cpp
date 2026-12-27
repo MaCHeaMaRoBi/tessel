@@ -193,6 +193,47 @@ bool profiles_set_color(ProfileStore *s, int index, int color_id) {
     return true;
 }
 
+static const char *const PROFILE_GRAPHICS_NAMES[2] = {"vulkan", "opengl"};
+static const char *const PROFILE_GRAPHICS_LABELS[2] = {
+    "Vulkan", "OpenGL (Experimental)"
+};
+
+bool profiles_valid_graphics_backend(int backend) {
+    return backend == PROFILE_GRAPHICS_VULKAN ||
+           backend == PROFILE_GRAPHICS_OPENGL;
+}
+
+const char *profiles_graphics_backend_name(int backend) {
+    return profiles_valid_graphics_backend(backend)
+               ? PROFILE_GRAPHICS_NAMES[backend] : "";
+}
+
+const char *profiles_graphics_backend_label(int backend) {
+    return profiles_valid_graphics_backend(backend)
+               ? PROFILE_GRAPHICS_LABELS[backend] : PROFILE_GRAPHICS_LABELS[0];
+}
+
+int profiles_graphics_backend_from_name(const char *name) {
+    if (!name || !name[0]) return -1;
+    for (int i = 0; i < 2; i++) {
+        if (strcmp(name, PROFILE_GRAPHICS_NAMES[i]) == 0) return i;
+    }
+    return -1;
+}
+
+int profiles_next_graphics_backend(int current) {
+    return current == PROFILE_GRAPHICS_OPENGL ? PROFILE_GRAPHICS_VULKAN
+                                              : PROFILE_GRAPHICS_OPENGL;
+}
+
+bool profiles_set_graphics_backend(ProfileStore *s, int index, int backend) {
+    if (!s || index < 0 || index >= s->count ||
+        !profiles_valid_graphics_backend(backend))
+        return false;
+    s->items[index].graphics_backend = (unsigned char)backend;
+    return true;
+}
+
 void profiles_defaults(ProfileStore *s) {
     if (!s) return;
     memset(s, 0, sizeof(*s));
@@ -202,6 +243,7 @@ void profiles_defaults(ProfileStore *s) {
     s->items[0].ram_mb = PROFILE_RAM_DEFAULT;
     s->items[0].resolution_h = PROFILE_RESOLUTION_DEFAULT;
     s->items[0].color = PROFILE_COLOR_BLUE;
+    s->items[0].graphics_backend = PROFILE_GRAPHICS_VULKAN;
     s->count = 1;
     s->active = 0;
 }
@@ -240,6 +282,7 @@ bool profiles_add_ex(ProfileStore *s, const char *name, const char *version,
     p.ram_mb = PROFILE_RAM_DEFAULT;
     p.resolution_h = PROFILE_RESOLUTION_DEFAULT;
     p.color = PROFILE_COLOR_BLUE;
+    p.graphics_backend = PROFILE_GRAPHICS_VULKAN;
     s->count++;
     if (s->active < 0 || s->active >= s->count) s->active = 0;
     profiles_clear_tombstone(s, version);
@@ -273,6 +316,8 @@ bool profiles_upsert_ex(ProfileStore *s, const char *name, const char *version,
     if (!profiles_valid_resolution(p.resolution_h))
         p.resolution_h = PROFILE_RESOLUTION_DEFAULT;
     if (!profiles_valid_color((int)p.color)) p.color = PROFILE_COLOR_BLUE;
+    if (!profiles_valid_graphics_backend((int)p.graphics_backend))
+        p.graphics_backend = PROFILE_GRAPHICS_VULKAN;
     profiles_clear_tombstone(s, version);
     return true;
 }
@@ -321,6 +366,7 @@ bool profiles_load(const char *path, ProfileStore *s) {
     std::vector<Setting> play_count_lines;
     std::vector<Setting> last_played_lines;
     std::vector<Setting> color_lines;
+    std::vector<Setting> graphics_lines;
     while (fgets(line, sizeof(line), f)) {
         char *nl = strpbrk(line, "\r\n");
         if (nl) *nl = '\0';
@@ -368,6 +414,7 @@ bool profiles_load(const char *path, ProfileStore *s) {
             p.ram_mb = PROFILE_RAM_DEFAULT;
             p.resolution_h = PROFILE_RESOLUTION_DEFAULT;
             p.color = PROFILE_COLOR_BLUE;
+            p.graphics_backend = PROFILE_GRAPHICS_VULKAN;
             saw_profile = true;
         } else if (strcmp(key, "noauto") == 0) {
             if (profiles_valid_version(val)) {
@@ -382,7 +429,8 @@ bool profiles_load(const char *path, ProfileStore *s) {
                    strcmp(key, "jvm_args") == 0 ||
                    strcmp(key, "play_count") == 0 ||
                    strcmp(key, "last_played") == 0 ||
-                   strcmp(key, "color") == 0) {
+                   strcmp(key, "color") == 0 ||
+                   strcmp(key, "graphics") == 0) {
             char *bar = strchr(val, '|');
             if (!bar) continue;
             *bar = '\0';
@@ -399,7 +447,8 @@ bool profiles_load(const char *path, ProfileStore *s) {
             else if (strcmp(key, "jvm_args") == 0) jvm_lines.push_back(st);
             else if (strcmp(key, "play_count") == 0) play_count_lines.push_back(st);
             else if (strcmp(key, "last_played") == 0) last_played_lines.push_back(st);
-            else color_lines.push_back(st);
+            else if (strcmp(key, "color") == 0) color_lines.push_back(st);
+            else graphics_lines.push_back(st);
         }
     }
     fclose(f);
@@ -455,6 +504,13 @@ bool profiles_load(const char *path, ProfileStore *s) {
         if (profiles_valid_color(cid))
             parsed.items[pi].color = (unsigned char)cid;
     }
+    for (size_t i = 0; i < graphics_lines.size(); i++) {
+        int pi = profiles_find_name(&parsed, graphics_lines[i].name);
+        if (pi < 0) continue;
+        int backend = profiles_graphics_backend_from_name(graphics_lines[i].value);
+        if (profiles_valid_graphics_backend(backend))
+            parsed.items[pi].graphics_backend = (unsigned char)backend;
+    }
     parsed.active = 0;
     if (active_name[0]) {
         int ai = profiles_find_name(&parsed, active_name);
@@ -493,6 +549,10 @@ bool profiles_save(const char *path, const ProfileStore *s) {
             p.resolution_h != PROFILE_RESOLUTION_DEFAULT)
             ok = fprintf(f, "resolution=%s|%s\n", p.name,
                          profiles_resolution_name(p.resolution_h)) > 0;
+        if (ok && profiles_valid_graphics_backend((int)p.graphics_backend) &&
+            p.graphics_backend != PROFILE_GRAPHICS_VULKAN)
+            ok = fprintf(f, "graphics=%s|%s\n", p.name,
+                         profiles_graphics_backend_name((int)p.graphics_backend)) > 0;
         if (ok && p.jvm_args[0] && profiles_valid_jvm_args(p.jvm_args))
             ok = fprintf(f, "jvm_args=%s|%s\n", p.name, p.jvm_args) > 0;
         if (ok && profiles_valid_color((int)p.color) &&
