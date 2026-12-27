@@ -20,7 +20,26 @@ struct RawNote {
 // runtime via the {VERSION} placeholder (never hard-coded here).
 static const RawNote kNotes[] = {
     {WHATS_NEW_HEADING, "What's new in Tessel {VERSION}"},
-    {WHATS_NEW_BODY, "Optional USB input, CPU diagnostics and Accounts notice."},
+    {WHATS_NEW_BODY, "More shader versions, 26.4.1 OpenGL option, RAM offer and prior test changes."},
+    {WHATS_NEW_BLANK, ""},
+
+    {WHATS_NEW_HEADING, "Sodium + Iris on more versions (Experimental)"},
+    {WHATS_NEW_BULLET, "One-tap pins added for 1.16.5, 1.18.2, 1.19.4, 1.20.5, 1.20.6, 1.21-1.21.4 and 1.21.6-1.21.10."},
+    {WHATS_NEW_BULLET, "Every new shader version stays Experimental; none is marked hardware-confirmed."},
+    {WHATS_NEW_BULLET, "1.21.5 (Sodium beta only) and Vulkan-only 26.2, 26.3 and other 26.4.x stay unsupported."},
+    {WHATS_NEW_BLANK, ""},
+
+    {WHATS_NEW_HEADING, "26.4.1 OpenGL backend (Experimental)"},
+    {WHATS_NEW_BULLET, "26.4.1 profiles gain Graphics backend: Vulkan (default) or OpenGL (Experimental)."},
+    {WHATS_NEW_BULLET, "Installing Sodium + Iris for 26.4.1 confirms switching that profile to OpenGL."},
+    {WHATS_NEW_BULLET, "The default 26.4.1 Vulkan launch, native set and confirmed behavior are unchanged."},
+    {WHATS_NEW_BULLET, "OpenGL on 26.4.1 is Experimental and awaits PS4 confirmation; expect lower FPS."},
+    {WHATS_NEW_BLANK, ""},
+
+    {WHATS_NEW_HEADING, "Shader RAM offer (confirmation only)"},
+    {WHATS_NEW_BULLET, "Below 1024 MB, Sodium + Iris confirmation offers Raise RAM to 1024 MB + install."},
+    {WHATS_NEW_BULLET, "Choose Raise RAM, Install without changing RAM, or Cancel; RAM never changes silently."},
+    {WHATS_NEW_BULLET, "512/768 MB stay too low for shaders; 1280+ MB keeps the OOM warning; 1536 MB cap kept."},
     {WHATS_NEW_BLANK, ""},
 
     {WHATS_NEW_HEADING, "USB mouse and keyboard (optional)"},

@@ -98,6 +98,15 @@ int main(void) {
     bool saw_diag = false;
     bool saw_f3 = false;
     bool saw_optifine = false;
+    bool saw_more_versions = false;
+    bool saw_experimental = false;
+    bool saw_1_21_5_refused = false;
+    bool saw_opengl_choice = false;
+    bool saw_opengl_install_switch = false;
+    bool saw_default_unchanged = false;
+    bool saw_ram_offer = false;
+    bool saw_ram_never_silent = false;
+    bool saw_ram_cap = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -115,7 +124,37 @@ int main(void) {
         if (strstr(ln.text, "JVM processor count and GC/JIT thread counts")) saw_diag = true;
         if (strstr(ln.text, "cosmetic OSHI reporting issue")) saw_f3 = true;
         if (strstr(ln.text, "OptiFine")) saw_optifine = true;
+        if (strstr(ln.text, "1.21.6-1.21.10")) saw_more_versions = true;
+        if (ln.kind == WHATS_NEW_BULLET &&
+            strstr(ln.text, "Every new shader version stays Experimental"))
+            saw_experimental = true;
+        if (strstr(ln.text, "1.21.5 (Sodium beta only)"))
+            saw_1_21_5_refused = true;
+        if (strstr(ln.text, "Graphics backend: Vulkan (default) or OpenGL (Experimental)"))
+            saw_opengl_choice = true;
+        if (strstr(ln.text, "confirm") != NULL &&
+            strstr(ln.text, "switching that profile to OpenGL") != NULL)
+            saw_opengl_install_switch = true;
+        if (ln.kind == WHATS_NEW_BULLET &&
+            strstr(ln.text, "default 26.4.1 Vulkan launch") != NULL &&
+            strstr(ln.text, "unchanged") != NULL)
+            saw_default_unchanged = true;
+        if (strstr(ln.text, "Raise RAM to 1024 MB + install"))
+            saw_ram_offer = true;
+        if (strstr(ln.text, "RAM never changes silently"))
+            saw_ram_never_silent = true;
+        if (strstr(ln.text, "1536 MB cap kept"))
+            saw_ram_cap = true;
     }
+    assert(saw_more_versions);
+    assert(saw_experimental);
+    assert(saw_1_21_5_refused);
+    assert(saw_opengl_choice);
+    assert(saw_opengl_install_switch);
+    assert(saw_default_unchanged);
+    assert(saw_ram_offer);
+    assert(saw_ram_never_silent);
+    assert(saw_ram_cap);
     assert(saw_accounts_notice);
     assert(saw_usb);
     assert(saw_usb_settings);
