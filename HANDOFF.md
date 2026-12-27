@@ -58,23 +58,29 @@ Confirmed (`1.21.5` stays refused because Sodium only has beta builds; `26.2`,
 `26.3` and other `26.4.x` stay Vulkan-only); an opt-in per-profile **Graphics
 backend** row shown only for `26.4.1` (`Vulkan` default unchanged; `OpenGL
 (Experimental)` adds `--graphicsBackend opengl` and writes
-`preferredGraphicsBackend:"opengl"` on the existing Modern SDL set with no
-native PRX rebuilds; the Sodium + Iris confirm page explicitly switches a
-`26.4.1` profile to OpenGL on confirmation; settings backup preserves
-`profile.graphics`, and default configs omit `graphics=`); and an explicit
-Sodium + Iris confirmation offer for profiles below 1024 MB (`Raise RAM to 1024
-MB + install` / `Install without changing RAM` / `Cancel`) that changes RAM
-only on the confirmed action, saves atomically, and respects the 512-1536 MB
-cap (1024 MB remains the audited shader minimum; 1280+ keeps the OOM warning).
-Also fixes a false crash page after a clean 1.20.1 shader exit when Iris's
-Open Shader Pack Folder action logs a handled `Couldn't open url ... xdg-open`
-error on Orbis (user-confirmed 1.20.1 shaders work; no new Confirmed version).
-No native PRX changed in Round 13; the default `26.4.1` launch, controls, IME,
-paths and confirmed behavior are unchanged. `make test`/`make check-version`
-pass. User-reported partial PS4 test from the earlier Round 12 build: **USB
-keyboard works on 26.1**; mouse, other versions, the updated 720p cursor scale
-and all Round 13 shader/OpenGL/RAM UI still need PS4 confirmation.
-Current test package SHA-256 `6e1d74cef0d213b1ff981c3ff11ba0dc271487d0baaa49a4a22574fa36d07ae9`
+`preferredGraphicsBackend:"opengl"` on the existing Modern SDL set; the Sodium
++ Iris confirm page explicitly switches a `26.4.1` profile to OpenGL on
+confirmation; settings backup preserves `profile.graphics`, and default configs
+omit `graphics=`); and an explicit Sodium + Iris confirmation offer for
+profiles below 1024 MB (`Raise RAM to 1024 MB + install` / `Install without
+changing RAM` / `Cancel`) that changes RAM only on the confirmed action, saves
+atomically, and respects the 512-1536 MB cap (1024 MB remains the audited
+shader minimum; 1280+ keeps the OOM warning). Also fixes a false crash page
+after a clean 1.20.1 shader exit when Iris's Open Shader Pack Folder action
+logs a handled `Couldn't open url ... xdg-open` error on Orbis (user-confirmed
+1.20.1 shaders work; no new Confirmed version), and fixes a 26.4.1 OpenGL
+startup SIGSEGV in `spvc_context_create_compiler` by relinking
+`libspirv-cross.so` with `orbis_tls.c` + `patch_tls_relocs.py` (the old asset
+used musl's `fs:0`/DTV TLS path; crasher `hs_err_123.log` showed SPIRV-Cross
+native stack, `sdl.log`/`mesa.log` showed EGL/zink up first). Only
+`libspirv-cross.so` changed natively in Round 13; the default `26.4.1` Vulkan
+launch, controls, IME, paths and confirmed behavior are unchanged. `make
+test`/`make check-version` pass. User-reported partial PS4 test from the
+earlier Round 12 build: **USB keyboard works on 26.1**; 1.20.1 shaders were
+user-confirmed working; 26.4.1 OpenGL needs retest with the relinked
+`libspirv-cross.so`; mouse, other versions, the updated 720p cursor scale and
+the rest of Round 13 shader/OpenGL/RAM UI still need PS4 confirmation.
+Current test package SHA-256 `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`
 (uploaded to `/data/pkg/` with matching FTP readback; copies
 `.work/v1.20_test_shaders_more.pkg`/`.work/v1.20_test_shaders_more_readback.pkg`);
 **1.20 is an unreleased test package pending PS4 confirmation — do not merge,
@@ -88,7 +94,7 @@ kit.
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.20** | 13 | `6e1d74cef0d213b1ff981c3ff11ba0dc271487d0baaa49a4a22574fa36d07ae9` | `.work/v1.20_test_shaders_more.pkg`; test package on `shaders-more` (Round 12 features + expanded Sodium + Iris pins, 26.4.1 opt-in Experimental OpenGL backend, explicit 1024 MB RAM-raise offer, clean 1.20.1 shader-exit false crash-page fix; no native PRX changes in Round 13), uploaded to `/data/pkg/` with matching readback `.work/v1.20_test_shaders_more_readback.pkg`; awaiting PS4 confirmation (unreleased). Diff vs earlier `38e71c09...` extracted build: `eboot.bin`, `assets/libSDL3.so`, `assets/libvulkan.so.1` (the latter two carry Round 12's already-staged 720p cursor-scale rebuilds). Prior Round 13 build `3d6b7a96...` preserved at `.work/v1.20_test_shaders_more_3d6b7a96.pkg`; prior Round 12 build `5a0cbc7b...` preserved at `.work/v1.20_test.pkg`. |
+| **v1.20** | 13 | `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd` | `.work/v1.20_test_shaders_more.pkg`; test package on `shaders-more` (Round 12 features + expanded Sodium + Iris pins, 26.4.1 opt-in Experimental OpenGL backend, explicit 1024 MB RAM-raise offer, clean 1.20.1 shader-exit false crash-page fix, relinked `libspirv-cross.so` with Orbis TLS for 26.4.1 OpenGL; only native PRX changed in Round 13 is `libspirv-cross.so`), uploaded to `/data/pkg/` with matching readback `.work/v1.20_test_shaders_more_readback.pkg`; awaiting PS4 confirmation (unreleased). Diff vs earlier `38e71c09...` extracted build: `eboot.bin`, `assets/libSDL3.so`, `assets/libvulkan.so.1`, `assets/libspirv-cross.so` (the middle two carry Round 12's already-staged 720p cursor-scale rebuilds; `libspirv-cross.so` is new). Prior Round 13 builds `6e1d74ce...` preserved at `.work/v1.20_test_shaders_more_6e1d74ce.pkg` and `3d6b7a96...` at `.work/v1.20_test_shaders_more_3d6b7a96.pkg`; prior Round 12 build `5a0cbc7b...` preserved at `.work/v1.20_test.pkg`. |
 | **v1.19** | 11 | `918b4b09fbdc42f84d2e54f5bbeecf4ec12c1d19233f6d5a5da947d48c6844f1` | `.work/v1.19_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; exact tested console package attached to GitHub release; hardware-confirmed on PS4 (resolution changer 720p, `26.3-snapshot-1..3`, pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7`, `1.5.2`; shaders on 26.1 only) |
 | **v1.18** | issue #5 | `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` | `.work/v1.18_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; hardware-confirmed on PS4 (issue #5 Sodium + Iris + existing Fabric API verified) |
 | **v1.17** | 10 | `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543` | `.work/v1.17_release_new.pkg`; FTP readback matched; clean release contents identical to console-tested package (51 extracted files plus `PARAM_SFO`/`ICON0_PNG`); outer hash differs only from PKG metadata |
@@ -815,7 +821,7 @@ history files.
 | `assets/libjnidispatch.so` | `native/src/jnidispatch.c` | `27fd67ebdf31a3592d92736d30974578adc0e1bd79b78d40181994b97e65ce14` | Minimal JNA `jnidispatch` JNI entry points (JNA 7.0.4 ABI) |
 | `assets/libfreetype.so` | external FreeType build (host `~/ps4/build-tessel`; not rebuilt since 1.12) | `64895115a391a70a78caf335424a8fe4b3cb837809dd04484152bdad15159061` | FreeType text rendering for GLFW/LWJGL sets; mapped into 3.3.2 and 3.3.3/3.4.1 sets |
 | `assets/libshaderc.so` | external Shaderc build (host) | `1a3c40584e0c2012ade989d5ade85145574aeea36a854bdc05ab6d63d9ec3b9e` | Shaderc shader compiler library for Vulkan/LWJGL |
-| `assets/libspirv-cross.so` | external SPIRV-Cross build (host) | `390d2321ca5eceeb28a0bf96fa7920c0fd7f70deb544656b33bb3bc2b73c3329` | SPIRV-Cross shader translation library |
+| `assets/libspirv-cross.so` | external SPIRV-Cross vulkan-sdk-1.4.370.0 build relinked with clean `spirv_cross_c.cpp` + `native/src/orbis_tls.c`, `orbis_contract.c`, orbis-compat `crtlib.o`/`orbis_cxa_guard.o`/`orbis_mmap.o`/`orbis_log.o` and `native/patch_tls_relocs.py` | `db49242f8736af1f4860a6c5c2b172b7bf3b051dfdaa2d0b562bdba3150541a6` | SPIRV-Cross shader translation library; Orbis TLS (`scePthreadGetthreadid`) replaces the broken musl `fs:0`/DTV path that crashed 26.4.1 OpenGL in `spvc_context_create_compiler` |
 | `assets/liblwjgl322.so` | external LWJGL 3.2.2 source + `native/src/lwjgl_glue.c` + dyncall 1.x | `925bba84b2f43a8c54bcf60b38000293705f2907448e244289e680681425fe1f` | Legacy exact LWJGL 3.2.2 core (1.16.5/1.18.2) |
 | `assets/liblwjgl_opengl322.so` | external LWJGL 3.2.2 native sources | `aaab2a1f725df16ae83cf8e5af09062cf234bcc370ed5e57020841e44052eda3` | Legacy LWJGL 3.2.2 OpenGL support |
 | `assets/liblwjgl_stb322.so` | external LWJGL 3.2.2 native sources | `826173606092e1260b1365f91b5d53a33000694432f4727a00b5544530043bb1` | Legacy LWJGL 3.2.2 STB support |
