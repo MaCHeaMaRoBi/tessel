@@ -23,6 +23,7 @@ typedef struct VkAllocationCallbacks VkAllocationCallbacks;
 #include <string.h>
 
 #include "tessel_diag.h"
+#include "launch_env.h"
 
 /* The GLFW 3.4.1 IME/preedit ABI lives on top of the extended 3.4 API
  * surface.  Keep it opt-in so the legacy 3.2.2 and 3.4.0 builds are
@@ -720,6 +721,7 @@ static GLFWgammaramp g_gamma = { NULL, NULL, NULL, 0 };
 
 static void ensure_vidmode(void) {
     if (g_vidmode_ready) return;
+    tessel_launch_env_apply();
     g_vidmode.width = 1920;
     g_vidmode.height = 1080;
     g_vidmode.redBits = 8;

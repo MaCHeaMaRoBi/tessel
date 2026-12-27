@@ -25,6 +25,7 @@
 
 #include "tessel_diag.h"
 #include "display_modes.h"
+#include "launch_env.h"
 
 #define SLOG_PATH "/data/tessel/sdl.log"
 #define O_WRONLY 1
@@ -40,6 +41,7 @@ static void load_runtime_env(void) {
     static int done;
     if (done) return;
     done = 1;
+    tessel_launch_env_apply();
     int fd = sceKernelOpen("/data/tessel/runtime_env.cfg", 0, 0);
     if (fd < 0) return;
     char buf[4096];
@@ -145,6 +147,7 @@ static bool g_modes_ready;
 static bool resolution_modes_enabled(void) {
     static int enabled = -1;
     if (enabled < 0) {
+        tessel_launch_env_apply();
         const char *v = getenv("TESSEL_SDL_RESOLUTION_MODES");
         enabled = (v && v[0] == '1') ? 1 : 0;
     }
@@ -154,6 +157,7 @@ static bool resolution_modes_enabled(void) {
 static bool window_size_enabled(void) {
     static int enabled = -1;
     if (enabled < 0) {
+        tessel_launch_env_apply();
         const char *v = getenv("TESSEL_SDL_WINDOW_SIZE");
         enabled = (v && v[0] == '1') ? 1 : 0;
     }
@@ -168,6 +172,7 @@ static int default_display_mode_index(void) {
     static int index = -1;
     if (index < 0) {
         index = 0;
+        tessel_launch_env_apply();
         const char *v = getenv("TESSEL_DEFAULT_RESOLUTION");
         int w = 0, h = 0;
         if (v && sscanf(v, "%dx%d", &w, &h) == 2 && w > 0 && h > 0)
@@ -2120,7 +2125,15 @@ SDL_MouseButtonFlags SDL_GetMouseState(float *x, float *y) {
 }
 
 SDL_MouseButtonFlags SDL_GetGlobalMouseState(float *x, float *y) {
-    return SDL_GetMouseState(x, y);
+    SWin *win = g_input_win ? g_input_win : g_main_win;
+    if (!win) {
+        for (int i = 0; i < MAX_WINS; i++) {
+            if (g_wins[i] && g_wins[i]->alive) { win = g_wins[i]; break; }
+        }
+    }
+    if (x) *x = g_mouse_x + (win ? (float)win->x : 0.0f);
+    if (y) *y = g_mouse_y + (win ? (float)win->y : 0.0f);
+    return g_mouse_buttons;
 }
 
 bool SDL_SetWindowRelativeMouseMode(SDL_Window *window, bool enabled) {

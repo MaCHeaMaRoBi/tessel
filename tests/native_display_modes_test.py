@@ -35,6 +35,28 @@ def main() -> int:
     closest_block = sdl[closest_pos:closest_end]
     assert "tessel_display_mode_closest(w, h)" in closest_block
 
+    # PRX images have their own static-musl environ, so the launcher writes
+    # launch_env.cfg and each shim applies it before reading ORBIS_EGL_MODE /
+    # TESSEL_* settings. Without this SDL falls back to a 1080p framebuffer
+    # while Minecraft's logical window stays 1280x720, breaking cursor hit-testing.
+    launch_env_h = (ROOT / "native/src/launch_env.h").read_text()
+    assert "TESSEL_LAUNCH_ENV_PATH" in launch_env_h
+    assert "/data/tessel/launch_env.cfg" in launch_env_h
+    assert "tessel_launch_env_apply_file" in launch_env_h
+    assert "setenv(key, val, 1)" in launch_env_h
+    assert '#include "launch_env.h"' in sdl
+    assert '#include "launch_env.h"' in (ROOT / "native/src/glfw_shim.c").read_text()
+    assert "tessel_launch_env_apply();" in sdl
+    assert "tessel_launch_env_apply();" in (ROOT / "native/src/glfw_shim.c").read_text()
+    main_cpp = (ROOT / "src/main.cpp").read_text()
+    assert "LAUNCH_ENV_CFG" in main_cpp
+    assert "write_launch_env(" in main_cpp
+    assert "TESSEL_DEFAULT_RESOLUTION=%dx%d" in main_cpp
+    assert "ORBIS_EGL_MODE=%dx%d" in main_cpp
+    assert "TESSEL_SDL_WINDOW_SIZE=1" in main_cpp
+    assert "TESSEL_SDL_RESOLUTION_MODES=1" in main_cpp
+    assert "write_launch_env(lwjgl3, resolution_w, resolution_h, modern_sdl);" in main_cpp
+
     # LWJGL 3 profiles follow the requested window size (720p/1080p);
     # Modern SDL profiles also expose the in-game mode list.
     assert "window_follows_requested_size" in sdl
@@ -68,6 +90,12 @@ def main() -> int:
     assert "Cycle resolution" in ui
     assert "profiles_next_resolution" in main_cpp
     assert "tessel_display_effective_size(" in sdl
+    # SDL global mouse coordinates include the window offset so Minecraft's
+    # resyncMousePosition() global-minus-window math returns the local cursor.
+    gpos = sdl.index("SDL_GetGlobalMouseState(")
+    gend = sdl.index("bool SDL_SetWindowRelativeMouseMode", gpos)
+    gblock = sdl[gpos:gend]
+    assert "win->x" in gblock and "win->y" in gblock
     assert "SDL_EVENT_WINDOW_RESIZED" in sdl
     assert "SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED" in sdl
     for fn in ("SDL_SetWindowSize(", "SDL_SetWindowFullscreen(",

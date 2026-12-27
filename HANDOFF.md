@@ -458,6 +458,7 @@ path no longer exists; the 1.06 transition details are in
 | `/data/tessel/account.json` | Saved account and refresh token (mode `0600`, never logged; atomic unique temp + `fchmod` + `fsync` + rename + parent-dir fsync) |
 | `/data/tessel/settings.cfg` | Microsoft Entra public client ID (console-only, never in repo) |
 | `/data/tessel/last_launch.cfg` | Atomic 0644 launch-outcome marker for crash detection (no secrets) |
+| `/data/tessel/launch_env.cfg` | Per-launch native shim settings written by the launcher (`TESSEL_DEFAULT_RESOLUTION`, `ORBIS_EGL_MODE`, `TESSEL_SDL_WINDOW_SIZE`, Modern-SDL `TESSEL_SDL_RESOLUTION_MODES`); each PRX applies it to its own static-musl `environ` because launcher `setenv()` is not shared across images |
 | `/data/tessel/.tessel_profile_perms_version` | One-time profile-permission migration stamp (Round 9) |
 | `/data/tessel/.tessel_runtime_version` / `.tessel_natives_version` | Runtime/native sync stamps |
 | `/data/tessel/runtime_env.cfg` | Optional debug override (for example `ORBIS_ARENA_MIB=1536`, `ORBIS_MEM_CENSUS=1`, `ORBIS_DUMP_SHADERS=1`, `mesa_glthread=false`, `GALLIUM_THREAD=0`, `ZINK_DEBUG=nobgc,noopt`, `MESA_SHADER_CACHE_DISABLE=true`); remove/rename before normal launch if debugging shaders |
@@ -692,9 +693,10 @@ path no longer exists; the 1.06 transition details are in
   saves/mods/screenshots; cannot delete last profile; writes `noauto=`
   tombstone), 8 accent colors, play stats, per-profile resolution (1080p/720p
   stored as `resolution=<profile>|<name>`; LWJGL 3 launches get matching
-  `--width`/`--height`, `ORBIS_EGL_MODE`, and SDL window sizing; 26.4.1 Modern
-  SDL also exposes 720p/1080p modes in the Video menu; LWJGL 2/pre-1.6 stay
-  1080p), settings backup
+  `--width`/`--height`, `ORBIS_EGL_MODE`, and SDL window sizing via
+  `/data/tessel/launch_env.cfg` (PRXs have separate static-musl environments);
+  26.4.1 Modern SDL also exposes 720p/1080p modes in the Video menu; LWJGL
+  2/pre-1.6 stay 1080p), settings backup
   (`/data/tessel/settings_backup.cfg`, allowlisted controls/diagnostics/profiles
   only, atomic with rollback), resource packs toggle `options.txt` with
   `options.txt.bak`, world v2 hash manifests + automatic safety backups before

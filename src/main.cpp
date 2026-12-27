@@ -206,6 +206,31 @@ static UpdateCheckUiState g_update_ui = {};
 // relaunch after jvm_run(); it contains only profile/path/error metadata (never
 // tokens or account data). g_crash_view is owned by the UI thread.
 static const char CRASH_MARKER_PATH[] = "/data/tessel/last_launch.cfg";
+static const char LAUNCH_ENV_CFG[] = "/data/tessel/launch_env.cfg";
+
+// The eboot and each loaded PRX have separate static-musl `environ` copies,
+// so setenv() here cannot reach libSDL3.so/libglfw.so. Write the launch
+// shim variables to a file the PRXs apply to their own environment before
+// reading ORBIS_EGL_MODE / TESSEL_* settings.
+static void write_launch_env(bool lwjgl3, int width, int height, bool modern_sdl) {
+    FILE *f = fopen(LAUNCH_ENV_CFG, "wb");
+    if (!f) {
+        logf("play: could not write %s (using default resolution env)", LAUNCH_ENV_CFG);
+        return;
+    }
+    if (lwjgl3) {
+        fprintf(f, "TESSEL_DEFAULT_RESOLUTION=%dx%d\n", width, height);
+        fprintf(f, "ORBIS_EGL_MODE=%dx%d\n", width, height);
+        fputs("TESSEL_SDL_WINDOW_SIZE=1\n", f);
+        if (modern_sdl) fputs("TESSEL_SDL_RESOLUTION_MODES=1\n", f);
+    }
+    bool ok = fflush(f) == 0;
+    if (fclose(f) != 0) ok = false;
+    if (ok)
+        chmod(LAUNCH_ENV_CFG, 0666);
+    else
+        logf("play: could not write %s (using default resolution env)", LAUNCH_ENV_CFG);
+}
 static CrashReportView g_crash_view;
 static char g_crash_issue_url[CRASH_ISSUE_URL_MAX + 1];
 static char g_bug_report_url[CRASH_ISSUE_URL_MAX + 1];
@@ -1247,11 +1272,13 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
     char resolution_dims[32];
     snprintf(resolution_dims, sizeof(resolution_dims), "%dx%d",
              resolution_w, resolution_h);
-    if (mc_native_plan_uses_lwjgl3(native_set.info.plan)) {
+    bool lwjgl3 = mc_native_plan_uses_lwjgl3(native_set.info.plan);
+    bool modern_sdl = native_set.info.plan == MC_NATIVE_MODERN_SDL;
+    if (lwjgl3) {
         setenv("TESSEL_DEFAULT_RESOLUTION", resolution_dims, 1);
         setenv("ORBIS_EGL_MODE", resolution_dims, 1);
         setenv("TESSEL_SDL_WINDOW_SIZE", "1", 1);
-        if (native_set.info.plan == MC_NATIVE_MODERN_SDL)
+        if (modern_sdl)
             setenv("TESSEL_SDL_RESOLUTION_MODES", "1", 1);
         else
             unsetenv("TESSEL_SDL_RESOLUTION_MODES");
@@ -1261,6 +1288,7 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
         unsetenv("TESSEL_SDL_WINDOW_SIZE");
         unsetenv("TESSEL_SDL_RESOLUTION_MODES");
     }
+    write_launch_env(lwjgl3, resolution_w, resolution_h, modern_sdl);
     logf("play: resolution=%dx%d", resolution_w, resolution_h);
     return true;
 }
