@@ -1073,6 +1073,10 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
         return false;
     const char *natives_dir = native_set.dir;
     const char *tmp_dir = "/data/tessel/tmp";
+    if (native_set.info.plan == MC_NATIVE_MODERN_SDL)
+        setenv("TESSEL_SDL_RESOLUTION_MODES", "1", 1);
+    else
+        unsetenv("TESSEL_SDL_RESOLUTION_MODES");
     logf("play: %s native plan=%s lwjgl=%s window=%s dir=%s", version_id,
          mc_native_plan_name(native_set.info.plan),
          native_set.info.lwjgl_version[0] ? native_set.info.lwjgl_version : "none",

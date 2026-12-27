@@ -24,6 +24,7 @@
 #include <time.h>
 
 #include "tessel_diag.h"
+#include "display_modes.h"
 
 #define SLOG_PATH "/data/tessel/sdl.log"
 #define O_WRONLY 1
@@ -106,6 +107,10 @@ static void set_error(const char *fmt, ...) {
     va_end(ap);
 }
 
+static void push_event(const SDL_Event *ev);
+static void queue_window_size_events(Uint32 window_id, int old_w, int old_h,
+                                      int new_w, int new_h);
+
 /* ---- time ---- */
 static Uint64 g_start_ns;
 
@@ -130,16 +135,42 @@ void SDL_free(void *mem) { free(mem); }
 const char *SDL_GetError(void) { return g_error; }
 
 /* ---- display ---- */
-static SDL_DisplayMode g_mode = {
-    .displayID = 1,
-    .format = SDL_PIXELFORMAT_RGBA8888,
-    .w = 1920,
-    .h = 1080,
-    .pixel_density = 1.0f,
-    .refresh_rate = 60.0f,
-    .refresh_rate_numerator = 60,
-    .refresh_rate_denominator = 1,
-};
+static SDL_DisplayMode g_modes[TESSEL_DISPLAY_MODE_COUNT];
+static bool g_modes_ready;
+
+/* The launcher enables the extra modes only for Modern SDL profiles. Legacy
+ * GLFW/LWJGL clients keep the previous single 1080p mode list so their fixed
+ * EGL scan-out path never advertises a resolution it cannot apply. */
+static bool resolution_modes_enabled(void) {
+    static int enabled = -1;
+    if (enabled < 0) {
+        const char *v = getenv("TESSEL_SDL_RESOLUTION_MODES");
+        enabled = (v && v[0] == '1') ? 1 : 0;
+    }
+    return enabled != 0;
+}
+
+static int display_mode_count(void) {
+    return resolution_modes_enabled() ? TESSEL_DISPLAY_MODE_COUNT : 1;
+}
+
+static void ensure_display_modes(void) {
+    if (g_modes_ready) return;
+    for (int i = 0; i < TESSEL_DISPLAY_MODE_COUNT; i++) {
+        SDL_DisplayMode m;
+        memset(&m, 0, sizeof m);
+        m.displayID = 1;
+        m.format = SDL_PIXELFORMAT_RGBA8888;
+        m.w = TESSEL_DISPLAY_MODES[i].width;
+        m.h = TESSEL_DISPLAY_MODES[i].height;
+        m.pixel_density = 1.0f;
+        m.refresh_rate = 60.0f;
+        m.refresh_rate_numerator = 60;
+        m.refresh_rate_denominator = 1;
+        g_modes[i] = m;
+    }
+    g_modes_ready = true;
+}
 
 SDL_DisplayID *SDL_GetDisplays(int *count) {
     SDL_DisplayID *ids = (SDL_DisplayID *)malloc(sizeof(SDL_DisplayID));
@@ -168,20 +199,28 @@ bool SDL_GetDisplayBounds(SDL_DisplayID displayID, SDL_Rect *rect) {
 
 const SDL_DisplayMode *SDL_GetDesktopDisplayMode(SDL_DisplayID displayID) {
     (void)displayID;
-    return &g_mode;
+    ensure_display_modes();
+    return &g_modes[0];
 }
 
 const SDL_DisplayMode *SDL_GetCurrentDisplayMode(SDL_DisplayID displayID) {
     (void)displayID;
-    return &g_mode;
+    ensure_display_modes();
+    return &g_modes[0];
 }
 
 SDL_DisplayMode **SDL_GetFullscreenDisplayModes(SDL_DisplayID displayID, int *count) {
     (void)displayID;
-    SDL_DisplayMode **modes = (SDL_DisplayMode **)malloc(sizeof(SDL_DisplayMode *));
-    if (!modes) return NULL;
-    modes[0] = &g_mode;
-    if (count) *count = 1;
+    ensure_display_modes();
+    int n = display_mode_count();
+    SDL_DisplayMode **modes = (SDL_DisplayMode **)malloc(
+        sizeof(SDL_DisplayMode *) * (size_t)n);
+    if (!modes) {
+        set_error("out of memory listing display modes");
+        return NULL;
+    }
+    for (int i = 0; i < n; i++) modes[i] = &g_modes[i];
+    if (count) *count = n;
     return modes;
 }
 
@@ -189,12 +228,13 @@ bool SDL_GetClosestFullscreenDisplayMode(SDL_DisplayID displayID, int w, int h,
                                          float refresh_rate, bool include_high_density_modes,
                                          SDL_DisplayMode *closest) {
     (void)displayID;
-    (void)w;
-    (void)h;
     (void)refresh_rate;
     (void)include_high_density_modes;
     if (!closest) return false;
-    *closest = g_mode;
+    ensure_display_modes();
+    *closest = resolution_modes_enabled()
+                   ? g_modes[tessel_display_mode_closest(w, h)]
+                   : g_modes[0];
     return true;
 }
 
@@ -226,6 +266,32 @@ static SDL_DisplayMode g_fs_mode;
 static bool g_has_fs_mode;
 
 static SWin *as_win(SDL_Window *w) { return (SWin *)w; }
+
+/* Only the modern SDL/RenderPearl Vulkan window can resize its swapchain at
+ * runtime; GL/GLFW clients keep the fixed 1080p scan-out path they had before. */
+static bool window_can_resize_swapchain(const SWin *win) {
+    return resolution_modes_enabled() && win &&
+           (win->flags & SDL_WINDOW_VULKAN) != 0;
+}
+
+static void window_effective_size(const SWin *win, int *w, int *h) {
+    if (window_can_resize_swapchain(win)) {
+        int fullscreen = (win->flags & SDL_WINDOW_FULLSCREEN) != 0;
+        tessel_display_effective_size(fullscreen, g_has_fs_mode ? 1 : 0,
+                                      g_fs_mode.w, g_fs_mode.h,
+                                      win->w, win->h, w, h);
+    } else {
+        if (w) *w = 1920;
+        if (h) *h = 1080;
+    }
+}
+
+static void notify_window_size_change(SWin *win, int old_w, int old_h) {
+    if (!win) return;
+    int new_w = 0, new_h = 0;
+    window_effective_size(win, &new_w, &new_h);
+    queue_window_size_events(win->id, old_w, old_h, new_w, new_h);
+}
 
 static SWin *find_win_by_id(Uint32 id) {
     for (int i = 0; i < MAX_WINS; i++)
@@ -302,24 +368,27 @@ bool SDL_SetWindowPosition(SDL_Window *window, int x, int y) {
 }
 
 bool SDL_GetWindowSizeInPixels(SDL_Window *window, int *w, int *h) {
-    if (!window) return false;
-    if (w) *w = 1920;
-    if (h) *h = 1080;
+    SWin *win = as_win(window);
+    if (!win) return false;
+    window_effective_size(win, w, h);
     return true;
 }
 
 bool SDL_GetWindowSize(SDL_Window *window, int *w, int *h) {
-    if (!window) return false;
-    if (w) *w = 1920;
-    if (h) *h = 1080;
+    SWin *win = as_win(window);
+    if (!win) return false;
+    window_effective_size(win, w, h);
     return true;
 }
 
 bool SDL_SetWindowSize(SDL_Window *window, int w, int h) {
     SWin *win = as_win(window);
     if (!win) return false;
+    int old_w = 0, old_h = 0;
+    window_effective_size(win, &old_w, &old_h);
     win->w = w;
     win->h = h;
+    notify_window_size_change(win, old_w, old_h);
     return true;
 }
 
@@ -437,19 +506,25 @@ bool SDL_SetWindowBordered(SDL_Window *window, bool bordered) {
 bool SDL_SetWindowFullscreen(SDL_Window *window, bool fullscreen) {
     SWin *win = as_win(window);
     if (!win) return false;
+    int old_w = 0, old_h = 0;
+    window_effective_size(win, &old_w, &old_h);
     if (fullscreen) win->flags |= SDL_WINDOW_FULLSCREEN;
     else win->flags &= ~SDL_WINDOW_FULLSCREEN;
+    notify_window_size_change(win, old_w, old_h);
     return true;
 }
 
 bool SDL_SetWindowFullscreenMode(SDL_Window *window, const SDL_DisplayMode *mode) {
-    (void)window;
+    SWin *win = as_win(window);
+    int old_w = 0, old_h = 0;
+    if (win) window_effective_size(win, &old_w, &old_h);
     if (mode) {
         g_fs_mode = *mode;
         g_has_fs_mode = true;
     } else {
         g_has_fs_mode = false;
     }
+    if (win) notify_window_size_change(win, old_w, old_h);
     return true;
 }
 
@@ -856,6 +931,27 @@ static void push_event(const SDL_Event *ev) {
     g_evq[g_evq_tail] = *ev;
     g_evq_tail = (g_evq_tail + 1) % EVQ_SIZE;
     g_evq_count++;
+}
+
+static void queue_window_size_events(Uint32 window_id, int old_w, int old_h,
+                                      int new_w, int new_h) {
+    if (new_w <= 0 || new_h <= 0) return;
+    if (new_w == old_w && new_h == old_h) return;
+    SDL_Event ev;
+    memset(&ev, 0, sizeof ev);
+    ev.type = SDL_EVENT_WINDOW_RESIZED;
+    ev.window.timestamp = SDL_GetTicksNS();
+    ev.window.windowID = window_id;
+    ev.window.data1 = new_w;
+    ev.window.data2 = new_h;
+    push_event(&ev);
+    memset(&ev, 0, sizeof ev);
+    ev.type = SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED;
+    ev.window.timestamp = SDL_GetTicksNS();
+    ev.window.windowID = window_id;
+    ev.window.data1 = new_w;
+    ev.window.data2 = new_h;
+    push_event(&ev);
 }
 
 static bool pop_event(SDL_Event *ev) {

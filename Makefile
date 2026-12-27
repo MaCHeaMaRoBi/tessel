@@ -343,6 +343,9 @@ test:
 	clang++ $(HOST_CXXFLAGS) -Inative/src -Isrc -o $(INTDIR)/test_native_diag \
 		tests/native_diag_test.cpp src/diagnostics.cpp
 	./$(INTDIR)/test_native_diag
+	clang++ $(HOST_CXXFLAGS) -Inative/src -o $(INTDIR)/test_display_modes \
+		tests/display_modes_test.cpp
+	./$(INTDIR)/test_display_modes
 	clang -std=c11 -Wall -Wextra -DOPENAL_HOST_TEST -o $(INTDIR)/test_openal \
 		native/src/openal_fake.c -lm
 	./$(INTDIR)/test_openal
@@ -378,6 +381,7 @@ test:
 	python3 tests/exit_hook_class_test.py
 	python3 tests/native_ime_trigger_test.py
 	python3 tests/native_glfw341_test.py
+	python3 tests/native_display_modes_test.py
 	python3 tests/lwjgl2_compat_test.py
 	python3 tests/scene2d_state_test.py
 	python3 tests/musl_libc_abi.py
