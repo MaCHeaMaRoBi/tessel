@@ -77,49 +77,31 @@
   shim reads the PS4 pad via `scePad` and emits SDL mouse/keyboard events. Do not
   claim a native controller path exists; improve the controller→Minecraft mapping
   only if asked.
-- Known open issues: online sign-in may require Mojang app approval. Round-2
-  relaunch (v1.09), Round 3 (v1.10: Fabric profiles, per-profile RAM/JVM/
-  rename/delete, screenshot viewer, background SHA-1 install integrity, native
-  TLS/contract/diagnostics parity, OpenAL 3D/API/HRTF/audio fixes), Round 4
-  (v1.11 release: redacted crash report viewer, background world manager/
-  backups, resource pack manager, profile play stats/settings backup, optional
-  official Fabric API installer, version compatibility sweep), Round 5
-  (v1.12 release: What's new page, profile colors, hash-verified world backups
-  with safety backups, hardware-confirmed GLFW sets for Minecraft 1.13.2,
-  1.14.2, 1.20.1, 1.20.4 and 1.21.11; explicit refusal for unsupported LWJGL
-  2/alpha-beta/3.1.2/3.3.6/unknown versions; crash-viewer benign filtering;
-  highest-priority OpenAL mixer fix) and Round 6 (v1.13 release: background
-  GitHub release update checker + quiet startup check, Confirmed/Experimental/
-  Not supported labels with 15-ID `MC_CONFIRMED_VERSIONS` and launch warning,
-  GLFW 3.3.2 freetype mapping fix, same-version native content verification,
-  menu text-field IME trigger from rebuilt `libSDL3.so`/GLFW shims, prefilled
-  redacted crash report issue URL) are hardware-confirmed on PS4 and merged
-  into `main`; **v1.13** is the latest released/hardware-confirmed package
-  (SHA-256
-  `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`), and
-  `round6` was fast-forward merged and deleted. Round 7 is on branch `round7`
-  as the **1.14 test package** (pending PS4 hardware confirmation; not merged/
-  pushed/released; host-tested with `make test`/`make check-version`): Stage A
-  adds the guarded GLFW 3.4.1 shim IME/preedit ABI plus the new optional
-  `natives-lwjgl/3.4.1/` native set and classifies `26.1` (OpenGL) as
-  Experimental; Stage B adds real GLFWVulkan wrappers over the existing SDL3
-  Vulkan/headless-WSI bridge, accepts `26.2` (Vulkan) on the same set, and
-  keeps `26.3-snapshot-1`..3 unsupported; Java 25 launches add
-  `--sun-misc-unsafe-memory-access=allow`. New staged 3.4.1 PRXs:
-  `liblwjgl341.so`, `liblwjgl_opengl341.so`, `liblwjgl_stb341.so`,
-  `libglfw341.so`, `libopenal341.so` (the last adds the LWJGL 3.4.1 ALC
-  event/reopen + optional AL extension entry points after the first 26.1 PS4
-  launch crashed in `SOFTSystemEvents.alcEventIsSupportedSOFT`; existing shared
-  `libopenal.so` stays unchanged for confirmed sets); all existing confirmed
-  native PRXs/assets remain unchanged and reused (`libvulkan.so.1`/VMA/shaderc/
-  spirv-cross reused unchanged for 26.2). `26.1`/`26.2` remain Experimental
-  until the user confirms on PS4; `26.3` snapshots with unstaged
-  `lwjgl-tinyfd`/`lwjgl-spng` remain a known Experimental caveat. Round 4 had
-  no native PRX changes (staged 1.10 PRXs reused); Round 5 added 17 staged PRXs
-  plus the rebuilt shared high-priority `libopenal.so`; Round 6 rebuilt
-  `libSDL3.so`/`libglfw322.so`/`libglfw340.so`; Round 7 adds five new 3.4.1
-  PRXs. Existing PRX hashes stay unchanged, rebuilt/new PRXs must be staged in
-  `assets/` before packaging, and hardware
-  success is never claimed until the user confirms on PS4. Legacy shim logs
+- Current state: **v1.17** is the latest released/hardware-confirmed package
+  (Round 10, tag `v1.17`, SHA-256
+  `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543`), with
+  the 20-ID `MC_CONFIRMED_VERSIONS` list (26.4.1, 26.3, 1.16.5, 1.13.2,
+  1.14.2, 1.20.1, 1.20.4, 1.21.11, 24w03a, 1.20.5, 1.18.2, 1.19.4,
+  1.14 Pre-Release 3, 1.14.3-pre1, 26.1-snapshot-7, 26.1, 26.2, 1.12.2,
+  1.7.10, 1.6.4). Rounds 2-10 are merged into `main`; `round10` was deleted;
+  `fabric-support` was left untouched. Round 10 adds the dark-green theme
+  palette in `src/tessel_theme.h`, the app-icon brand mark, QR overlays for
+  crash/Settings bug reports, a Microsoft device-code sign-in QR, and the
+  backdrop repaint/rim fixes; native PRXs are unchanged from 1.16.
+- Known limits: online sign-in may require Mojang app approval. `26.1`/`26.2`
+  are hardware-confirmed on the GLFW 3.4.1 set (26.1 OpenGL, 26.2 Vulkan);
+  `26.3-snapshot-1`..3 remain unsupported and `26.3` snapshots with unstaged
+  `lwjgl-tinyfd`/`lwjgl-spng` remain a known Experimental caveat. Sodium +
+  Iris shader rendering is hardware-confirmed on Minecraft 26.1 only; all
+  other shader versions remain Experimental and Vulkan versions (26.2/26.3/
+  26.4.1) do not support shaders. 1.6.1, 1.6.2, 1.5.2 and earlier, alpha/beta
+  and snapshots are unsupported; numeric 1.6.4-1.12.2 releases other than
+  1.6.4/1.7.10/1.12.2 are Experimental. Legacy shim logs
   (`glfw.log`/`dlopen.log`/`openal.log`/`jit.log`) are gated off by default
-  via `diagnostics.cfg` in rebuilt PRXs. See `HANDOFF.md`.
+  via `diagnostics.cfg`; `native/src/orbis_crashlog.c` is unbuilt legacy source.
+  `jvm_native_debug` is opt-in; `jvm_stderr.log` is appended on launch.
+- Docs: `HANDOFF.md` is the current state/build/runtime/native-table/limits/
+  troubleshooting reference; per-round diaries and historical release notes
+  are in `docs/history/`; build/usage details are in `README.md` and
+  `native/README.md`; legal/attribution details are in `LEGAL.md` and
+  `THIRD_PARTY_NOTICES.md`.
