@@ -96,9 +96,10 @@ updates; **v1.17** remains available for rollback (Round 10; SHA-256
   duplicate options (keep the `--patch-module=java.base=/data/tessel/jdkpatch/base`
   and `jdk.net` patches); Microsoft sign-in doesn't work at the moment, so Play
   Offline is the way to play; profile resolution (1920x1080/1280x720) is a
-  Round 11 source change for LWJGL 3 profiles (including 26.1/26.4.1) not in
-  the existing candidate package - rebuild the affected native PRXs and
-  launcher/package and PS4-test before treating it as confirmed; launcher
+  Round 11 source change for LWJGL 3 profiles (including 26.1/26.4.1) and was
+  hardware-tested on PS4 at 720p (both Display and Window 1280x720, cursor
+  aligned); higher resolutions use more GPU memory and may crash the Vulkan
+  versions (see issues #3 and #6), so keep 1080p as the default; launcher
   layout/readability can still be refined in future releases; controller
   mapping can be tuned only if requested.
 
@@ -696,7 +697,8 @@ path no longer exists; the 1.06 transition details are in
   `--width`/`--height`, `ORBIS_EGL_MODE`, and SDL window sizing via
   `/data/tessel/launch_env.cfg` (PRXs have separate static-musl environments);
   26.4.1 Modern SDL also exposes 720p/1080p modes in the Video menu; LWJGL
-  2/pre-1.6 stay 1080p), settings backup
+  2/pre-1.6 stay 1080p; higher resolutions use more GPU memory and may crash
+  the Vulkan versions - see issues #3 and #6), settings backup
   (`/data/tessel/settings_backup.cfg`, allowlisted controls/diagnostics/profiles
   only, atomic with rollback), resource packs toggle `options.txt` with
   `options.txt.bak`, world v2 hash manifests + automatic safety backups before
@@ -839,6 +841,10 @@ preserved in [Round 3](docs/history/round-3.md),
   closed-source/not redistributable and is not implemented (use Sodium + Iris;
   official packages are not downloaded by Tessel except optional pinned
   Sodium/Iris and Fabric API via Modrinth/official Maven).
+- **Resolution:** profile resolution defaults to 1920x1080 and can be switched
+  to 1280x720; higher resolutions use more GPU memory and may crash the Vulkan
+  versions (see issues #3 and #6). If a Vulkan profile crashes, set its
+  Resolution back to 1920x1080 (the default).
 - **Memory/heap:** default 768M is hardware-validated; the 1.14 fresh-install
   1024M default OOM'd and was reverted (`PROFILE_RAM_DEFAULT`); profile presets
   512/768/1024/1280/1536 allowed, 1280+ flagged as OOM risk for shader compile.
