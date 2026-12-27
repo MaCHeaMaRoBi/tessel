@@ -16,9 +16,11 @@ auto-created by the OpenOrbis `create-gp4` CLI, so keep the staged files flat
 in `assets/`. No PRX binaries, compatibility jar, runtime bundle or staged
 assets are tracked in git.
 
-Current release is **v1.17** (Round 10, hardware-confirmed on PS4): launcher
-theme/branding and QR/report changes only, with no native PRX or staged asset
-changes from 1.16. Release history by round:
+Current release is **v1.18** (issue #5 fix + deferred fixes test package on
+`fix-issue-5`, pending PS4 confirmation): launcher/notices/docs changes only,
+with no native PRX or staged asset changes from 1.16/1.17. **v1.17** remains the
+latest released/hardware-confirmed package until 1.18 is confirmed. Release
+history by round:
 
 - **Round 3 (1.10, hardware-confirmed):** rebuilt/relinked TLS/contract/
   diagnostics and OpenAL PRXs (SDL3, Vulkan, GL, GLFW, modern/legacy LWJGL,
@@ -44,6 +46,8 @@ changes from 1.16. Release history by round:
   `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324`.
 - **Round 10 (1.17, hardware-confirmed):** no native PRX or staged asset
   changes; reuses the 1.16 assets.
+- **Round 11 / issue #5 (1.18, test package pending PS4 confirmation):** no
+  native PRX or staged asset changes; reuses the 1.16/1.17 assets.
 
 Detailed per-round notes, hashes and build recipes follow below. Release
 package hashes are recorded in `HANDOFF.md` and the per-round sections.
@@ -557,9 +561,15 @@ hardware-confirmed on PS4 in the 1.14 release.
 remain a known native-set gap (do not claim them as confirmed). Round 6
 hardware confirmation is complete (released as v1.13).
 
+## Round 11 / issue #5 (1.18 test package, pending PS4 confirmation)
+
+This change fixes the Modrinth environment parser (issue #5 Sodium + Iris pinned install) and applies the deferred launcher/notices/diagnostics/doc updates; no native PRX or staged asset changed. Staged 1.16 assets are reused for package version **1.18**:
+- `assets/libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324` (unchanged release build).
+- Test package (unreleased): `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.18, SHA-256 `1e6969995a6bbbee425c6c4bc1cdd434a1f3012d82341386a434b0fcecfc2bfa` (uploaded to `/data/pkg/`; FTP readback matched; exact copy `.work/v1.18_test.pkg`); awaiting PS4 confirmation; see HANDOFF.md for details. `main` still holds released v1.17.
+
 ## Round 10 (1.17 release, hardware-confirmed)
 
-Round 10 is a launcher theme, brand-icon, QR-code and bug-report change (single palette in `src/tessel_theme.h`); no native PRXs or staged assets changed. Staged 1.16 assets are reused for package version **1.17**:
+Round 10 is a launcher theme, brand-icon, QR-code and bug-report change (single palette in `src/tessel_theme.h`); no native PRXs or staged assets changed. Staged 1.16 assets were reused for the 1.17 package:
 - `assets/libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324` (unchanged release build).
 - Release package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.17, SHA-256 `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543` (uploaded to `/data/pkg/`; FTP readback matched; exact copy `.work/v1.17_release_new.pkg`); released as **v1.17**; see HANDOFF.md for details.
 

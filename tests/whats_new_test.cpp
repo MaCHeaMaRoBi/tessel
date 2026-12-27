@@ -84,18 +84,19 @@ int main(void) {
     assert(whats_new_decision(&st, "1.12", true) == WHATS_NEW_SHOW);
     assert(whats_new_decision(&st, "bad", true) == WHATS_NEW_NONE);
 
-    // Bounded, pre-wrapped view with runtime version placeholder.
+    // Bounded, pre-wrapped view with runtime version placeholder (1.18 notes).
     WhatsNewView v;
     memset(&v, 0x5a, sizeof(v));
-    whats_new_build_view("1.16", &v);
-    assert(strcmp(v.version, "1.16") == 0);
+    whats_new_build_view("1.18", &v);
+    assert(strcmp(v.version, "1.18") == 0);
     assert(v.line_count > 0 && v.line_count <= WHATS_NEW_MAX_LINES);
-    bool saw_profile_perms = false;
-    bool saw_modrinth = false;
-    bool saw_sodium = false;
-    bool saw_ime = false;
-    bool saw_dpad_shift = false;
-    bool saw_stability = false;
+    bool saw_issue5 = false;
+    bool saw_environment = false;
+    bool saw_prefers_both = false;
+    bool saw_logs = false;
+    bool saw_notices = false;
+    bool saw_build_time = false;
+    bool saw_pins = false;
     bool saw_optifine = false;
     bool saw_vulkan = false;
     bool saw_existing = false;
@@ -106,22 +107,24 @@ int main(void) {
         for (const unsigned char *p = (const unsigned char *)ln.text; *p; p++) {
             assert(*p >= 0x20 && *p <= 0x7e);
         }
-        if (strstr(ln.text, "0777")) saw_profile_perms = true;
-        if (strstr(ln.text, "Modrinth")) saw_modrinth = true;
-        if (strstr(ln.text, "Sodium + Iris")) saw_sodium = true;
-        if (strstr(ln.text, "IME chat confirm")) saw_ime = true;
-        if (strstr(ln.text, "D-pad Left = Shift")) saw_dpad_shift = true;
-        if (strstr(ln.text, "realloc overflow")) saw_stability = true;
+        if (strstr(ln.text, "issue #5")) saw_issue5 = true;
+        if (strstr(ln.text, "environment")) saw_environment = true;
+        if (strstr(ln.text, "client_or_server_prefers_both")) saw_prefers_both = true;
+        if (strstr(ln.text, "verbose native log")) saw_logs = true;
+        if (strstr(ln.text, "Third-party notices")) saw_notices = true;
+        if (strstr(ln.text, "build time")) saw_build_time = true;
+        if (strstr(ln.text, "Pinned Modrinth")) saw_pins = true;
         if (strstr(ln.text, "OptiFine")) saw_optifine = true;
         if (strstr(ln.text, "Vulkan")) saw_vulkan = true;
         if (strstr(ln.text, "Existing confirmed")) saw_existing = true;
     }
-    assert(saw_profile_perms);
-    assert(saw_modrinth);
-    assert(saw_sodium);
-    assert(saw_ime);
-    assert(saw_dpad_shift);
-    assert(saw_stability);
+    assert(saw_issue5);
+    assert(saw_environment);
+    assert(saw_prefers_both);
+    assert(saw_logs);
+    assert(saw_notices);
+    assert(saw_build_time);
+    assert(saw_pins);
     assert(saw_optifine);
     assert(saw_vulkan);
     assert(saw_existing);

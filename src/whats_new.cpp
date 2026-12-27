@@ -15,48 +15,35 @@ struct RawNote {
     const char *text;
 };
 
-// Brief, pre-wrapped Round 9 release notes (1.16). Lines are
-// ASCII and fit the right-panel body width. Version comes from TESSEL_VERSION
-// at runtime via the {VERSION} placeholder (never hard-coded here).
+// Brief, pre-wrapped release notes for the current release. Lines are ASCII
+// and fit the right-panel body width. Version comes from TESSEL_VERSION at
+// runtime via the {VERSION} placeholder (never hard-coded here).
 static const RawNote kNotes[] = {
     {WHATS_NEW_HEADING, "What's new in Tessel {VERSION}"},
-    {WHATS_NEW_BODY, "Profile folders, mod browsing, controls and stability updates."},
+    {WHATS_NEW_BODY, "Sodium + Iris install fix, notices update and small build/diagnostic fixes."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "Profile folders"},
-    {WHATS_NEW_BULLET, "Profile game folders and subfolders use 0777."},
-    {WHATS_NEW_BULLET, "Launcher-created files use 0666 for FTP access."},
-    {WHATS_NEW_BULLET, "Existing profile folders migrate once at launch."},
+    {WHATS_NEW_HEADING, "Sodium + Iris fix (issue #5)"},
+    {WHATS_NEW_BULLET, "Fixed Modrinth environment parsing that blocked pinned installs."},
+    {WHATS_NEW_BULLET, "Handles client_or_server_prefers_both from the Modrinth API."},
+    {WHATS_NEW_BULLET, "Unknown environment values are rejected with a clear log line."},
+    {WHATS_NEW_BULLET, "Errors now name the failed check: environment, loader or game version."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "Modrinth"},
-    {WHATS_NEW_BULLET, "Browse Mods, Shaders and Resource packs in Profiles."},
-    {WHATS_NEW_BULLET, "Search with the default PS4 keyboard."},
-    {WHATS_NEW_BULLET, "Verified installs and manifest-owned removal."},
-    {WHATS_NEW_BULLET, "Optional one-tap Sodium + Iris for OpenGL Fabric."},
+    {WHATS_NEW_HEADING, "Diagnostics and notices"},
+    {WHATS_NEW_BULLET, "Diagnostic logging now lists every verbose native log file."},
+    {WHATS_NEW_BULLET, "Third-party notices updated for the packaged assets."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "IME chat confirm (opt-in)"},
-    {WHATS_NEW_BULLET, "Off by default: confirmed input stays unchanged."},
-    {WHATS_NEW_BULLET, "Controls > IME chat confirm mode keeps chat open."},
-    {WHATS_NEW_BULLET, "R3 = Tab, D-pad Up/Down, R2 = Enter when active."},
-    {WHATS_NEW_BLANK, ""},
-
-    {WHATS_NEW_HEADING, "Controls"},
-    {WHATS_NEW_BULLET, "D-pad Left = Shift: hold with Cross to quick-move items."},
-    {WHATS_NEW_BULLET, "Left stick still moves the menu and inventory cursor."},
-    {WHATS_NEW_BULLET, "Circle or D-pad Left still sneak in gameplay."},
-    {WHATS_NEW_BLANK, ""},
-
-    {WHATS_NEW_HEADING, "Stability"},
-    {WHATS_NEW_BULLET, "Fixed large realloc overflow and Mesa NIR corruption."},
-    {WHATS_NEW_BULLET, "Shader compilation is stable on supported OpenGL Fabric."},
+    {WHATS_NEW_HEADING, "Build and verification"},
+    {WHATS_NEW_BULLET, "The version string is required at build time (no stale fallback)."},
+    {WHATS_NEW_BULLET, "Pinned Modrinth files re-checked; hash verification is unchanged."},
     {WHATS_NEW_BLANK, ""},
 
     {WHATS_NEW_HEADING, "Notes"},
     {WHATS_NEW_BULLET, "OptiFine is not supported; use Sodium and Iris."},
     {WHATS_NEW_BULLET, "Vulkan versions are not supported for shaders."},
-    {WHATS_NEW_BULLET, "Existing confirmed versions and PRXs are unchanged."},
+    {WHATS_NEW_BULLET, "Existing confirmed versions and native PRXs are unchanged."},
 };
 
 static bool parse_version(const char *s, unsigned long *major,

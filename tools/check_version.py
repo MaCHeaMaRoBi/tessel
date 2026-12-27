@@ -172,6 +172,46 @@ def check_root(root):
         site = f"{rel}:{line_number(site_text, found[0].start())} ({label})"
         results.append((ok, site, "; ".join(details)))
 
+    # src/http_policy.h must not keep a stale fallback version; the build must
+    # provide TESSEL_VERSION and a missing definition must be a compile error.
+    policy_path = root / "src" / "http_policy.h"
+    if not policy_path.is_file():
+        results.append((False, "src/http_policy.h (TESSEL_VERSION guard)", "missing file"))
+    else:
+        policy_text = policy_path.read_text(encoding="utf-8")
+        fallback = re.search(
+            r"^#define[ \t]+TESSEL_VERSION\b", policy_text, re.MULTILINE
+        )
+        guard = re.search(
+            r"^#ifndef[ \t]+TESSEL_VERSION[ \t]*\r?\n[ \t]*#error\b",
+            policy_text,
+            re.MULTILINE,
+        )
+        if fallback:
+            results.append(
+                (
+                    False,
+                    f"src/http_policy.h:{line_number(policy_text, fallback.start())} (TESSEL_VERSION guard)",
+                    "fallback #define TESSEL_VERSION must not exist; define it via the build",
+                )
+            )
+        elif not guard:
+            results.append(
+                (
+                    False,
+                    "src/http_policy.h (TESSEL_VERSION guard)",
+                    "missing #ifndef TESSEL_VERSION / #error build guard",
+                )
+            )
+        else:
+            results.append(
+                (
+                    True,
+                    f"src/http_policy.h:{line_number(policy_text, guard.start())} (TESSEL_VERSION guard)",
+                    "#error when TESSEL_VERSION is undefined",
+                )
+            )
+
     # The newest README "What's new" section heading must match VERSION; older
     # sections remain as historical release notes.
     readme_path = root / "README.md"

@@ -36,7 +36,7 @@
 #include "sodium_iris.h"
 
 #ifndef TESSEL_VERSION
-#define TESSEL_VERSION "1.17"
+#define TESSEL_VERSION "1.18"
 #endif
 
 // ---------------------------------------------------------------------------
@@ -2481,10 +2481,10 @@ private:
         const DiagnosticsSettings *d = m.diagnostics;
         bool on = d && d->verbose_logs;
         text("Diagnostic logging", ix, PANEL_Y + 96, 42, text());
-        text("Extra native logs for debugging Vulkan, Mesa and input shims.", ix,
-             PANEL_Y + 156, 22, dim());
-        text("Leave off for normal play; enabling can slow the game and use disk.", ix,
-             PANEL_Y + 188, 22, dim());
+        text("Writes sdl.log, mesa.log, vk_shim.log, gl.log, glfw.log, dlopen.log,",
+             ix, PANEL_Y + 156, 20, dim());
+        text("openal.log, jit.log and lwjgl2.log. Off by default; can slow or use disk.",
+             ix, PANEL_Y + 188, 20, dim());
         rect(ix, PANEL_Y + 224, 1000, 1, theme_color(tessel_theme::divider));
 
         panel(ix, PANEL_Y + 268, 1000, 112, 18,
@@ -2492,8 +2492,8 @@ private:
               on ? theme_color(tessel_theme::success_border) : theme_color(tessel_theme::card_border), 1);
         fill_circle(ix + 32, PANEL_Y + 324, 6, on ? success() : muted());
         text(on ? "On" : "Off", ix + 56, PANEL_Y + 316, 30, on ? success() : text());
-        text(on ? "Writes vk_shim.log, mesa.log and sdl.log on the console."
-                : "No extra Vulkan, Mesa or SDL diagnostic logs are written.",
+        text(on ? "Writes these verbose logs on the console."
+                : "No verbose native logs are written.",
              ix + 56, PANEL_Y + 352, 20, dim());
 
         text("Saved setting", ix, PANEL_Y + 438, 18, dim());

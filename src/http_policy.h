@@ -48,7 +48,7 @@ bool http_url_modrinth_api_allowed(const char *url);
 bool http_url_modrinth_download_allowed(const char *url);
 
 #ifndef TESSEL_VERSION
-#define TESSEL_VERSION "1.14"
+#error "TESSEL_VERSION must be defined by the build (Makefile -DTESSEL_VERSION=...)"
 #endif
 
 // Builds the descriptive User-Agent sent by HTTP requests:

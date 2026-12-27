@@ -22,13 +22,24 @@ diaries and historical release notes.
 deleted; SHA-256
 `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543`;
 uploaded to `/data/pkg/` with matching FTP readback; exact copy preserved at
-`.work/v1.17_release_new.pkg`). The current launcher/package version is **1.17**
-— the Round 10 dark-green theme, brand-icon, QR-code and bug-report release. The
-theme palette lives in the single theme file `src/tessel_theme.h`, sampled from
-`assets/icon0.png` and the Tessel brand kit.
+`.work/v1.17_release_new.pkg`). The current launcher/package version is **1.18**
+— the issue #5 Sodium + Iris environment-parser fix plus the deferred notices,
+What's New, build-version and diagnostics-copy updates on branch `fix-issue-5`.
+The candidate package SHA-256 is
+`1e6969995a6bbbee425c6c4bc1cdd434a1f3012d82341386a434b0fcecfc2bfa` (uploaded to `/data/pkg/` with
+matching FTP readback; exact copy `.work/v1.18_test.pkg`, readback
+`.work/v1.18_test_readback.pkg`); **1.18 is an unreleased test package pending
+PS4 confirmation — do not merge, push, tag or release until the user
+approves.** `make test`/`make check-version` pass; extracted contents differ
+from v1.17 only in `eboot.bin`, `THIRD_PARTY_NOTICES.md` and the `param.sfo`
+version fields (`APP_VER`/`VERSION` 1.18, `ATTRIBUTE=2`, plus generated
+`PUBTOOLINFO c_date` rollover). The v1.17 theme palette still lives in the
+single theme file `src/tessel_theme.h`, sampled from `assets/icon0.png` and the
+Tessel brand kit.
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
+| **v1.18** | issue #5 | `1e6969995a6bbbee425c6c4bc1cdd434a1f3012d82341386a434b0fcecfc2bfa` | `.work/v1.18_test.pkg`; test package on `fix-issue-5`, uploaded to `/data/pkg/` with matching readback `.work/v1.18_test_readback.pkg`; awaiting PS4 confirmation (unreleased) |
 | **v1.17** | 10 | `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543` | `.work/v1.17_release_new.pkg`; FTP readback matched; clean release contents identical to console-tested package (51 extracted files plus `PARAM_SFO`/`ICON0_PNG`); outer hash differs only from PKG metadata |
 | **v1.16** | 9 | `e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce` | `.work/v1.16_release_new.pkg`; hardware-confirmed on PS4 with BSL/ComplementaryReimagined shader rendering on Minecraft **26.1 only** |
 | **v1.15** | 8 | `b7a2daec1a27f9b5f23dfe46d9593e37a3cde4ffb1813eed6f172c7de9c41b11` | `.work/v1.15_release_new.pkg`; readback at `.work/v1.15_release_readback.pkg` |

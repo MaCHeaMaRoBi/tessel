@@ -2,7 +2,7 @@
 # Requires OO_PS4_TOOLCHAIN pointing at the OpenOrbis v0.5.4 tree.
 
 TITLE      := TESSEL
-VERSION    := 1.17
+VERSION    := 1.18
 TITLE_ID   := TESS00001
 CONTENT_ID := IV0000-TESS00001_00-TESSEL0000000000
 
@@ -31,6 +31,7 @@ export LD_LIBRARY_PATH
 CFLAGS     := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -O2 -c $(EXTRAFLAGS) \
               -MMD -MP -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include
 CXXFLAGS   := $(CFLAGS) -isystem $(TOOLCHAIN)/include/c++/v1
+HOST_CXXFLAGS := -std=c++17 -Wall -Wextra -DTESSEL_VERSION=\"$(VERSION)\"
 LDFLAGS    := -m elf_x86_64 -pie --script $(TOOLCHAIN)/link.x --eh-frame-hdr \
               -L$(TOOLCHAIN)/lib $(LIBS) $(TOOLCHAIN)/lib/crt1.o
 
@@ -251,122 +252,122 @@ $(CONTENT_ID).pkg: pkg.gp4
 test:
 	mkdir -p $(INTDIR)
 	clang -c -Wall -Wextra -Ithird_party -o $(INTDIR)/cJSON_host.o third_party/cJSON.c
-	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_auth_codec \
+	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -o $(INTDIR)/test_auth_codec \
 		tests/auth_codec_test.cpp src/auth_codec.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_auth_codec
-	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_auth_refresh \
+	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_auth_refresh \
 		tests/auth_refresh_test.cpp src/auth_refresh.cpp
 	./$(INTDIR)/test_auth_refresh
-	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_mc_version \
+	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -o $(INTDIR)/test_mc_version \
 		tests/mc_version_test.cpp src/mc_version.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_mc_version
-	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_version_sweep \
+	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -o $(INTDIR)/test_version_sweep \
 		tests/version_sweep_test.cpp src/mc_version.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_version_sweep
-	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_mc_launch \
+	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -o $(INTDIR)/test_mc_launch \
 		tests/mc_launch_test.cpp src/mc_launch.cpp src/mc_version.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_mc_launch
-	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_controls \
+	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_controls \
 		tests/controls_test.cpp src/controls.cpp
 	./$(INTDIR)/test_controls
-	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_screenshots \
+	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_screenshots \
 		tests/screenshots_test.cpp src/screenshots.cpp
 	./$(INTDIR)/test_screenshots
-	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_resource_packs \
+	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -o $(INTDIR)/test_resource_packs \
 		tests/resource_packs_test.cpp src/resource_packs.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_resource_packs
-	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_crash_report \
+	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_crash_report \
 		tests/crash_report_test.cpp src/crash_report.cpp
 	./$(INTDIR)/test_crash_report
-	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_qr_code \
+	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_qr_code \
 		tests/qr_code_test.cpp src/qr_code.cpp
 	./$(INTDIR)/test_qr_code
-	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_whats_new \
+	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_whats_new \
 		tests/whats_new_test.cpp src/whats_new.cpp
 	./$(INTDIR)/test_whats_new
-	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_update_checker \
+	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -pthread -o $(INTDIR)/test_update_checker \
 		tests/update_checker_test.cpp src/update_checker.cpp src/http_policy.cpp src/async_job.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_update_checker
-	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_world_level \
+	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_world_level \
 		tests/world_level_test.cpp src/world_level.cpp
 	./$(INTDIR)/test_world_level
-	clang++ -std=c++17 -Wall -Wextra -DTESSEL_HOST_TEST -Isrc -o $(INTDIR)/test_worlds \
+	clang++ $(HOST_CXXFLAGS) -DTESSEL_HOST_TEST -Isrc -o $(INTDIR)/test_worlds \
 		tests/worlds_test.cpp src/worlds.cpp src/world_level.cpp src/disk_space.cpp src/profile_perms.cpp src/sha1.cpp
 	./$(INTDIR)/test_worlds
-	clang++ -std=c++17 -Wall -Wextra -DTESSEL_HOST_TEST -Isrc -pthread -o $(INTDIR)/test_world_manager \
+	clang++ $(HOST_CXXFLAGS) -DTESSEL_HOST_TEST -Isrc -pthread -o $(INTDIR)/test_world_manager \
 		tests/world_manager_test.cpp src/world_manager.cpp src/worlds.cpp src/world_level.cpp \
 		src/disk_space.cpp src/profile_perms.cpp src/async_job.cpp src/sha1.cpp
 	./$(INTDIR)/test_world_manager
-	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_profiles \
+	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -pthread -o $(INTDIR)/test_profiles \
 		tests/profiles_test.cpp src/profiles.cpp src/profile_perms.cpp src/fabric_codec.cpp src/mc_install.cpp src/async_job.cpp \
 		src/mc_version.cpp src/http_policy.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_profiles
-	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_settings_backup \
+	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -pthread -o $(INTDIR)/test_settings_backup \
 		tests/settings_backup_test.cpp src/settings_backup.cpp src/controls.cpp \
 		src/diagnostics.cpp src/profiles.cpp src/profile_perms.cpp src/fabric_codec.cpp src/mc_install.cpp src/async_job.cpp \
 		src/mc_version.cpp src/http_policy.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_settings_backup
-	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -pthread -o $(INTDIR)/test_install_marker \
+	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -pthread -o $(INTDIR)/test_install_marker \
 		tests/install_marker_test.cpp src/mc_install.cpp src/async_job.cpp src/mc_version.cpp \
 		src/http_policy.cpp src/sha1.cpp src/profiles.cpp src/profile_perms.cpp src/fabric_codec.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_install_marker
-	clang++ -std=c++17 -Wall -Wextra -Isrc -pthread -o $(INTDIR)/test_async_job \
+	clang++ $(HOST_CXXFLAGS) -Isrc -pthread -o $(INTDIR)/test_async_job \
 		tests/async_job_test.cpp src/async_job.cpp
 	./$(INTDIR)/test_async_job
-	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_http_policy \
+	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_http_policy \
 		tests/http_policy_test.cpp src/http_policy.cpp
 	./$(INTDIR)/test_http_policy
-	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_fabric_codec \
+	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -o $(INTDIR)/test_fabric_codec \
 		tests/fabric_codec_test.cpp src/fabric_codec.cpp src/http_policy.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_fabric_codec
-	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_fabric_api \
+	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -o $(INTDIR)/test_fabric_api \
 		tests/fabric_api_test.cpp src/fabric_codec.cpp src/http_policy.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_fabric_api
-	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_diagnostics \
+	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_diagnostics \
 		tests/diagnostics_test.cpp src/diagnostics.cpp
 	./$(INTDIR)/test_diagnostics
-	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_natives_sync \
+	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -o $(INTDIR)/test_natives_sync \
 		tests/natives_sync_test.cpp src/natives_sync.cpp src/mc_version.cpp \
 		src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_natives_sync
-	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_runtime_sync \
+	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_runtime_sync \
 		tests/runtime_sync_test.cpp src/runtime_sync.cpp
 	./$(INTDIR)/test_runtime_sync
-	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_fs_util \
+	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_fs_util \
 		tests/fs_util_test.cpp
 	./$(INTDIR)/test_fs_util
-	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_profile_perms \
+	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_profile_perms \
 		tests/profile_perms_test.cpp src/profile_perms.cpp
 	./$(INTDIR)/test_profile_perms
-	clang++ -std=c++17 -Wall -Wextra -Inative/src -Isrc -o $(INTDIR)/test_native_diag \
+	clang++ $(HOST_CXXFLAGS) -Inative/src -Isrc -o $(INTDIR)/test_native_diag \
 		tests/native_diag_test.cpp src/diagnostics.cpp
 	./$(INTDIR)/test_native_diag
 	clang -std=c11 -Wall -Wextra -DOPENAL_HOST_TEST -o $(INTDIR)/test_openal \
 		native/src/openal_fake.c -lm
 	./$(INTDIR)/test_openal
-	clang++ -std=c++17 -Wall -Wextra -Isrc -pthread -o $(INTDIR)/test_loading_screen \
+	clang++ $(HOST_CXXFLAGS) -Isrc -pthread -o $(INTDIR)/test_loading_screen \
 		tests/loading_screen_test.cpp
 	./$(INTDIR)/test_loading_screen
-	clang++ -std=c++17 -Wall -Wextra -DTESSEL_HOST_TEST -Isrc -o $(INTDIR)/test_relaunch \
+	clang++ $(HOST_CXXFLAGS) -DTESSEL_HOST_TEST -Isrc -o $(INTDIR)/test_relaunch \
 		tests/relaunch_test.cpp src/relaunch.cpp
 	./$(INTDIR)/test_relaunch
-	clang++ -std=c++17 -Wall -Wextra -DLAUNCHER_HOST_PREVIEW -Isrc -o $(INTDIR)/test_text_utf8 \
+	clang++ $(HOST_CXXFLAGS) -DLAUNCHER_HOST_PREVIEW -Isrc -o $(INTDIR)/test_text_utf8 \
 		tests/text_render_utf8_test.cpp
 	./$(INTDIR)/test_text_utf8
-	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_theme_contrast \
+	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_theme_contrast \
 		tests/theme_contrast_test.cpp
 	./$(INTDIR)/test_theme_contrast
-	clang++ -std=c++17 -Wall -Wextra -Isrc -o $(INTDIR)/test_sha512 \
+	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_sha512 \
 		tests/sha512_test.cpp src/sha512.cpp
 	./$(INTDIR)/test_sha512
-	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_modrinth_codec \
+	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -o $(INTDIR)/test_modrinth_codec \
 		tests/modrinth_codec_test.cpp src/modrinth_codec.cpp src/http_policy.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_modrinth_codec
-	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_modrinth_manifest \
+	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -o $(INTDIR)/test_modrinth_manifest \
 		tests/modrinth_manifest_test.cpp src/modrinth_manifest.cpp src/modrinth_codec.cpp \
 		src/http_policy.cpp src/sha512.cpp src/sha1.cpp src/profile_perms.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_modrinth_manifest
-	clang++ -std=c++17 -Wall -Wextra -Isrc -Ithird_party -o $(INTDIR)/test_sodium_iris \
+	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -o $(INTDIR)/test_sodium_iris \
 		tests/sodium_iris_test.cpp src/sodium_iris.cpp src/mc_version.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_sodium_iris
 	python3 tests/modrinth_source_test.py
