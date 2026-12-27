@@ -329,9 +329,13 @@ static Wr download_verified(AsyncJob &job, uint64_t gen,
             set_err(err, err_sz, "Cancelled");
             return WR_CANCELLED;
         }
-        set_err(err, err_sz,
-                verr[0] ? verr : "Downloaded file failed verification");
-        logf("modrinth verify failed: %s", f->filename);
+        char fmsg[240];
+        snprintf(fmsg, sizeof(fmsg),
+                 "Hash/size verification failed for %.80s: %s", f->filename,
+                 verr[0] ? verr : "verification failed");
+        set_err(err, err_sz, fmsg);
+        logf("modrinth verify failed: %s (%s)", f->filename,
+             verr[0] ? verr : "verification failed");
         return WR_ERROR;
     }
     return WR_OK;
@@ -478,9 +482,15 @@ static Wr do_versions(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
     g_work.version_count = 0;
     for (int i = 0; i < n && g_work.version_count < MODRINTH_UI_MAX_VERSIONS;
          i++) {
-        if (!modrinth_version_compatible(&arr[i], ctx->mc_version,
-                                         ctx->filter, ctx->is_fabric))
+        char reason[180] = "";
+        if (!modrinth_version_check_compatible(&arr[i], ctx->mc_version,
+                                               ctx->filter, ctx->is_fabric,
+                                               reason, sizeof(reason))) {
+            if (strstr(reason, "environment") != NULL)
+                logf("modrinth: rejected version %s (%s) for MC %s: %s",
+                     arr[i].project_id, arr[i].id, ctx->mc_version, reason);
             continue;
+        }
         ModrinthFile pf;
         bool have_file = modrinth_pick_primary_file(&arr[i], &pf);
         ModrinthUiVersion &v = g_work.versions[g_work.version_count++];
@@ -533,8 +543,19 @@ static bool fetch_version_cb(const char *version_id, ModrinthVersion *out,
         return false;
     bool ok = modrinth_parse_version(body, len, out);
     free(body);
-    if (!ok) set_err(err, err_sz, "Invalid Modrinth version response");
-    return ok;
+    if (!ok) {
+        set_err(err, err_sz,
+                "Invalid Modrinth version response (malformed or overlong field)");
+        logf("modrinth: invalid version response id=%s (malformed or overlong field)",
+             version_id);
+        return false;
+    }
+    if (out->environment[0] &&
+        !modrinth_environment_client_supported(out->environment)) {
+        logf("modrinth: environment value '%s' is not client-supported (version %s project %s)",
+             out->environment, out->id, out->project_id);
+    }
+    return true;
 }
 
 static bool fetch_project_versions_cb(const char *project_id,
@@ -610,16 +631,23 @@ static bool fetch_pinned_version_cb(const char *version_id,
         set_err(err, err_sz, "Cancelled");
         return false;
     }
-    if (!modrinth_version_matches_pin(out, project_id, version_id,
-                                      version_number, fc->mctx->mc_version)) {
+    char reason[180] = "";
+    if (!modrinth_version_check_pin(out, project_id, version_id,
+                                    version_number, fc->mctx->mc_version,
+                                    reason, sizeof(reason))) {
         char msg[200];
         snprintf(msg, sizeof(msg),
-                 "Pinned Modrinth version mismatch for %s (%s)",
-                 project_id, version_id);
+                 "Pinned Modrinth check failed for %s (%s): %s", project_id,
+                 version_id,
+                 reason[0] ? reason : "validation failed");
         set_err(err, err_sz, msg);
-        logf("modrinth sodium+iris: pinned validation failed project=%s version=%s got=%s/%s/%s mc=%s",
-             project_id, version_id, out->id, out->project_id,
-             out->version_number, fc->mctx->mc_version);
+        logf("modrinth sodium+iris: pinned validation failed project=%s version=%s reason=%s got=%s/%s/%s mc=%s env=%s loaders=%s size=%lld",
+             project_id, version_id,
+             reason[0] ? reason : "validation failed", out->id,
+             out->project_id, out->version_number, fc->mctx->mc_version,
+             out->environment[0] ? out->environment : "(empty)",
+             out->n_loaders > 0 ? out->loaders[0] : "(none)",
+             out->n_files > 0 ? out->files[0].size : 0LL);
         return false;
     }
     return true;
@@ -878,10 +906,18 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
             set_err(err, err_sz, "Version does not belong to selected project");
             goto cleanup;
         }
-        if (!modrinth_version_compatible(root, ctx->mc_version, ctx->filter,
-                                         ctx->is_fabric)) {
-            set_err(err, err_sz,
-                    "Selected version is not compatible with this profile");
+        char reason[180] = "";
+        if (!modrinth_version_check_compatible(root, ctx->mc_version,
+                                               ctx->filter, ctx->is_fabric,
+                                               reason, sizeof(reason))) {
+            char msg[200];
+            snprintf(msg, sizeof(msg),
+                     "Selected version is not compatible: %s",
+                     reason[0] ? reason : "validation failed");
+            set_err(err, err_sz, msg);
+            logf("modrinth: install version rejected project=%s version=%s mc=%s reason=%s",
+                 ctx->project_id, ctx->version_id, ctx->mc_version,
+                 reason[0] ? reason : "validation failed");
             goto cleanup;
         }
         copy_bounded(g_work.version_number, sizeof(g_work.version_number),

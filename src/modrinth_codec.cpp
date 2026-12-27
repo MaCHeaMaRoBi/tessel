@@ -127,18 +127,25 @@ bool modrinth_safe_filename(const char *name, ModrinthProjectType type) {
     return ends_with_ci(name, ".zip");
 }
 
-bool modrinth_environment_client_supported(const char *env) {
-    if (!env || !env[0]) return false;
+enum ModrinthEnvironmentClass {
+    MR_ENV_CLIENT_OK = 0,
+    MR_ENV_SERVER_ONLY,
+    MR_ENV_UNKNOWN,
+};
+
+static ModrinthEnvironmentClass modrinth_environment_classify(const char *env) {
+    if (!env || !env[0]) return MR_ENV_UNKNOWN;
     static const char *const SERVER_ONLY[] = {
         "server_only", "dedicated_server_only", "server_only_client_optional",
         "unsupported", "server_side_only",
     };
     for (size_t i = 0; i < sizeof(SERVER_ONLY) / sizeof(SERVER_ONLY[0]); i++)
-        if (strcmp(env, SERVER_ONLY[i]) == 0) return false;
+        if (strcmp(env, SERVER_ONLY[i]) == 0) return MR_ENV_SERVER_ONLY;
     static const char *const CLIENT_OK[] = {
         "client_only",
         "client_and_server",
         "client_only_server_optional",
+        "client_only_server_unsupported",
         "singleplayer_only",
         "client_or_server",
         "client_or_server_prefers_both",
@@ -147,8 +154,12 @@ bool modrinth_environment_client_supported(const char *env) {
         "optional",
     };
     for (size_t i = 0; i < sizeof(CLIENT_OK) / sizeof(CLIENT_OK[0]); i++)
-        if (strcmp(env, CLIENT_OK[i]) == 0) return true;
-    return false;
+        if (strcmp(env, CLIENT_OK[i]) == 0) return MR_ENV_CLIENT_OK;
+    return MR_ENV_UNKNOWN;
+}
+
+bool modrinth_environment_client_supported(const char *env) {
+    return modrinth_environment_classify(env) == MR_ENV_CLIENT_OK;
 }
 
 bool modrinth_client_fields_supported(const char *client_side,
@@ -237,6 +248,22 @@ static bool json_opt_string(const cJSON *obj, const char *key, char *out,
     return true;
 }
 
+// Optional string for values that are later compared or allowlisted: never
+// truncate. Missing/null is allowed as empty; overlong values fail the parse
+// loudly; display-only text continues to use json_opt_string().
+static bool json_opt_string_exact(const cJSON *obj, const char *key, char *out,
+                                  size_t out_sz) {
+    if (!obj || !key || !out || out_sz == 0) return false;
+    out[0] = '\0';
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(obj, key);
+    if (!v || cJSON_IsNull(v)) return true;
+    if (!cJSON_IsString(v) || !v->valuestring) return false;
+    size_t n = strlen(v->valuestring);
+    if (n >= out_sz) return false;
+    memcpy(out, v->valuestring, n + 1);
+    return true;
+}
+
 static bool parse_search_hit(const cJSON *it, ModrinthSearchHit *out) {
     if (!it || !cJSON_IsObject(it) || !out) return false;
     memset(out, 0, sizeof(*out));
@@ -253,11 +280,11 @@ static bool parse_search_hit(const cJSON *it, ModrinthSearchHit *out) {
     if (!json_opt_string(it, "description", out->description,
                          sizeof(out->description)))
         return false;
-    if (!json_opt_string(it, "project_type", out->project_type,
-                         sizeof(out->project_type)))
+    if (!json_opt_string_exact(it, "project_type", out->project_type,
+                               sizeof(out->project_type)))
         return false;
-    if (!json_opt_string(it, "client_side", out->client_side,
-                         sizeof(out->client_side)))
+    if (!json_opt_string_exact(it, "client_side", out->client_side,
+                               sizeof(out->client_side)))
         return false;
     const cJSON *env = cJSON_GetObjectItemCaseSensitive(it, "environment");
     if (env && !cJSON_IsNull(env)) {
@@ -265,13 +292,17 @@ static bool parse_search_hit(const cJSON *it, ModrinthSearchHit *out) {
             const cJSON *e = NULL;
             cJSON_ArrayForEach(e, env) {
                 if (!cJSON_IsString(e) || !e->valuestring) continue;
-                if (out->n_environments >= MODRINTH_MAX_ENVIRONMENTS) break;
-                copy_trunc(out->environment[out->n_environments++],
-                           sizeof(out->environment[0]), e->valuestring);
+                if (out->n_environments >= MODRINTH_MAX_ENVIRONMENTS)
+                    return false;
+                size_t n = strlen(e->valuestring);
+                if (n >= sizeof(out->environment[0])) return false;
+                memcpy(out->environment[out->n_environments++],
+                       e->valuestring, n + 1);
             }
         } else if (cJSON_IsString(env) && env->valuestring) {
-            copy_trunc(out->environment[0], sizeof(out->environment[0]),
-                       env->valuestring);
+            size_t n = strlen(env->valuestring);
+            if (n >= sizeof(out->environment[0])) return false;
+            memcpy(out->environment[0], env->valuestring, n + 1);
             out->n_environments = 1;
         } else {
             return false;
@@ -399,16 +430,18 @@ bool modrinth_parse_version(const char *json, size_t json_len,
               json_req_string(root, "project_id", out->project_id,
                               sizeof(out->project_id), false) &&
               modrinth_id_valid(out->project_id) &&
-              json_opt_string(root, "version_number", out->version_number,
-                              sizeof(out->version_number)) &&
-              json_opt_string(root, "version_type", out->version_type,
-                              sizeof(out->version_type)) &&
-              json_opt_string(root, "status", out->status,
-                              sizeof(out->status)) &&
-              json_opt_string(root, "date_published", out->date_published,
-                              sizeof(out->date_published)) &&
-              json_opt_string(root, "environment", out->environment,
-                              sizeof(out->environment));
+              json_opt_string_exact(root, "version_number",
+                                    out->version_number,
+                                    sizeof(out->version_number)) &&
+              json_opt_string_exact(root, "version_type", out->version_type,
+                                    sizeof(out->version_type)) &&
+              json_opt_string_exact(root, "status", out->status,
+                                    sizeof(out->status)) &&
+              json_opt_string_exact(root, "date_published",
+                                    out->date_published,
+                                    sizeof(out->date_published)) &&
+              json_opt_string_exact(root, "environment", out->environment,
+                                    sizeof(out->environment));
     if (ok) {
         const cJSON *gv = cJSON_GetObjectItemCaseSensitive(root, "game_versions");
         if (!cJSON_IsArray(gv)) {
@@ -541,40 +574,147 @@ bool modrinth_parse_versions(const char *json, size_t json_len,
     return true;
 }
 
-bool modrinth_version_matches(const ModrinthVersion *v, const char *mc_version,
-                              ModrinthProjectType type, bool is_fabric) {
-    if (!v || !mc_version || !mc_version[0] || !modrinth_type_valid(type))
+static void set_reason(char *reason, size_t reason_sz, const char *fmt, ...)
+    __attribute__((format(printf, 3, 4)));
+static void set_reason(char *reason, size_t reason_sz, const char *fmt, ...) {
+    if (!reason || reason_sz == 0) return;
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(reason, reason_sz, fmt, ap);
+    va_end(ap);
+}
+
+static bool modrinth_version_check_matches(const ModrinthVersion *v,
+                                           const char *mc_version,
+                                           ModrinthProjectType type,
+                                           bool is_fabric, char *reason,
+                                           size_t reason_sz) {
+    if (reason && reason_sz) reason[0] = '\0';
+    if (!v || !mc_version || !mc_version[0] || !modrinth_type_valid(type)) {
+        set_reason(reason, reason_sz, "invalid version or profile data");
         return false;
-    if (strcmp(v->status, "listed") != 0) return false;
+    }
+    if (strcmp(v->status, "listed") != 0) {
+        set_reason(reason, reason_sz,
+                   "status is \"%s\" (expected \"listed\")",
+                   v->status[0] ? v->status : "(empty)");
+        return false;
+    }
     bool mc_ok = false;
     for (int i = 0; i < v->n_game_versions; i++)
         if (strcmp(v->game_versions[i], mc_version) == 0) mc_ok = true;
-    if (!mc_ok) return false;
-    if (type == MODRINTH_TYPE_MOD) {
-        if (!is_fabric) return false;
-        for (int i = 0; i < v->n_loaders; i++)
-            if (strcmp(v->loaders[i], "fabric") == 0) return true;
+    if (!mc_ok) {
+        set_reason(reason, reason_sz,
+                   "game version \"%s\" is not listed for this version",
+                   mc_version);
         return false;
     }
-    if (type == MODRINTH_TYPE_SHADER) {
-        if (!is_fabric) return false;
+    if (type == MODRINTH_TYPE_MOD || type == MODRINTH_TYPE_SHADER) {
+        if (!is_fabric) {
+            set_reason(reason, reason_sz,
+                       "profile is not Fabric (mods/shaders require Fabric)");
+            return false;
+        }
+        const char *want =
+            type == MODRINTH_TYPE_MOD ? "fabric" : "iris";
+        bool loader_ok = false;
         for (int i = 0; i < v->n_loaders; i++)
-            if (strcmp(v->loaders[i], "iris") == 0) return true;
-        return false;
+            if (strcmp(v->loaders[i], want) == 0) loader_ok = true;
+        if (!loader_ok) {
+            set_reason(reason, reason_sz,
+                       "loader does not include \"%s\"", want);
+            return false;
+        }
     }
     // Resource packs are selected by Minecraft version only; API reports
     // loaders ["minecraft"].
     return true;
 }
 
+bool modrinth_version_matches(const ModrinthVersion *v, const char *mc_version,
+                              ModrinthProjectType type, bool is_fabric) {
+    return modrinth_version_check_matches(v, mc_version, type, is_fabric,
+                                          NULL, 0);
+}
+
+bool modrinth_version_check_compatible(const ModrinthVersion *v,
+                                       const char *mc_version,
+                                       ModrinthProjectType type,
+                                       bool is_fabric, char *reason,
+                                       size_t reason_sz) {
+    if (!modrinth_version_check_matches(v, mc_version, type, is_fabric,
+                                        reason, reason_sz))
+        return false;
+    if (v->environment[0]) {
+        ModrinthEnvironmentClass env =
+            modrinth_environment_classify(v->environment);
+        if (env == MR_ENV_SERVER_ONLY) {
+            set_reason(reason, reason_sz,
+                       "environment \"%s\" is server-only",
+                       v->environment);
+            return false;
+        }
+        if (env != MR_ENV_CLIENT_OK) {
+            set_reason(reason, reason_sz,
+                       "environment value \"%s\" is unknown or not "
+                       "client-compatible",
+                       v->environment);
+            return false;
+        }
+    }
+    return true;
+}
+
 bool modrinth_version_compatible(const ModrinthVersion *v,
                                  const char *mc_version,
                                  ModrinthProjectType type, bool is_fabric) {
-    if (!modrinth_version_matches(v, mc_version, type, is_fabric)) return false;
-    if (v->environment[0] &&
-        !modrinth_environment_client_supported(v->environment))
+    return modrinth_version_check_compatible(v, mc_version, type, is_fabric,
+                                             NULL, 0);
+}
+
+bool modrinth_version_check_pin(const ModrinthVersion *v,
+                                const char *project_id,
+                                const char *version_id,
+                                const char *version_number,
+                                const char *mc_version, char *reason,
+                                size_t reason_sz) {
+    if (reason && reason_sz) reason[0] = '\0';
+    if (!v || !project_id || !version_id || !version_number || !mc_version) {
+        set_reason(reason, reason_sz, "invalid pinned version arguments");
         return false;
-    return true;
+    }
+    if (!modrinth_id_valid(project_id) || !modrinth_id_valid(version_id)) {
+        set_reason(reason, reason_sz, "invalid pinned project or version id");
+        return false;
+    }
+    if (strcmp(v->id, version_id) != 0) {
+        set_reason(reason, reason_sz,
+                   "version id mismatch (expected \"%s\", got \"%s\")",
+                   version_id, v->id[0] ? v->id : "(empty)");
+        return false;
+    }
+    if (strcmp(v->project_id, project_id) != 0) {
+        set_reason(reason, reason_sz,
+                   "project id mismatch (expected \"%s\", got \"%s\")",
+                   project_id,
+                   v->project_id[0] ? v->project_id : "(empty)");
+        return false;
+    }
+    if (strcmp(v->version_number, version_number) != 0) {
+        set_reason(reason, reason_sz,
+                   "version number mismatch (expected \"%s\", got \"%s\")",
+                   version_number,
+                   v->version_number[0] ? v->version_number : "(empty)");
+        return false;
+    }
+    if (strcmp(v->version_type, "release") != 0) {
+        set_reason(reason, reason_sz,
+                   "version type is \"%s\" (expected \"release\")",
+                   v->version_type[0] ? v->version_type : "(empty)");
+        return false;
+    }
+    return modrinth_version_check_compatible(v, mc_version, MODRINTH_TYPE_MOD,
+                                             true, reason, reason_sz);
 }
 
 bool modrinth_version_matches_pin(const ModrinthVersion *v,
@@ -582,15 +722,8 @@ bool modrinth_version_matches_pin(const ModrinthVersion *v,
                                   const char *version_id,
                                   const char *version_number,
                                   const char *mc_version) {
-    if (!v || !project_id || !version_id || !version_number || !mc_version)
-        return false;
-    if (!modrinth_id_valid(project_id) || !modrinth_id_valid(version_id))
-        return false;
-    if (strcmp(v->id, version_id) != 0) return false;
-    if (strcmp(v->project_id, project_id) != 0) return false;
-    if (strcmp(v->version_number, version_number) != 0) return false;
-    if (strcmp(v->version_type, "release") != 0) return false;
-    return modrinth_version_compatible(v, mc_version, MODRINTH_TYPE_MOD, true);
+    return modrinth_version_check_pin(v, project_id, version_id,
+                                      version_number, mc_version, NULL, 0);
 }
 
 bool modrinth_pin_required_dependency(ModrinthVersion *v,

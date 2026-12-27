@@ -13,6 +13,7 @@
 #define MODRINTH_MAX_LOADERS 16
 #define MODRINTH_MAX_FILES 8
 #define MODRINTH_MAX_ENVIRONMENTS 8
+#define MODRINTH_ENVIRONMENT_MAX 40
 #define MODRINTH_MAX_JSON_BYTES (4u * 1024u * 1024u)
 #define MODRINTH_MAX_DEPS 16
 #define MODRINTH_MAX_RESOLVED_VERSIONS 12
@@ -32,7 +33,7 @@ struct ModrinthSearchHit {
     char description[192];
     char project_type[16];
     char client_side[16]; // deprecated API field; may be empty
-    char environment[MODRINTH_MAX_ENVIRONMENTS][32];
+    char environment[MODRINTH_MAX_ENVIRONMENTS][MODRINTH_ENVIRONMENT_MAX];
     int n_environments;
     unsigned long long downloads;
 };
@@ -59,7 +60,7 @@ struct ModrinthVersion {
     char version_type[16];
     char status[16];
     char date_published[40];
-    char environment[24];
+    char environment[MODRINTH_ENVIRONMENT_MAX];
     char game_versions[MODRINTH_MAX_GAME_VERSIONS][24];
     int n_game_versions;
     char loaders[MODRINTH_MAX_LOADERS][24];
@@ -131,6 +132,21 @@ bool modrinth_version_matches_pin(const ModrinthVersion *v,
                                   const char *version_id,
                                   const char *version_number,
                                   const char *mc_version);
+// Detailed variants of the compatibility/pin checks. They return the same
+// boolean result and, when reason/reason_sz are non-empty, write a short
+// user-facing message naming the failed check and offending value (for
+// example environment, loader, game version or version number).
+bool modrinth_version_check_compatible(const ModrinthVersion *v,
+                                       const char *mc_version,
+                                       ModrinthProjectType type,
+                                       bool is_fabric, char *reason,
+                                       size_t reason_sz);
+bool modrinth_version_check_pin(const ModrinthVersion *v,
+                                const char *project_id,
+                                const char *version_id,
+                                const char *version_number,
+                                const char *mc_version, char *reason,
+                                size_t reason_sz);
 // Rewrites every required dependency targeting project_id to the exact pinned
 // project_id/version_id. Returns true when at least one dependency matched.
 bool modrinth_pin_required_dependency(ModrinthVersion *v,

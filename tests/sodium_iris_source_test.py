@@ -55,7 +55,7 @@ def main():
     assert "modrinth_sodium_iris_begin(" in mod
     assert "MR_OP_SODIUM_IRIS" in mod
     assert "sodium_iris_pin(" in mod
-    assert "modrinth_version_matches_pin(" in mod
+    assert "modrinth_version_check_pin(" in mod
     assert "modrinth_pin_required_dependency(" in mod
     assert "modrinth_resolve_dependencies(" in mod
     assert "sodium_iris_jar_conflicts" in pure  # helper used via kind check
