@@ -33,7 +33,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 | 📦 **Verified installs** | SHA-1 and exact-size verification, resumable downloads, strict HTTPS allowlists and Mojang-only game files. |
 | 🧩 **Profiles & Fabric** | Per-profile RAM and JVM options, accent colors, play stats, optional Fabric Loader and Fabric API installation. |
 | 🌍 **Worlds & screenshots** | Hash-verified world backups with automatic safety backups, plus an in-launcher PNG screenshot viewer. |
-| 🛠️ **Crash reports & updates** | Redacted crash viewer with prefilled GitHub issue drafts, GitHub release update checking and a quiet startup toggle. |
+| 🛠️ **Crash reports & updates** | Redacted crash viewer with a Report a bug QR overlay for prefilled GitHub issue drafts, GitHub release update checking and a quiet startup toggle. |
 | 💾 **Settings backup & resource packs** | Export/import safe launcher settings and enable/disable local resource packs without editing files by hand. |
 | 🏷️ **Clear version status** | `Confirmed`, `Experimental` and `Not supported yet` labels, with a launch warning on Experimental versions. |
 | 🔓 **FTP-friendly profile folders** | Profile game folders/subfolders are `0777` and launcher-created files `0666`, with a one-time migration for existing profiles. |
@@ -55,7 +55,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 
 **1.15 release (historical):** Round 8 adds hardware-confirmed support for Minecraft `1.6.4`, `1.7.10` and `1.12.2` using the new optional `LWJGL 2.9.x` native set (`/data/tessel/natives-lwjgl/2.9.x/`); other numeric `1.6.4`–`1.12.2` releases map to the same family as **Experimental**. Official LWJGL 2 jars still download from Mojang; a small owned compat jar and bridge PRX provide the PS4 platform layer. Because the official jars seal the `org.lwjgl` packages, the launcher derives an unsealed classpath copy under `/data/tessel/tmp/lwjgl2-unsealed/` at launch while leaving the official jars unchanged and SHA-1 verified. The crash report page now shows a QR code for the GitHub issues page. Existing Confirmed versions and native PRXs are unchanged. This release is **1.15**; the released `IV0000-TESS00001_00-TESSEL0000000000.pkg` has SHA-256 `b7a2daec1a27f9b5f23dfe46d9593e37a3cde4ffb1813eed6f172c7de9c41b11` (FTP readback matched; exact copy preserved in `.work/v1.15_release_new.pkg`).
 
-The previous **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`. Package hashes can differ between rebuilds because of PKG container metadata; the released 1.14 file is the hardware-tested build.
+The **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `7ac8d62af6659b27c743c04989ba05b37c0c13f3d05ed58d465e67221b95f3a1`. Package hashes can differ between rebuilds because of PKG container metadata; the released 1.14 file is the hardware-tested build.
 
 **1.16 release (historical):** Round 9 adds profile folder permissions, a Modrinth browser, one-tap Sodium + Iris install for supported OpenGL Fabric versions, opt-in IME chat-confirm mode, a README OptiFine FAQ, D-pad Left = Shift, and a rebuilt `libSDL3.so` with a safe large-chunk `realloc` fix, upstream Mesa NIR memory-corruption fixes, the NIR phi-serialization repair and the Mesa GFX6/7 SMEM constant-load clamp. Hardware-confirmed on PS4 for BSL/ComplementaryReimagined shader rendering on Minecraft **26.1 only** (Fabric 26.1 + Sodium 0.8.7 + Iris 1.10.9); all other shader versions remain Experimental. The 1.16 release package is this build; the released `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 is `e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce` (FTP readback matched; exact copy preserved at `.work/v1.16_release_new.pkg`), with released `libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324`. The clean release package matched the console-tested package contents exactly (51 extracted files plus `param.sfo`/`icon0.png`); no new version IDs were added to `MC_CONFIRMED_VERSIONS`.
 
@@ -149,16 +149,29 @@ Tessel labels every Minecraft version so you know what to expect:
 
 ## 🎮 Controls
 
-### Launcher and menus
+### Launcher navigation
 
 | Control | Action |
 | :--- | :--- |
-| Left stick / D-pad Up, Down, Right | Move cursor or selection |
-| D-pad Left (hold) | Shift — quick-move items with Cross (click) |
+| Left stick up/down / D-pad Up, Down | Move selection |
 | Cross | Select / Play |
 | Circle | Back / cancel |
-| Touchpad | Open the PS4 keyboard for a focused text field (fallback) |
-| **Settings → Controls** | Change look sensitivity, invert Y, sprint mode, L2/R2 or Triangle/Square swap, and stick deadzone |
+| Square | Show/hide snapshots on the Versions page |
+
+Launcher text fields (for example **Rename offline account**, **Extra JVM options**, **Rename profile** and **Browse Modrinth → Search (PS4 keyboard)**) open the default PS4 system keyboard dialog automatically.
+
+### Minecraft menus and inventory
+
+| Control | Action |
+| :--- | :--- |
+| Left stick | Move the cursor |
+| D-pad Up / Down / Right | Move the cursor up / down / right |
+| D-pad Left (hold) | Shift — quick-move items with Cross (click) |
+| Cross | Select / click |
+| Circle | Right-click |
+| Touchpad | Open the PS4 keyboard for the focused text field (fallback) |
+| L1 / R1 | Scroll lists / hotbar |
+| Options | Pause / back (`Esc`) |
 
 ### In-game mapping
 
@@ -178,30 +191,36 @@ Because Minecraft Java has no native PS4 gamepad API, Tessel's SDL shim translat
 | L3 / R3 | Sprint (hold or toggle) · Debug overlay (`F3`) |
 | Touchpad / Options | Player list (`Tab`) · Pause (`Esc`) |
 
+**Settings → Controls** changes **Look sensitivity**, **Invert Y axis**, **Sprint mode**, **Swap L2 / R2**, **Swap Triangle / Square**, **Stick deadzone**, and **IME chat confirm mode** (off by default; when enabled for chat/command input, IME confirm keeps chat open for suggestions with **R3** = Tab, **D-pad Up/Down** = arrows and **R2** = Enter). Changes apply to the next Minecraft launch.
+
 ### Text fields and the PS4 keyboard
 
-Clicking an editable text field in menus opens the **default PS4 system keyboard** automatically. When editing an existing field, it opens prefilled so you can edit or backspace; confirming replaces the field with the edited text. **Cross** = enter/select, **Circle** = back/cancel, **R2** = confirm text (and send Enter for chat). Touchpad opens the keyboard manually when needed.
+In Minecraft menus, clicking an editable text field opens the **default PS4 system keyboard** automatically (newer GLFW clients on an I-beam click; older GLFW clients via a brief clipboard/IME probe). When editing an existing field, it opens prefilled so you can edit or backspace; confirming replaces the field with the edited text. In the keyboard dialog, **Cross** = enter/select, **Circle** = back/cancel, **R2** = confirm text (and send Enter for chat unless IME chat confirm mode is on). Touchpad opens the keyboard manually on the focused field as a fallback.
 
 ## ⚙️ Settings & features
 
 | Where | What it does |
 | :--- | :--- |
-| **Profiles** | Per-version profile with its own game folder, play count and last-played time. Set memory (512–1536 MB, default 768), edit extra JVM options, rename or delete safely, pick one of 8 accent colors, and open Worlds, Screenshots, Resource packs and Fabric API. |
-| **Worlds** | List, back up, restore or delete worlds. Version 2 backups include SHA-1 manifests; restore/delete first create an automatic safety backup. Legacy v1 backups restore with an unverified warning. |
-| **Resource packs** | Lists local packs in `resourcepacks/`; Cross enables/disables the selected pack in `options.txt` and keeps an `options.txt.bak` backup. Tessel never bundles packs. |
-| **Install Fabric** | Downloads official Fabric Loader metadata/libraries from Fabric servers, verifies them and creates/selects a Fabric profile. User mods go in the profile's `mods/` folder. |
-| **Install Fabric API** | Optional: downloads the official Fabric API jar and `.sha1` sidecar from `maven.fabricmc.net`, verifies SHA-1 and places it in the profile's `mods/` folder. No other mods are downloaded. |
-| **Crash report** | Shows a redacted summary of the profile's `logs/latest.log` and newest `crash-reports/*.txt`, and opens automatically after a launch failure or crash evidence. Cross opens a bounded GitHub issue draft with redacted details prefilled. It never reads `account.json`, `settings.cfg`, `launcher.log` or `java.log`. |
-| **Screenshots** | Lists PNG screenshots from the profile's `screenshots/` folder with an aspect-fit preview and fullscreen view. |
-| **Check for updates / Quiet startup check** | Checks the latest GitHub release over HTTPS; the startup check is on by default and silent offline. It never downloads, installs, or sends tokens/account data. |
-| **Back up settings** | Export/import `/data/tessel/settings_backup.cfg` for controls, diagnostics and profiles. Account data, tokens, `client_id`, worlds and screenshots are excluded. |
-| **What's new** | Opens the release notes for this version; also appears once automatically after an upgrade. |
-| **Diagnostic logging** | Turns verbose STDOUT/native logs on for troubleshooting. Off by default; changes apply on the next launch. |
-| **Test network** | Performs an HTTPS GET to Mojang's version manifest to check connectivity. |
+| **Home → Profiles → profile** | Per-version profile with its own game folder, play count, last-played time and **Profile color** (8 accent colors). **Set active profile**; **Memory (RAM)** 512–1536 MB (default 768); **Extra JVM options**; **Rename profile**; **Delete profile** (confirmation; game folder kept); **Worlds**, **Screenshots**, **Install Fabric API**, **Resource packs**, **Browse Modrinth** and **Install Sodium + Iris**. |
+| **Worlds** (Profiles → profile → Worlds) | List, back up, restore or delete worlds. Version 2 backups include SHA-1 manifests; restore/delete first create an automatic safety backup. Legacy v1 backups restore with an unverified warning. |
+| **Resource packs** (Profiles → profile → Resource packs) | Lists local packs in `resourcepacks/`; Cross enables/disables the selected pack in `options.txt` and keeps an `options.txt.bak` backup. Tessel never bundles packs. |
+| **Browse Modrinth** (Profiles → profile → Browse Modrinth) | Filter **Mods**, **Shaders** or **Resource packs**, search with the PS4 keyboard, install SHA-512/SHA-1-verified files with required dependencies, and remove only manifest-owned unchanged Tessel-installed files. Uses only `api.modrinth.com` and `cdn.modrinth.com`; Mods and Shaders require a Fabric profile. |
+| **Install Sodium + Iris** (Profiles → profile → Install Sodium + Iris) | One-tap pinned Fabric API + Sodium + Iris install via Modrinth for Fabric profiles on `26.1`, `26.1.1`, `26.1.2`, `1.21.11`, `1.20.4` and `1.20.1`. Suggests 1024 MB profile memory (512/768 MB is too low; 1280+ MB risks OOM) and refuses Vulkan versions (`26.2`, `26.3`, `26.4.1`). |
+| **Install Fabric** (Settings → Install Fabric) | Downloads official Fabric Loader metadata/libraries from Fabric servers, verifies them and creates/selects a Fabric profile. User mods go in the profile's `mods/` folder. |
+| **Install Fabric API** (Profiles → profile → Install Fabric API) | Optional for Fabric profiles: downloads the official Fabric API jar and `.sha1` sidecar from `maven.fabricmc.net`, verifies SHA-1 and places it in the profile's `mods/` folder. No other mods are downloaded or deleted. |
+| **Crash report** (Settings → Crash report) | Shows a redacted summary of the profile's `logs/latest.log` and newest `crash-reports/*.txt`, and opens automatically after a launch failure or crash evidence. It never reads `account.json`, `settings.cfg`, `launcher.log` or `java.log`. D-pad/left stick scrolls; **Cross → Report a bug** opens the QR overlay for a prefilled GitHub issue with the redacted crash/log summary; **Cross** or **Circle** closes the overlay, and **Circle** returns to the previous page. |
+| **Report a bug** (Settings → Report a bug) | Opens the same large centered QR overlay, encoding a prefilled GitHub issue with the Tessel version and generic bug template (no crash logs). Scan it with a phone or type the URL; **Cross** or **Circle** closes the overlay. |
+| **Screenshots** (Profiles → profile → Screenshots) | Lists PNG screenshots from the profile's `screenshots/` folder with an aspect-fit preview and fullscreen Cross view. |
+| **Check for updates / Quiet startup check** (Settings) | Checks the latest GitHub release over HTTPS; the startup check is on by default and silent offline. It never downloads, installs, or sends tokens/account data. |
+| **Back up settings** (Settings → Back up settings) | Export/import `/data/tessel/settings_backup.cfg` for controls, diagnostics and profiles. Account data, tokens, `client_id`, worlds and screenshots are excluded. |
+| **What's new** (Settings → What's new) | Opens the built-in release notes page; also appears once automatically after an upgrade. |
+| **Diagnostic logging** (Settings → Diagnostic logging) | Toggles verbose native/shim logs for troubleshooting. Off by default; changes apply on the next Minecraft launch. |
+| **Controls** (Settings → Controls) | Look sensitivity, Invert Y axis, Sprint mode, Swap L2 / R2, Swap Triangle / Square, Stick deadzone, and IME chat confirm mode; saved to `/data/tessel/controls.cfg`. |
+| **Test network (Mojang manifest)** (Settings) | Performs an HTTPS GET to `piston-meta.mojang.com/mc/game/version_manifest_v2.json` to check connectivity. |
 
 ## 📝 Logs & console files
 
-Verbose logs are **off by default**. To troubleshoot, enable **Settings → Diagnostic logging**, relaunch Minecraft, then fetch them:
+`launcher.log` and `java.log` are appended normally. Verbose native logs (`sdl.log`, `mesa.log`, `vk_shim.log`, `gl.log` and the legacy shim logs) are **off by default**; to capture them, enable **Settings → Diagnostic logging**, relaunch Minecraft, then fetch them:
 
 ```sh
 curl -sS -o launcher.log ftp://<PS4_IP>:2121/data/tessel/launcher.log
@@ -213,21 +232,25 @@ curl -sS -o java.log     ftp://<PS4_IP>:2121/data/tessel/java.log
 Useful files:
 
 - `launcher.log` — launcher actions and status (never tokens)
-- `<game_dir>/logs/latest.log` and `<game_dir>/crash-reports/*.txt` — Minecraft logs and crash reports (default profile uses `/data/tessel/game`; other profiles use `/data/tessel/games/<profile>/`)
-- `/data/tessel/glfw.log`, `dlopen.log`, `openal.log`, `jit.log` — legacy shim logs, gated by diagnostic logging
-- `/data/tessel/vk_shim.log`, `gl.log`, `gc.log` — optional graphics logs
+- `<game_dir>/logs/latest.log` and `<game_dir>/crash-reports/*.txt` — Minecraft logs and crash reports (the default profile uses `/data/tessel/game`; other profiles use `/data/tessel/games/<sanitized profile>/`)
+- `/data/tessel/glfw.log`, `dlopen.log`, `openal.log`, `jit.log`, `lwjgl2.log` — legacy shim logs, gated by diagnostic logging
+- `/data/tessel/vk_shim.log`, `gl.log` — verbose graphics shim logs, gated by diagnostic logging; `/data/tessel/gc.log` — JVM GC log (always written)
 - `/data/tessel/jvm-native.log` — opt-in via `/data/tessel/jvm_native_debug`
+- `/data/tessel/jvm_stderr.log` — JVM native stderr capture, appended on launch
+
+Note: `native/src/orbis_crashlog.c` exists as unbuilt legacy source and is not linked into the shipped PRXs, so `/data/tessel/crashlog_enable`/`crash.log` are not active in release builds.
 
 ### Key console paths
 
 | Path | Purpose |
 | :--- | :--- |
 | `/data/tessel/natives/` | Modern native PRXs (`libSDL3.so`, `libvulkan.so.1`, `libopenal.so`, …) |
-| `/data/tessel/natives-lwjgl/<version>/` | Legacy and GLFW native sets (`3.2.2`, `3.1.6`, `3.2.1`, `3.3.1`–`3.3.3`) |
-| `/data/tessel/jre/25/` | Orbis OpenJDK 25 runtime |
+| `/data/tessel/natives-lwjgl/<set>/` | Per-family native sets: `3.1.6`, `3.2.1`, `3.2.2`, `3.3.1`, `3.3.2`, `3.3.3`, `3.4.1`, `2.9.x` |
+| `/data/tessel/jre/25/` | Orbis OpenJDK 25 runtime (plus `/data/tessel/jdkpatch/`) |
 | `/data/tessel/versions/<id>/` | Verified Minecraft files and `.tessel-installed` marker |
 | `/data/tessel/game/` | Default 26.4.1 profile game folder |
 | `/data/tessel/games/<profile>/` | Other profile game folders (`saves/`, `screenshots/`, `mods/`, `resourcepacks/`, `options.txt`) |
+| `/data/tessel/tmp/lwjgl2-unsealed/` | Derived unsealed LWJGL 2 jar classpath copies (official jars stay unchanged) |
 | `/data/tessel/backups/` | World backups and automatic safety backups |
 | `/data/tessel/launch_profiles.cfg` | Profiles, RAM/JVM settings, play stats and colors |
 | `/data/tessel/controls.cfg` | Controller settings |
@@ -243,7 +266,7 @@ Temporary directories under `/data/tessel/tmp/` are tightened to mode `0700`; do
 
 ## 🔐 Microsoft sign-in setup
 
-Online Play uses Microsoft's device-code flow. The console shows a web address and code; open the address on your phone or PC and enter the code to approve sign-in. To sign in, create a public-client app registration in Microsoft Entra ID:
+Online Play uses Microsoft's device-code flow. The console shows a web address and code (plus a scannable QR code on the waiting screen); open the address on your phone or PC and enter the code to approve sign-in. To sign in, create a public-client app registration in Microsoft Entra ID:
 
 1. Open <https://portal.azure.com> → **Microsoft Entra ID → App registrations → New registration**.
 2. Choose **Accounts in any organizational directory and personal Microsoft accounts**, leave **Redirect URI** empty, and select **Register**.
@@ -263,19 +286,57 @@ Tessel refreshes saved Microsoft tokens automatically on a monotonic deadline, k
 
 ## 🛠️ Build from source
 
+### Contributor quick-start
+
+```sh
+git clone https://github.com/MaCHeaMaRoBi/tessel.git
+cd tessel
+make test          # host C++/Python self-checks (no PS4 or Orbis toolchain needed)
+make check-version # VERSION and README/confirmed-list consistency
+```
+
+- Launcher sources are in `src/`; owned PRX shim sources are in `native/src/` with build recipes in [`native/README.md`](native/README.md).
+- `make test` is serial and self-contained; CI (`.github/workflows/host-tests.yml`) runs `make test` and `python3 tools/check_version.py` on push, pull request and manual dispatch.
+- Keep changes minimal and run `make test` plus `make check-version` before sending changes. Do not commit build outputs, `.pkg`/`gp4` files, game files, `kernel.bin`, credentials/`client_id`, or third-party checkouts; PRX binaries and `assets/jre-runtime.bundle` are gitignored.
+
 ### Requirements
 
 - Linux host with `clang`/`clang++`, `python3`, `git`, and the OpenOrbis toolchain v0.5.4 at `~/ps4/OpenOrbis/PS4Toolchain`.
+- JDK 25 with `javac` and `jar` on `PATH` (needed for `make lwjgl2-compat-jar`) and JNI headers at `/usr/lib/jvm/java-25-openjdk/include` (needed for the launcher JNI build).
 - Host PRX build directory `~/ps4/build-tessel`; Mesa PS4 tree/build at `~/ps4/src/mesa-ps4` (`build-orbis`); `orbis-compat` prebuilt at `~/ps4/src/orbis-compat/build`.
 - OpenSSL 1.1 libraries at `~/ps4/ssl11/usr/lib` (the Makefile sets `LD_LIBRARY_PATH` and `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` for `PkgTool.Core`).
 
 ```sh
-OO_PS4_TOOLCHAIN=$HOME/ps4/OpenOrbis/PS4Toolchain make
-make test          # host-side launcher/helper self-checks
-make check-version # verify VERSION and README/confirmed-list consistency
+export OO_PS4_TOOLCHAIN=$HOME/ps4/OpenOrbis/PS4Toolchain
+make                    # builds eboot.bin + IV0000-TESS00001_00-TESSEL0000000000.pkg
+make test               # host-side launcher/helper self-checks (includes version check)
+make check-version      # verify VERSION and README/confirmed-list consistency
+make lwjgl2-compat-jar  # rebuild and verify the LWJGL 2 compatibility jar
+```
+
+The package build expects the gitignored native PRXs (`assets/lib*.so*`, `assets/tessel-lwjgl2-compat.jar`) and the runtime bundle (`assets/jre-runtime.bundle`) to be staged flat in `assets/`; `make` fails with `Missing assets/... - stage the deployed PRXs / runtime bundle in assets/ before packaging` if they are absent. Build PRXs with the recipes in [`native/README.md`](native/README.md). The runtime bundle is generated from a deployed Orbis OpenJDK 25 runtime and jdkpatch directory with:
+
+```sh
+python3 tools/make_runtime_bundle.py --jre <jre-25-dir> --jdkpatch <jdkpatch-dir> --out assets/jre-runtime.bundle
 ```
 
 The build produces `IV0000-TESS00001_00-TESSEL0000000000.pkg`. Do **not** use `make -j` for the PS4 package build; run it serially. `.github/workflows/host-tests.yml` runs `make test` and `python3 tools/check_version.py` on push, pull request and manual dispatch.
+
+### LWJGL 2 compatibility jar
+
+`assets/tessel-lwjgl2-compat.jar` is the owned GPL-3.0-only Java platform layer for the LWJGL 2.9.x native set (`java/org/lwjgl/...` and `java/org/tessel/compat/...`). It is gitignored and generated locally; it is never tracked in git and never bundled with official LWJGL jars.
+
+Build and verify it with:
+
+```sh
+make lwjgl2-compat-jar
+# Or point at the downloaded official API jar if it is not in the Makefile's .work lookup paths:
+make lwjgl2-compat-jar LWJGL2_API_JAR=/path/to/lwjgl-2.9.4-nightly-20150209.jar
+```
+
+The target compiles the eight owned Java sources listed in `Makefile` `LWJGL2_COMPAT_SOURCES` against the official LWJGL 2 API jar (`javac --add-exports java.desktop/sun.java2d=ALL-UNNAMED`), writes `build/tessel-lwjgl2-compat.jar`, and compares every entry name and uncompressed byte with the staged `assets/tessel-lwjgl2-compat.jar` using `python3 tools/check_jar_contents.py` (jar metadata is ignored). The target does not modify `assets/`; copy `build/tessel-lwjgl2-compat.jar` to `assets/tessel-lwjgl2-compat.jar` to stage a refreshed package asset, then rerun the target to confirm. If the staged asset does not exist yet, the check fails after building until you copy it into `assets/`.
+
+The input is the official Mojang runtime library `lwjgl-2.9.4-nightly-20150209.jar` listed by Minecraft 1.12.2's version JSON (`org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209`), downloaded from Mojang's official library server: `https://libraries.minecraft.net/org/lwjgl/lwjgl/lwjgl/2.9.4-nightly-20150209/lwjgl-2.9.4-nightly-20150209.jar` (SHA-1 `697517568c68e78ae0b4544145af031c81082dfe`). It is downloaded, not committed, and must never be added to the repo or `assets/`; `tests/lwjgl2_compat_test.py` also rejects official LWJGL 2 jars in `assets/`. Its optional host compile probe looks for the downloaded jar at `.work/lwjgl2/lwjgl-2.9.4-nightly-20150209.jar`.
 
 ## 🔍 Troubleshooting & logs
 
@@ -285,9 +346,9 @@ The build produces `IV0000-TESS00001_00-TESSEL0000000000.pkg`. Do **not** use `m
 | No notice when a new version is available | Keep **Settings → Quiet startup check** on, or run **Settings → Check for updates** manually. |
 | A version shows `Experimental` | It is not on the hardware-confirmed list; it runs with an experimental warning. |
 | A version is refused as `Not supported yet` | It needs an unsupported native family or windowing stack. See [Supported versions](#-supported-versions). |
-| Text fields do not open the keyboard | Tap **Touchpad** as a fallback on the focused field, and reinstall the latest package so the rebuilt GLFW shims sync. |
-| Need logs for a bug report | Enable **Settings → Diagnostic logging**, reproduce the issue, and fetch the logs above. For Minecraft crashes use **Settings → Crash report**. |
-| Shader pack freezes or crashes while compiling | On Fabric with Sodium + Iris, use light shader packs first, expect a long first load, and remove or rename any old `/data/tessel/runtime_env.cfg` debug override (for example `ORBIS_ARENA_MIB=1536`) before relaunching. The 1.16 release includes a safe large-buffer `realloc` fix, upstream Mesa NIR memory-corruption fixes, the NIR phi-serialization repair and the GFX6/7 SMEM constant-load clamp (fixes the BSL/ComplementaryReimagined GPU fault) in the rebuilt `libSDL3.so`; shader rendering is confirmed on Minecraft 26.1 only. |
+| Text fields do not open the keyboard | In Minecraft menus, tap **Touchpad** as a fallback on the focused field, and reinstall the latest package so the rebuilt GLFW shims sync. Launcher text fields open the PS4 keyboard automatically when selected. |
+| Need logs for a bug report | Enable **Settings → Diagnostic logging**, reproduce the issue, and fetch the logs above. For Minecraft crashes use **Settings → Crash report**; **Cross → Report a bug** opens the prefilled QR overlay. |
+| Shader pack freezes or crashes while compiling | On Fabric with Sodium + Iris, use light shader packs first, expect a long first load, and remove or rename any old `/data/tessel/runtime_env.cfg` debug override (for example `ORBIS_ARENA_MIB=1536`) before relaunching. Since 1.16, releases include a safe large-buffer `realloc` fix, upstream Mesa NIR memory-corruption fixes, the NIR phi-serialization repair and the GFX6/7 SMEM constant-load clamp (fixes the BSL/ComplementaryReimagined GPU fault) in the rebuilt `libSDL3.so`; shader rendering is confirmed on Minecraft 26.1 only. |
 
 **Known limitations**
 
@@ -317,5 +378,5 @@ Tessel is an independent community project and is not affiliated with, endorsed 
 - `v1.16` / `v1.15` / `v1.14` / `v1.13` / `v1.12` tags — previous hardware-confirmed releases, available for rollback.
 - [`HANDOFF.md`](HANDOFF.md) — current hardware test state, environment, known issues and next steps.
 - [`native/README.md`](native/README.md) — native PRX stack, ABI notes and PRX build/link recipes.
-- [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — detailed release history (Rounds 2–7) and full source map.
+- [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — detailed engineering notes and source map.
 - [`LEGAL.md`](LEGAL.md) · [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) — legal and attribution details.
