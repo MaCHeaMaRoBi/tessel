@@ -1,9 +1,18 @@
 // Scene2D teardown lives with the launcher (not the shared toolchain sample):
 // release video-out/direct memory before loading the JVM and Mesa display.
+#define class struct
 #include "graphics.h"
+#undef class
+#include "scene2d_ext.h"
 
 #include <orbis/VideoOut.h>
 #include <orbis/libkernel.h>
+
+void tessel_scene2d_prepare(Scene2D *scene, int frameBufferCount) {
+    if (!scene) return;
+    scene->frameBufferCount = frameBufferCount;
+    scene->activeFrameBufferIdx = 0;
+}
 
 Scene2D::~Scene2D() {
     if (this->video >= 0) {

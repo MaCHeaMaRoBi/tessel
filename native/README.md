@@ -572,7 +572,7 @@ hardware confirmation is complete (released as v1.13).
 
 Round 11 adds Experimental `26.3-snapshot-1`..`3` on the existing GLFW 3.4.1/GLFWVulkan set and Experimental pre-1.6 `1.0`–`1.5.2` via owned `LegacyLaunch` + `map_to_resources` profile copies. No native PRX or native-set mapping changed; `assets/tessel-lwjgl2-compat.jar` was rebuilt only to add `LegacyLaunch`/`LegacyLaunch$Stub`/`LegacyLaunch$TesselCanvas` (existing 8 classes byte-identical, new SHA-256 `b7689893f98da1e5d4bed36cd70efb7ffd7bd26eab68741e67da6f864c0a1466`). Staged assets are reused for package version **1.19**:
 - `assets/libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324` (unchanged release build).
-- Test package (unreleased): `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.19, SHA-256 `8d04364378b9d23de9a8803149c726691468cc4bb82bf5e729506593c8304e53` (uploaded to `/data/pkg/`; FTP readback matched; exact copy `.work/v1.19_test.pkg`); awaiting PS4 confirmation; `main` still holds released v1.18.
+- Test package (unreleased): `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.19, SHA-256 `e95d359da8a4e026da43eeade7e78ff0beafee1fbc71f8cf92cf16f62abfb5fc` (uploaded to `/data/pkg/`; FTP readback matched; exact copy `.work/v1.19_test.pkg`). The only change from the earlier 1.19 test package is `assets/tessel-lwjgl2-compat.jar`/notices (pre-1.6 `TesselCanvas`) and the launcher `eboot.bin` Scene2D frame-buffer state fix (`src/scene2d_ext.h`/`scene2d_dtor.cpp`); awaiting PS4 confirmation; `main` still holds released v1.18.
 
 ## Issue #5 / 1.18 (release, hardware-confirmed)
 

@@ -28,8 +28,13 @@ uploaded to `/data/pkg/` with matching FTP readback; exact copy preserved at
 Experimental pre-1.6 `1.0`–`1.5.2` through owned `LegacyLaunch` plus
 `map_to_resources` profile `resources/` copies. No existing native PRX changed;
 the owned shared `tessel-lwjgl2-compat.jar` gained `LegacyLaunch` and its
-existing class entries are byte-identical. The candidate package SHA-256 is
-`8d04364378b9d23de9a8803149c726691468cc4bb82bf5e729506593c8304e53` (uploaded to `/data/pkg/` with matching FTP readback; exact copy
+existing class entries are byte-identical. The launcher now initializes
+Scene2D's normally-uninitialized `frameBufferCount`/`activeFrameBufferIdx`
+through owned `src/scene2d_ext.h`/`scene2d_dtor.cpp` (fixes launcher text
+disappearing when stale heap content made the old bounds check reject every
+draw; host contract check `tests/scene2d_state_test.py`). The candidate package
+SHA-256 is `e95d359da8a4e026da43eeade7e78ff0beafee1fbc71f8cf92cf16f62abfb5fc`
+(uploaded to `/data/pkg/` with matching FTP readback; exact copy
 `.work/v1.19_test.pkg`, readback `.work/v1.19_test_readback.pkg`); **1.19 is an
 unreleased test package pending PS4 confirmation — do not merge, push, tag or
 release until the user approves.** `make test`/`make check-version` pass; no new
@@ -42,7 +47,7 @@ updates; **v1.17** remains available for rollback (Round 10; SHA-256
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.19** | 11 | `8d04364378b9d23de9a8803149c726691468cc4bb82bf5e729506593c8304e53` | `.work/v1.19_test.pkg`; test package on `round11` (Experimental 26.3-snapshot-1..3 + pre-1.6 1.0–1.5.2), uploaded to `/data/pkg/` with matching readback `.work/v1.19_test_readback.pkg`; awaiting PS4 confirmation (unreleased) |
+| **v1.19** | 11 | `e95d359da8a4e026da43eeade7e78ff0beafee1fbc71f8cf92cf16f62abfb5fc` | `.work/v1.19_test.pkg`; test package on `round11` (Experimental 26.3-snapshot-1..3 + pre-1.6 1.0–1.5.2; pre-1.6 displayable canvas fix; Scene2D frame-buffer state initialized before draw), uploaded to `/data/pkg/` with matching readback `.work/v1.19_test_readback.pkg`; awaiting PS4 confirmation (unreleased) |
 | **v1.18** | issue #5 | `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` | `.work/v1.18_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; hardware-confirmed on PS4 (issue #5 Sodium + Iris + existing Fabric API verified) |
 | **v1.17** | 10 | `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543` | `.work/v1.17_release_new.pkg`; FTP readback matched; clean release contents identical to console-tested package (51 extracted files plus `PARAM_SFO`/`ICON0_PNG`); outer hash differs only from PKG metadata |
 | **v1.16** | 9 | `e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce` | `.work/v1.16_release_new.pkg`; hardware-confirmed on PS4 with BSL/ComplementaryReimagined shader rendering on Minecraft **26.1 only** |

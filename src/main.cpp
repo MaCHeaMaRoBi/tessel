@@ -21,6 +21,7 @@
 #include <orbis/NetCtl.h>
 
 #include "graphics.h"
+#include "scene2d_ext.h"
 #include "launcher_ui.h"
 #include "loading_screen.h"
 #include "text_render.h"
@@ -2093,8 +2094,9 @@ int main(void) {
     }
 
     Scene2D *scene = new Scene2D(W, H, 4);
+    tessel_scene2d_prepare(scene, 2);  // sample ctor leaves count/index uninitialized
     if (!scene->Init(0xC000000, 2)) die("Scene2D init failed");
-    scene->SetActiveFrameBuffer(0);   // Scene2D leaves this uninitialized until first swap
+    scene->SetActiveFrameBuffer(0);
 
     FT_Face face;
     if (!scene->InitFont(&face, "/app0/assets/font.ttf", 44)) die("font init failed");
