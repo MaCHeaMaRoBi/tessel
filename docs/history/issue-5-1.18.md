@@ -1,4 +1,4 @@
-# Round 11 / issue #5 — Tessel 1.18 (hardware-confirmed)
+# Issue #5 — Tessel 1.18 (hardware-confirmed)
 
 [← History index](README.md) · [HANDOFF](../../HANDOFF.md)
 

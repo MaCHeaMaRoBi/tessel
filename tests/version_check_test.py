@@ -73,21 +73,21 @@ def test_site_mutations(tmp):
     mutate_and_expect_fail(
         root,
         "Makefile",
-        "VERSION    := 1.18",
+        "VERSION    := 1.19",
         "VERSION    := 1.08",
         "Makefile",
     )
     mutate_and_expect_fail(
         root,
         "src/mc_launch.cpp",
-        '#define TESSEL_VERSION "1.18"',
+        '#define TESSEL_VERSION "1.19"',
         '#define TESSEL_VERSION "1.08"',
         "src/mc_launch.cpp",
     )
     mutate_and_expect_fail(
         root,
         "src/launcher_ui.h",
-        '#define TESSEL_VERSION "1.18"',
+        '#define TESSEL_VERSION "1.19"',
         '#define TESSEL_VERSION "1.08"',
         "src/launcher_ui.h",
     )
@@ -101,70 +101,70 @@ def test_site_mutations(tmp):
     mutate_and_expect_fail(
         root,
         "tests/mc_launch_test.cpp",
-        "-Dminecraft.launcher.version=1.18",
+        "-Dminecraft.launcher.version=1.19",
         "-Dminecraft.launcher.version=1.08",
         "tests/mc_launch_test.cpp",
     )
     mutate_and_expect_fail(
         root,
         "tests/mc_launch_test.cpp",
-        'assert(has_opt(l2.jvm_opts, "-Dminecraft.launcher.version=1.18"));',
+        'assert(has_opt(l2.jvm_opts, "-Dminecraft.launcher.version=1.19"));',
         'assert(has_opt(l2.jvm_opts, "-Dminecraft.launcher.version=1.08"));',
         "tests/mc_launch_test.cpp",
     )
     mutate_and_expect_fail(
         root,
         "README.md",
-        "**1.18 release:**",
+        "**1.19 test package:**",
         "**1.08 release:**",
         "README.md",
     )
     mutate_and_expect_fail(
         root,
         "README.md",
-        "latest_release-v1.18",
+        "latest_release-v1.19",
         "latest_release-v1.08",
         "README latest release badge",
     )
     mutate_and_expect_fail(
         root,
         "README.md",
-        "Stable release | **v1.18**",
+        "Stable release | **v1.19**",
         "Stable release | **v1.08**",
         "README stable release status row",
     )
     mutate_and_expect_fail(
         root,
         "README.md",
-        "latest stable **v1.18** release",
+        "latest stable **v1.19** release",
         "latest stable **v1.08** release",
         "README latest stable install version",
     )
     mutate_and_expect_fail(
         root,
         "README.md",
-        "What's new in 1.18",
+        "What's new in 1.19",
         "What's new in 1.08",
         "current What's new heading",
     )
     mutate_and_expect_fail(
         root,
         "README.md",
-        "launcher/package version **1.18**",
+        "launcher/package version **1.19**",
         "launcher/package version **1.08**",
         "README current package marker",
     )
     mutate_and_expect_fail(
         root,
         "HANDOFF.md",
-        "launcher/package version is **1.18**",
+        "launcher/package version is **1.19**",
         "launcher/package version is **1.08**",
         "HANDOFF.md",
     )
     mutate_and_expect_fail(
         root,
         "native/README.md",
-        "for package version **1.18**",
+        "for package version **1.19**",
         "for package version **1.08**",
         "native/README.md",
     )
@@ -203,7 +203,7 @@ def test_malformed_and_missing(tmp):
     makefile = root / "Makefile"
     orig_make = makefile.read_text(encoding="utf-8")
     makefile.write_text(
-        orig_make.replace("VERSION    := 1.18", "VERSION    := 1.9", 1),
+        orig_make.replace("VERSION    := 1.19", "VERSION    := 1.9", 1),
         encoding="utf-8",
     )
     r = run_checker(root)
@@ -213,7 +213,7 @@ def test_malformed_and_missing(tmp):
 
     readme = root / "README.md"
     orig_readme = readme.read_text(encoding="utf-8")
-    readme.write_text(orig_readme.replace("**1.18 release:**", "**release:**", 1), encoding="utf-8")
+    readme.write_text(orig_readme.replace("**1.19 test package:**", "**release:**", 1), encoding="utf-8")
     r = run_checker(root)
     assert r.returncode != 0
     assert "missing marker" in (r.stdout + r.stderr), r.stdout + r.stderr

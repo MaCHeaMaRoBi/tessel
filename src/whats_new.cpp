@@ -20,31 +20,27 @@ struct RawNote {
 // runtime via the {VERSION} placeholder (never hard-coded here).
 static const RawNote kNotes[] = {
     {WHATS_NEW_HEADING, "What's new in Tessel {VERSION}"},
-    {WHATS_NEW_BODY, "Sodium + Iris install fix, notices update and small build/diagnostic fixes."},
+    {WHATS_NEW_BODY, "Experimental 26.3 snapshots and pre-1.6 1.0-1.5.2 support."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "Sodium + Iris fix (issue #5)"},
-    {WHATS_NEW_BULLET, "Fixed Modrinth environment parsing that blocked pinned installs."},
-    {WHATS_NEW_BULLET, "Handles client_or_server_prefers_both from the Modrinth API."},
-    {WHATS_NEW_BULLET, "Unknown environment values are rejected with a clear log line."},
-    {WHATS_NEW_BULLET, "Errors now name the failed check: environment, loader or game version."},
-    {WHATS_NEW_BULLET, "Keeps a Fabric API jar installed from the profile page instead of failing."},
+    {WHATS_NEW_HEADING, "26.3 snapshots 1-3 (Experimental)"},
+    {WHATS_NEW_BULLET, "26.3-snapshot-1, -2 and -3 run on GLFW 3.4.1 with Vulkan."},
+    {WHATS_NEW_BULLET, "Existing 3.4.1 native set; no new PRX or spng module needed."},
+    {WHATS_NEW_BULLET, "26.3-snapshot-4+ keep the Modern SDL path."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "Diagnostics and notices"},
-    {WHATS_NEW_BULLET, "Diagnostic logging now lists every verbose native log file."},
-    {WHATS_NEW_BULLET, "Third-party notices updated for the packaged assets."},
-    {WHATS_NEW_BLANK, ""},
-
-    {WHATS_NEW_HEADING, "Build and verification"},
-    {WHATS_NEW_BULLET, "The version string is required at build time (no stale fallback)."},
-    {WHATS_NEW_BULLET, "Pinned Modrinth files re-checked; hash verification is unchanged."},
+    {WHATS_NEW_HEADING, "Pre-1.6 1.0-1.5.2 (Experimental)"},
+    {WHATS_NEW_BULLET, "Owned LegacyLaunch replaces Java 25-broken launchwrapper/AWT."},
+    {WHATS_NEW_BULLET, "pre-1.6 resources materialize into each profile's resources/."},
+    {WHATS_NEW_BULLET, "Legacy options use viewDistance/fpsLimit/vsync/ao keys."},
+    {WHATS_NEW_BULLET, "Offline singleplayer only; legacy online auth is unsupported."},
+    {WHATS_NEW_BULLET, "1.6.1/1.6.2, alpha/beta and 1.5 snapshot stay unsupported."},
     {WHATS_NEW_BLANK, ""},
 
     {WHATS_NEW_HEADING, "Notes"},
+    {WHATS_NEW_BULLET, "New versions stay Experimental until confirmed on PS4."},
+    {WHATS_NEW_BULLET, "Confirmed versions and PRXs are unchanged."},
     {WHATS_NEW_BULLET, "OptiFine is not supported; use Sodium and Iris."},
-    {WHATS_NEW_BULLET, "Vulkan versions are not supported for shaders."},
-    {WHATS_NEW_BULLET, "Existing confirmed versions and native PRXs are unchanged."},
 };
 
 static bool parse_version(const char *s, unsigned long *major,

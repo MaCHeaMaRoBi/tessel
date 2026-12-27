@@ -79,7 +79,11 @@
   only if asked.
 - Current state: **v1.18** is the latest released/hardware-confirmed package
   (issue #5, tag `v1.18`, SHA-256
-  `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4`), with
+  `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4`);
+  branch `round11` holds the unreleased **v1.19** test package (Experimental
+  `26.3-snapshot-1`..`3` on the existing GLFW 3.4.1 set and Experimental
+  pre-1.6 `1.0`–`1.5.2` via owned `LegacyLaunch`/`map_to_resources`; no
+  existing native PRX changed; test package awaiting PS4 confirmation), with
   the 20-ID `MC_CONFIRMED_VERSIONS` list (26.4.1, 26.3, 1.16.5, 1.13.2,
   1.14.2, 1.20.1, 1.20.4, 1.21.11, 24w03a, 1.20.5, 1.18.2, 1.19.4,
   1.14 Pre-Release 3, 1.14.3-pre1, 26.1-snapshot-7, 26.1, 26.2, 1.12.2,

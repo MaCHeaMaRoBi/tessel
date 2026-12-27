@@ -10,8 +10,8 @@
 
 **A native PS4 launcher and runtime for Minecraft: Java Edition.**
 
-[![Latest release](https://img.shields.io/badge/latest_release-v1.18-brightgreen?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases)
-[![Previous release](https://img.shields.io/badge/previous_release-v1.17-blue?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.17)
+[![Latest release](https://img.shields.io/badge/latest_release-v1.19-brightgreen?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases)
+[![Previous release](https://img.shields.io/badge/previous_release-v1.18-blue?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.18)
 [![Platform](https://img.shields.io/badge/platform-PS4_Orbis-blue?style=flat-square)](#requirements)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-blue?style=flat-square)](LICENSE)
 
@@ -44,8 +44,9 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 
 | Channel | Version | Branch | Status |
 | :--- | :---: | :---: | :--- |
-| ✅ Stable release | **v1.18** | `main` | Hardware-confirmed on PS4 (issue #5 Sodium + Iris verified; shaders on 26.1 only) |
-| 🏷️ Previous release | **v1.17** | tag `v1.17` | Hardware-confirmed; available for rollback |
+| ✅ Stable release | **v1.19** | `round11` | Test package uploaded; awaiting PS4 confirmation (shaders on 26.1 only) |
+| 🏷️ Previous release | **v1.18** | tag `v1.18` | Hardware-confirmed; available for rollback |
+| 🏷️ Older release | **v1.17** | tag `v1.17` | Available for rollback |
 | 🏷️ Older release | **v1.16** | tag `v1.16` | Available for rollback |
 | 🏷️ Older release | **v1.15** | tag `v1.15` | Available for rollback |
 | 🏷️ Older release | **v1.14** | tag `v1.14` | Available for rollback |
@@ -60,7 +61,9 @@ The **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with
 
 **1.16 release (historical):** Round 9 adds profile folder permissions, a Modrinth browser, one-tap Sodium + Iris install for supported OpenGL Fabric versions, opt-in IME chat-confirm mode, a README OptiFine FAQ, D-pad Left = Shift, and a rebuilt `libSDL3.so` with a safe large-chunk `realloc` fix, upstream Mesa NIR memory-corruption fixes, the NIR phi-serialization repair and the Mesa GFX6/7 SMEM constant-load clamp. Hardware-confirmed on PS4 for BSL/ComplementaryReimagined shader rendering on Minecraft **26.1 only** (Fabric 26.1 + Sodium 0.8.7 + Iris 1.10.9); all other shader versions remain Experimental. The 1.16 release package is this build; the released `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 is `e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce` (FTP readback matched; exact copy preserved at `.work/v1.16_release_new.pkg`), with released `libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324`. The clean release package matched the console-tested package contents exactly (51 extracted files plus `param.sfo`/`icon0.png`); no new version IDs were added to `MC_CONFIRMED_VERSIONS`.
 
-**1.18 release:** Fixes issue #5 (Sodium + Iris pinned installs on all supported OpenGL Fabric versions) by fixing Modrinth environment parsing: the API value `client_or_server_prefers_both` (29 characters) was truncated to a 24-byte buffer and rejected, and overlong allowlisted fields now fail parsing instead of silently truncating. Unknown environment values are rejected with a clear log line naming the value, and pinned-install errors now name the failed check (environment, loader, game version or hash) instead of a generic version mismatch. All four pinned Fabric API versions and the pinned Sodium/Iris versions were re-checked against the live Modrinth API with no pin changes; SHA-512/SHA-1/size verification is unchanged. This package also updates `THIRD_PARTY_NOTICES.md`, rewrites What's New, requires `TESSEL_VERSION` at build time (no stale fallback), keeps an existing Fabric API jar installed from the profile page instead of reporting a conflict, and makes Diagnostic logging list every verbose native log file (`sdl.log`, `mesa.log`, `vk_shim.log`, `gl.log`, `glfw.log`, `dlopen.log`, `openal.log`, `jit.log`, `lwjgl2.log`). No native PRXs or staged assets changed and `MC_CONFIRMED_VERSIONS` still has the 20 confirmed IDs. The launcher/package version **1.18** is this release; the released `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 is `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` (FTP readback matched; exact copy preserved at `.work/v1.18_release_new.pkg`). The clean release package matched the console-tested package contents exactly (51 extracted files plus `param.sfo`/`icon0.png`); no new version IDs were added to `MC_CONFIRMED_VERSIONS`.
+**1.19 test package:** Adds **Experimental** support for `26.3-snapshot-1`, `26.3-snapshot-2` and `26.3-snapshot-3` on the existing GLFW 3.4.1/GLFWVulkan native set (Vulkan backend, no new native set or spng module), and **Experimental** support for pre-1.6 releases `1.0`, `1.1`, `1.2.1`, `1.2.2`, `1.2.3`, `1.2.4`, `1.2.5`, `1.3.1`, `1.3.2`, `1.4.2`, `1.4.4`, `1.4.5`, `1.4.6`, `1.4.7`, `1.5.1` and `1.5.2` through an owned `LegacyLaunch` applet launcher, `pre-1.6` `map_to_resources` materialization into each profile's `resources/` folder and legacy performance options. Pre-1.6 supports offline singleplayer only (legacy online auth/skins remain unsupported); `1.6.1`/`1.6.2`, alpha/beta and the `1.5` snapshot remain unsupported. This package also updates `THIRD_PARTY_NOTICES.md`, refreshes What's New, rebuilds the owned `tessel-lwjgl2-compat.jar` with `LegacyLaunch`, and keeps the 20 confirmed IDs unchanged. No existing native PRXs changed. The launcher/package version **1.19** is this test package on branch `round11`; candidate `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 is `67acc203bb3e5fe7cb4e827be1df662784fccaa447bb615c0ec65a716c2abf52`. Unreleased pending PS4 confirmation; `main` still holds v1.18.
+
+**1.18 release (historical):** Fixes issue #5 (Sodium + Iris pinned installs on all supported OpenGL Fabric versions) by fixing Modrinth environment parsing: the API value `client_or_server_prefers_both` (29 characters) was truncated to a 24-byte buffer and rejected, and overlong allowlisted fields now fail parsing instead of silently truncating. Unknown environment values are rejected with a clear log line naming the value, and pinned-install errors now name the failed check (environment, loader, game version or hash) instead of a generic version mismatch. All four pinned Fabric API versions and the pinned Sodium/Iris versions were re-checked against the live Modrinth API with no pin changes; SHA-512/SHA-1/size verification is unchanged. This package also updates `THIRD_PARTY_NOTICES.md`, rewrites What's New, requires `TESSEL_VERSION` at build time (no stale fallback), keeps an existing Fabric API jar installed from the profile page instead of reporting a conflict, and makes Diagnostic logging list every verbose native log file (`sdl.log`, `mesa.log`, `vk_shim.log`, `gl.log`, `glfw.log`, `dlopen.log`, `openal.log`, `jit.log`, `lwjgl2.log`). No native PRXs or staged assets changed and `MC_CONFIRMED_VERSIONS` still has the 20 confirmed IDs. The 1.18 release used `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` (FTP readback matched; exact copy preserved at `.work/v1.18_release_new.pkg`). The clean release package matched the console-tested package contents exactly (51 extracted files plus `param.sfo`/`icon0.png`); no new version IDs were added to `MC_CONFIRMED_VERSIONS`.
 
 **1.17 release (historical):** Round 10 applies a dark-green launcher palette sampled from the app icon/brand kit (`src/tessel_theme.h`, the single theme file) across every launcher page, with contrast-tested text and distinct semantic states, and replaces the top-left placeholder `ps` tile with the app icon 5x5 tile mark; the crash report's Report a bug action opens a large centered QR overlay (Cross or Circle closes) encoding the prefilled GitHub issue URL with the redacted crash/log summary, Settings → Report a bug opens the same overlay with a generic bug template, and the Microsoft sign-in waiting screen shows a scannable QR code for the verification URL alongside the device code. It also fixes the report-QR close repaint artifacts and keeps the backdrop rim highlight inside its ribbon. Layout, controls, native PRXs and console paths are unchanged. The 1.17 release used `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543` (FTP readback matched; exact copy preserved at `.work/v1.17_release_new.pkg`). The clean release package matched the console-tested package contents exactly (51 extracted files plus `param.sfo`/`icon0.png`); no new version IDs were added to `MC_CONFIRMED_VERSIONS`.
 
@@ -99,6 +102,13 @@ The **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with
 - **Existing Fabric API jars** — a Fabric API jar already installed from the profile page is kept and used instead of blocking the one-tap Sodium + Iris install.
 - **Diagnostics and notices** — Settings → Diagnostic logging now lists every verbose native log file, and third-party notices were updated for the packaged assets.
 - **Build check** — `TESSEL_VERSION` is required at build time instead of falling back to a stale version.
+
+### 🆕 What's new in 1.19
+
+- **26.3 snapshots 1-3 (Experimental)** — `26.3-snapshot-1`, `-2` and `-3` run on the staged GLFW 3.4.1/GLFWVulkan set with `--graphicsBackend vulkan`; no new native PRX or spng module was needed. `26.3-snapshot-4+` keep the Modern SDL path.
+- **Pre-1.6 1.0-1.5.2 (Experimental)** — an owned `LegacyLaunch` bypasses the Java 25-incompatible launchwrapper/AWT main; the `pre-1.6` `map_to_resources` index is materialized into each profile's `resources/` folder; legacy performance options are applied. Offline singleplayer only; legacy online auth/skins remain unsupported.
+- **Still unsupported** — `1.6.1`/`1.6.2`, alpha/beta, the `1.5` snapshot and other legacy snapshots/pre-releases remain refused.
+- **Notes** — new versions stay Experimental until individually confirmed on PS4; existing confirmed versions/native PRXs are unchanged, and `OptiFine` is not supported.
 
 ## ✅ Supported versions
 
@@ -142,7 +152,7 @@ Tessel labels every Minecraft version so you know what to expect:
 
 ### Install Tessel on your PS4
 
-1. **Get the package.** Use the latest stable **v1.18** release. The filename is `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
+1. **Get the package.** Use the latest stable **v1.19** release. The filename is `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
 2. **Upload it to the console** (replace `<PS4_IP>`):
 
    ```sh
@@ -367,7 +377,7 @@ The input is the official Mojang runtime library `lwjgl-2.9.4-nightly-20150209.j
 - Online Play requires a Mojang-approved Entra client ID.
 - `26.1`/`26.2` are hardware-confirmed on the GLFW 3.4.1 set (26.1 OpenGL, 26.2 Vulkan); 26.2 launches pass `--graphicsBackend vulkan`; `26.3-snapshot-1`–`3` are Experimental on the same set with Vulkan, and `26.3-snapshot-4+` use Modern SDL.
 - If relaunch is rejected, Tessel falls back to clean `"exit"` and finally `_exit(0)` rather than idling.
-- **v1.18** is the latest released/hardware-confirmed package; **v1.17**, **v1.16**, **v1.15**, **v1.14**, **v1.13** and **v1.12** remain available for rollback.
+- **v1.19** is the current test package on `round11` (awaiting PS4 confirmation); **v1.18**, **v1.17**, **v1.16**, **v1.15**, **v1.14**, **v1.13** and **v1.12** remain available for rollback.
 - 1.6.4, 1.7.10 and 1.12.2 are hardware-confirmed on the LWJGL 2.9.x set; other numeric 1.6.4–1.12.2 releases remain Experimental.
 - Sodium + Iris shader rendering is hardware-confirmed on **26.1 only**; all other shader versions remain Experimental. Vulkan versions (26.2, 26.3, 26.4.1) are not supported for shaders; OptiFine is not supported.
 ## ❓ FAQ
@@ -385,8 +395,8 @@ Tessel is an independent community project and is not affiliated with, endorsed 
 
 ## 🗂️ Branches & further reading
 
-- `main` — latest released, hardware-confirmed **v1.18** package.
-- `v1.17` / `v1.16` / `v1.15` / `v1.14` / `v1.13` / `v1.12` tags — previous hardware-confirmed releases, available for rollback.
+- `round11` — unreleased **v1.19** test package pending PS4 confirmation; `main` still holds the hardware-confirmed **v1.18** package.
+- `v1.18` / `v1.17` / `v1.16` / `v1.15` / `v1.14` / `v1.13` / `v1.12` tags — previous hardware-confirmed releases, available for rollback.
 - [`HANDOFF.md`](HANDOFF.md) — current hardware test state, environment, known issues and next steps.
 - [`native/README.md`](native/README.md) — native PRX stack, ABI notes and PRX build/link recipes.
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — detailed engineering notes and source map.

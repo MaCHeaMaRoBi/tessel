@@ -87,20 +87,18 @@ int main(void) {
     // Bounded, pre-wrapped view with runtime version placeholder (1.18 notes).
     WhatsNewView v;
     memset(&v, 0x5a, sizeof(v));
-    whats_new_build_view("1.18", &v);
-    assert(strcmp(v.version, "1.18") == 0);
+    whats_new_build_view("1.19", &v);
+    assert(strcmp(v.version, "1.19") == 0);
     assert(v.line_count > 0 && v.line_count <= WHATS_NEW_MAX_LINES);
-    bool saw_issue5 = false;
-    bool saw_environment = false;
-    bool saw_prefers_both = false;
-    bool saw_logs = false;
-    bool saw_notices = false;
-    bool saw_build_time = false;
-    bool saw_pins = false;
+    bool saw_263 = false;
+    bool saw_snapshots = false;
+    bool saw_pre16 = false;
+    bool saw_legacy = false;
+    bool saw_resources = false;
+    bool saw_offline = false;
+    bool saw_unsupported = false;
+    bool saw_experimental = false;
     bool saw_optifine = false;
-    bool saw_vulkan = false;
-    bool saw_existing = false;
-    bool saw_existing_fabric = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -108,29 +106,25 @@ int main(void) {
         for (const unsigned char *p = (const unsigned char *)ln.text; *p; p++) {
             assert(*p >= 0x20 && *p <= 0x7e);
         }
-        if (strstr(ln.text, "issue #5")) saw_issue5 = true;
-        if (strstr(ln.text, "environment")) saw_environment = true;
-        if (strstr(ln.text, "client_or_server_prefers_both")) saw_prefers_both = true;
-        if (strstr(ln.text, "verbose native log")) saw_logs = true;
-        if (strstr(ln.text, "Third-party notices")) saw_notices = true;
-        if (strstr(ln.text, "build time")) saw_build_time = true;
-        if (strstr(ln.text, "Pinned Modrinth")) saw_pins = true;
+        if (strstr(ln.text, "26.3-snapshot-1")) saw_263 = true;
+        if (strstr(ln.text, "26.3 snapshots 1-3")) saw_snapshots = true;
+        if (strstr(ln.text, "Pre-1.6 1.0-1.5.2")) saw_pre16 = true;
+        if (strstr(ln.text, "LegacyLaunch")) saw_legacy = true;
+        if (strstr(ln.text, "resources/")) saw_resources = true;
+        if (strstr(ln.text, "Offline singleplayer")) saw_offline = true;
+        if (strstr(ln.text, "stay unsupported")) saw_unsupported = true;
+        if (strstr(ln.text, "stay Experimental")) saw_experimental = true;
         if (strstr(ln.text, "OptiFine")) saw_optifine = true;
-        if (strstr(ln.text, "Vulkan")) saw_vulkan = true;
-        if (strstr(ln.text, "Existing confirmed")) saw_existing = true;
-        if (strstr(ln.text, "profile page")) saw_existing_fabric = true;
     }
-    assert(saw_issue5);
-    assert(saw_environment);
-    assert(saw_prefers_both);
-    assert(saw_logs);
-    assert(saw_notices);
-    assert(saw_build_time);
-    assert(saw_pins);
+    assert(saw_263);
+    assert(saw_snapshots);
+    assert(saw_pre16);
+    assert(saw_legacy);
+    assert(saw_resources);
+    assert(saw_offline);
+    assert(saw_unsupported);
+    assert(saw_experimental);
     assert(saw_optifine);
-    assert(saw_vulkan);
-    assert(saw_existing);
-    assert(saw_existing_fabric);
     WhatsNewView v2;
     whats_new_build_view(NULL, &v2);
     assert(v2.line_count > 0);

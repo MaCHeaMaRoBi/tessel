@@ -21,7 +21,7 @@ Detailed engineering notes and the source map also live in
 | [fix-issues-1.14.md](fix-issues-1.14.md) | Post-1.14 issue fixes on `fix-issues`: multiplayer SRV DNS resolution via `dns.conf`/jdkpatch, and restoring the 768M default heap after the 1024M Vulkan OOM report |
 | [round-9.md](round-9.md) | Round 9 — `v1.16`: profile folder permissions, Modrinth browser, optional Sodium + Iris install, opt-in IME chat confirm mode, D-pad Left = Shift, Mesa NIR/realloc/SMEM shader fixes |
 | [round-10.md](round-10.md) | Round 10 — `v1.17`: dark-green theme palette (`src/tessel_theme.h`), app-icon brand mark, crash/settings QR overlays, Microsoft sign-in QR, privacy/redaction/contrast tests |
-| [round-11.md](round-11.md) | Round 11 / issue #5 — `v1.18`: Modrinth environment parsing and pinned Sodium + Iris fixes (existing Fabric API jar kept), notices/What's New/build/diagnostics updates, live pin audit |
+| [issue-5-1.18.md](issue-5-1.18.md) | Issue #5 — `v1.18`: Modrinth environment parsing and pinned Sodium + Iris fixes (existing Fabric API jar kept), notices/What's New/build/diagnostics updates, live pin audit |
 
 All release package SHA-256 hashes and historical PRX hashes recorded in old
 HANDOFF entries are kept in the corresponding round files above.

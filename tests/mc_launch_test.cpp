@@ -270,7 +270,7 @@ int main(void) {
     assert(has_opt(spec.jvm_opts, "--enable-native-access=ALL-UNNAMED"));
     assert(has_opt(spec.jvm_opts, "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"));
     assert(has_opt(spec.jvm_opts, "-Dminecraft.launcher.brand=tessel"));
-    assert(has_opt(spec.jvm_opts, "-Dminecraft.launcher.version=1.18"));
+    assert(has_opt(spec.jvm_opts, "-Dminecraft.launcher.version=1.19"));
 
     assert(spec.game_args.size() % 2 == 0);
     assert(strcmp(arg_val(spec.game_args, "--username"), "Steve") == 0);
@@ -639,7 +639,7 @@ int main(void) {
             "-Dorbis.awt.graphicsenv=org.tessel.compat.TesselGraphicsEnvironment"));
         assert(!has_opt(l2.jvm_opts, "-Djava.awt.headless=true"));
         assert(has_opt(l2.jvm_opts, "-Dminecraft.launcher.brand=tessel"));
-        assert(has_opt(l2.jvm_opts, "-Dminecraft.launcher.version=1.18"));
+        assert(has_opt(l2.jvm_opts, "-Dminecraft.launcher.version=1.19"));
         assert(strcmp(arg_val(l2.game_args, "--username"), "L2Player") == 0);
         assert(strcmp(arg_val(l2.game_args, "--session"),
                       "token:SECRET-L2:uuid-l2") == 0);

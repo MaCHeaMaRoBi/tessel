@@ -17,9 +17,12 @@ in `assets/`. No PRX binaries, compatibility jar, runtime bundle or staged
 assets are tracked in git.
 
 Current release is **v1.18** (issue #5 fix + deferred fixes, hardware-confirmed
-on PS4): launcher/notices/docs changes only, with no native PRX or staged asset
-changes from 1.16/1.17. **v1.17** is the previous released/hardware-confirmed
-package. Release history by round:
+on PS4). Branch `round11` carries the unreleased **v1.19** test package
+(Experimental 26.3-snapshot-1..3 on the existing GLFW 3.4.1 set and
+Experimental pre-1.6 1.0-1.5.2 via LegacyLaunch): no native PRX or native-set
+mapping changes; the owned shared `tessel-lwjgl2-compat.jar` was rebuilt with
+LegacyLaunch (existing classes byte-identical). **v1.17** is the previous
+released/hardware-confirmed package. Release history by round:
 
 - **Round 3 (1.10, hardware-confirmed):** rebuilt/relinked TLS/contract/
   diagnostics and OpenAL PRXs (SDL3, Vulkan, GL, GLFW, modern/legacy LWJGL,
@@ -45,8 +48,11 @@ package. Release history by round:
   `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324`.
 - **Round 10 (1.17, hardware-confirmed):** no native PRX or staged asset
   changes; reuses the 1.16 assets.
-- **Round 11 / issue #5 (1.18, hardware-confirmed):** no native PRX or staged
-  asset changes; reuses the 1.16/1.17 assets.
+- **Issue #5 / 1.18 (hardware-confirmed):** no native PRX or staged asset
+  changes; reuses the 1.16/1.17 assets.
+- **Round 11 (1.19, test package pending PS4 confirmation):** no native PRX or
+  native-set mapping changes; owned shared `tessel-lwjgl2-compat.jar` rebuilt
+  with `LegacyLaunch` (existing classes byte-identical).
 
 Detailed per-round notes, hashes and build recipes follow below. Release
 package hashes are recorded in `HANDOFF.md` and the per-round sections.
@@ -562,9 +568,15 @@ hardware-confirmed on PS4 in the 1.14 release.
 remain a known native-set gap (do not claim them as confirmed). Round 6
 hardware confirmation is complete (released as v1.13).
 
-## Round 11 / issue #5 (1.18 release, hardware-confirmed)
+## Round 11 (1.19 test package, pending PS4 confirmation)
 
-This release fixes issue #5 (Modrinth environment parsing for Sodium + Iris pinned installs, including keeping an existing Fabric API jar installed from the profile page) and applies the deferred launcher/notices/diagnostics/doc updates; no native PRX or staged asset changed. Staged 1.16 assets are reused for package version **1.18**:
+Round 11 adds Experimental `26.3-snapshot-1`..`3` on the existing GLFW 3.4.1/GLFWVulkan set and Experimental pre-1.6 `1.0`–`1.5.2` via owned `LegacyLaunch` + `map_to_resources` profile copies. No native PRX or native-set mapping changed; `assets/tessel-lwjgl2-compat.jar` was rebuilt only to add `LegacyLaunch`/`LegacyLaunch$Stub` (existing 8 classes byte-identical, new SHA-256 `8bb78da8466da9a307d259736d2153e417ea29e6aeec2dc6d58d01e058c95666`). Staged assets are reused for package version **1.19**:
+- `assets/libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324` (unchanged release build).
+- Test package (unreleased): `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.19, SHA-256 `67acc203bb3e5fe7cb4e827be1df662784fccaa447bb615c0ec65a716c2abf52` (uploaded to `/data/pkg/`; FTP readback matched; exact copy `.work/v1.19_test.pkg`); awaiting PS4 confirmation; `main` still holds released v1.18.
+
+## Issue #5 / 1.18 (release, hardware-confirmed)
+
+This release fixes issue #5 (Modrinth environment parsing for Sodium + Iris pinned installs, including keeping an existing Fabric API jar installed from the profile page) and applies the deferred launcher/notices/diagnostics/doc updates; no native PRX or staged asset changed. Staged 1.16 assets were reused for the 1.18 package:
 - `assets/libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324` (unchanged release build).
 - Release package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.18, SHA-256 `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` (uploaded to `/data/pkg/`; FTP readback matched; exact copy `.work/v1.18_release_new.pkg`); released as **v1.18**; see HANDOFF.md for details.
 
