@@ -10,6 +10,7 @@
 #include <orbis_log.h>
 #include <orbis/libkernel.h>
 #include <orbis/Pad.h>
+#include <orbis/Keyboard.h>
 #include <orbis/UserService.h>
 #include <orbis/ImeDialog.h>
 #include <orbis/CommonDialog.h>
@@ -1034,12 +1035,48 @@ void SDL_FlushEvents(Uint32 minType, Uint32 maxType) {
     }
 }
 
+/* ---- optional USB keyboard/mouse (public PS4 sysmodules) ---- */
+/* OpenOrbis ships sceKeyboard types/prototypes but only void placeholders for
+ * libSceMouse, so declare the public mouse ABI here (40-byte data records,
+ * 8-byte open param; matching the PS4 system library layout). */
+typedef struct TesselMouseOpenParam {
+    uint8_t behaviorFlag; /* 0x00 normal, 0x01 merge all mice */
+    uint8_t reserved[7];
+} TesselMouseOpenParam;
+
+typedef struct TesselMouseData {
+    uint64_t timestamp;
+    uint8_t connected;
+    uint8_t pad[3];
+    uint32_t buttons; /* bit0 left, bit1 right, bit2 wheel press */
+    int32_t xAxis;
+    int32_t yAxis;
+    int32_t wheel;
+    int32_t tilt;
+    uint8_t reserved[8];
+} TesselMouseData;
+
+extern int32_t sceMouseInit(void);
+extern int32_t sceMouseOpen(int32_t userID, int32_t type, int32_t index,
+                            const TesselMouseOpenParam *param);
+extern int32_t sceMouseRead(int32_t handle, TesselMouseData *data, int32_t num);
+extern int32_t sceMouseClose(int32_t handle);
+
+/* SDL_EVENT_KEY_* source id for USB HID keys; the GLFW shim uses this to skip
+ * its pad-style char synthesis because USB text arrives as SDL_EVENT_TEXT_INPUT. */
+#define TESSEL_USB_KEY_SRC 2
+
 /* ---- input ---- */
-static bool g_keys[SDL_SCANCODE_COUNT];
+static bool g_keys[SDL_SCANCODE_COUNT];      /* effective (pad or USB) */
+static bool g_pad_keys[SDL_SCANCODE_COUNT];  /* pad/synthetic-key source */
+static bool g_usb_keys[SDL_SCANCODE_COUNT];  /* USB keyboard source */
 static SDL_Keymod g_modstate;
-static Uint32 g_mouse_buttons; /* SDL button masks: 1 left, 2 middle, 4 right */
+static Uint32 g_mouse_buttons;      /* effective SDL masks: 1 left, 2 middle, 4 right */
+static Uint32 g_pad_mouse_buttons;  /* pad source */
+static Uint32 g_usb_mouse_buttons;  /* USB mouse source */
 static bool g_relative_mouse;
 static bool g_text_input_active;
+static bool g_manual_ime_request;
 static bool g_ime_running;
 static bool g_ime_pending;
 static bool g_ime_needs_neutral;
@@ -1087,8 +1124,10 @@ typedef struct {
     int swap_face;
     int deadzone;         /* 0 small, 1 normal, 2 large */
     int ime_chat_confirm; /* 0 default, 1 keep chat open for suggestions */
+    int mouse_keyboard;   /* 0 off (default), 1 USB mouse/keyboard enabled */
+    int mouse_sensitivity;/* 0 low, 1 normal, 2 high */
 } PadControls;
-static PadControls g_ctl = {1, 0, 0, 0, 0, 1, 0};
+static PadControls g_ctl = {1, 0, 0, 0, 0, 1, 0, 0, 1};
 static bool g_ctl_loaded;
 static bool g_sprint_toggle_on;
 /* Pad button edge trackers and repeat timers (reset when input is released
@@ -1162,14 +1201,20 @@ static void load_pad_controls(void) {
             else if (strcmp(key, "ime_chat_confirm") == 0)
                 g_ctl.ime_chat_confirm =
                     (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
+            else if (strcmp(key, "mouse_keyboard") == 0)
+                g_ctl.mouse_keyboard =
+                    (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
+            else if (strcmp(key, "mouse_sensitivity") == 0)
+                g_ctl.mouse_sensitivity = ctl_tristate(val, "low", "high", 1);
         }
         if (!saved) break;
         line = end + 1;
     }
-    slog("[sdl] controls: look=%d invert=%d sprint_toggle=%d swap_triggers=%d swap_face=%d deadzone=%d ime_chat_confirm=%d\n",
+    slog("[sdl] controls: look=%d invert=%d sprint_toggle=%d swap_triggers=%d swap_face=%d deadzone=%d ime_chat_confirm=%d mouse_keyboard=%d mouse_sensitivity=%d\n",
          g_ctl.look_sensitivity, g_ctl.invert_y, g_ctl.sprint_toggle,
          g_ctl.swap_triggers, g_ctl.swap_face, g_ctl.deadzone,
-         g_ctl.ime_chat_confirm);
+         g_ctl.ime_chat_confirm, g_ctl.mouse_keyboard,
+         g_ctl.mouse_sensitivity);
 }
 
 static void set_key(SDL_Scancode sc, bool down);
@@ -1558,6 +1603,20 @@ static SDL_Keycode keycode_for_scancode(SDL_Scancode sc) {
         case SDL_SCANCODE_F10: return SDLK_F10;
         case SDL_SCANCODE_F11: return SDLK_F11;
         case SDL_SCANCODE_F12: return SDLK_F12;
+        case SDL_SCANCODE_INSERT: return SDLK_INSERT;
+        case SDL_SCANCODE_HOME: return SDLK_HOME;
+        case SDL_SCANCODE_END: return SDLK_END;
+        case SDL_SCANCODE_PAGEUP: return SDLK_PAGEUP;
+        case SDL_SCANCODE_PAGEDOWN: return SDLK_PAGEDOWN;
+        case SDL_SCANCODE_CAPSLOCK: return SDLK_CAPSLOCK;
+        case SDL_SCANCODE_NUMLOCKCLEAR: return SDLK_NUMLOCKCLEAR;
+        case SDL_SCANCODE_SCROLLLOCK: return SDLK_SCROLLLOCK;
+        case SDL_SCANCODE_PRINTSCREEN: return SDLK_PRINTSCREEN;
+        case SDL_SCANCODE_PAUSE: return SDLK_PAUSE;
+        case SDL_SCANCODE_APPLICATION: return SDLK_APPLICATION;
+        case SDL_SCANCODE_MENU: return SDLK_MENU;
+        case SDL_SCANCODE_LGUI: return SDLK_LGUI;
+        case SDL_SCANCODE_RGUI: return SDLK_RGUI;
         default: return SDLK_UNKNOWN;
     }
 }
@@ -1624,13 +1683,13 @@ const char *SDL_GetKeyName(SDL_Keycode key) {
     }
 }
 
-static void push_key(SDL_Scancode sc, bool down) {
+static void push_key(SDL_Scancode sc, bool down, Uint32 source) {
     SDL_Event ev;
     memset(&ev, 0, sizeof ev);
     ev.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
     ev.common.timestamp = SDL_GetTicksNS();
     ev.key.windowID = input_window_id();
-    ev.key.which = 0;
+    ev.key.which = source;
     ev.key.scancode = sc;
     ev.key.key = keycode_for_scancode(sc);
     ev.key.mod = g_modstate;
@@ -1640,26 +1699,60 @@ static void push_key(SDL_Scancode sc, bool down) {
     push_event(&ev);
 }
 
+static void recompute_modstate(void) {
+    SDL_Keymod m = (SDL_Keymod)0;
+    if (g_keys[SDL_SCANCODE_LSHIFT] || g_keys[SDL_SCANCODE_RSHIFT])
+        m |= SDL_KMOD_LSHIFT;
+    if (g_keys[SDL_SCANCODE_LCTRL] || g_keys[SDL_SCANCODE_RCTRL])
+        m |= SDL_KMOD_LCTRL;
+    if (g_keys[SDL_SCANCODE_LALT] || g_keys[SDL_SCANCODE_RALT])
+        m |= SDL_KMOD_LALT;
+    if (g_keys[SDL_SCANCODE_LGUI] || g_keys[SDL_SCANCODE_RGUI])
+        m |= SDL_KMOD_LGUI;
+    if (g_keys[SDL_SCANCODE_CAPSLOCK]) m |= SDL_KMOD_CAPS;
+    if (g_keys[SDL_SCANCODE_NUMLOCKCLEAR]) m |= SDL_KMOD_NUM;
+    g_modstate = m;
+}
+
+/* Recompute the merged key state from the pad/synthetic and USB sources so
+ * releasing one source never clears a key still held by the other. */
+static void apply_key_source(SDL_Scancode sc, bool down, Uint32 source) {
+    if (sc >= SDL_SCANCODE_COUNT) return;
+    bool eff = g_pad_keys[sc] || g_usb_keys[sc];
+    if (g_keys[sc] == eff) return;
+    g_keys[sc] = eff;
+    recompute_modstate();
+    push_key(sc, eff, source);
+    (void)down;
+}
+
 static void set_key(SDL_Scancode sc, bool down) {
     if (sc >= SDL_SCANCODE_COUNT) return;
-    if (g_keys[sc] == down) return;
-    if (sc == SDL_SCANCODE_LSHIFT || sc == SDL_SCANCODE_RSHIFT) {
-        if (down) g_modstate |= SDL_KMOD_LSHIFT;
-        else g_modstate &= (SDL_Keymod)~SDL_KMOD_LSHIFT;
-    } else if (sc == SDL_SCANCODE_LCTRL || sc == SDL_SCANCODE_RCTRL) {
-        if (down) g_modstate |= SDL_KMOD_LCTRL;
-        else g_modstate &= (SDL_Keymod)~SDL_KMOD_LCTRL;
-    } else if (sc == SDL_SCANCODE_LALT || sc == SDL_SCANCODE_RALT) {
-        if (down) g_modstate |= SDL_KMOD_LALT;
-        else g_modstate &= (SDL_Keymod)~SDL_KMOD_LALT;
-    }
-    g_keys[sc] = down;
-    push_key(sc, down);
+    if (g_pad_keys[sc] == down) return;
+    g_pad_keys[sc] = down;
+    apply_key_source(sc, down, 0);
+}
+
+static void set_usb_key(SDL_Scancode sc, bool down) {
+    if (sc >= SDL_SCANCODE_COUNT) return;
+    if (g_usb_keys[sc] == down) return;
+    g_usb_keys[sc] = down;
+    apply_key_source(sc, down, TESSEL_USB_KEY_SRC);
 }
 
 static void release_all_keys(void) {
-    for (int i = 0; i < SDL_SCANCODE_COUNT; i++)
-        if (g_keys[i]) set_key((SDL_Scancode)i, false);
+    for (int i = 0; i < SDL_SCANCODE_COUNT; i++) {
+        g_pad_keys[i] = false;
+        g_usb_keys[i] = false;
+    }
+    for (int i = 0; i < SDL_SCANCODE_COUNT; i++) {
+        if (g_keys[i]) {
+            g_keys[i] = false;
+            recompute_modstate();
+            push_key((SDL_Scancode)i, false, 0);
+        }
+    }
+    recompute_modstate();
 }
 
 static void chat_confirm_clear(void) {
@@ -1672,12 +1765,13 @@ static void chat_confirm_clear(void) {
     p_chat_r3 = false;
 }
 
-static void set_mouse_button(int button, bool down) {
+static void apply_mouse_button_source(int button) {
     Uint32 mask = (button == 1) ? 1u : (button == 2 ? 2u : 4u);
+    Uint32 eff = (g_pad_mouse_buttons | g_usb_mouse_buttons) & mask;
     Uint32 old = g_mouse_buttons;
-    if (down) g_mouse_buttons |= mask;
-    else g_mouse_buttons &= ~mask;
+    g_mouse_buttons = (g_mouse_buttons & ~mask) | eff;
     if ((old & mask) == (g_mouse_buttons & mask)) return;
+    bool down = (g_mouse_buttons & mask) != 0;
     SDL_Event ev;
     memset(&ev, 0, sizeof ev);
     ev.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
@@ -1690,6 +1784,20 @@ static void set_mouse_button(int button, bool down) {
     ev.button.x = g_mouse_x;
     ev.button.y = g_mouse_y;
     push_event(&ev);
+}
+
+static void set_mouse_button(int button, bool down) {
+    Uint32 mask = (button == 1) ? 1u : (button == 2 ? 2u : 4u);
+    if (down) g_pad_mouse_buttons |= mask;
+    else g_pad_mouse_buttons &= ~mask;
+    apply_mouse_button_source(button);
+}
+
+static void set_usb_mouse_button(int button, bool down) {
+    Uint32 mask = (button == 1) ? 1u : (button == 2 ? 2u : 4u);
+    if (down) g_usb_mouse_buttons |= mask;
+    else g_usb_mouse_buttons &= ~mask;
+    apply_mouse_button_source(button);
 }
 
 static void push_mouse_motion(float dx, float dy) {
@@ -1739,6 +1847,362 @@ static void push_mouse_wheel(float dx, float dy) {
     ev.wheel.integer_x = (Sint32)dx;
     ev.wheel.integer_y = (Sint32)dy;
     push_event(&ev);
+}
+
+/* ---- optional USB keyboard/mouse ---- */
+/* Off by default via controls.cfg mouse_keyboard=0 so pad-only/IME behavior is
+ * unchanged. When enabled, the public PS4 keyboard/mouse sysmodules are opened
+ * lazily and their input is merged into the SDL event/state stream. Errors or
+ * missing devices only disable USB input and leave the pad path untouched. */
+static bool g_usb_running;
+static bool g_usb_modules_tried;
+static bool g_kbd_api_ok, g_mouse_api_ok;
+static int32_t g_usb_user = 1;
+static int32_t g_kbd_handle = -1, g_mouse_handle = -1;
+static bool g_kbd_connected;
+static Uint64 g_kbd_next_try_ns, g_mouse_next_try_ns;
+static int32_t g_kbd_last_err, g_mouse_last_err;
+static bool g_kbd_prev[256];
+static bool g_usb_mouse_connected;
+static char g_usb_text_ring[64][8];
+static unsigned g_usb_text_ring_next;
+
+static void usb_emit_text_cp(uint32_t cp) {
+    if (!g_text_input_active) return;
+    if (cp < 32 || cp == 127 || cp > 0x10ffff ||
+        (cp >= 0xD800 && cp <= 0xDFFF))
+        return;
+    char *slot = g_usb_text_ring[g_usb_text_ring_next++ % 64];
+    size_t o = 0;
+    if (cp < 0x80) {
+        slot[o++] = (char)cp;
+    } else if (cp < 0x800) {
+        slot[o++] = (char)(0xC0 | (cp >> 6));
+        slot[o++] = (char)(0x80 | (cp & 0x3F));
+    } else if (cp < 0x10000) {
+        slot[o++] = (char)(0xE0 | (cp >> 12));
+        slot[o++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+        slot[o++] = (char)(0x80 | (cp & 0x3F));
+    } else {
+        slot[o++] = (char)(0xF0 | (cp >> 18));
+        slot[o++] = (char)(0x80 | ((cp >> 12) & 0x3F));
+        slot[o++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+        slot[o++] = (char)(0x80 | (cp & 0x3F));
+    }
+    slot[o] = '\0';
+    SDL_Event ev;
+    memset(&ev, 0, sizeof ev);
+    ev.type = SDL_EVENT_TEXT_INPUT;
+    ev.common.timestamp = SDL_GetTicksNS();
+    ev.text.windowID = input_window_id();
+    ev.text.text = slot;
+    push_event(&ev);
+}
+
+static bool usb_fallback_char(uint16_t usage, bool shift, bool caps, bool num,
+                              uint32_t *cp) {
+    if (usage >= 4 && usage <= 29) {
+        char c = (char)('a' + (usage - 4));
+        if (shift != caps) c = (char)(c - 'a' + 'A');
+        *cp = (uint32_t)(unsigned char)c;
+        return true;
+    }
+    if (usage >= 30 && usage <= 39) {
+        static const char digits[] = "1234567890";
+        static const char shifted[] = "!@#$%^&*()";
+        *cp = (uint32_t)(unsigned char)(shift ? shifted[usage - 30]
+                                             : digits[usage - 30]);
+        return true;
+    }
+    switch (usage) {
+        case 44: *cp = ' '; return true;
+        case 45: *cp = shift ? '_' : '-'; return true;
+        case 46: *cp = shift ? '+' : '='; return true;
+        case 47: *cp = shift ? '{' : '['; return true;
+        case 48: *cp = shift ? '}' : ']'; return true;
+        case 49: *cp = shift ? '|' : '\\'; return true;
+        case 51: *cp = shift ? ':' : ';'; return true;
+        case 52: *cp = shift ? '"' : '\''; return true;
+        case 53: *cp = shift ? '~' : '`'; return true;
+        case 54: *cp = shift ? '<' : ','; return true;
+        case 55: *cp = shift ? '>' : '.'; return true;
+        case 56: *cp = shift ? '?' : '/'; return true;
+        case 89: case 90: case 91: case 92: case 93:
+        case 94: case 95: case 96: case 97:
+            if (num) { *cp = (uint32_t)('1' + (usage - 89)); return true; }
+            return false;
+        case 98:
+            if (num) { *cp = '0'; return true; }
+            return false;
+        case 99:
+            if (num) { *cp = '.'; return true; }
+            return false;
+        default: return false;
+    }
+}
+
+static uint32_t usb_lookup_cp(int32_t handle, uint16_t usage, uint32_t mods,
+                              uint32_t locks) {
+    OrbisKeyboardKey2Char k2c;
+    memset(&k2c, 0, sizeof k2c);
+    if (handle >= 0 &&
+        sceKeyboardGetKey2Char(handle, false, (int32_t)locks, (int32_t)mods,
+                               (int32_t)usage, &k2c) >= 0 &&
+        k2c.ok) {
+        int32_t c = k2c.keycode;
+        if (c >= 32 && c != 127 && c <= 0x10ffff &&
+            !(c >= 0xD800 && c <= 0xDFFF))
+            return (uint32_t)c;
+    }
+    bool shift = (mods & (ORBIS_KEYBOARD_MOD_LEFT_SHIFT |
+                          ORBIS_KEYBOARD_MOD_RIGHT_SHIFT)) != 0;
+    bool caps = (locks & ORBIS_KEYBOARD_CAPS_LOCK) != 0;
+    bool num = (locks & ORBIS_KEYBOARD_NUM_LOCK) != 0;
+    uint32_t cp = 0;
+    if (usb_fallback_char(usage, shift, caps, num, &cp)) return cp;
+    return 0;
+}
+
+static void usb_release_inputs(void) {
+    for (int i = 0; i < SDL_SCANCODE_COUNT; i++)
+        if (g_usb_keys[i]) set_usb_key((SDL_Scancode)i, false);
+    if (g_usb_mouse_buttons) {
+        set_usb_mouse_button(1, false);
+        set_usb_mouse_button(2, false);
+        set_usb_mouse_button(3, false);
+    }
+}
+
+static void usb_release_mouse_buttons(void) {
+    if (g_usb_mouse_buttons) {
+        set_usb_mouse_button(1, false);
+        set_usb_mouse_button(2, false);
+        set_usb_mouse_button(3, false);
+    }
+}
+
+static void usb_shutdown(void) {
+    usb_release_inputs();
+    if (g_kbd_handle >= 0) {
+        sceKeyboardClose(g_kbd_handle);
+        g_kbd_handle = -1;
+    }
+    if (g_mouse_handle >= 0) {
+        sceMouseClose(g_mouse_handle);
+        g_mouse_handle = -1;
+    }
+    memset(g_kbd_prev, 0, sizeof g_kbd_prev);
+    g_kbd_connected = false;
+    g_usb_mouse_connected = false;
+}
+
+static void usb_init_modules(void) {
+    if (g_usb_modules_tried) return;
+    g_usb_modules_tried = true;
+    int uid = -1;
+    if (sceUserServiceGetInitialUser(&uid) < 0 || uid < 0) uid = 1;
+    g_usb_user = (int32_t)uid;
+    int32_t km = sceSysmoduleLoadModule(ORBIS_SYSMODULE_KEYBOARD);
+    if (km == 0) {
+        int32_t ki = sceKeyboardInit();
+        g_kbd_api_ok = (ki == 0);
+        slog("[sdl] usb hid: keyboard module=%d init=%d user=%d\n",
+             (int)km, (int)ki, (int)g_usb_user);
+    } else {
+        slog("[sdl] usb hid: keyboard sysmodule load -> 0x%08x\n",
+             (unsigned)km);
+    }
+    int32_t mm = sceSysmoduleLoadModule(ORBIS_SYSMODULE_MOUSE);
+    if (mm == 0) {
+        int32_t mi = sceMouseInit();
+        g_mouse_api_ok = (mi == 0);
+        slog("[sdl] usb hid: mouse module=%d init=%d user=%d\n",
+             (int)mm, (int)mi, (int)g_usb_user);
+    } else {
+        slog("[sdl] usb hid: mouse sysmodule load -> 0x%08x\n",
+             (unsigned)mm);
+    }
+}
+
+static void usb_try_open(Uint64 now) {
+    if (g_kbd_api_ok && g_kbd_handle < 0 && now >= g_kbd_next_try_ns) {
+        g_kbd_next_try_ns = now + 2000000000ull;
+        int32_t h = sceKeyboardOpen(g_usb_user, 0, 0, NULL);
+        if (h >= 0) {
+            g_kbd_handle = h;
+            memset(g_kbd_prev, 0, sizeof g_kbd_prev);
+            g_kbd_last_err = 0;
+            slog("[sdl] usb hid: keyboard opened handle=%d\n", (int)h);
+        } else if (h != g_kbd_last_err) {
+            g_kbd_last_err = h;
+            slog("[sdl] usb hid: keyboard open -> 0x%08x\n", (unsigned)h);
+        }
+    }
+    if (g_mouse_api_ok && g_mouse_handle < 0 && now >= g_mouse_next_try_ns) {
+        g_mouse_next_try_ns = now + 2000000000ull;
+        TesselMouseOpenParam param;
+        memset(&param, 0, sizeof param);
+        int32_t h = sceMouseOpen(g_usb_user, 0, 0, &param);
+        if (h >= 0) {
+            g_mouse_handle = h;
+            g_mouse_last_err = 0;
+            g_usb_mouse_connected = false;
+            slog("[sdl] usb hid: mouse opened handle=%d\n", (int)h);
+        } else if (h != g_mouse_last_err) {
+            g_mouse_last_err = h;
+            slog("[sdl] usb hid: mouse open -> 0x%08x\n", (unsigned)h);
+        }
+    }
+}
+
+static void usb_drop_keyboard(Uint64 now, int32_t reason) {
+    slog("[sdl] usb hid: keyboard disconnected (read 0x%08x)\n",
+         (unsigned)reason);
+    for (int i = 0; i < SDL_SCANCODE_COUNT; i++)
+        if (g_usb_keys[i]) set_usb_key((SDL_Scancode)i, false);
+    memset(g_kbd_prev, 0, sizeof g_kbd_prev);
+    g_kbd_connected = false;
+    if (g_kbd_handle >= 0) {
+        int32_t c = sceKeyboardClose(g_kbd_handle);
+        if (c == 0) g_kbd_handle = -1;
+        else {
+            slog("[sdl] usb hid: keyboard close -> 0x%08x; USB keyboard off\n",
+                 (unsigned)c);
+            g_kbd_api_ok = false;
+        }
+    }
+    g_kbd_next_try_ns = now + 2000000000ull;
+}
+
+static void usb_drop_mouse(Uint64 now, int32_t reason) {
+    slog("[sdl] usb hid: mouse read error 0x%08x\n", (unsigned)reason);
+    usb_release_mouse_buttons();
+    if (g_mouse_handle >= 0) {
+        int32_t c = sceMouseClose(g_mouse_handle);
+        if (c == 0) g_mouse_handle = -1;
+        else {
+            slog("[sdl] usb hid: mouse close -> 0x%08x; USB mouse off\n",
+                 (unsigned)c);
+            g_mouse_api_ok = false;
+        }
+    }
+    g_usb_mouse_connected = false;
+    g_mouse_next_try_ns = now + 2000000000ull;
+}
+
+static void usb_pump_keyboard(bool inject) {
+    if (g_kbd_handle < 0) return;
+    OrbisKeyboardData kd;
+    memset(&kd, 0, sizeof kd);
+    int32_t rc = sceKeyboardReadState(g_kbd_handle, &kd);
+    if (rc != 0) {
+        usb_drop_keyboard(SDL_GetTicksNS(), rc);
+        return;
+    }
+    g_kbd_connected = true;
+    bool next[256];
+    memset(next, 0, sizeof next);
+    int nkeys = kd.nkeys;
+    if (nkeys < 0) nkeys = 0;
+    if (nkeys > 32) nkeys = 32;
+    for (int i = 0; i < nkeys; i++) {
+        uint16_t u = kd.keycodes[i];
+        if (u < 256) next[u] = true;
+    }
+    for (int i = 0; i < 8; i++)
+        if (kd.mods & (1u << i)) next[224 + i] = true;
+    if (inject) {
+        for (int u = 4; u < 232; u++)
+            if (g_kbd_prev[u] && !next[u])
+                set_usb_key((SDL_Scancode)u, false);
+        const uint32_t cmd = ORBIS_KEYBOARD_MOD_LEFT_CTRL |
+                             ORBIS_KEYBOARD_MOD_RIGHT_CTRL |
+                             ORBIS_KEYBOARD_MOD_LEFT_ALT |
+                             ORBIS_KEYBOARD_MOD_RIGHT_ALT |
+                             ORBIS_KEYBOARD_MOD_LEFT_META |
+                             ORBIS_KEYBOARD_MOD_RIGHT_META;
+        for (int u = 4; u < 232; u++) {
+            if (g_kbd_prev[u] || !next[u]) continue;
+            set_usb_key((SDL_Scancode)u, true);
+            if (g_text_input_active && u < 224 && !(kd.mods & cmd)) {
+                uint32_t cp = usb_lookup_cp(g_kbd_handle, (uint16_t)u,
+                                            kd.mods, kd.locks);
+                if (cp) usb_emit_text_cp(cp);
+            }
+        }
+    }
+    memcpy(g_kbd_prev, next, sizeof next);
+}
+
+static float usb_wheel_notches(int32_t raw) {
+    if (!raw) return 0.0f;
+    float v = (float)raw;
+    if (v > 10.0f || v < -10.0f) v /= 120.0f;
+    if (v > 5.0f) v = 5.0f;
+    if (v < -5.0f) v = -5.0f;
+    return v;
+}
+
+static void usb_pump_mouse(bool inject) {
+    if (g_mouse_handle < 0) return;
+    TesselMouseData md[8];
+    memset(md, 0, sizeof md);
+    int32_t n = sceMouseRead(g_mouse_handle, md, 8);
+    if (n < 0) {
+        usb_drop_mouse(SDL_GetTicksNS(), n);
+        return;
+    }
+    if (n > 8) n = 8;
+    static const float sens[3] = {0.6f, 1.0f, 1.6f};
+    int si = g_ctl.mouse_sensitivity;
+    if (si < 0 || si > 2) si = 1;
+    for (int i = 0; i < n; i++) {
+        bool connected = md[i].connected != 0;
+        if (connected != g_usb_mouse_connected) {
+            g_usb_mouse_connected = connected;
+            slog("[sdl] usb hid: mouse %s\n",
+                 connected ? "connected" : "disconnected");
+            if (!connected) usb_release_mouse_buttons();
+        }
+        if (!inject || !connected) continue;
+        int32_t rx = md[i].xAxis;
+        int32_t ry = md[i].yAxis;
+        if (rx > 16384) rx = 16384;
+        if (rx < -16384) rx = -16384;
+        if (ry > 16384) ry = 16384;
+        if (ry < -16384) ry = -16384;
+        float dx = (float)rx * sens[si];
+        float dy = (float)ry * sens[si];
+        if (g_ctl.invert_y) dy = -dy;
+        if (dx != 0.0f || dy != 0.0f) push_mouse_motion(dx, dy);
+        uint32_t b = md[i].buttons;
+        set_usb_mouse_button(1, (b & 1u) != 0); /* left */
+        set_usb_mouse_button(3, (b & 2u) != 0); /* right */
+        set_usb_mouse_button(2, (b & 4u) != 0); /* wheel press */
+        float wy = usb_wheel_notches(md[i].wheel);
+        if (wy != 0.0f) push_mouse_wheel(0.0f, wy);
+        float wx = usb_wheel_notches(md[i].tilt);
+        if (wx != 0.0f) push_mouse_wheel(wx, 0.0f);
+    }
+}
+
+static void pump_usb(void) {
+    load_pad_controls();
+    if (!g_ctl.mouse_keyboard) {
+        if (g_usb_running) {
+            usb_shutdown();
+            g_usb_running = false;
+        }
+        return;
+    }
+    g_usb_running = true;
+    usb_init_modules();
+    Uint64 now = SDL_GetTicksNS();
+    usb_try_open(now);
+    bool inject = !(g_ime_running || g_ime_pending);
+    if (!inject) usb_release_inputs();
+    usb_pump_keyboard(inject);
+    usb_pump_mouse(inject);
 }
 
 static float axis_norm(uint8_t v) {
@@ -1853,6 +2317,7 @@ static void pump_pad(void) {
          * the same Cross press that focused the text field reach the IME as an
          * initial button press: wait for a neutral controller before opening. */
         release_all_keys();
+        usb_release_inputs();
         set_mouse_button(1, false);
         set_mouse_button(2, false);
         set_mouse_button(3, false);
@@ -1996,7 +2461,11 @@ static void pump_pad(void) {
             p_touch = touch;
             if (touch && !g_ime_running && !g_ime_pending) {
                 slog("[sdl] menu touchpad -> StartTextInput\n");
+                /* Touchpad is the explicit manual on-screen keyboard fallback,
+                 * even when a USB keyboard is connected for direct typing. */
+                g_manual_ime_request = true;
                 SDL_StartTextInput(NULL);
+                g_manual_ime_request = false;
             }
         }
         if (up != p_up) p_up = up;
@@ -2094,6 +2563,7 @@ void tessel_sdl_poll_pump(int enable) {
 void SDL_PumpEvents(void) {
     ime_poll();
     pump_pad();
+    pump_usb();
     g_last_pump = mono_ns();
 }
 
@@ -2104,6 +2574,7 @@ bool SDL_PollEvent(SDL_Event *event) {
             Uint64 now = mono_ns();
             if (now - g_last_pump >= 8000000ull) {
                 pump_pad();
+                pump_usb();
                 g_last_pump = now;
             }
         }
@@ -2140,6 +2611,7 @@ bool SDL_SetWindowRelativeMouseMode(SDL_Window *window, bool enabled) {
     (void)window;
     if (g_relative_mouse != enabled) {
         release_all_keys();
+        usb_release_inputs();
         set_mouse_button(1, false);
         set_mouse_button(2, false);
         set_mouse_button(3, false);
@@ -2423,6 +2895,16 @@ bool SDL_StartTextInput(SDL_Window *window) {
     g_menu_probe_changed = false;
     g_menu_probe_start_ime = false;
     g_text_input_active = true;
+    /* With USB mouse/keyboard enabled and a keyboard connected, text fields
+     * accept direct typing: mark text input active without raising the PS4
+     * IME dialog (Touchpad still forces the manual IME fallback above). */
+    if (!g_manual_ime_request && g_ctl.mouse_keyboard && g_kbd_connected &&
+        !g_ime_running && !g_ime_pending) {
+        g_ime_chat_confirm = false;
+        g_chat_entry_hint_ns = 0;
+        slog("[sdl] StartTextInput (USB keyboard direct)\n");
+        return true;
+    }
     g_ime_needs_neutral = true;
     if (g_ctl.ime_chat_confirm) {
         Uint64 now = SDL_GetTicksNS();
@@ -2575,7 +3057,11 @@ bool SDL_Init(SDL_InitFlags flags) {
 
 void SDL_Quit(void) {
     ime_shutdown();
+    usb_shutdown();
+    g_usb_running = false;
     release_all_keys();
+    g_pad_mouse_buttons = 0;
+    g_usb_mouse_buttons = 0;
     if (g_pad_fd >= 0) {
         scePadClose(g_pad_fd);
         g_pad_fd = -1;

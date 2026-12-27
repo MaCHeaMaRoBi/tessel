@@ -133,12 +133,16 @@ def main() -> int:
     assert "set_key(SDL_SCANCODE_LSHIFT, circle || left);" in inworld_block
     assert "set_key(SDL_SCANCODE_LSHIFT, circle);" not in inworld_block
     assert "D-pad left: no Java emote equivalent" not in sdl_src
-    # Shift state participates in modifier tracking and is released with all keys.
-    assert "if (sc == SDL_SCANCODE_LSHIFT || sc == SDL_SCANCODE_RSHIFT)" in sdl
+    # Shift state participates in modifier tracking and is released with all
+    # keys. Modifier state is recomputed from the merged pad/USB key sources.
+    assert "if (g_keys[SDL_SCANCODE_LSHIFT] || g_keys[SDL_SCANCODE_RSHIFT])" in sdl
+    assert "static void recompute_modstate" in sdl
     ra_pos = sdl.find("static void release_all_keys")
     assert ra_pos >= 0
     ra_block = extract_block(sdl, sdl.find("{", ra_pos))
-    assert "set_key((SDL_Scancode)i, false);" in ra_block
+    assert "g_pad_keys[i] = false;" in ra_block
+    assert "g_usb_keys[i] = false;" in ra_block
+    assert "push_key((SDL_Scancode)i, false, 0);" in ra_block
     assert "static void reset_pad_edges" in sdl
     assert "p_up = p_down = p_left = p_right = p_l1 = p_r1 = false;" in sdl
 
@@ -170,7 +174,7 @@ def main() -> int:
     # Defaults and config parsing: the shim's PadControls default is all-off
     # and the launcher/backup default + persistence use ime_chat_confirm=0.
     assert "int ime_chat_confirm;" in sdl_src
-    assert "static PadControls g_ctl = {1, 0, 0, 0, 0, 1, 0};" in sdl_src
+    assert "static PadControls g_ctl = {1, 0, 0, 0, 0, 1, 0, 0, 1};" in sdl_src
     assert 'strcmp(key, "ime_chat_confirm") == 0' in sdl_src
     controls_src = (ROOT / "src/controls.cpp").read_text()
     assert "c->ime_chat_confirm = 0;" in controls_src

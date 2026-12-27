@@ -145,7 +145,7 @@ The link (see host `.work/link_sdl.sh`; recreate if missing) combines:
 - `--whole-archive libvulkan_radeon.a --no-whole-archive`
 - `-L$TC/lib -lc -lc++ -lc++abi -lkernel -lSceNet -lSceGnmDriver -lSceVideoOut
   -lScePad -lSceUserService -lSceImeDialog -lSceIme -lSceCommonDialog
-  -lSceSysmodule -lSceSystemService`
+  -lSceSysmodule -lSceSystemService -lSceMouse -lSceKeyboard`
 
 Upload `libSDL3.new.prx` to `/data/tessel/natives/libSDL3.so` (and restage it
 as `assets/libSDL3.so` for package builds). `libSDL3` must be rebuilt whenever
@@ -579,6 +579,26 @@ hardware-confirmed on PS4 in the 1.14 release.
 `26.3` snapshots adding `lwjgl-tinyfd`/`lwjgl-spng` have no staged modules and
 remain a known native-set gap (do not claim them as confirmed). Round 6
 hardware confirmation is complete (released as v1.13).
+
+## Round 12 (1.20, optional USB mouse/keyboard)
+
+Round 12 adds optional USB keyboard/mouse input (`Settings -> Controls ->
+Mouse and keyboard`, default Off; mouse sensitivity Low/Normal/High) merged
+with the existing pad state per source. `libSDL3.so` reads the public PS4
+`libSceKeyboard`/`libSceMouse` sysmodules lazily only when enabled and injects
+SDL key/mouse/wheel/text events; `libglfw322.so`/`libglfw340.so`/
+`libglfw341.so` skip pad-style char synthesis for USB-sourced keys so text is
+delivered once through `SDL_EVENT_TEXT_INPUT`. LWJGL2 consumes the same SDL
+events without a PRX change. All other PRXs are unchanged.
+
+- `assets/libSDL3.so`: `d91d54b480ead5b42ccc5695861e269c97259845ffbbe172ed3a5414165dcd5e`
+  -> `dafe679bd8af82b1683af1072c52d799a37b4fc054c3ab722a3f38d1b1ec2c82`.
+- `assets/libglfw322.so`: `961fd71228a746287768029e7af0a2ed37cfc575bb0d223f938f266deaee7bd7`
+  -> `041a385843fb630b1f4117f9474cc8497cd45057a76c4f67a63c7770e826ef1c`.
+- `assets/libglfw340.so`: `3be9f29ae26793fec91c08dc8e4ad63ef775257adbb31bef6d2887248ce3019a`
+  -> `088e6306eac88b68ddf6cd5a77d7be02f119f24a3140578c0f295dc4741d9e6f`.
+- `assets/libglfw341.so`: `442b8d5240971c5805310bcb1a08a26c807b9c21f0fabee9574c61c3174c1368`
+  -> `3b2a310d317379973364de52e2e9567f8a4c610a5335244a9d7fa8ffdcb1ab9f`.
 
 ## Round 11 (1.19 test package, pending PS4 confirmation)
 

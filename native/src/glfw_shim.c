@@ -34,6 +34,9 @@ typedef struct VkAllocationCallbacks VkAllocationCallbacks;
 
 #define GLFW_LOG_PATH "/data/tessel/glfw.log"
 #define SDL3_PATH "/data/tessel/natives/libSDL3.so"
+/* SDL key events from the USB HID keyboard carry this source id; their text is
+ * delivered through SDL_EVENT_TEXT_INPUT, so do not synth a second char here. */
+#define TESSEL_USB_KEY_SRC 2
 
 static void flog(const char *fmt, ...) {
     if (!tessel_diag_verbose_enabled()) return;
@@ -1193,6 +1196,7 @@ static void handle_event(const SDL_Event *ev) {
             int action = (ev->type == SDL_EVENT_KEY_DOWN)
                              ? (ev->key.repeat ? GLFW_REPEAT : GLFW_PRESS)
                              : GLFW_RELEASE;
+            bool usb_key = ev->key.which == TESSEL_USB_KEY_SRC;
             static unsigned long key_log;
             if (++key_log <= 20)
                 flog("[glfw] key n=%lu key=%d action=%d cb=%d\n",
@@ -1206,7 +1210,8 @@ static void handle_event(const SDL_Event *ev) {
                             w->cursor_mode == GLFW_CURSOR_DISABLED &&
                             (sc == SDL_SCANCODE_T || sc == SDL_SCANCODE_SLASH);
             if (w->key_cb) w->key_cb((GLFWwindow *)w, key, sc, action, mods);
-            if (!chat_ime && action == GLFW_PRESS && w->char_cb && key != GLFW_KEY_UNKNOWN &&
+            if (!chat_ime && !usb_key && action == GLFW_PRESS && w->char_cb &&
+                key != GLFW_KEY_UNKNOWN &&
                 !(mods & (GLFW_MOD_CONTROL | GLFW_MOD_ALT | GLFW_MOD_SUPER))) {
                 unsigned cp = 0;
                 if (printable_key_char(key, (mods & GLFW_MOD_SHIFT) != 0, &cp)) {

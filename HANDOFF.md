@@ -726,7 +726,7 @@ history files.
 
 | File | Source | SHA-256 | Purpose |
 | --- | --- | --- | --- |
-| `assets/libSDL3.so` | `native/src/sdl3_shim.c`, `sdl_stubs.c`, `realloc_safe.c`, `orbis_tls.c`, `orbis_contract.c` + patched Mesa (`~/ps4/src/mesa-ps4`) archives | `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324` | SDL3 core/window/EGL GL/event/pad→mouse-keyboard/IME/Vulkan loader bridge/software cursor; wraps large `realloc`; links Mesa NIR/WSI fixes |
+| `assets/libSDL3.so` | `native/src/sdl3_shim.c`, `sdl_stubs.c`, `realloc_safe.c`, `orbis_tls.c`, `orbis_contract.c` + patched Mesa (`~/ps4/src/mesa-ps4`) archives | `dafe679bd8af82b1683af1072c52d799a37b4fc054c3ab722a3f38d1b1ec2c82` | SDL3 core/window/EGL GL/event/pad→mouse-keyboard/IME/Vulkan loader bridge/software cursor; optional USB keyboard/mouse via public sysmodules; wraps large `realloc`; links Mesa NIR/WSI fixes |
 | `assets/libvulkan.so.1` | `native/src/vulkan_shim.c`, `orbis_tls.c`, `orbis_contract.c` + Mesa RADV (`libvulkan_radeon.a`, `ac_orbis_drm.c`, `wsi_orbis.c`) | `3400c9445d874dcf4102c9e55b23c8fb5d9f98e8fa10d9e6819b78f977626682` | Vulkan loader/ICD bridge over RADV Orbis; exports `tessel_vk_cursor_state`; diagnostics gating |
 | `assets/liblwjgl.so` | LWJGL 3.4.3 source + `native/src/lwjgl_glue.c`, libffi setup | `ebbf8e247b71ed0d7dbcd9bcc54d776c2fd3549ad682ff0593b5e5cebc7f1900` | Modern LWJGL core (26.4.1/26.3) with Orbis dlopen/path registry |
 | `assets/liblwjgl_opengl.so` | LWJGL 3.4.3 native sources | `81c08dcfa2ae668a76ef8a1f8a5b569597c4e98be0067582c84c607640025f13` | Modern LWJGL OpenGL support |
@@ -742,7 +742,7 @@ history files.
 | `assets/liblwjgl_opengl322.so` | external LWJGL 3.2.2 native sources | `aaab2a1f725df16ae83cf8e5af09062cf234bcc370ed5e57020841e44052eda3` | Legacy LWJGL 3.2.2 OpenGL support |
 | `assets/liblwjgl_stb322.so` | external LWJGL 3.2.2 native sources | `826173606092e1260b1365f91b5d53a33000694432f4727a00b5544530043bb1` | Legacy LWJGL 3.2.2 STB support |
 | `assets/liblwjgl_tinyfd322.so` | `native/src/tinyfd_shim.c` (legacy build, no `TESSEL_TINYFD_33`) | `47c9a9a0a5ef0a4cd6d35c90828db9987ba57f0b039ec96fa6fde44c3a9fb1bb` | TinyFileDialogs JNI stub for legacy 3.2.2 |
-| `assets/libglfw322.so` | `native/src/glfw_shim.c` (legacy/3.2.2+ Round 6 cursor shape rebuild) | `0e4bf6cbb3ad825360d9d49ebf65ca9d6fe2b60260ce7ecfcd3b4c97a564bd06` | GLFW C ABI shim over `libSDL3`; legacy 3.2.2 and 3.1.6/3.2.1 sets; shape-aware I-beam IME trigger |
+| `assets/libglfw322.so` | `native/src/glfw_shim.c` (Round 12 USB-key source tag) | `041a385843fb630b1f4117f9474cc8497cd45057a76c4f67a63c7770e826ef1c` | GLFW C ABI shim over `libSDL3`; legacy 3.2.2 and 3.1.6/3.2.1 sets; shape-aware I-beam IME trigger; skips duplicate char synthesis for USB keys |
 | `assets/liblwjgl316.so` | external LWJGL 3.1.6 source + `native/src/lwjgl_glue.c`, `native/src/lwjgl316_threadlocal.c` | `a251dba53283121232386d6cfd465d4b7e9f96d6fb8c3ac43bbf03fb4149efed` | LWJGL 3.1.6 core with owned JVMTI-free `ThreadLocalUtil` replacement |
 | `assets/liblwjgl_opengl316.so` | external LWJGL 3.1.6 native sources | `73eb3f7e53842875c00bf687c19d64a09ca085bf926d64386873a160efc4f7b8` | LWJGL 3.1.6 OpenGL support |
 | `assets/liblwjgl_stb316.so` | external LWJGL 3.1.6 native sources | `817db9a6316a8a3c30c6e142dbea30766e756c497de39bd63168b558b38ce002` | LWJGL 3.1.6 STB support |
@@ -758,15 +758,27 @@ history files.
 | `assets/liblwjgl333.so` | external LWJGL 3.3.3 source + glue/TLS/contract | `6d4bbe74f2810fc16b723c6e064b22b160240875e993d463ecbdb0062d9f55ea` | LWJGL 3.3.3 core |
 | `assets/liblwjgl_opengl333.so` | external LWJGL 3.3.3 native sources | `85484fb07f6b87ba424d4ffe91b42e10929d7fb1d5df690cca836d6a23ae58f2` | LWJGL 3.3.3 OpenGL support |
 | `assets/liblwjgl_stb333.so` | external LWJGL 3.3.3 native sources | `d5423fcfb86d4bb25dbb05f3fab7ddcb209fef8da49df123e45b32f2cd860fb1` | LWJGL 3.3.3 STB support |
-| `assets/libglfw340.so` | `native/src/glfw_shim.c` with `-DTESSEL_GLFW_EXTENDED` (Round 6 I-beam rebuild) | `6ec3ae1c579781e4bbd7eeebf07a447fc79ec6ce02dd0910ac668c1905b68ad3` | GLFW 3.3+/3.4 ABI shim (reports 3.4.0) for 3.3.1/3.3.2/3.3.3 sets |
+| `assets/libglfw340.so` | `native/src/glfw_shim.c` with `-DTESSEL_GLFW_EXTENDED` (Round 12 USB-key source tag) | `088e6306eac88b68ddf6cd5a77d7be02f119f24a3140578c0f295dc4741d9e6f` | GLFW 3.3+/3.4 ABI shim (reports 3.4.0) for 3.3.1/3.3.2/3.3.3 sets; skips duplicate char synthesis for USB keys |
 | `assets/liblwjgl_tinyfd33.so` | `native/src/tinyfd_shim.c` with `-DTESSEL_TINYFD_33` | `00e53a5fc99c93f260d13c1cdb65342eed0a9ac8c9d5a94c4580ce7fc2d716e2` | LWJGL 3.3+ TinyFileDialogs JNI surface for 3.3.1–3.3.3 and 3.4.1 |
 | `assets/liblwjgl341.so` | external LWJGL tag 3.4.1 (`b800ccffab14396fc529ddb6c931b7c5c5226763`) + current glue/TLS/contract/libffi 3.5.2 | `327d937e82c6be45fd6bd7109d679363cf75740a4478258b3cd40d03f53def26` | LWJGL 3.4.1 core (26.1/26.2) |
 | `assets/liblwjgl_opengl341.so` | external LWJGL 3.4.1 native sources | `5b4acb5253aa5ed405d557ce4a5709cacb4b18916cb58ae7cf40efc0e9c2954e` | LWJGL 3.4.1 OpenGL support |
 | `assets/liblwjgl_stb341.so` | external LWJGL 3.4.1 native sources | `a1e1151b3014fa09ff212e09cfa2bb36c51d350ff40d506eee7095abbfaf55fa` | LWJGL 3.4.1 STB support |
-| `assets/libglfw341.so` | `native/src/glfw_shim.c` with `-DTESSEL_GLFW_341` | `1c0ed9ac7e939d670b8ca827f0f08f2a4dfd36352c98cd713b3a9a3eeccaf4bd` | GLFW 3.4.1 shim: mandatory IME/preedit ABI + real GLFWVulkan wrappers over SDL3 Vulkan/headless-WSI bridge |
+| `assets/libglfw341.so` | `native/src/glfw_shim.c` with `-DTESSEL_GLFW_341` (Round 12 USB-key source tag) | `3b2a310d317379973364de52e2e9567f8a4c610a5335244a9d7fa8ffdcb1ab9f` | GLFW 3.4.1 shim: mandatory IME/preedit ABI + real GLFWVulkan wrappers over SDL3 Vulkan/headless-WSI bridge; skips duplicate char synthesis for USB keys |
 | `assets/libopenal341.so` | `native/src/openal_fake.c` (LWJGL 3.4.1 capability additions) | `da6153ec9a6353308358c72bffa1b25bb77db319294222f1b07cb2ef36765425` | 3.4.1-only `libopenal.so`: `alcEventIsSupportedSOFT` (returns unsupported → polling), event/reopen entries, optional AL stubs, advertises `ALC_SOFT_system_events` + `ALC_SOFT_HRTF` |
 | `assets/liblwjgl2.so` | `native/src/lwjgl2_shim.c`, `lwjgl2_al.c`, `orbis_contract.c`, `orbis_tls.c` + external LWJGL `lwjgl2.9.3` generated GL/AL JNI wrappers (BSD-3) | `0f40a33e202eceaba2f638b5f96c91e8e7819bea2446270a4929fa11bc0bf20d` | Owned LWJGL 2 platform bridge for 1.6.4–1.12.2 (EGL/Mesa zink fixed-function GL, input/IME/clipboard, OpenAL via shared `libopenal.so`); mapped as `liblwjgl64.so`/`liblwjgl.so` |
 | `assets/tessel-lwjgl2-compat.jar` | owned `java/org/lwjgl/...` and `java/org/tessel/compat/...` platform/AWT providers plus `LegacyLaunch` | `b7689893f98da1e5d4bed36cd70efb7ffd7bd26eab68741e67da6f864c0a1466` | Not a PRX: owned LWJGL 2 compat/AWT/clipboard/Toolkit/pre-1.6 LegacyLaunch layer (prepended to LWJGL2 classpath; mapped as `tessel-lwjgl2-compat.jar`) |
+
+Round 12 (1.20, pending PS4 confirmation) rebuilt only four PRXs for optional
+USB keyboard/mouse input (default Off): `libSDL3.so` `d91d54...` ->
+`dafe679bd8af82b1683af1072c52d799a37b4fc054c3ab722a3f38d1b1ec2c82`
+(`-lSceMouse -lSceKeyboard` added), `libglfw322.so` `961fd7...` ->
+`041a385843fb630b1f4117f9474cc8497cd45057a76c4f67a63c7770e826ef1c`,
+`libglfw340.so` `3be9f2...` ->
+`088e6306eac88b68ddf6cd5a77d7be02f119f24a3140578c0f295dc4741d9e6f`,
+`libglfw341.so` `442b8d...` ->
+`3b2a310d317379973364de52e2e9567f8a4c610a5335244a9d7fa8ffdcb1ab9f`.
+No other PRX changed. Full old hashes and the native round note are in
+[`native/README.md`](native/README.md).
 
 Other staged assets include `assets/jre-runtime.bundle` (Orbis OpenJDK 25 +
 jdkpatch, SHA-256 `eeac80d5f32886b2cd9beb852e5724e0aac908d7ea7f9f2c057f91f64dda1e71`;
