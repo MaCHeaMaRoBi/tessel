@@ -16,11 +16,10 @@ auto-created by the OpenOrbis `create-gp4` CLI, so keep the staged files flat
 in `assets/`. No PRX binaries, compatibility jar, runtime bundle or staged
 assets are tracked in git.
 
-Current release is **v1.18** (issue #5 fix + deferred fixes test package on
-`fix-issue-5`, pending PS4 confirmation): launcher/notices/docs changes only,
-with no native PRX or staged asset changes from 1.16/1.17. **v1.17** remains the
-latest released/hardware-confirmed package until 1.18 is confirmed. Release
-history by round:
+Current release is **v1.18** (issue #5 fix + deferred fixes, hardware-confirmed
+on PS4): launcher/notices/docs changes only, with no native PRX or staged asset
+changes from 1.16/1.17. **v1.17** is the previous released/hardware-confirmed
+package. Release history by round:
 
 - **Round 3 (1.10, hardware-confirmed):** rebuilt/relinked TLS/contract/
   diagnostics and OpenAL PRXs (SDL3, Vulkan, GL, GLFW, modern/legacy LWJGL,
@@ -46,8 +45,8 @@ history by round:
   `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324`.
 - **Round 10 (1.17, hardware-confirmed):** no native PRX or staged asset
   changes; reuses the 1.16 assets.
-- **Round 11 / issue #5 (1.18, test package pending PS4 confirmation):** no
-  native PRX or staged asset changes; reuses the 1.16/1.17 assets.
+- **Round 11 / issue #5 (1.18, hardware-confirmed):** no native PRX or staged
+  asset changes; reuses the 1.16/1.17 assets.
 
 Detailed per-round notes, hashes and build recipes follow below. Release
 package hashes are recorded in `HANDOFF.md` and the per-round sections.
@@ -561,11 +560,11 @@ hardware-confirmed on PS4 in the 1.14 release.
 remain a known native-set gap (do not claim them as confirmed). Round 6
 hardware confirmation is complete (released as v1.13).
 
-## Round 11 / issue #5 (1.18 test package, pending PS4 confirmation)
+## Round 11 / issue #5 (1.18 release, hardware-confirmed)
 
-This change fixes the Modrinth environment parser (issue #5 Sodium + Iris pinned install) and applies the deferred launcher/notices/diagnostics/doc updates; no native PRX or staged asset changed. Staged 1.16 assets are reused for package version **1.18**:
+This release fixes issue #5 (Modrinth environment parsing for Sodium + Iris pinned installs, including keeping an existing Fabric API jar installed from the profile page) and applies the deferred launcher/notices/diagnostics/doc updates; no native PRX or staged asset changed. Staged 1.16 assets are reused for package version **1.18**:
 - `assets/libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324` (unchanged release build).
-- Test package (unreleased): `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.18, SHA-256 `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` (uploaded to `/data/pkg/`; FTP readback matched; exact copy `.work/v1.18_test.pkg`); awaiting PS4 confirmation; see HANDOFF.md for details. `main` still holds released v1.17.
+- Release package: `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.18, SHA-256 `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` (uploaded to `/data/pkg/`; FTP readback matched; exact copy `.work/v1.18_release_new.pkg`); released as **v1.18**; see HANDOFF.md for details.
 
 ## Round 10 (1.17 release, hardware-confirmed)
 

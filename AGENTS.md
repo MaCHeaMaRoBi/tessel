@@ -77,17 +77,19 @@
   shim reads the PS4 pad via `scePad` and emits SDL mouse/keyboard events. Do not
   claim a native controller path exists; improve the controller→Minecraft mapping
   only if asked.
-- Current state: **v1.17** is the latest released/hardware-confirmed package
-  (Round 10, tag `v1.17`, SHA-256
-  `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543`), with
+- Current state: **v1.18** is the latest released/hardware-confirmed package
+  (issue #5, tag `v1.18`, SHA-256
+  `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4`), with
   the 20-ID `MC_CONFIRMED_VERSIONS` list (26.4.1, 26.3, 1.16.5, 1.13.2,
   1.14.2, 1.20.1, 1.20.4, 1.21.11, 24w03a, 1.20.5, 1.18.2, 1.19.4,
   1.14 Pre-Release 3, 1.14.3-pre1, 26.1-snapshot-7, 26.1, 26.2, 1.12.2,
-  1.7.10, 1.6.4). Rounds 2-10 are merged into `main`; `round10` was deleted;
-  `fabric-support` was left untouched. Round 10 adds the dark-green theme
-  palette in `src/tessel_theme.h`, the app-icon brand mark, QR overlays for
-  crash/Settings bug reports, a Microsoft device-code sign-in QR, and the
-  backdrop repaint/rim fixes; native PRXs are unchanged from 1.16.
+  1.7.10, 1.6.4). Rounds 2-10 and `fix-issue-5` are merged into `main`;
+  `round10` and `fix-issue-5` were deleted; `fabric-support` was left untouched.
+  Release 1.18 fixes issue #5 (Modrinth environment parsing for pinned Sodium +
+  Iris installs and keeping an existing Fabric API jar installed from the
+  profile page), updates `THIRD_PARTY_NOTICES.md`/What's New/Diagnostic logging
+  file list, and requires `TESSEL_VERSION` at build time; native PRXs are
+  unchanged from 1.16.
 - Known limits: online sign-in may require Mojang app approval. `26.1`/`26.2`
   are hardware-confirmed on the GLFW 3.4.1 set (26.1 OpenGL, 26.2 Vulkan);
   `26.3-snapshot-1`..3 remain unsupported and `26.3` snapshots with unstaged

@@ -17,31 +17,28 @@ diaries and historical release notes.
 
 ## Current state
 
-`main` holds the released, hardware-confirmed **v1.17** package (Round 10;
-`round10` was fast-forward merged into `main`, tagged `v1.17`, released and
+`main` holds the released, hardware-confirmed **v1.18** package (issue #5;
+`fix-issue-5` was fast-forward merged into `main`, tagged `v1.18`, released and
 deleted; SHA-256
-`be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543`;
+`24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4`;
 uploaded to `/data/pkg/` with matching FTP readback; exact copy preserved at
-`.work/v1.17_release_new.pkg`). The current launcher/package version is **1.18**
-— the issue #5 Sodium + Iris environment-parser fix plus the deferred notices,
-What's New, build-version and diagnostics-copy updates on branch `fix-issue-5`.
-The 1.18 test package also keeps a Fabric API jar installed from the profile
-page and skips installing another copy instead of reporting a conflict. The
-candidate package SHA-256 is
-`24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` (uploaded to `/data/pkg/` with
-matching FTP readback; exact copy `.work/v1.18_test.pkg`, readback
-`.work/v1.18_test_readback.pkg`); **1.18 is an unreleased test package pending
-PS4 confirmation — do not merge, push, tag or release until the user
-approves.** `make test`/`make check-version` pass; extracted contents differ
-from v1.17 only in `eboot.bin`, `THIRD_PARTY_NOTICES.md` and the `param.sfo`
-version fields (`APP_VER`/`VERSION` 1.18, `ATTRIBUTE=2`, plus generated
-`PUBTOOLINFO c_date` rollover). The v1.17 theme palette still lives in the
-single theme file `src/tessel_theme.h`, sampled from `assets/icon0.png` and the
-Tessel brand kit.
+`.work/v1.18_release_new.pkg`). The current launcher/package version is **1.18**
+— the issue #5 Sodium + Iris environment-parser fix (including keeping an
+existing Fabric API jar installed from the profile page), plus the deferred
+notices, What's New, build-version and diagnostics-copy updates. `make
+test`/`make check-version` pass; extracted contents differ from v1.17 only in
+`eboot.bin`, `THIRD_PARTY_NOTICES.md` and the `param.sfo` version fields
+(`APP_VER`/`VERSION` 1.18, `ATTRIBUTE=2`, plus generated `PUBTOOLINFO c_date`
+rollover). **v1.17** is the previous released/hardware-confirmed package
+(Round 10; SHA-256
+`be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543`; exact copy
+`.work/v1.17_release_new.pkg`); the theme palette lives in the single theme
+file `src/tessel_theme.h`, sampled from `assets/icon0.png` and the Tessel brand
+kit.
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.18** | issue #5 | `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` | `.work/v1.18_test.pkg`; test package on `fix-issue-5`, uploaded to `/data/pkg/` with matching readback `.work/v1.18_test_readback.pkg`; awaiting PS4 confirmation (unreleased) |
+| **v1.18** | issue #5 | `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` | `.work/v1.18_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; hardware-confirmed on PS4 (issue #5 Sodium + Iris + existing Fabric API verified) |
 | **v1.17** | 10 | `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543` | `.work/v1.17_release_new.pkg`; FTP readback matched; clean release contents identical to console-tested package (51 extracted files plus `PARAM_SFO`/`ICON0_PNG`); outer hash differs only from PKG metadata |
 | **v1.16** | 9 | `e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce` | `.work/v1.16_release_new.pkg`; hardware-confirmed on PS4 with BSL/ComplementaryReimagined shader rendering on Minecraft **26.1 only** |
 | **v1.15** | 8 | `b7a2daec1a27f9b5f23dfe46d9593e37a3cde4ffb1813eed6f172c7de9c41b11` | `.work/v1.15_release_new.pkg`; readback at `.work/v1.15_release_readback.pkg` |
@@ -52,22 +49,24 @@ Tessel brand kit.
 | **v1.10** | 3 | `1c7a013dab73ffc0dd580fcf0d63df5cb748091c4329966a82feaa84e37877b6` | `round3` merged/deleted; rollback available |
 | **v1.09** | 2 | `abd3bf2916b6a82387f9bae8dccda4f2a9f515c7302d100255c065d9a4a034ba` | rollback available; bundles rebuilt/restaged native PRXs, runtime and 1.16.5 shutdown-hook relaunch |
 
-- **v1.16** is the previous released/hardware-confirmed package (Round 9);
+- **v1.17** is the previous released/hardware-confirmed package (Round 10);
+  **v1.16** is the previous released/hardware-confirmed package (Round 9);
   **v1.15** is the previous released/hardware-confirmed package (Round 8);
   **v1.14** is the previous released/hardware-confirmed package (Round 7);
   **v1.13** is the previous released/hardware-confirmed package (Round 6);
   **v1.12** is the previous released/hardware-confirmed package (Round 5).
 - **v1.11** (Round 4), **v1.10** (`round3` merged/deleted) and **v1.09** remain
-  available for rollback. `round6`, `round7`, `round8`, `round9` and `round10`
-  were fast-forward merged into `main`, released and deleted; `fabric-support`
-  was left untouched. Tags `v1.00`–`v1.17` exist in the repository; early
-  release notes are in [Round 1 history](docs/history/round-1.md).
+  available for rollback. `round6`, `round7`, `round8`, `round9`, `round10` and
+  `fix-issue-5` were fast-forward merged into `main`, released and deleted;
+  `fabric-support` was left untouched. Tags `v1.00`–`v1.18` exist in the
+  repository; early release notes are in
+  [Round 1 history](docs/history/round-1.md).
 - **Confirmed versions:** `MC_CONFIRMED_VERSIONS` has **20 IDs** (`26.4.1`,
   `26.3`, `1.16.5`, `1.13.2`, `1.14.2`, `1.20.1`, `1.20.4`, `1.21.11`,
   `24w03a`, `1.20.5`, `1.18.2`, `1.19.4`, `1.14 Pre-Release 3`,
   `1.14.3-pre1`, `26.1-snapshot-7`, `26.1`, `26.2`, `1.12.2`, `1.7.10`,
-  `1.6.4`). Round 10 added no new version IDs; Sodium + Iris shader rendering
-  remains hardware-confirmed on **26.1 only**.
+  `1.6.4`). The 1.18 issue fix added no new version IDs; Sodium + Iris shader
+  rendering remains hardware-confirmed on **26.1 only**.
 - **Next steps:** optionally fold
   `--patch-module=jdk.net=/data/tessel/jdkpatch` into
   `mc_launch.cpp`/package while clearing remote `jvm_extra.txt` to avoid
@@ -497,11 +496,15 @@ path no longer exists; the 1.06 transition details are in
   success is only claimed after user confirmation on PS4. Historical details of
   all confirmed runs and package hashes are in
   [`docs/history/`](docs/history/README.md).
-- **Current released feature set (v1.17):** dark-green theme (`src/tessel_theme.h`),
-  app-icon brand mark, crash/settings QR overlays (prefilled redacted GitHub
-  issue URL), Microsoft device-code sign-in QR, plus all v1.16 features (profile
-  folder permissions, Modrinth browser, optional Sodium + Iris, opt-in IME chat
-  confirm mode, D-pad Left = Shift, shader stability) and prior rounds. See
+- **Current released feature set (v1.18):** issue #5 Sodium + Iris fixes
+  (Modrinth environment parsing, detailed pin/hash errors, keeping an existing
+  Fabric API jar), `THIRD_PARTY_NOTICES.md` update, 1.18 What's New, required
+  `TESSEL_VERSION` at build time and complete Diagnostic logging file list;
+  plus all v1.17 features (dark-green theme in `src/tessel_theme.h`, app-icon
+  brand mark, crash/settings QR overlays, Microsoft device-code sign-in QR) and
+  v1.16 features (profile folder permissions, Modrinth browser, optional
+  Sodium + Iris, opt-in IME chat confirm mode, D-pad Left = Shift, shader
+  stability) and prior rounds. See [Round 11 / issue #5](docs/history/round-11.md),
   [Round 10](docs/history/round-10.md), [Round 9](docs/history/round-9.md) and
   older history links below.
 - **Confirmed Minecraft versions and native families** (matches
@@ -675,7 +678,7 @@ path no longer exists; the 1.06 transition details are in
   files and `docs/DEVELOPMENT.md`.
 - **Shader rendering scope:** Fabric 26.1 + Sodium 0.8.7 + Iris 1.10.9 with
   BSL/ComplementaryReimagined is hardware-confirmed on **Minecraft 26.1 only**
-  (clean release v1.16, unchanged in v1.17). All other shader versions remain
+  (clean release v1.16, unchanged in v1.17/v1.18). All other shader versions remain
   Experimental; Vulkan versions (26.2/26.3/26.4.1) do not support shaders;
   OptiFine is not implemented.
 
@@ -746,7 +749,7 @@ preserved in [Round 3](docs/history/round-3.md),
 ## Known limits
 
 - **Never claim hardware success until the user confirms it on PS4;** current
-  features listed above are hardware-confirmed through v1.17 except the
+  features listed above are hardware-confirmed through v1.18 except the
   explicit limits below. New Experimental versions remain unconfirmed.
 - **Online Play:** requires a legitimate Microsoft account owning Minecraft:
   Java Edition and a Mojang-approved Entra public client ID; `403 Invalid app
@@ -929,3 +932,6 @@ Detailed round diaries and historical release notes live in
 - [Round 10 — v1.17](docs/history/round-10.md): dark-green theme palette
   (`src/tessel_theme.h`), app-icon brand mark, crash/settings QR overlays,
   Microsoft sign-in QR, privacy/redaction/contrast tests.
+- [Round 11 — v1.18 / issue #5](docs/history/round-11.md): Modrinth environment
+  parsing fix, existing Fabric API support, notices/What's New/build/diagnostics
+  updates, live pin verification.
