@@ -7,7 +7,11 @@ package sun.font;
  * PlatformFontInfo, which FontManagerFactory calls when AWT font rendering is
  * first used. Pre-1.6 Minecraft draws its missing-texture placeholder with
  * Graphics2D.drawString, so restore that hook by returning the packaged
- * Orbis font manager. Loaded only for pre-1.6 launches via
+ * Orbis font manager. Preload the JRE's libfreetype.so through the JVM native
+ * loader first so its Orbis module initializers run before libfontmanager's
+ * native FreetypeFontScaler initializes FreeType.
+ *
+ * Loaded only for pre-1.6 launches via
  * --patch-module=java.desktop=/data/tessel/jdkpatch/desktop.
  */
 final class PlatformFontInfo {
@@ -15,6 +19,7 @@ final class PlatformFontInfo {
     }
 
     static FontManager createFontManager() {
+        System.load("/data/tessel/jre/25/lib/libfreetype.so");
         return new OrbisFontManager();
     }
 }

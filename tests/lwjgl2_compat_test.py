@@ -101,6 +101,7 @@ JAVA_FILES = {
         "package sun.font;",
         "final class PlatformFontInfo",
         "static FontManager createFontManager()",
+        "System.load(\"/data/tessel/jre/25/lib/libfreetype.so\");",
         "return new OrbisFontManager();",
     ],
 }

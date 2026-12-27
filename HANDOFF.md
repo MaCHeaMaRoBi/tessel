@@ -36,9 +36,11 @@ draw; host contract check `tests/scene2d_state_test.py`). Pre-1.6 launches also
 load the project-owned `java.desktop` `sun.font.PlatformFontInfo` patch from
 `java/sun/font/PlatformFontInfo.java` in the updated runtime bundle
 (`assets/jre-runtime.bundle` adds only that class; existing runtime entries are
-byte-identical), restoring AWT font rendering needed by legacy Minecraft's
+byte-identical). The patch preloads `/data/tessel/jre/25/lib/libfreetype.so`
+through the JVM native loader so its Orbis initializers run, then returns
+`OrbisFontManager`, restoring AWT font rendering needed by legacy Minecraft's
 missing-texture placeholder without changing confirmed-version launches. The
-candidate package SHA-256 is `d95dca6c0ab2bbb7e147c690a19e348ec3c422b8aa45f59eb453aac56bb53cb9`
+candidate package SHA-256 is `9ae34fd7837671d9325b248c3954c83fc7943ca41c705e47b90c3d1a528cc489`
 (uploaded to `/data/pkg/` with matching FTP readback; exact copy
 `.work/v1.19_test.pkg`, readback `.work/v1.19_test_readback.pkg`); **1.19 is an
 unreleased test package pending PS4 confirmation — do not merge, push, tag or
@@ -52,7 +54,7 @@ updates; **v1.17** remains available for rollback (Round 10; SHA-256
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.19** | 11 | `d95dca6c0ab2bbb7e147c690a19e348ec3c422b8aa45f59eb453aac56bb53cb9` | `.work/v1.19_test.pkg`; test package on `round11` (Experimental 26.3-snapshot-1..3 + pre-1.6 1.0–1.5.2; pre-1.6 displayable canvas + `PlatformFontInfo` AWT font patch; Scene2D frame-buffer state initialized before draw), uploaded to `/data/pkg/` with matching readback `.work/v1.19_test_readback.pkg`; awaiting PS4 confirmation (unreleased) |
+| **v1.19** | 11 | `9ae34fd7837671d9325b248c3954c83fc7943ca41c705e47b90c3d1a528cc489` | `.work/v1.19_test.pkg`; test package on `round11` (Experimental 26.3-snapshot-1..3 + pre-1.6 1.0–1.5.2; pre-1.6 displayable canvas + `PlatformFontInfo` AWT font patch preloading JRE FreeType; Scene2D frame-buffer state initialized before draw), uploaded to `/data/pkg/` with matching readback `.work/v1.19_test_readback.pkg`; awaiting PS4 confirmation (unreleased) |
 | **v1.18** | issue #5 | `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` | `.work/v1.18_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; hardware-confirmed on PS4 (issue #5 Sodium + Iris + existing Fabric API verified) |
 | **v1.17** | 10 | `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543` | `.work/v1.17_release_new.pkg`; FTP readback matched; clean release contents identical to console-tested package (51 extracted files plus `PARAM_SFO`/`ICON0_PNG`); outer hash differs only from PKG metadata |
 | **v1.16** | 9 | `e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce` | `.work/v1.16_release_new.pkg`; hardware-confirmed on PS4 with BSL/ComplementaryReimagined shader rendering on Minecraft **26.1 only** |
@@ -427,7 +429,7 @@ path no longer exists; the 1.06 transition details are in
 | `/data/tessel/natives-lwjgl/{3.1.6,3.2.1,3.3.1,3.3.2,3.3.3,3.4.1}/` | Optional GLFW native sets (confirmed/Experimental families) |
 | `/data/tessel/natives-lwjgl/2.9.x/` | Optional LWJGL 2.9.x set (`liblwjgl64.so`, `liblwjgl.so`, `tessel-lwjgl2-compat.jar`, shared `libopenal.so`/`libjnidispatch.so`); reuses `/data/tessel/natives/libSDL3.so` |
 | `/data/tessel/jre/25/` | Orbis OpenJDK 25 runtime (`lib/server/libjvm.prx`) |
-| `/data/tessel/jdkpatch/` | `jdk.net.BsdSocketOptions` patch class (`jdk/net/BsdSocketOptions.class`, SHA-256 `583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`); `jdkpatch/base/sun/net/dns/ResolverConfigurationImpl.class` for SRV DNS; `jdkpatch/desktop/sun/font/PlatformFontInfo.class` (SHA-256 `48016e7b0431a2a9d39ae61d5acaf68c5c3601588c544c62972a009d31a075ae`) loaded only by pre-1.6 launches via `--patch-module=java.desktop=/data/tessel/jdkpatch/desktop` for AWT font rendering |
+| `/data/tessel/jdkpatch/` | `jdk.net.BsdSocketOptions` patch class (`jdk/net/BsdSocketOptions.class`, SHA-256 `583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`); `jdkpatch/base/sun/net/dns/ResolverConfigurationImpl.class` for SRV DNS; `jdkpatch/desktop/sun/font/PlatformFontInfo.class` (SHA-256 `adce0386a87f6a96108bac9bc50a068abc5c04419a46c6a45ab5e402c1c4a261`) loaded only by pre-1.6 launches via `--patch-module=java.desktop=/data/tessel/jdkpatch/desktop` for AWT font rendering |
 | `/data/tessel/dns.conf` | Primary/secondary DNS servers written from `sceNetCtlGetInfo` for the JDK DNS patch |
 | `/data/tessel/jvm_extra.txt` | Extra JVM options, currently carrying `--patch-module=jdk.net=/data/tessel/jdkpatch` (and ensured patch-module lines by `runtime_sync_bundle()`) |
 | `/data/tessel/versions/<id>/` | Verified Minecraft files and `.tessel-installed` marker (marker written only after full SHA-1/size verification; includes fsync) |
@@ -759,7 +761,7 @@ history files.
 | `assets/tessel-lwjgl2-compat.jar` | owned `java/org/lwjgl/...` and `java/org/tessel/compat/...` platform/AWT providers plus `LegacyLaunch` | `b7689893f98da1e5d4bed36cd70efb7ffd7bd26eab68741e67da6f864c0a1466` | Not a PRX: owned LWJGL 2 compat/AWT/clipboard/Toolkit/pre-1.6 LegacyLaunch layer (prepended to LWJGL2 classpath; mapped as `tessel-lwjgl2-compat.jar`) |
 
 Other staged assets include `assets/jre-runtime.bundle` (Orbis OpenJDK 25 +
-jdkpatch, SHA-256 `805d170a07201b796c3d40e6ea0d6d328c6be1416a2f046b7cbc3d15c49151de`;
+jdkpatch, SHA-256 `eeac80d5f32886b2cd9beb852e5724e0aac908d7ea7f9f2c057f91f64dda1e71`;
 adds only `jdkpatch/desktop/sun/font/PlatformFontInfo.class` to the 1.19 bundle),
 `assets/font.ttf` (Gontserrat Regular, SIL OFL), `assets/icon0.png`
 and `assets/branding/`; `jdkpatch/jdk/net/BsdSocketOptions.class` hash is

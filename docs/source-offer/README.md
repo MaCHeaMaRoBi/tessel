@@ -16,7 +16,7 @@ included in this repository.
 | File | SHA-256 | Description |
 | --- | --- | --- |
 | `jdkpatch/jdk/net/BsdSocketOptions.java` | `533a2b627dc2c733e2218f7b3b947b15a4d3a4ba6943bac09877c38a7d2758fb` | Project-owned GPL-3.0-only `jdk.net.BsdSocketOptions` patch source. |
-| `../../java/sun/font/PlatformFontInfo.java` | `3a645bfd10f4688559a1918861ff273ac3bccaab5e5c5ad3f4725bd879a10352` | Project-owned GPL-3.0-only `sun.font.PlatformFontInfo` patch source (bundled as `jdkpatch/desktop/sun/font/PlatformFontInfo.class`). |
+| `../../java/sun/font/PlatformFontInfo.java` | `caae30d512ecd3b6a8012ea3d980c4c134e750043d08e186226c18f7a37dc5c1` | Project-owned GPL-3.0-only `sun.font.PlatformFontInfo` patch source (bundled as `jdkpatch/desktop/sun/font/PlatformFontInfo.class`). |
 | `mesa-ps4-local-orbis-patches.patch` | `af9683cce9d12fafcc7a7942cbf4095068ef28bbe2304fb4f5b213768adf3e55` | Local Mesa Orbis patches as a unified diff against the upstream `orbis-ports/mesa-ps4` tree. |
 | `orbis-tls/orbis-tls.ld` | `a27a6714cc437e120f1e6afe59602decd5c2cf0da49ca15fcd4e992690fb94b1` | Orbis TLS linker script from `orbis-ports/orbis-porting-kit` (GPL-3.0-only). |
 | `orbis-tls/LICENSE` | `4779da3951b061ca11b215a91995f551ce5fed842274aa099b783d155ebcdc3e` | License/notice file of `orbis-ports/orbis-porting-kit`, including the GPL-3.0-only exception for `cmake/orbis-tls.ld`. |
@@ -41,12 +41,13 @@ and `sun.font.PlatformFontInfo`, are tracked in this repository at
 `java/sun/net/dns/ResolverConfigurationImpl.java`
 (SHA-256 `2846fc18f3ff69774f92ea938aeaa4dba2482a77b26628e00938d5002df6f424`)
 and `java/sun/font/PlatformFontInfo.java`
-(SHA-256 `3a645bfd10f4688559a1918861ff273ac3bccaab5e5c5ad3f4725bd879a10352`;
-bundled class SHA-256 `48016e7b0431a2a9d39ae61d5acaf68c5c3601588c544c62972a009d31a075ae`).
-`PlatformFontInfo` returns the Orbis JDK's packaged `sun.font.OrbisFontManager`
-and is loaded only for pre-1.6 launches through
-`--patch-module=java.desktop=/data/tessel/jdkpatch/desktop`. All sources are
-project-owned GPL-3.0-only code.
+(SHA-256 `caae30d512ecd3b6a8012ea3d980c4c134e750043d08e186226c18f7a37dc5c1`;
+bundled class SHA-256 `adce0386a87f6a96108bac9bc50a068abc5c04419a46c6a45ab5e402c1c4a261`).
+`PlatformFontInfo` preloads the JRE's `libfreetype.so` through the JVM native
+loader (so its Orbis module initializers run) and then returns the Orbis JDK's
+packaged `sun.font.OrbisFontManager`. It is loaded only for pre-1.6 launches
+through `--patch-module=java.desktop=/data/tessel/jdkpatch/desktop`. All
+sources are project-owned GPL-3.0-only code.
 
 ### Local Mesa Orbis patches
 
