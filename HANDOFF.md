@@ -135,7 +135,7 @@ make check-version # VERSION consistency across Makefile/docs/tests
     `/data/tessel/natives/libSDL3.so`.
   - Rebuild `libvulkan`: `ninja -C ~/ps4/src/mesa-ps4/build-orbis
     src/amd/vulkan/libvulkan_radeon.a`, compile `vulkan_shim.c` to
-    `.work/vkbuild/vulkan_shim.o`, run `bash .work/vkbuild/link_vulkan.sh`,
+    `.work/opencode/vkbuild/vulkan_shim.o`, run `bash .work/opencode/vkbuild/link_vulkan.sh`,
     upload `libvulkan.prx` to `/data/tessel/natives/libvulkan.so.1`.
 - Host test coverage (`make test`) includes: auth codec/refresh; HTTP policy
   incl. Fabric allowlist and dedicated GitHub update allowlist; async jobs;
@@ -296,7 +296,7 @@ python3 native/patch_tls_relocs.py <out.elf>
   `--whole-archive libvulkan_radeon.a --no-whole-archive` and Sce libs (`-lc
   -lc++ -lc++abi -lkernel -lSceNet -lSceGnmDriver -lSceVideoOut -lScePad
   -lSceUserService`), patch TLS relocs, `create-fself`; see host
-  `.work/vkbuild/link_vulkan.sh`. `vulkan_shim.c` provides loader-style
+  `.work/opencode/vkbuild/link_vulkan.sh`. `vulkan_shim.c` provides loader-style
   `vkEnumerateInstanceLayerProperties` (0 layers, `VK_SUCCESS`), enables Mesa
   logs, and wraps present/submit diagnostics. LWJGL's
   `VK.getInstanceProcAddr` and SDL's Vulkan bridge share the already-loaded

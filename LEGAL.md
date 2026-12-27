@@ -116,8 +116,8 @@ audit are recorded here (and in the local audit diff under
   and terms (added above).
 - **Bundled-artifact mapping:** the packaged notice should map each packaged
   file (`eboot.bin`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, font/OFL, `icon0.png`,
-  OpenOrbis sample modules, all 41 native assets, the owned LWJGL 2 compat jar,
-  and `jre-runtime.bundle`) to its origin and required notices. It does not yet
+  OpenOrbis sample modules, all 41 staged native assets (40 PRXs plus the owned LWJGL 2 compat jar), the
+  font/OFL, and `jre-runtime.bundle`) to its origin and required notices. It does not yet
   cover VMA (`liblwjgl_vma.so`), embedded stb in every `liblwjgl_stb*.so`, Mesa's
   linked zlib 1.3.1, shaderc's embedded glslang/SPIRV-Tools/SPIRV-Headers,
   SPIRV-Cross's `LICENSES/`, TinyFileDialogs shim assets, or the full set of
