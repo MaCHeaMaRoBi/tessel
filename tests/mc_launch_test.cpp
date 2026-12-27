@@ -594,7 +594,7 @@ int main(void) {
             "-Dorbis.awt.graphicsenv=org.tessel.compat.TesselGraphicsEnvironment"));
         assert(!has_opt(l2.jvm_opts, "-Djava.awt.headless=true"));
         assert(has_opt(l2.jvm_opts, "-Dminecraft.launcher.brand=tessel"));
-        assert(has_opt(l2.jvm_opts, (std::string("-Dminecraft.launcher.version=") + "1.17").c_str()));
+        assert(has_opt(l2.jvm_opts, "-Dminecraft.launcher.version=1.17"));
         assert(strcmp(arg_val(l2.game_args, "--username"), "L2Player") == 0);
         assert(strcmp(arg_val(l2.game_args, "--session"),
                       "token:SECRET-L2:uuid-l2") == 0);

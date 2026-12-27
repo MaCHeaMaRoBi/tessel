@@ -61,7 +61,7 @@ SITE_CHECKS = [
         "tests/mc_launch_test.cpp",
         r"-Dminecraft\.launcher\.version=([0-9A-Za-z._-]+)",
         0,
-        1,
+        2,
     ),
     (
         "README current release/test-package heading",
@@ -75,6 +75,27 @@ SITE_CHECKS = [
         "README.md",
         r"launcher/package\s+version \*\*v?(\d+\.\d+)\*\*",
         re.DOTALL,
+        1,
+    ),
+    (
+        "README latest release badge",
+        "README.md",
+        r"latest_release-v(\d+\.\d+)",
+        0,
+        1,
+    ),
+    (
+        "README stable release status row",
+        "README.md",
+        r"Stable release \| \*\*v?(\d+\.\d+)\*\*",
+        0,
+        1,
+    ),
+    (
+        "README latest stable install version",
+        "README.md",
+        r"latest stable \*\*v?(\d+\.\d+)\*\* release",
+        0,
         1,
     ),
     (
@@ -151,9 +172,42 @@ def check_root(root):
         site = f"{rel}:{line_number(site_text, found[0].start())} ({label})"
         results.append((ok, site, "; ".join(details)))
 
+    # The newest README "What's new" section heading must match VERSION; older
+    # sections remain as historical release notes.
+    readme_path = root / "README.md"
+    if readme_path.is_file():
+        readme_text = readme_path.read_text(encoding="utf-8")
+        whats_new = list(
+            re.finditer(
+                r"^### .*What's new in (\d+\.\d+)\s*$", readme_text, re.MULTILINE
+            )
+        )
+        if not whats_new:
+            results.append(
+                (
+                    False,
+                    "README.md (current What's new heading)",
+                    "missing '### ... What's new in X' heading",
+                )
+            )
+        else:
+            latest = whats_new[-1]
+            got = latest.group(1)
+            site = (
+                f"README.md:{line_number(readme_text, latest.start())} "
+                "(current What's new heading)"
+            )
+            if got != version:
+                results.append((False, site, f"expected {version}, found {got}"))
+            elif sum(1 for m in whats_new if m.group(1) == version) != 1:
+                results.append(
+                    (False, site, f"expected one What's new heading for {version}")
+                )
+            else:
+                results.append((True, site, got))
+
     # The README supported-versions hardware-confirmed list must exactly match
     # the single authoritative MC_CONFIRMED_VERSIONS array in src/mc_version.cpp.
-    readme_path = root / "README.md"
     mcver_path = root / "src" / "mc_version.cpp"
     if not readme_path.is_file():
         results.append((False, "README.md (confirmed versions)", "missing file"))

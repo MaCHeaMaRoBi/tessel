@@ -99,10 +99,45 @@ def test_site_mutations(tmp):
     )
     mutate_and_expect_fail(
         root,
+        "tests/mc_launch_test.cpp",
+        'assert(has_opt(l2.jvm_opts, "-Dminecraft.launcher.version=1.17"));',
+        'assert(has_opt(l2.jvm_opts, "-Dminecraft.launcher.version=1.08"));',
+        "tests/mc_launch_test.cpp",
+    )
+    mutate_and_expect_fail(
+        root,
         "README.md",
         "**1.17 release:**",
         "**1.08 release:**",
         "README.md",
+    )
+    mutate_and_expect_fail(
+        root,
+        "README.md",
+        "latest_release-v1.17",
+        "latest_release-v1.08",
+        "README latest release badge",
+    )
+    mutate_and_expect_fail(
+        root,
+        "README.md",
+        "Stable release | **v1.17**",
+        "Stable release | **v1.08**",
+        "README stable release status row",
+    )
+    mutate_and_expect_fail(
+        root,
+        "README.md",
+        "latest stable **v1.17** release",
+        "latest stable **v1.08** release",
+        "README latest stable install version",
+    )
+    mutate_and_expect_fail(
+        root,
+        "README.md",
+        "What's new in 1.17",
+        "What's new in 1.08",
+        "current What's new heading",
     )
     mutate_and_expect_fail(
         root,

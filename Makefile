@@ -243,8 +243,11 @@ $(CONTENT_ID).pkg: pkg.gp4
 # round-3 Fabric/profiles/screenshots/install-integrity, round-4 crash report,
 # world manager/backups, resource packs, settings backup, Fabric API,
 # round-5 What's new/profile colors, round-6 version status labels, GLFW 3.3.2
-# freetype mapping and background update checker coverage; all tests are
-# serial and self-contained.
+# freetype mapping and background update checker, round-7 GLFW 3.4.1 plan/ABI,
+# round-8 LWJGL 2 compat, round-9 Modrinth/Sodium+Iris/profile permissions/IME
+# controls, and round-10 theme contrast/QR/crash privacy coverage. Every
+# tests/*.cpp and tests/*.py script is wired below (metadata fixtures live in
+# tests/fixtures/); all tests are serial and self-contained.
 test:
 	mkdir -p $(INTDIR)
 	clang -c -Wall -Wextra -Ithird_party -o $(INTDIR)/cJSON_host.o third_party/cJSON.c
