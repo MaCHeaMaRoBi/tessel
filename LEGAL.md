@@ -39,18 +39,21 @@ The bundle records its provenance in `jre/25/build-provenance.json`:
 with a Temurin 25.0.2+10 boot JDK. OpenJDK is distributed under GPL-2.0 with
 the Classpath Exception (GPLv2+CE); the runtime's `legal/` notices (including
 notices for bundled third-party components such as FreeType, Mesa and zlib)
-are included in the bundle and extracted with it. **The JDK source is not in
-this repository and the package does not contain a source archive or written
-source offer.** Anyone distributing or modifying the package must provide, or
-make a valid written offer for, the corresponding source for the exact Orbis
-runtime build (the upstream revisions, Orbis port patch and build metadata
-above), comply with GPLv2+CE notice/source obligations and OpenJDK trademark
-guidance, and confirm the runtime build's provenance/license. The
-resolver-patch source is `java/sun/net/dns/ResolverConfigurationImpl.java` in
-this repository; the source for the bundled
-`jdkpatch/jdk/net/BsdSocketOptions.class` is not tracked in this repository and
-must also be published or otherwise made available for source-availability
-compliance. The project's own source code remains GPL-3.0-only.
+are included in the bundle and extracted with it. The exact source locations
+and versions are published in [`docs/source-offer/README.md`](docs/source-offer/README.md);
+base commit `b33cb4d762011f1671fe2f07ec76515aa596fe65` is public at
+`https://github.com/battleblow/jdk25u.git`, while the recorded Orbis port
+revision `ee087fb75371851ea84902086a4e6a72ca2dd044` and
+`patches/25/0001-orbis-port.patch` were not publicly retrievable when this
+offer was prepared. **The full JDK source tree is not in this repository or
+package.** It is covered by the written source offer below; anyone
+distributing or modifying the package must satisfy the GPLv2+CE source/notice
+obligations, OpenJDK trademark guidance, and confirm the runtime build's
+provenance/license. Both project-owned patch sources are now published:
+`java/sun/net/dns/ResolverConfigurationImpl.java` in this repository and
+`docs/source-offer/jdkpatch/jdk/net/BsdSocketOptions.java` (which compiles
+byte-for-byte to the bundled class). The project's own source code remains
+GPL-3.0-only.
 
 Game files are downloaded at runtime only from Mojang's official servers by the
 user. Online Play uses the user's own Microsoft account and the official
@@ -134,14 +137,17 @@ audit are recorded here (and in the local audit diff under
   notices. Full zlib notices for GLFW/SDL3, LWJGL 3 BSD-3, VMA MIT, stb,
   libffi, dyncall, and the exact FreeType 2.15.0 build credit should be
   included with binaries.
-- **Source availability:** the OpenOrbis v0.5.4 GPL-3.0 toolchain/sample
-  sources, the orbis-porting-kit GPL-3.0-only `cmake/orbis-tls.ld` source, the
-  GPLv2+CE OpenJDK runtime source/written offer, local Orbis Mesa patches
-  (`wsi_orbis.c`, `ac_orbis_drm.c`, Round 9 NIR/serializer fixes, GFX6/7 SMEM
-  clamp), and the `BsdSocketOptions.java` source for the bundled class are not
-  in this repository or package; publish them or provide a valid offer for
-  binary distributions. Shipping the `.pkg` alone is not sufficient source
-  compliance.
+- **Source availability:** the project-owned `BsdSocketOptions.java` patch
+  source, the local Mesa Orbis patches (`wsi_orbis.c`, `ac_orbis_drm.c`,
+  Round 9 NIR/serializer fixes, GFX6/7 SMEM clamp, etc.), and the
+  `orbis-porting-kit` `orbis-tls.ld` script plus its license are now published
+  in [`docs/source-offer/`](docs/source-offer/README.md). The complete
+  GPL-3.0 OpenOrbis v0.5.4 toolchain/sample source tree and the GPLv2+CE
+  OpenJDK 25.0.4 runtime source for the exact Orbis port revision are external
+  full trees not copied into this repository; their exact upstream locations
+  are listed in `docs/source-offer/README.md`, and they are covered by the
+  written source offer below. Shipping the `.pkg` alone is not sufficient
+  source compliance.
 - **Clarified ownership:** `assets/libopenal*.so`, `libjnidispatch.so`,
   `libglfw*.so`, `liblwjgl_tinyfd*.so`, `libSDL3.so` and `libGL.so.1` are
   project-owned shims over the public APIs, not upstream OpenAL Soft/JNA/GLFW/
@@ -163,25 +169,64 @@ links GPL-3.0 external material. `eboot.bin` compiles OpenOrbis v0.5.4
 `sce_module/libc.prx`, `sce_module/libSceFios2.prx` and
 `sce_sys/about/right.sprx`; and the PRX link recipes use orbis-porting-kit's
 GPL-3.0-only `cmake/orbis-tls.ld` linker script (which directs the linker
-rather than being linked into the output). The OpenOrbis toolchain and
-orbis-porting-kit sources are not in this repository. A binary distributor must
-therefore accompany the package with the corresponding source and notices for
-those GPL-3.0 components (or a valid GPL written offer therefor); the exact
-toolchain is OpenOrbis PS4 Toolchain v0.5.4 and the linker script is from
-orbis-porting-kit at the version used by the build. The package also bundles
-the separately licensed GPLv2+CE OpenJDK runtime described above, for which a
-separate source offer/compliance step is required. Local Orbis patches to the
-external Mesa tree (including `wsi_orbis.c`, `ac_orbis_drm.c`, the Round 9
-NIR fixes and the GFX6/7 constant-load clamp) and the
-`BsdSocketOptions.class` source are also outside this repository; publish or
-include them with distributions to make the full source corresponding to the
-shipped binaries available.
+rather than being linked into the output). Exact upstream versions and source
+locations for the OpenOrbis PS4 Toolchain v0.5.4 (tag commit
+`b458dfd9d2f5c40aa249b127c9b9b4488afdc686`, release asset
+`toolchain-llvm-18.tar.gz`) and the orbis-porting-kit commit
+`213b0c38ff25ea7ca402c8844a6494086d0f1cae` are recorded in
+[`docs/source-offer/README.md`](docs/source-offer/README.md). The linker
+script and its license are published in `docs/source-offer/orbis-tls/`; the
+local Mesa Orbis patches, the `BsdSocketOptions.java` source (which reproduces
+the bundled class byte-for-byte), and the resolver patch source
+(`java/sun/net/dns/ResolverConfigurationImpl.java`) are published in this
+repository. The full OpenOrbis v0.5.4 toolchain/sample source tree and the full
+OpenJDK 25.0.4 runtime source tree for the exact recorded Orbis port revision
+are external trees not copied here, and are covered by the written source
+offer below.
 
 Shipping the `.pkg` alone is not sufficient source compliance for the GPL-3.0
-and GPLv2+CE components: keep the corresponding source and notices available
-with any binary distribution. If you only redistribute this repository's
-source code, no binary source offer is triggered, but third-party notice texts
-still apply to any binaries you build.
+and GPLv2+CE components: keep the corresponding source, notices, and the
+written offer available with any binary distribution. If you only redistribute
+this repository's source code, no binary source offer is triggered, but
+third-party notice texts still apply to any binaries you build.
+
+## Written source offer
+
+For the GPL-3.0-only and GPLv2+CE components whose complete corresponding
+source is not included in this repository or the release `.pkg`, the Tessel
+project (maintainer: MaCHeaMaRoBi, <https://github.com/MaCHeaMaRoBi/tessel>)
+hereby offers to any recipient of a Tessel 1.17 release `.pkg`, for at least
+three years from the date of distribution, to provide the complete
+corresponding source for those components on a durable medium for a charge no
+greater than the cost of physically performing source distribution (or to
+provide a public download location at no charge). Requests can be made by
+opening an issue at
+<https://github.com/MaCHeaMaRoBi/tessel/issues/new> with the subject
+"Source offer request", including the package version/SHA-256 and the component
+needed.
+
+This offer covers:
+
+- **OpenJDK 25.0.4 Orbis runtime (GPLv2+CE):** source repository
+  `https://github.com/battleblow/jdk25u.git`, base commit
+  `b33cb4d762011f1671fe2f07ec76515aa596fe65`, recorded Orbis port revision
+  `ee087fb75371851ea84902086a4e6a72ca2dd044`, and
+  `patches/25/0001-orbis-port.patch` (SHA-256
+  `2e2785e0417df4f91013a064e7d38fc703a7c2d0b58742898cc7e93a3e9bebfc`),
+  built with Temurin 25.0.2+10; the complete source tree for the exact port
+  revision is not published in this repository.
+- **OpenOrbis PS4 Toolchain v0.5.4 (GPL-3.0):** source repository
+  `https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain`, tag `v0.5.4`
+  commit `b458dfd9d2f5c40aa249b127c9b9b4488afdc686`, release asset
+  `toolchain-llvm-18.tar.gz`, including the sample files used by this package
+  (`samples/_common/graphics.cpp`, `samples/hello_world/sce_module/libc.prx`,
+  `libSceFios2.prx`, and `samples/hello_world/sce_sys/about/right.sprx`); the
+  complete source tree is not published in this repository.
+
+The locally modified Mesa Orbis patches, `orbis-tls.ld` and its license, and
+the `BsdSocketOptions.java` patch source are published directly in
+[`docs/source-offer/`](docs/source-offer/README.md) and do not require a
+separate request.
 
 ## Offline/local profile path
 

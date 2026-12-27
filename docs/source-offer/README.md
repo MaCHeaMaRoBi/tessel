@@ -1,0 +1,145 @@
+# Source-offer materials
+
+This directory publishes the project-owned and local patch sources that are
+needed to correspond to the binaries in the Tessel **v1.17** package, together
+with exact upstream versions and source locations for components that are not
+vendored in this repository. No Sony SDK files, proprietary binaries, packages,
+or game files are included here; every file in this directory is source text or
+a license.
+
+See [`LEGAL.md`](../../LEGAL.md) for the project license, notices, and the
+written source offer covering complete external source trees that are not
+included in this repository.
+
+## Published files
+
+| File | SHA-256 | Description |
+| --- | --- | --- |
+| `jdkpatch/jdk/net/BsdSocketOptions.java` | `533a2b627dc2c733e2218f7b3b947b15a4d3a4ba6943bac09877c38a7d2758fb` | Project-owned GPL-3.0-only `jdk.net.BsdSocketOptions` patch source. |
+| `mesa-ps4-local-orbis-patches.patch` | `af9683cce9d12fafcc7a7942cbf4095068ef28bbe2304fb4f5b213768adf3e55` | Local Mesa Orbis patches as a unified diff against the upstream `orbis-ports/mesa-ps4` tree. |
+| `orbis-tls/orbis-tls.ld` | `a27a6714cc437e120f1e6afe59602decd5c2cf0da49ca15fcd4e992690fb94b1` | Orbis TLS linker script from `orbis-ports/orbis-porting-kit` (GPL-3.0-only). |
+| `orbis-tls/LICENSE` | `4779da3951b061ca11b215a91995f551ce5fed842274aa099b783d155ebcdc3e` | License/notice file of `orbis-ports/orbis-porting-kit`, including the GPL-3.0-only exception for `cmake/orbis-tls.ld`. |
+
+### `BsdSocketOptions.java`
+
+The bundled `jdkpatch/jdk/net/BsdSocketOptions.class` has SHA-256
+`583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`.
+Compiling the published source with JDK 25 reproduces that class byte-for-byte:
+
+```sh
+mkdir -p /tmp/tessel-jdkpatch-check
+cp docs/source-offer/jdkpatch/jdk/net/BsdSocketOptions.java \
+   /tmp/tessel-jdkpatch-check/BsdSocketOptions.java
+(cd /tmp/tessel-jdkpatch-check && javac --patch-module jdk.net=. BsdSocketOptions.java)
+sha256sum /tmp/tessel-jdkpatch-check/BsdSocketOptions.class
+# 583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030
+```
+
+The other bundled JDK patch class, `sun.net.dns.ResolverConfigurationImpl`, is
+already tracked in this repository at
+`java/sun/net/dns/ResolverConfigurationImpl.java`
+(SHA-256 `2846fc18f3ff69774f92ea938aeaa4dba2482a77b26628e00938d5002df6f424`).
+Both sources are project-owned GPL-3.0-only code.
+
+### Local Mesa Orbis patches
+
+- **Upstream repository:** `https://github.com/orbis-ports/mesa-ps4.git`
+  branch `orbis`, tag `orbis-mesa-1a59cc147b54`, commit
+  `1a59cc147b54e3970814b37313e2f27357672e9d`
+  (commit URL:
+  `https://github.com/orbis-ports/mesa-ps4/commit/1a59cc147b54e3970814b37313e2f27357672e9d`).
+- **Mesa version at that commit:** `26.3.0-devel` (`VERSION` file).
+- **Patch:** `mesa-ps4-local-orbis-patches.patch` — 29 files changed,
+  +1472/-107 lines, including `src/vulkan/wsi/wsi_orbis.c`,
+  `src/amd/common/ac_orbis_drm.c`,
+  `src/amd/common/nir/ac_nir_lower_mem_access_bit_sizes.c`, the Round 9 NIR
+  fixes/serializer repair, `src/egl/drivers/dri2/platform_orbis.c`, and the
+  `build-support/orbis/tools/glrun.sh` zlib link update.
+
+Apply the patch to a clean checkout of the upstream commit:
+
+```sh
+git clone https://github.com/orbis-ports/mesa-ps4.git mesa-ps4
+git -C mesa-ps4 checkout 1a59cc147b54e3970814b37313e2f27357672e9d
+git -C mesa-ps4 apply --check "$PWD/docs/source-offer/mesa-ps4-local-orbis-patches.patch"
+git -C mesa-ps4 apply "$PWD/docs/source-offer/mesa-ps4-local-orbis-patches.patch"
+```
+
+Mesa is distributed under its per-file licenses; the upstream checkout's
+`licenses/` directory and copyright headers apply. The local patch file itself
+is published here so the patches are not left only in the external tree.
+
+### `orbis-tls.ld` and its license
+
+- **Upstream source:** `https://github.com/orbis-ports/orbis-porting-kit`
+  commit `213b0c38ff25ea7ca402c8844a6494086d0f1cae` (current public `main` at
+  the time this offer was prepared), path `cmake/orbis-tls.ld`
+  (SHA-256 `a27a6714cc437e120f1e6afe59602decd5c2cf0da49ca15fcd4e992690fb94b1`).
+- **License:** `orbis-tls/LICENSE` is copied verbatim from that repository's
+  `LICENSE` (SHA-256 `4779da3951b061ca11b215a91995f551ce5fed842274aa099b783d155ebcdc3e`);
+  `orbis-tls.ld` is the one named **GPL-3.0-only** exception (the surrounding
+  kit is MIT). The full GPL-3.0 text is in the repository root `LICENSE`.
+- **Upstream base:** OpenOrbis PS4 Toolchain v0.5.4 `link.x`, with the two
+  `.tls` match-pattern changes (`*(.tdata .tdata.*)` and
+  `*(.tbss .tbss.*)`) documented in the script header. The file directs the
+  linker and is not linked into the output, though its `.text` QUAD values do
+  emit bytes into linked executables.
+
+## OpenJDK 25.0.4 Orbis runtime
+
+The bundled runtime in `assets/jre-runtime.bundle` contains
+`jre/25/release` with `JAVA_VERSION="25.0.4"` and its build provenance at
+`jre/25/build-provenance.json`. The provenance records:
+
+- **Source repository:** `https://github.com/battleblow/jdk25u.git`
+- **Base commit:** `b33cb4d762011f1671fe2f07ec76515aa596fe65`
+  (`https://github.com/battleblow/jdk25u/commit/b33cb4d762011f1671fe2f07ec76515aa596fe65`)
+  — public on 2026-12-27.
+- **Orbis port revision (recorded in provenance):**
+  `ee087fb75371851ea84902086a4e6a72ca2dd044`
+- **Orbis port patch:** `patches/25/0001-orbis-port.patch`, SHA-256
+  `2e2785e0417df4f91013a064e7d38fc703a7c2d0b58742898cc7e93a3e9bebfc`
+- **Boot JDK:** Temurin `25.0.2+10` (`OpenJDK Runtime Environment
+  Temurin-25.0.2+10 (build 25.0.2+10-LTS)`)
+- **Bundled runtime notices:** `jre/25/legal/` is included in the bundle and
+  extracted with the runtime.
+
+The complete OpenJDK source tree for the exact `ee087fb…` port revision is not
+present in this workspace and was not publicly retrievable from the upstream
+remote when checked on 2026-12-27 (`battleblow/jdk25u` exposes base commit
+`b33cb4d…` but not `ee087fb…`; `patches/25/0001-orbis-port.patch` is likewise
+not in the public tree). It is therefore covered by the written source offer
+in [`LEGAL.md`](../../LEGAL.md). The two project patch sources are published
+in this repository (`java/sun/net/dns/ResolverConfigurationImpl.java` and
+`docs/source-offer/jdkpatch/jdk/net/BsdSocketOptions.java`).
+
+## OpenOrbis PS4 Toolchain v0.5.4
+
+The package compiles the toolchain sample `samples/_common/graphics.cpp` into
+`eboot.bin`, copies `samples/hello_world/sce_module/libc.prx` and
+`libSceFios2.prx` into `sce_module/`, and copies
+`samples/hello_world/sce_sys/about/right.sprx` into `sce_sys/about/`.
+
+- **Upstream repository:** `https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain`
+- **Tag:** `v0.5.4`, commit `b458dfd9d2f5c40aa249b127c9b9b4488afdc686`
+  (`https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/commit/b458dfd9d2f5c40aa249b127c9b9b4488afdc686`)
+- **Release asset used as the local toolchain:** `toolchain-llvm-18.tar.gz`
+  (`https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz`),
+  extracted at `~/ps4/OpenOrbis/PS4Toolchain`
+- **License:** GPL-3.0 (the toolchain `LICENSE` is GPLv3; accompanying LLVM
+  binaries are Apache-2.0 with LLVM exception). The full GPLv3 text is in this
+  repository's root `LICENSE`.
+
+The full OpenOrbis v0.5.4 toolchain and sample source tree is external and is
+not copied into this repository; its exact tag/commit and release asset are
+listed above, and it is covered by the written source offer in
+[`LEGAL.md`](../../LEGAL.md).
+
+## Written source offer
+
+The complete external source trees that could not be published directly in
+this repository — the OpenJDK 25.0.4 Orbis runtime source for the recorded
+port revision and the OpenOrbis PS4 Toolchain v0.5.4 source/samples — are
+covered by the written offer in [`LEGAL.md`](../../LEGAL.md). The locally
+modified Mesa Orbis patches, `BsdSocketOptions.java`, and `orbis-tls.ld` plus
+its license are published in this directory.

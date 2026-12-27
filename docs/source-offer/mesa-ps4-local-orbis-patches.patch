@@ -1,0 +1,2667 @@
+diff --git a/build-support/orbis/tools/glrun.sh b/build-support/orbis/tools/glrun.sh
+index df78fcd..269dec0 100755
+--- a/build-support/orbis/tools/glrun.sh
++++ b/build-support/orbis/tools/glrun.sh
+@@ -57,6 +57,8 @@ die() { echo "glrun: $*" >&2; exit 2; }
+   die "no ${ORBIS_COMPAT}/optional/ps4_app.cpp - this needs the overlay's opt-in log channel"
+ 
+ GALLIUM="$(echo "${BUILD}"/src/gallium/targets/dri/libgallium-*.a)"
++# Mesa's shader disk cache needs zlib, and the build takes it from its own wrap (-Dforce_fallback_for=zlib).
++Z="$(echo "${BUILD}"/subprojects/zlib-*/libz.a)"
+ for a in "${BUILD}/src/egl/libEGL.a" "${BUILD}/src/mesa/glapi/es2api/libGLESv2.a" \
+       "${BUILD}/src/mesa/glapi/es1api/libGLESv1_CM.a" \
+          "${GALLIUM}" "${BUILD}/src/amd/vulkan/libvulkan_radeon.a"; do
+@@ -147,6 +149,7 @@ clang --target=x86_64-pc-freebsd12-elf --sysroot="${SDK}" \
+       "${BUILD}/src/mesa/glapi/es2api/libGLESv2.a" \
+       "${BUILD}/src/mesa/glapi/es1api/libGLESv1_CM.a" \
+       "${GALLIUM}" \
++      "${Z}" \
+       -Wl,--whole-archive "${BUILD}/src/amd/vulkan/libvulkan_radeon.a" -Wl,--no-whole-archive \
+       -Wl,--end-group \
+       -L"${ORBIS_COMPAT}/build" -lorbis-compat \
+diff --git a/src/amd/common/ac_orbis_drm.c b/src/amd/common/ac_orbis_drm.c
+index e4055c6..66cab83 100644
+--- a/src/amd/common/ac_orbis_drm.c
++++ b/src/amd/common/ac_orbis_drm.c
+@@ -108,7 +108,7 @@
+  *
+  * TWO CONSTRAINTS, AND THE FIRST ONE THE CONSOLE CORRECTED:
+  *   - amdgpu_sw_info_address32_hi names the ONE 4 GiB window that RADEON_FLAG_32BIT allocations live in, and
+- *     it is DERIVED from where the memory actually is - `orbis_va_base >> 32`. Reporting 0 and calling it a
++ *     it is DERIVED from the arena window with the largest overlap. Reporting 0 and calling it a
+  *     contract was only valid while the window was ours to choose; on hardware the kernel placed the arena at
+  *     0x200400000 and reporting 0 made RADV's first shader arena unallocatable.
+  *   - address_prt_wa_control_bit is 47, and a NIR pass clears that bit from every SMEM address. It is inert
+@@ -123,6 +123,9 @@
+ 
+ static uint64_t orbis_va_base = ORBIS_VA_BASE_DEFAULT;
+ static uint64_t orbis_va_end = ORBIS_VA_END_DEFAULT;
++/* Chosen 4 GiB window for RADEON_FLAG_32BIT allocations (set after the console
++ * arena is mapped to the window with the largest overlap with the arena). */
++static uint32_t orbis_address32_hi;
+ 
+ /* ⚠ ASKED, NOT ASSUMED, and a silent -EINVAL is why. radv_amdgpu_bo.c:57 rounds every mapping up with
+  * `size = align64(size, getpagesize())`, so the page size is not a detail of ours - it is the granularity
+@@ -831,7 +834,7 @@ orbis_audit_hung_addresses(uint64_t seq, const uint32_t *dw, uint32_t n)
+           *
+           * body[0] is the register offset; body[1..] are the values. */
+          for (uint32_t k = i + 2; k < i + cnt; ++k) {
+-            const uint64_t va = (orbis_va_base & 0xFFFFFFFF00000000ull) | (uint64_t)dw[k];
++            const uint64_t va = ((uint64_t)orbis_address32_hi << 32) | (uint64_t)dw[k];
+             if (va < orbis_va_base || va >= orbis_va_end)
+                continue;
+             ++sh_total;
+@@ -1022,6 +1025,17 @@ orbis_progress_to(void)
+    return (uint32_t)cached;
+ }
+ 
++static bool
++orbis_progress_draws(void)
++{
++   static int cached = -1;
++   if (cached < 0) {
++      const char *const e = getenv("ORBIS_PROGRESS_DRAWS");
++      cached = (e != NULL && *e != '\0' && *e != '0') ? 1 : 0;
++   }
++   return cached == 1;
++}
++
+ static uint32_t
+ orbis_progress_marks(void)
+ {
+@@ -1226,7 +1240,12 @@ static simple_mtx_t orbis_retire_lock = SIMPLE_MTX_INITIALIZER;
+  * 2 MiB x ORBIS_FENCE_CB_SLOTS comes out of the arena's private slice - 32 MiB of a 1 GiB arena - which is a cost
+  * worth naming and not worth arguing about. The refusal stays, and it now prints how much was needed, so the next
+  * time this bounds a real workload the number comes from the console rather than from an estimate. */
+-#define ORBIS_FENCE_CB_BYTES (2 * 1024 * 1024)
++/* Native RenderPearl submits command streams well above the old 2 MiB slot size:
++ * the first menu frame is ~2M dwords (~7.5 MiB) and is split into several Sony
++ * DCB entries below (Sony's per-DCB limit is 0x3ffffc bytes / 1,048,575 dwords).
++ * A 32 MiB staging slot gives the splitter room for later world frames too; four
++ * slots keep the private arena slice at 128 MiB. */
++#define ORBIS_FENCE_CB_BYTES (32 * 1024 * 1024)
+ 
+ /* ⚠ FLATTENING, AND IT REPLACES A ONE-LEVEL PATCH THAT COULD ONLY EVER BE A DOWN PAYMENT.
+  *
+@@ -1282,12 +1301,25 @@ orbis_emit_eop(uint32_t *dw, uint64_t va, uint32_t value, uint32_t sel)
+ }
+ 
+ 
++/* Native RenderPearl bring-up diagnostics: record the active chain path so a
++ * flatten overflow can name whether it is a huge real stream or a cycle. */
++static uint64_t orbis_chain_dbg_addr[ORBIS_CHAIN_MAX_DEPTH + 1];
++static uint32_t orbis_chain_dbg_n[ORBIS_CHAIN_MAX_DEPTH + 1];
++static unsigned orbis_chain_dbg_max_depth;
++static unsigned orbis_chain_dbg_count;
++
+ static uint32_t *
+ orbis_copy_ib(uint32_t *dst, const uint32_t *dst_end, const uint32_t *src, uint32_t n, unsigned depth,
+               unsigned *chains, const uint32_t *out_base, uint32_t marks, uint32_t *next_mark,
+               bool eop)
+ {
+    uint32_t i = 0;
++   if (depth <= ORBIS_CHAIN_MAX_DEPTH) {
++      orbis_chain_dbg_addr[depth] = (uint64_t)(uintptr_t)src;
++      orbis_chain_dbg_n[depth] = n;
++      if (depth > orbis_chain_dbg_max_depth)
++         orbis_chain_dbg_max_depth = depth;
++   }
+    while (i < n) {
+       const uint32_t hdr = src[i];
+ 
+@@ -1399,6 +1431,29 @@ orbis_copy_ib(uint32_t *dst, const uint32_t *dst_end, const uint32_t *src, uint3
+             mesa_logw("orbis-drm: chain target 0x%" PRIx64 " (%u dw) is outside the arena - not flattened", addr,
+                       size_dw);
+          } else {
++            bool cycle = false;
++            unsigned cycle_at = 0;
++            for (unsigned k = 0; k <= depth && k <= ORBIS_CHAIN_MAX_DEPTH; k++) {
++               if (orbis_chain_dbg_addr[k] == addr) {
++                  cycle = true;
++                  cycle_at = k;
++                  break;
++               }
++            }
++            if (cycle) {
++               static unsigned cycle_said;
++               if (cycle_said < 8) {
++                  cycle_said++;
++                  mesa_loge("orbis-drm: CHAIN CYCLE at depth %u: target 0x%" PRIx64 " (%u dw) is already active at "
++                            "depth %u",
++                            depth, addr, size_dw, cycle_at);
++                  for (unsigned k = 0; k <= depth && k <= ORBIS_CHAIN_MAX_DEPTH; k++)
++                     mesa_loge("orbis-drm:   chain[%u] = 0x%llx (%u dw)", k,
++                               (unsigned long long)orbis_chain_dbg_addr[k], orbis_chain_dbg_n[k]);
++               }
++               return NULL;
++            }
++            ++orbis_chain_dbg_count;
+             ++*chains;
+             /* The chain replaces everything after it in this IB, so this is a tail call rather than a splice. */
+             return orbis_copy_ib(dst, dst_end, (const uint32_t *)(uintptr_t)addr, size_dw, depth + 1, chains,
+@@ -1470,6 +1525,14 @@ orbis_copy_ib(uint32_t *dst, const uint32_t *dst_end, const uint32_t *src, uint3
+       memcpy(dst, src + i, (size_t)words * 4);
+       dst += words;
+       i += words;
++
++      /* Diagnostic: put a progress/EOP marker immediately after every draw or
++       * compute dispatch so the retired word names the last draw that actually
++       * finished on the GPU, bracketing the one that faulted. */
++      if (marks != 0 && out_base != NULL && orbis_progress_draws() &&
++          (op == 0x27 /* IT_DRAW_INDEX_2 */ || op == 0x2D /* IT_DRAW_INDEX_AUTO */ ||
++           op == 0x15 /* IT_DISPATCH_DIRECT */))
++         *next_mark = (uint32_t)(dst - out_base);
+    }
+    return dst;
+ }
+@@ -1488,6 +1551,9 @@ orbis_build_flat(uint32_t *cb, uint32_t cb_dwords, void **dcb, uint32_t *dcb_byt
+                                     orbis_drain_word != NULL;
+    uint32_t              next_mark = marks;
+ 
++   orbis_chain_dbg_max_depth = 0;
++   orbis_chain_dbg_count = 0;
++
+    for (unsigned i = 0; i < n_dcb; i++) {
+       const uint32_t *const before = dw;
+       dw = orbis_copy_ib(dw, dst_end, (const uint32_t *)dcb[i], dcb_bytes[i] / 4, 0, &chains, cb, marks,
+@@ -1496,8 +1562,34 @@ orbis_build_flat(uint32_t *cb, uint32_t cb_dwords, void **dcb, uint32_t *dcb_byt
+          /* The produced size is what sizes this buffer, so it is printed: "does not fit" without a number is a
+           * refusal nobody can act on. `before - cb` is what fitted; the chunk's own size is a floor on the rest. */
+          mesa_loge("orbis-drm: submission does not fit the %u dword staging buffer - chunk %u of %u, %u dwords "
+-                   "already written, this chunk alone is %u dwords before its chains",
+-                   cb_dwords, i, n_dcb, (unsigned)(before - cb), dcb_bytes[i] / 4);
++                   "already written, this chunk alone is %u dwords before its chains; chains=%u max_depth=%u "
++                   "nodes=%u first=0x%llx",
++                   cb_dwords, i, n_dcb, (unsigned)(before - cb), dcb_bytes[i] / 4, chains,
++                   orbis_chain_dbg_max_depth, orbis_chain_dbg_count,
++                   (unsigned long long)(dcb[i] ? (uint64_t)(uintptr_t)dcb[i] : 0));
++         if (dcb_bytes[i] / 4 <= 32) {
++            const uint32_t *w = (const uint32_t *)dcb[i];
++            const unsigned nw = dcb_bytes[i] / 4;
++            for (unsigned k = 0; k < nw; k += 8) {
++               mesa_loge("orbis-drm:   chunk %u words[%u]: %08x %08x %08x %08x %08x %08x %08x %08x",
++                         i, k, k + 0 < nw ? w[k + 0] : 0, k + 1 < nw ? w[k + 1] : 0,
++                         k + 2 < nw ? w[k + 2] : 0, k + 3 < nw ? w[k + 3] : 0,
++                         k + 4 < nw ? w[k + 4] : 0, k + 5 < nw ? w[k + 5] : 0,
++                         k + 6 < nw ? w[k + 6] : 0, k + 7 < nw ? w[k + 7] : 0);
++            }
++         }
++         {
++            static unsigned path_said;
++            if (path_said < 4) {
++               path_said++;
++               const unsigned maxd = orbis_chain_dbg_max_depth;
++               for (unsigned k = 0; k <= maxd && k <= ORBIS_CHAIN_MAX_DEPTH; k++) {
++                  if (k < 4 || k + 8 >= maxd)
++                     mesa_loge("orbis-drm:   chain[%u] = 0x%llx (%u dw)", k,
++                               (unsigned long long)orbis_chain_dbg_addr[k], orbis_chain_dbg_n[k]);
++               }
++            }
++         }
+          return NULL;
+       }
+    }
+@@ -1867,7 +1959,7 @@ orbis_follow_sh_pointers(uint64_t seq, const uint32_t *w, uint32_t n)
+    if (cap > ORBIS_FOLLOW_CAP)
+       cap = ORBIS_FOLLOW_CAP;
+    unsigned n_seen = 0, dropped = 0, dup = 0;
+-   const uint64_t hi = orbis_va_base & 0xffffffff00000000ull;
++   const uint64_t hi = ((uint64_t)orbis_address32_hi << 32);
+ 
+    /* ⚠ AGGREGATE BY BUFFER, BECAUSE EIGHT THOUSAND HEX BLOCKS ARE NOT AN ANSWER.
+     *
+@@ -2484,6 +2576,10 @@ orbis_selftest_futex_timed(void)
+  * same file as the driver's own lines is what makes it readable in context; when logging jams, the
+  * separate file is the only thing that survives. The two disagreeing is itself a finding - it says
+  * the log is the blocked resource. */
++static bool orbis_dump_hung_enabled(void);
++static void orbis_watchdog_report_hung(void);
++static uint32_t orbis_watchdog_label(void);
++
+ static int orbis_watchdog_fd = -1;
+ 
+ static void
+@@ -2521,6 +2617,29 @@ orbis_watchdog_thread(void *arg)
+                       orbis_watchdog_fd, period);
+ #endif
+ 
++   {
++      const char *const ms_env = getenv("ORBIS_WATCHDOG_MS");
++      if (ms_env != NULL && *ms_env != '\0' && *ms_env != '0') {
++         unsigned ms = (unsigned)strtoul(ms_env, NULL, 10);
++         if (ms < 10)
++            ms = 10;
++         orbis_watchdog_say("watchdog: fast raw mode every %u ms", ms);
++         for (;;) {
++#if defined(__PS4__)
++            sceKernelUsleep(ms * 1000);
++#else
++            os_time_sleep(ms * 1000);
++#endif
++            if (orbis_dump_hung_enabled())
++               orbis_watchdog_report_hung();
++            orbis_watchdog_say("watchdog: t=%llu submits=%llu label=%u",
++                               (unsigned long long)(os_time_get_nano() / 1000000ull),
++                               (unsigned long long)p_atomic_read(&orbis_submit_seq_no),
++                               orbis_watchdog_label());
++         }
++      }
++   }
++
+    for (;;) {
+ #if defined(__PS4__)
+       sceKernelUsleep(period * 1000 * 1000);
+@@ -2543,6 +2662,8 @@ orbis_watchdog_thread(void *arg)
+       mesa_logi("orbis-drm: watchdog: %llu submission(s), %u BO slot(s)%s",
+                 (unsigned long long)submits, orbis_bo_slots,
+                 quiet ? " - NO NEW SUBMISSION SINCE THE LAST REPORT" : "");
++      if (orbis_dump_hung_enabled() && quiet >= 1)
++         orbis_watchdog_report_hung();
+ 
+       unsigned held = 0;
+       for (unsigned i = 0; i < ORBIS_LOCK_SLOTS; i++) {
+@@ -2874,11 +2995,14 @@ static volatile uint32_t *orbis_fence_label = &orbis_host_label;
+  * measured - and ORBIS_HUNG_RING slots of .bss. Enabled by DEFAULT, and that is deliberate: a hang that produces no
+  * dump has cost this project more than half a megabyte of memory ever will. ORBIS_DUMP_HUNG=0 turns it off. */
+ #define ORBIS_HUNG_RING 8
++/* Keep the hung-stream diagnostic ring at its historical 2 MiB footprint even
++ * though a staging slot is now 8 MiB; larger streams are truncated for the dump. */
++#define ORBIS_HUNG_STREAM_BYTES (2 * 1024 * 1024)
+ 
+ struct orbis_hung_slot {
+    uint64_t seq;
+    uint32_t dwords;
+-   uint32_t stream[ORBIS_FENCE_CB_BYTES / 4];
++   uint32_t stream[ORBIS_HUNG_STREAM_BYTES / 4];
+ };
+ static struct orbis_hung_slot orbis_hung_ring[ORBIS_HUNG_RING];
+ 
+@@ -3038,6 +3162,427 @@ orbis_dump_hung_enabled(void)
+    return cached == 1;
+ }
+ 
++/* Called from the optional watchdog thread once submissions have stopped
++ * arriving while the fence label is stuck.  Reports the command-processor
++ * progress markers (ORBIS_PROGRESS_MARKS / ORBIS_PROGRESS_EOP) for the
++ * lowest unfinished submission, which names where the GPU stopped even when
++ * the submit thread is blocked in an unbounded syncobj wait. */
++static uint32_t
++orbis_watchdog_label(void)
++{
++   return orbis_fence_label != NULL ? *orbis_fence_label : 0;
++}
++
++/* Dump a bounded window of the hung command stream to the watchdog's
++ * private descriptor. The full stream can be truncated at 2 MiB, so the
++ * window is centred on the command-processor stop and the last retired
++ * marker; all output goes through write(2), never Mesa's FILE log. */
++static void
++orbis_watchdog_dump_stream(const struct orbis_hung_slot *hs, uint32_t from, uint32_t to)
++{
++   if (to > hs->dwords)
++      to = hs->dwords;
++   if (from > to)
++      from = to;
++   orbis_watchdog_say("watchdog: stream [%u..%u) of %u:", from, to, hs->dwords);
++   for (uint32_t i = from; i < to; i += 8) {
++      orbis_watchdog_say("watchdog:   %04x: %08x %08x %08x %08x %08x %08x %08x %08x",
++                         i * 4,
++                         i + 0 < to ? hs->stream[i + 0] : 0,
++                         i + 1 < to ? hs->stream[i + 1] : 0,
++                         i + 2 < to ? hs->stream[i + 2] : 0,
++                         i + 3 < to ? hs->stream[i + 3] : 0,
++                         i + 4 < to ? hs->stream[i + 4] : 0,
++                         i + 5 < to ? hs->stream[i + 5] : 0,
++                         i + 6 < to ? hs->stream[i + 6] : 0,
++                         i + 7 < to ? hs->stream[i + 7] : 0);
++   }
++}
++
++static void
++orbis_watchdog_report_hung(void)
++{
++   if (orbis_fence_label == NULL)
++      return;
++   const uint32_t label = *orbis_fence_label;
++   uint64_t hung = (uint64_t)label + 1;
++   struct orbis_hung_slot *hs = &orbis_hung_ring[hung % ORBIS_HUNG_RING];
++   if (hs->seq != hung || hs->dwords == 0) {
++      /* The faulty submission can finish its end-of-pipe before the async
++       * exception kills the process.  Fall back to the newest submission
++       * in the ring so it is still captured. */
++      const uint64_t newest = p_atomic_read(&orbis_submit_seq_no);
++      if (newest == 0)
++         return;
++      hung = newest;
++      hs = &orbis_hung_ring[hung % ORBIS_HUNG_RING];
++      if (hs->seq != hung || hs->dwords == 0)
++         return;
++   }
++   const uint32_t progress = orbis_progress_word != NULL ? *orbis_progress_word : 0;
++   const uint32_t retired = orbis_retired_word != NULL ? *orbis_retired_word : 0;
++   orbis_watchdog_say("watchdog: t=%llu HUNG submit #%llu label=%u progress=%u/%u (%u%%) retired=%u",
++                      (unsigned long long)(os_time_get_nano() / 1000000ull),
++                      (unsigned long long)hung, label, progress, hs->dwords,
++                      hs->dwords ? (unsigned)((uint64_t)progress * 100 / hs->dwords) : 0, retired);
++
++   /* Command-stream window and address audit, once per hung submission and
++    * progress value (fast raw watchdog mode polls this several times a second). */
++   static uint64_t dump_seq;
++   static uint32_t dump_progress;
++   if (dump_seq != hung || dump_progress != progress) {
++      dump_seq = hung;
++      dump_progress = progress;
++      if (hs->dwords <= 32768) {
++         orbis_watchdog_dump_stream(hs, 0, hs->dwords);
++      } else {
++         const uint32_t stop = progress > 0 && progress < hs->dwords ? progress : hs->dwords;
++         const uint32_t p_from = stop > 512 ? stop - 512 : 0;
++         const uint32_t p_to = MIN2(hs->dwords, stop + 1024);
++         orbis_watchdog_dump_stream(hs, p_from, p_to);
++      }
++      orbis_audit_hung_addresses(hung, hs->stream, hs->dwords);
++   }
++
++   /* One-shot (per target/progress) state and shader ISA dump for the hung
++    * stream.  Without ORBIS_PROGRESS_MARKS, progress is zero and the whole
++    * stream is scanned so the final draw and shader programs are still found. */
++   static uint64_t isa_seq;
++   static uint32_t isa_progress;
++   if (isa_seq == hung && isa_progress == progress)
++      return;
++   isa_seq = hung;
++   isa_progress = progress;
++
++   const uint32_t scan_to = hs->dwords;
++   struct { const char *name; uint32_t sh; uint64_t pgm; } stages[] = {
++      {"PS", 0x008, 0}, {"VS", 0x048, 0}, {"GS", 0x088, 0},
++      {"ES", 0x0C8, 0}, {"HS", 0x108, 0}, {"CS", 0x20C, 0},
++   };
++   uint32_t ps_ud[32] = {0};
++   uint32_t vs_ud[32] = {0};
++   uint32_t cs_ud[32] = {0};
++   uint32_t draw_i = 0, draw_max = 0, draw_lo = 0, draw_hi = 0, draw_count = 0;
++   bool     have_draw = false;
++   uint32_t draw_log = 0;
++   uint32_t min_ps_set = 0xFFFFFFFFu;
++   struct { uint64_t va; const char *name; } progs[64];
++   unsigned n_progs = 0;
++   uint32_t vbos[32];
++   unsigned n_vbos = 0;
++   for (uint32_t i = 0; i + 1 < scan_to && i + 1 < hs->dwords;) {
++      const uint32_t hdr = hs->stream[i];
++      if ((hdr >> 30) != 3)
++         break;
++      const uint32_t cnt = ((hdr >> 16) & 0x3FFF) + 2;
++      if (i + cnt > hs->dwords)
++         break;
++      const uint32_t op = (hdr >> 8) & 0xFF;
++      if (op == 0x76 && cnt >= 3) {
++         const uint32_t base = hs->stream[i + 1] & 0x3FFF;
++         for (uint32_t k = i + 2; k < i + cnt; ++k) {
++            const uint32_t reg = base + (k - i - 2);
++            const uint32_t val = hs->stream[k];
++            for (unsigned st = 0; st < ARRAY_SIZE(stages); ++st) {
++               if (reg == stages[st].sh) {
++                  stages[st].pgm = (uint64_t)val << 8;
++                  if (stages[st].pgm < orbis_arena_private || stages[st].pgm + 8 > orbis_va_end ||
++                      !orbis_va_is_mapped(stages[st].pgm, 8)) {
++                     static unsigned bad_said;
++                     if (bad_said < 8) {
++                        bad_said++;
++                        orbis_watchdog_say("watchdog: BAD %s PGM at dword %u: 0x%08x -> 0x%llx (unmapped/outside)",
++                                           stages[st].name, i, val, (unsigned long long)stages[st].pgm);
++                     }
++                  }
++               }
++            }
++            if (reg >= 0x00C && reg < 0x02C)
++               ps_ud[reg - 0x00C] = val;
++            else if (reg >= 0x04C && reg < 0x06C)
++               vs_ud[reg - 0x04C] = val;
++            else if (reg >= 0x240 && reg < 0x260)
++               cs_ud[reg - 0x240] = val;
++         }
++      } else if (op == 0x27 && cnt >= 6) {
++         draw_i = i;
++         draw_max = hs->stream[i + 1];
++         draw_lo = hs->stream[i + 2];
++         draw_hi = hs->stream[i + 3];
++         draw_count = hs->stream[i + 4];
++         have_draw = true;
++         if (draw_log < 64) {
++            draw_log++;
++            orbis_watchdog_say("watchdog: DRAW dword=%u max=%u count=%u idx=0x%08x%08x ps=0x%llx vs=0x%llx "
++                               "ps_set=0x%08x vs_vbo=0x%08x vs_set=0x%08x",
++                               i, draw_max, draw_count, draw_hi, draw_lo,
++                               (unsigned long long)stages[0].pgm, (unsigned long long)stages[1].pgm,
++                               ps_ud[2], vs_ud[2], vs_ud[4]);
++         }
++         if (ps_ud[2] >= 0x1000 && ps_ud[2] < min_ps_set)
++            min_ps_set = ps_ud[2];
++      } else if (op == 0x2D && cnt >= 3) {
++         if (draw_log < 64) {
++            draw_log++;
++            orbis_watchdog_say("watchdog: DRAW_AUTO dword=%u count=%u ps=0x%llx vs=0x%llx ps_set=0x%08x "
++                               "vs_vbo=0x%08x vs_set=0x%08x",
++                               i, hs->stream[i + 1], (unsigned long long)stages[0].pgm,
++                               (unsigned long long)stages[1].pgm, ps_ud[2], vs_ud[2], vs_ud[4]);
++         }
++         if (ps_ud[2] >= 0x1000 && ps_ud[2] < min_ps_set)
++            min_ps_set = ps_ud[2];
++      }
++      if (op == 0x27 || op == 0x2D || op == 0x15) {
++         const uint64_t pvals[3] = {stages[0].pgm, stages[1].pgm, stages[5].pgm};
++         const char *const pnames[3] = {"PS", "VS", "CS"};
++         for (unsigned st = 0; st < 3; ++st) {
++            if (op == 0x15 && st != 2)
++               continue;
++            const uint64_t pva = pvals[st];
++            if (pva == 0)
++               continue;
++            bool seen = false;
++            for (unsigned k = 0; k < n_progs; ++k)
++               if (progs[k].va == pva)
++                  seen = true;
++            if (!seen && n_progs < ARRAY_SIZE(progs)) {
++               progs[n_progs].va = pva;
++               progs[n_progs].name = pnames[st];
++               n_progs++;
++            }
++         }
++         if ((op == 0x27 || op == 0x2D) && vs_ud[2] != 0) {
++            bool seen = false;
++            for (unsigned k = 0; k < n_vbos; ++k)
++               if (vbos[k] == vs_ud[2])
++                  seen = true;
++            if (!seen && n_vbos < ARRAY_SIZE(vbos))
++               vbos[n_vbos++] = vs_ud[2];
++         }
++      }
++      i += cnt;
++   }
++   orbis_watchdog_say("watchdog: ISA end scan at dword %u of %u", scan_to, hs->dwords);
++   for (unsigned j = 0; j < 16; j += 8)
++      orbis_watchdog_say("watchdog: PS user[%u..%u]: %08x %08x %08x %08x %08x %08x %08x %08x",
++                         j, j + 7, ps_ud[j + 0], ps_ud[j + 1], ps_ud[j + 2], ps_ud[j + 3],
++                         ps_ud[j + 4], ps_ud[j + 5], ps_ud[j + 6], ps_ud[j + 7]);
++   for (unsigned j = 0; j < 16; j += 8)
++      orbis_watchdog_say("watchdog: VS user[%u..%u]: %08x %08x %08x %08x %08x %08x %08x %08x",
++                         j, j + 7, vs_ud[j + 0], vs_ud[j + 1], vs_ud[j + 2], vs_ud[j + 3],
++                         vs_ud[j + 4], vs_ud[j + 5], vs_ud[j + 6], vs_ud[j + 7]);
++   for (unsigned j = 0; j < 8; j += 8)
++      orbis_watchdog_say("watchdog: CS user[%u..%u]: %08x %08x %08x %08x %08x %08x %08x %08x",
++                         j, j + 7, cs_ud[j + 0], cs_ud[j + 1], cs_ud[j + 2], cs_ud[j + 3],
++                         cs_ud[j + 4], cs_ud[j + 5], cs_ud[j + 6], cs_ud[j + 7]);
++   if (have_draw) {
++      const uint64_t idx_va = (uint64_t)draw_lo | ((uint64_t)draw_hi << 32);
++      orbis_watchdog_say("watchdog: last DRAW_INDEX_2 dword %u max=%u idx=0x%llx count=%u",
++                         draw_i, draw_max, (unsigned long long)idx_va, draw_count);
++      if (draw_count != 0 && draw_count <= 64 && orbis_va_is_mapped(idx_va, draw_count * 4)) {
++         const uint32_t *const idx = (const uint32_t *)(uintptr_t)idx_va;
++         for (uint32_t j = 0; j < draw_count; j += 8)
++            orbis_watchdog_say("watchdog: index[%u..%u]: %08x %08x %08x %08x %08x %08x %08x %08x",
++                               j, j + 7,
++                               j + 0 < draw_count ? idx[j + 0] : 0,
++                               j + 1 < draw_count ? idx[j + 1] : 0,
++                               j + 2 < draw_count ? idx[j + 2] : 0,
++                               j + 3 < draw_count ? idx[j + 3] : 0,
++                               j + 4 < draw_count ? idx[j + 4] : 0,
++                               j + 5 < draw_count ? idx[j + 5] : 0,
++                               j + 6 < draw_count ? idx[j + 6] : 0,
++                               j + 7 < draw_count ? idx[j + 7] : 0);
++      } else {
++         orbis_watchdog_say("watchdog: index VA 0x%llx not mapped for %u bytes",
++                            (unsigned long long)idx_va, draw_count * 4);
++      }
++   }
++   {
++      const uint64_t hi = (uint64_t)orbis_address32_hi << 32;
++      for (int sidx = 0; sidx < 3; ++sidx) {
++         const uint32_t *const arr = sidx == 0 ? ps_ud : sidx == 1 ? vs_ud : cs_ud;
++         const char *const sname = sidx == 0 ? "PS" : sidx == 1 ? "VS" : "CS";
++         for (unsigned j = 0; j < 16; ++j) {
++            const uint32_t val = arr[j];
++            if (val == 0 || (j < 2 && sidx != 2))
++               continue;
++            if (val < 0x1000)
++               continue;
++            const uint64_t va = hi | val;
++            if (va >= orbis_va_base && va < orbis_va_end && orbis_va_is_mapped(va, 16)) {
++               const uint32_t *const p = (const uint32_t *)(uintptr_t)va;
++               orbis_watchdog_say("watchdog: %s user[%u]=0x%08x -> 0x%llx mapped: %08x %08x %08x %08x",
++                                  sname, j, val, (unsigned long long)va,
++                                  p[0], p[1], p[2], p[3]);
++               if (j >= 2 && orbis_va_is_mapped(va, 64 * 4)) {
++                  for (unsigned k = 0; k < 64; k += 8)
++                     orbis_watchdog_say("watchdog:   %s user[%u] %02x: %08x %08x %08x %08x %08x %08x %08x %08x",
++                                        sname, j, k * 4,
++                                        p[k + 0], p[k + 1], p[k + 2], p[k + 3],
++                                        p[k + 4], p[k + 5], p[k + 6], p[k + 7]);
++               }
++            } else if (val >= 0x1000) {
++               orbis_watchdog_say("watchdog: %s user[%u]=0x%08x -> 0x%llx NOT mapped",
++                                  sname, j, val, (unsigned long long)va);
++            }
++         }
++      }
++      const uint64_t vbo_va = hi | vs_ud[2];
++      if (vs_ud[2] != 0 && orbis_va_is_mapped(vbo_va, 64)) {
++         const uint32_t *const d = (const uint32_t *)(uintptr_t)vbo_va;
++         for (unsigned n = 0; n < 4; ++n) {
++            const uint32_t *const q = d + n * 4;
++            const uint64_t base = (uint64_t)q[0] | ((uint64_t)(q[1] & 0xFFFFu) << 32);
++            orbis_watchdog_say("watchdog: VBO[%u] base=0x%llx hi=0x%x stride=%u count=%u fmt=0x%08x",
++                               n, (unsigned long long)base, q[1] & 0xFFFFu, q[1] >> 16, q[2], q[3]);
++         }
++      }
++      for (int which = 0; which < 2; ++which) {
++         const uint32_t set_lo = which == 0 ? min_ps_set : ps_ud[2];
++         if (set_lo == 0xFFFFFFFFu || set_lo == 0)
++            continue;
++         if (which == 1 && set_lo == min_ps_set)
++            continue;
++         const uint64_t pool_va = hi | set_lo;
++         if (orbis_va_is_mapped(pool_va, 1024 * 4)) {
++            const uint32_t *const p = (const uint32_t *)(uintptr_t)pool_va;
++            orbis_watchdog_say("watchdog: PS descriptor pool at 0x%llx first 1024 dwords:",
++                               (unsigned long long)pool_va);
++            for (unsigned k = 0; k < 1024; k += 8)
++               orbis_watchdog_say("watchdog:   pool %03x: %08x %08x %08x %08x %08x %08x %08x %08x",
++                                  k * 4, p[k + 0], p[k + 1], p[k + 2], p[k + 3],
++                                  p[k + 4], p[k + 5], p[k + 6], p[k + 7]);
++         } else if (orbis_va_is_mapped(pool_va, 64 * 4)) {
++            const uint32_t *const p = (const uint32_t *)(uintptr_t)pool_va;
++            orbis_watchdog_say("watchdog: PS descriptor pool at 0x%llx first 64 dwords:",
++                               (unsigned long long)pool_va);
++            for (unsigned k = 0; k < 64; k += 8)
++               orbis_watchdog_say("watchdog:   pool %03x: %08x %08x %08x %08x %08x %08x %08x %08x",
++                                  k * 4, p[k + 0], p[k + 1], p[k + 2], p[k + 3],
++                                  p[k + 4], p[k + 5], p[k + 6], p[k + 7]);
++         }
++      }
++   }
++   /* Any live mappings in the low 2 MiB of the 32-bit window. */
++   {
++      unsigned printed = 0;
++      const uint64_t lo = (uint64_t)orbis_address32_hi << 32;
++      const uint64_t hi = lo + 0x400000ull;
++      for (unsigned i = 0; i < ORBIS_LIVE_MAPS && printed < 40; ++i) {
++         if (orbis_live_map[i].addr == 0)
++            continue;
++         if (orbis_live_map[i].end > lo && orbis_live_map[i].addr < hi) {
++            orbis_watchdog_say("watchdog: map in low window: BO %u 0x%llx..0x%llx",
++                               orbis_live_map[i].handle,
++                               (unsigned long long)orbis_live_map[i].addr,
++                               (unsigned long long)orbis_live_map[i].end);
++            printed++;
++         }
++      }
++   }
++   for (unsigned st = 0; st < ARRAY_SIZE(stages); ++st) {
++      const uint64_t pgm = stages[st].pgm;
++      if (pgm == 0)
++         continue;
++      if (pgm < orbis_arena_private || pgm + 192 * 4 > orbis_va_end) {
++         orbis_watchdog_say("watchdog: %s program 0x%llx outside arena", stages[st].name,
++                            (unsigned long long)pgm);
++         continue;
++      }
++      if (pgm >= orbis_va_base && !orbis_va_is_mapped(pgm, 192 * 4)) {
++         orbis_watchdog_say("watchdog: %s program 0x%llx is NOT mapped for 192 dwords - not dereferencing",
++                            stages[st].name, (unsigned long long)pgm);
++         continue;
++      }
++      const uint32_t *const code = (const uint32_t *)(uintptr_t)pgm;
++      orbis_watchdog_say("watchdog: %s program 0x%llx first 192 dwords:", stages[st].name,
++                         (unsigned long long)pgm);
++      for (unsigned j = 0; j < 192; j += 8) {
++         orbis_watchdog_say("watchdog:   %03x: %08x %08x %08x %08x %08x %08x %08x %08x",
++                            j * 4, code[j + 0], code[j + 1], code[j + 2], code[j + 3],
++                            code[j + 4], code[j + 5], code[j + 6], code[j + 7]);
++      }
++   }
++
++   /* Dump the vertex-buffer descriptor arrays that belonged to the draws in
++    * this submission (vs_ud[2] is overwritten by later state by the time the
++    * watchdog runs, so the scan above recorded every distinct pointer). */
++   {
++      const uint64_t hi = (uint64_t)orbis_address32_hi << 32;
++      for (unsigned v = 0; v < n_vbos; ++v) {
++         const uint64_t array_va = hi | vbos[v];
++         if (!orbis_va_is_mapped(array_va, 16))
++            continue;
++         const uint32_t *const d = (const uint32_t *)(uintptr_t)array_va;
++         orbis_watchdog_say("watchdog: VBO array[%u] ptr=0x%08x -> 0x%llx:", v, vbos[v],
++                            (unsigned long long)array_va);
++         for (unsigned n = 0; n < 24; ++n) {
++            const uint64_t qva = array_va + (uint64_t)n * 16;
++            if (!orbis_va_is_mapped(qva, 16))
++               break;
++            const uint32_t *const q = (const uint32_t *)(uintptr_t)qva;
++            const uint64_t base = (uint64_t)q[0] | ((uint64_t)(q[1] & 0xFFFFu) << 32);
++            const uint32_t stride = q[1] >> 16;
++            const bool suspect = base != 0 && ((base >> 32) != 8 && (base >> 32) != 9);
++            orbis_watchdog_say("watchdog:   VBO[%u] base=0x%llx hi=0x%x stride=%u count=%u fmt=0x%08x%s",
++                               n, (unsigned long long)base, q[1] & 0xFFFFu, stride, q[2], q[3],
++                               suspect ? " SUSPECT-HIGH" : "");
++         }
++      }
++   }
++
++   /* Dump every distinct shader program observed at a draw/dispatch in this
++    * stream, up to 8192 dwords or s_endpgm, once per process.  The first 192
++    * dwords above are only for the final PS/VS/CS state; the claim here may
++    * belong to an earlier draw in the stream. */
++   {
++      static uint64_t dumped_prog[64];
++      static unsigned n_dumped_prog;
++      for (unsigned p = 0; p < n_progs; ++p) {
++         const uint64_t pgm = progs[p].va;
++         bool already = false;
++         for (unsigned k = 0; k < n_dumped_prog; ++k)
++            if (dumped_prog[k] == pgm) {
++               already = true;
++               break;
++            }
++         if (already)
++            continue;
++         if (n_dumped_prog < ARRAY_SIZE(dumped_prog))
++            dumped_prog[n_dumped_prog++] = pgm;
++         if (pgm < orbis_arena_private || pgm >= orbis_va_end)
++            continue;
++         orbis_watchdog_say("watchdog: PROGRAM %s 0x%llx:", progs[p].name,
++                            (unsigned long long)pgm);
++         uint32_t seen_end = 0;
++         uint32_t logged = 0;
++         for (uint32_t j = 0; j < 8192; j += 8) {
++            if (!orbis_va_is_mapped(pgm + (uint64_t)j * 4, 32)) {
++               orbis_watchdog_say("watchdog:   stopped at 0x%x: next 8 dwords not mapped",
++                                  j * 4);
++               break;
++            }
++            const uint32_t *const code = (const uint32_t *)(uintptr_t)(pgm + (uint64_t)j * 4);
++            orbis_watchdog_say("watchdog:   %05x: %08x %08x %08x %08x %08x %08x %08x %08x",
++                               j * 4, code[0], code[1], code[2], code[3],
++                               code[4], code[5], code[6], code[7]);
++            logged = j + 8;
++            for (unsigned k = 0; k < 8; ++k) {
++               if (code[k] == 0xbf810000u /* s_endpgm */) {
++                  seen_end = 1;
++                  break;
++               }
++            }
++            if (seen_end)
++               break;
++         }
++         if (!seen_end)
++            orbis_watchdog_say("watchdog:   program dump ended at %u dwords without s_endpgm",
++                               logged);
++      }
++   }
++}
++
+ 
+ #if !defined(__PS4__)
+ /* ⚠ THE HOST ARM'S HALF OF orbis_test_mirror_mapping(), AND IT EXISTS TO REFUSE OUT LOUD.
+@@ -3128,7 +3673,13 @@ orbis_test_mirror_mapping(void)
+  * commits eagerly on this platform, and an over-large request has frozen this console before. So the arm asks
+  * for the largest of these that the kernel actually gives, and logs which one it got. ORBIS_ARENA_MIB overrides
+  * the whole ladder for an experiment that wants a specific number. */
++/* The Vulkan-only modern path no longer instantiates libSDL3's embedded RADV
++ * arena, so a larger first rung is used for shader stacks (Iris/Sodium) while
++ * keeping the historical rungs as fallbacks. 2048 MiB exhausted the console's
++ * direct-memory pool during world load (no GARLIC EAGAIN), so 1536 MiB is the
++ * largest safe rung. */
+ static const uint64_t orbis_arena_ladder[] = {
++   1536ull * 1024 * 1024,
+    1024ull * 1024 * 1024,
+    512ull * 1024 * 1024,
+    256ull * 1024 * 1024,
+@@ -3647,7 +4198,7 @@ done:
+  * One slot per outstanding submit, indexed by sequence number, and a slot is only reused once the label proves
+  * the GPU has passed the submission that used it. 16 is far more than anything measured (RADV's own limit here
+  * is one submission per queue at a time), and running out is a bounded wait rather than corruption. */
+-#define ORBIS_FENCE_CB_SLOTS 16
++#define ORBIS_FENCE_CB_SLOTS 4
+ /* ⚠ 256 BYTES BECAUSE THAT IS WHAT THIS DEVICE ITSELF REPORTS, and ignoring our own answer stalled the GPU.
+  * The console's radeon_info dump reads `IP GFX 7.2 queues:1 align:256 pad_dw:0x7`: an IB starts on a 256-byte
+  * boundary and its size is a multiple of 8 dwords. The two EOP packets are 12 dwords - not a multiple of 8 -
+@@ -3712,6 +4263,105 @@ orbis_virtual_query(uint64_t addr, const char *what)
+ }
+ 
+ 
++/* Direct/flexible memory census, to see where the PS4's physical direct pool went. */
++extern int32_t orbis_available_direct_memory(off_t, off_t, size_t, off_t*, size_t*)
++   __asm__("sceKernelAvailableDirectMemorySize");
++extern int32_t orbis_available_flexible_memory(size_t*)
++   __asm__("sceKernelAvailableFlexibleMemorySize");
++
++static bool
++orbis_memory_census_on(void)
++{
++   static int on = -1;
++   if (on < 0) {
++      const char *const e = getenv("ORBIS_MEM_CENSUS");
++      on = (e != NULL && *e != '\0' && *e != '0') ? 1 : 0;
++   }
++   return on == 1;
++}
++
++static void
++orbis_memory_census(const char *where)
++{
++   if (!orbis_memory_census_on())
++      return;
++   struct orbis_census_top {
++      uint64_t start;
++      uint64_t end;
++      uint64_t size;
++      char name[33];
++   } top[4];
++   memset(top, 0, sizeof(top));
++
++   uint64_t direct_mapped = 0, direct_committed = 0, flexible_mapped = 0, stack_mapped = 0, pooled = 0;
++   unsigned direct_maps = 0, maps = 0;
++   const void *addr = NULL;
++   for (unsigned iter = 0; iter < 100000; iter++) {
++      OrbisKernelVirtualQueryInfo info;
++      memset(&info, 0, sizeof(info));
++      if (sceKernelVirtualQuery(addr, 1, &info, sizeof(info)) != 0)
++         break;
++      const uintptr_t start = (uintptr_t)info.unk01;
++      const uintptr_t end = (uintptr_t)info.unk02;
++      if (end <= start)
++         break;
++      const uint64_t size = end - start;
++      ++maps;
++      if (info.isDirectMemory) {
++         direct_mapped += size;
++         ++direct_maps;
++         if (info.isCommitted)
++            direct_committed += size;
++         for (unsigned i = 0; i < ARRAY_SIZE(top); ++i) {
++            if (size > top[i].size) {
++               for (unsigned k = ARRAY_SIZE(top) - 1; k > i; --k)
++                  top[k] = top[k - 1];
++               top[i].start = start;
++               top[i].end = end;
++               top[i].size = size;
++               memcpy(top[i].name, info.name, 32);
++               top[i].name[32] = '\0';
++               break;
++            }
++         }
++      }
++      if (info.isFlexibleMemory)
++         flexible_mapped += size;
++      if (info.isStack)
++         stack_mapped += size;
++      if (info.isPooledMemory)
++         pooled += size;
++      addr = info.unk02;
++      if ((uintptr_t)addr < end)
++         break;
++   }
++
++   off_t direct_start = 0;
++   size_t direct_free = 0;
++   const int32_t direct_rc = orbis_available_direct_memory(
++      0, (off_t)sceKernelGetDirectMemorySize(), 16 * 1024, &direct_start, &direct_free);
++   size_t flexible_avail = 0;
++   const int32_t flex_rc = orbis_available_flexible_memory(&flexible_avail);
++
++   mesa_logi("orbis-drm: MEMORY [%s]: direct mapped %llu MiB committed %llu MiB (%u maps), "
++             "flexible %llu MiB avail %lld MiB rc=0x%x, stack %llu MiB, pooled %llu MiB, "
++             "direct free %lld MiB rc=0x%x, total maps %u",
++             where, (unsigned long long)(direct_mapped >> 20),
++             (unsigned long long)(direct_committed >> 20), direct_maps,
++             (unsigned long long)(flexible_mapped >> 20),
++             (long long)((int64_t)flexible_avail >> 20), (unsigned)flex_rc,
++             (unsigned long long)(stack_mapped >> 20), (unsigned long long)(pooled >> 20),
++             direct_rc == 0 ? (long long)(direct_free >> 20) : 0, (unsigned)direct_rc, maps);
++   for (unsigned i = 0; i < ARRAY_SIZE(top); ++i) {
++      if (top[i].size < (4ull << 20))
++         break;
++      mesa_logi("orbis-drm: MEMORY [%s] top direct %llu MiB 0x%llx..0x%llx '%.32s'",
++                where, (unsigned long long)(top[i].size >> 20),
++                (unsigned long long)top[i].start, (unsigned long long)top[i].end, top[i].name);
++   }
++}
++
++
+ 
+ /* ⚠ ASK SONY'S OWN DRIVER WHERE IT THINKS THE TESSELLATION FACTOR RING IS.
+  *
+@@ -5202,6 +5852,30 @@ orbis_arena_setup_once(void)
+    orbis_va_base = orbis_arena_private + ORBIS_ARENA_PRIVATE;
+    orbis_va_end = (uint64_t)(uintptr_t)va + arena;
+ 
++   /* Pick the 4 GiB window containing the largest part of the arena for
++    * RADEON_FLAG_32BIT allocations; a 1-2 GiB arena can straddle a boundary
++    * and the kernel chooses its base address. */
++   {
++      const uint64_t win_size = 0x100000000ull;
++      const uint32_t first = (uint32_t)(orbis_va_base >> 32);
++      const uint32_t last = (uint32_t)((orbis_va_end - 1) >> 32);
++      uint64_t       best_span = 0;
++      uint32_t       best = first;
++      for (uint32_t w = first;; w++) {
++         const uint64_t ws = (uint64_t)w << 32;
++         const uint64_t lo = MAX2(orbis_va_base, ws);
++         const uint64_t hi = MIN2(orbis_va_end, ws + win_size);
++         const uint64_t span = hi > lo ? hi - lo : 0;
++         if (span > best_span) {
++            best_span = span;
++            best = w;
++         }
++         if (w == last)
++            break;
++      }
++      orbis_address32_hi = best;
++   }
++
+    /* ⚠ A DECOY AT THE FAULTING ADDRESS, TO TURN A FATAL FAULT INTO AN OBSERVABLE ONE.
+     *
+     * `ORBIS_DECOY_VA=0xff0000000[:<MiB>]` maps real memory at an address nothing should be reading, fills it with
+@@ -5369,9 +6043,8 @@ orbis_arena_setup_once(void)
+     * serve them from one side of it, and the VA allocator clamps to that side. Worth a warning, because the
+     * usable 32-bit space then silently becomes smaller than the arena. */
+    if ((orbis_va_base >> 32) != ((orbis_va_end - 1) >> 32))
+-      mesa_logw("orbis-drm: the arena straddles a 4 GiB boundary - only the part in window 0x%x can serve "
+-                "RADEON_FLAG_32BIT allocations",
+-                (unsigned)(orbis_va_base >> 32));
++      mesa_logi("orbis-drm: arena spans multiple 4 GiB windows - RADEON_FLAG_32BIT allocations use window 0x%x",
++                orbis_address32_hi);
+    orbis_fence_label = (volatile uint32_t *)(uintptr_t)orbis_arena_private;
+    orbis_fence_scratch = (volatile uint32_t *)(uintptr_t)(orbis_arena_private + 64);
+    /* The labels sit in the first page; the ring of fence command buffers starts after it and is 32 MiB
+@@ -5421,8 +6094,9 @@ orbis_arena_setup_once(void)
+     * What stays useful is the kernel's own statement that this range is direct memory and committed. */
+    orbis_virtual_query(orbis_va_base, "arena");
+ 
+-   mesa_logi("orbis-drm: address32_hi = 0x%x, derived from the arena rather than assumed",
+-             (unsigned)(orbis_va_base >> 32));
++   mesa_logi("orbis-drm: address32_hi = 0x%x, chosen as the 4 GiB window with the largest arena overlap",
++             orbis_address32_hi);
++   orbis_memory_census("arena-up");
+ 
+    /* ⚠ AND NOW GIVE RADV'S WINDOW BACK, SO IT STARTS UNMAPPED - THE WHOLE POINT OF THIS PORT'S REWORK.
+     *
+@@ -6307,18 +6981,26 @@ orbis_query_dev_info(struct drm_amdgpu_info_device *d)
+  * this is also the physical truth. It used to report a flat 4 GB, which was the flattering answer - an
+  * application told about 4 GB and given 256 MiB fails at allocation time with nothing to read.
+  *
+- * ONE POOL REPORTED THREE TIMES follows from IDS_FLAGS_FUSION: there is no separate VRAM, and no
+- * CPU-inaccessible part of it. Dividing the arena between the heaps would make the smaller share the real
+- * ceiling for no reason. */
++ * ONE POOL, SPLIT ONLY FOR BOOKKEEPING. IDS_FLAGS_FUSION says there is no separate VRAM, and Radeon
++ * software splits a unified APU pool into a visible-VRAM heap and a GTT heap. What it does NOT do is
++ * deduplicate the two: radv_physical_device_init_mem_types sums gart_size_kb + vram_vis_size_kb for an
++ * APU, so reporting the whole arena in BOTH fields told clients twice the memory that exists (1792 MiB
++ * for a 896 MiB window). VMA sizes its blocks from that heap size, filled the arena with 256 MiB blocks
++ * and left RADV's shader arenas unable to get 256 KiB. Split the one pool between the two fields so
++ * their sum is the arena, not twice it; RADV still derives the 2/3 visible + 1/3 GTT heap split. */
+ static int
+ orbis_query_memory(struct drm_amdgpu_memory_info *m)
+ {
+    memset(m, 0, sizeof(*m));
+ 
+    const uint64_t pool = orbis_va_end - orbis_va_base;
+-   m->vram.total_heap_size = pool;
+-   m->cpu_accessible_vram.total_heap_size = pool;
+-   m->gtt.total_heap_size = pool;
++   const uint64_t vram = pool / 2;
++   m->vram.total_heap_size = vram;
++   m->cpu_accessible_vram.total_heap_size = vram;
++   m->gtt.total_heap_size = pool - vram;
++   mesa_logi("orbis-drm: reporting %llu MiB memory pool (VRAM %llu MiB + GTT %llu MiB, one arena)",
++             (unsigned long long)(pool >> 20), (unsigned long long)(vram >> 20),
++             (unsigned long long)((pool - vram) >> 20));
+    return 0;
+ }
+ 
+@@ -6804,7 +7486,7 @@ ac_drm_query_sw_info(ac_drm_device *dev, enum amdgpu_sw_info info, void *value)
+        * meant every RADEON_FLAG_32BIT request had to come from a 4 GiB window containing none of our memory:
+        * vkCreateDevice failed with OUT_OF_DEVICE_MEMORY on RADV's first shader arena. Reporting the arena's
+        * own high half instead makes the whole arena 32-bit-addressable, which is what the field is for. */
+-      *(uint32_t *)value = (uint32_t)(orbis_va_base >> 32);
++      *(uint32_t *)value = orbis_address32_hi;
+       return 0;
+ 
+    case amdgpu_sw_info_address_prt_wa_control_bit:
+@@ -7134,9 +7816,11 @@ orbis_garlic_back(struct orbis_bo *bo, uint64_t start, uint64_t bytes)
+                                                orbis_page_size(), ORBIS_KERNEL_WC_GARLIC, &gphys);
+    if (err != 0) {
+       static unsigned said;
+-      if (orbis_budget(&said, 4))
++      if (orbis_budget(&said, 4)) {
+          mesa_logw("orbis-drm: no GARLIC for %llu KiB -> 0x%08x - this BO stays on the coherent bus",
+                    (unsigned long long)(bytes / 1024), (unsigned)err);
++         orbis_memory_census("no-garlic");
++      }
+       return false;
+    }
+ 
+@@ -8306,11 +8990,13 @@ ac_drm_va_range_alloc(ac_drm_device *dev, enum amdgpu_gpu_va_range va_range_type
+    /* THE PAGE SIZE IS A FLOOR ON THE ALIGNMENT, not a formality: RADV rounds a mapping up to it, so two VA
+     * ranges closer together than one page would be mapped on top of each other. */
+    const uint64_t align = MAX2(va_base_alignment, orbis_page_size());
+-   /* 32-bit requests are a HARD constraint, not a preference: address32_hi is reported as 0. */
+-   /* A 32-bit request must land in the 4 GiB window amdgpu_sw_info_address32_hi names, which is the one the
+-    * arena's base lives in - not "below 4 GiB", which was only true while this port chose its own window. */
+-    const uint64_t hi_window_end = ((orbis_va_base >> 32) + 1) << 32;
+-   const uint64_t limit = (flags & AMDGPU_VA_RANGE_32_BIT) ? MIN2(hi_window_end, orbis_va_end) : orbis_va_end;
++   /* A 32-bit request must land in the 4 GiB window amdgpu_sw_info_address32_hi names. That window is chosen
++    * as the one with the largest overlap with the arena, so constrain both the lower and upper bounds. */
++   const bool     is_32bit = (flags & AMDGPU_VA_RANGE_32_BIT) != 0;
++   const uint64_t win_start = (uint64_t)orbis_address32_hi << 32;
++   const uint64_t win_end = win_start + 0x100000000ull;
++   const uint64_t low = is_32bit ? MAX2(orbis_va_base, win_start) : orbis_va_base;
++   const uint64_t limit = is_32bit ? MIN2(win_end, orbis_va_end) : orbis_va_end;
+ 
+    struct amdgpu_va *va = calloc(1, sizeof(*va));
+    if (!va)
+@@ -8357,7 +9043,7 @@ ac_drm_va_range_alloc(ac_drm_device *dev, enum amdgpu_gpu_va_range va_range_type
+    }
+ 
+    struct amdgpu_va **link = &orbis_va_list;
+-   uint64_t candidate = orbis_align_up(MAX2(va_base_required, orbis_va_base), align);
++   uint64_t candidate = orbis_align_up(MAX2(va_base_required, low), align);
+ 
+    /* The high-water mark never applies to a replay address, which must be satisfied exactly or refused. */
+    if (no_reuse && !va_base_required)
+@@ -8366,7 +9052,7 @@ ac_drm_va_range_alloc(ac_drm_device *dev, enum amdgpu_gpu_va_range va_range_type
+    if (va_base_required) {
+       /* A replay address (VK_KHR_buffer_device_address's capture/replay). It is satisfied EXACTLY or not at
+        * all - moving it would make a captured trace address different memory than it captured. */
+-      if (va_base_required < orbis_va_base || va_base_required + size > limit ||
++      if (va_base_required < low || va_base_required + size > limit ||
+           (va_base_required & (align - 1))) {
+          simple_mtx_unlock(&orbis_va_lock);
+          free(va);
+@@ -8394,10 +9080,17 @@ ac_drm_va_range_alloc(ac_drm_device *dev, enum amdgpu_gpu_va_range va_range_type
+    }
+ 
+    if (candidate + size > limit) {
++      uint64_t used = 0;
++      unsigned ranges = 0;
++      for (const struct amdgpu_va *it = orbis_va_list; it; it = it->next) {
++         used += it->size;
++         ranges++;
++      }
+       simple_mtx_unlock(&orbis_va_lock);
+       free(va);
+-      mesa_loge("orbis-drm: out of %s VA for %" PRIu64 " bytes%s",
+-                (flags & AMDGPU_VA_RANGE_32_BIT) ? "32-bit" : "device", size,
++      mesa_loge("orbis-drm: out of %s VA for %" PRIu64 " bytes (used %llu of %llu MiB in %u ranges)%s",
++                is_32bit ? "32-bit" : "device", size,
++                (unsigned long long)(used >> 20), (unsigned long long)((limit - low) >> 20), ranges,
+                 no_reuse ? " - with ORBIS_VA_NO_REUSE set, so this is the window being consumed rather than "
+                            "fragmented, and everything measured before this line still stands"
+                          : "");
+@@ -8832,7 +9525,7 @@ ac_orbis_check_pointer(const char *what, uint32_t sh_offset, uint64_t va, bool i
+    if (va == 0)
+       return;
+ 
+-   const uint64_t hi = orbis_va_base & 0xffffffff00000000ull;
++   const uint64_t hi = ((uint64_t)orbis_address32_hi << 32);
+    const uint64_t seen_by_shader = is_32bit ? (hi | (va & 0xffffffffull)) : va;
+ 
+    if (ac_orbis_va_is_ours(seen_by_shader, 4) && (!is_32bit || (va >> 32) == (hi >> 32)))
+@@ -9313,6 +10006,132 @@ orbis_chunk_name(uint32_t id)
+    }
+ }
+ 
++/* Sony's libSceGnmDriver rejects any single DCB larger than 0x3ffffc bytes
++ * (1,048,575 dwords) with ORBIS_GNM_ERROR_SUBMISSION_FAILED_INVALID_ARGUMENT
++ * (0x80d11000), and DCBs are 256-byte aligned / sized in 8-dword units.
++ * Native RenderPearl's first menu frame is ~2M dwords, so split the flattened
++ * stream into packet-aligned DCB entries and submit the array in one
++ * sceGnmSubmitCommandBuffers call.  The stream lives in one staging slot; each
++ * non-final segment is padded with NOPs to a 64-dword (256-byte) boundary, and
++ * the repack is done backwards in place so no second buffer is needed. */
++#define ORBIS_DCB_MAX_BYTES 0x3ffffcu
++#define ORBIS_DCB_MAX_DWORDS (ORBIS_DCB_MAX_BYTES / 4u)
++#define ORBIS_DCB_ALIGN_DW 64u /* 256 bytes */
++#define ORBIS_DCB_MAX_SEG_DW (ORBIS_DCB_MAX_DWORDS & ~(ORBIS_DCB_ALIGN_DW - 1u))
++
++static bool
++orbis_repack_dcbs(uint32_t *cb, uint32_t slot_dwords, uint32_t flat_len,
++                  void **dcb_out, uint32_t *dcb_bytes_out, unsigned *n_dcb_out,
++                  uint32_t *end_dw_out, uint64_t seq)
++{
++   unsigned src_start[ORBIS_MAX_IBS_PER_SUBMIT + 1];
++   unsigned src_end[ORBIS_MAX_IBS_PER_SUBMIT + 1];
++   unsigned pad_len[ORBIS_MAX_IBS_PER_SUBMIT + 1];
++   unsigned dst_start[ORBIS_MAX_IBS_PER_SUBMIT + 1];
++   unsigned nseg = 0;
++   unsigned seg_start = 0;
++   unsigned pos = 0;
++
++   while (pos < flat_len) {
++      const uint32_t hdr = cb[pos];
++      uint32_t words;
++      if ((hdr & 0xC0000000u) == 0x80000000u)
++         words = 1; /* type-2 packet */
++      else if ((hdr & 0xC0000000u) == 0xC0000000u)
++         words = 2u + ((hdr >> 16) & 0x3FFFu);
++      else
++         words = flat_len - pos; /* cannot walk further: keep the rest intact */
++      if (words == 0 || words > flat_len - pos)
++         words = flat_len - pos;
++
++      const uint32_t cand = pos + words - seg_start;
++      if (cand > ORBIS_DCB_MAX_SEG_DW) {
++         if (pos == seg_start) {
++            mesa_loge("orbis-drm: submit #%" PRIu64 " has one packet of %u dwords, over Sony's DCB limit",
++                      seq, words);
++            return false;
++         }
++         if (nseg >= ORBIS_MAX_IBS_PER_SUBMIT) {
++            mesa_loge("orbis-drm: submit #%" PRIu64 " needs more than %d DCB entries", seq,
++                      ORBIS_MAX_IBS_PER_SUBMIT);
++            return false;
++         }
++         src_start[nseg] = seg_start;
++         src_end[nseg] = pos;
++         nseg++;
++         seg_start = pos;
++         continue; /* reconsider this packet in the new segment */
++      }
++      pos += words;
++   }
++   if (flat_len > seg_start || nseg == 0) {
++      if (nseg >= ORBIS_MAX_IBS_PER_SUBMIT) {
++         mesa_loge("orbis-drm: submit #%" PRIu64 " needs more than %d DCB entries", seq,
++                   ORBIS_MAX_IBS_PER_SUBMIT);
++         return false;
++      }
++      src_start[nseg] = seg_start;
++      src_end[nseg] = flat_len;
++      nseg++;
++   }
++
++   uint64_t total = 0;
++   for (unsigned i = 0; i < nseg; i++) {
++      const unsigned len = src_end[i] - src_start[i];
++      const unsigned aligned = (len + ORBIS_DCB_ALIGN_DW - 1u) & ~(ORBIS_DCB_ALIGN_DW - 1u);
++      pad_len[i] = aligned;
++      dst_start[i] = (unsigned)total;
++      total += aligned;
++   }
++   if (total + 32ull > slot_dwords) {
++      mesa_loge("orbis-drm: submit #%" PRIu64 " repacked stream (%u dwords + padding) does not fit the %u "
++                "dword staging slot", seq, flat_len, slot_dwords);
++      return false;
++   }
++
++   /* Backwards in place: every destination offset is >= its source offset, and
++    * the segments that were moved already live beyond any still-unread source. */
++   for (int i = (int)nseg - 1; i >= 0; i--) {
++      const unsigned s0 = src_start[i];
++      const unsigned len = src_end[i] - s0;
++      const unsigned plen = pad_len[i];
++      uint32_t *const dest = cb + dst_start[i];
++      if (dest != cb + s0 && len > 0)
++         memmove(dest, cb + s0, (size_t)len * 4u);
++      if (plen > len) {
++         unsigned pad = plen - len;
++         uint32_t *p = dest + len;
++         if (pad == 1) {
++            *p++ = 0x80000000u; /* type-2 one-dword NOP */
++         } else if (pad >= 2) {
++            *p++ = ORBIS_PM4_TYPE3(0x10 /* IT_NOP */, pad - 1u);
++            for (unsigned k = 1; k < pad; k++)
++               *p++ = 0;
++         }
++      }
++   }
++
++   for (unsigned i = 0; i < nseg; i++) {
++      dcb_out[i] = cb + dst_start[i];
++      dcb_bytes_out[i] = pad_len[i] * 4u;
++   }
++   *n_dcb_out = nseg;
++   *end_dw_out = (uint32_t)total;
++
++   if (nseg > 1) {
++      static unsigned split_said;
++      if (split_said < 8) {
++         split_said++;
++         mesa_logi("orbis-drm: submit #%" PRIu64 " split %u flattened dwords into %u Sony DCB(s): %u",
++                   seq, flat_len, nseg, pad_len[0]);
++         for (unsigned i = 0; i < nseg && i < 8; i++)
++            mesa_logi("orbis-drm:   dcb[%u] = 0x%llx, %u dwords (%u bytes)", i,
++                      (unsigned long long)(uint64_t)(uintptr_t)dcb_out[i], pad_len[i], dcb_bytes_out[i]);
++      }
++   }
++   return true;
++}
++
+ int
+ ac_drm_cs_submit_raw2(ac_drm_device *dev, uint32_t ctx_id, uint32_t bo_list_handle, int num_chunks,
+                       struct drm_amdgpu_cs_chunk *chunks, uint64_t *seq_no)
+@@ -9553,6 +10372,12 @@ ac_drm_cs_submit_raw2(ac_drm_device *dev, uint32_t ctx_id, uint32_t bo_list_hand
+                             stages[st].name, pgm, orbis_va_base, orbis_va_end);
+                   continue;
+                }
++               if (!orbis_va_is_mapped(pgm, 512)) {
++                  mesa_logw("orbis-drm: %s program address 0x%" PRIx64 " is NOT mapped for 128 dwords - "
++                            "skipping ISA read",
++                            stages[st].name, pgm);
++                  continue;
++               }
+                mesa_logi("orbis-drm: submit #%" PRIu64 " was running %s at 0x%" PRIx64
+                          " where it stopped - its first 128 dwords follow",
+                          hung, stages[st].name, pgm);
+@@ -9865,7 +10690,7 @@ ac_drm_cs_submit_raw2(ac_drm_device *dev, uint32_t ctx_id, uint32_t bo_list_hand
+        * padding; the builder refuses rather than overrunning the slot. */
+       /* timed: the flatten is the one thing in this path nobody has measured */
+       const uint64_t orbis_flat_t0 = os_time_get_nano();
+-      uint32_t *dw = orbis_build_flat(cb, ORBIS_FENCE_CB_BYTES / 4, dcb, dcb_bytes, n_dcb, seq, 32);
++      uint32_t *dw = orbis_build_flat(cb, ORBIS_FENCE_CB_BYTES / 4, dcb, dcb_bytes, n_dcb, seq, 1024);
+       orbis_api_time(ORBIS_ID_ARM_BUILD_FLAT, os_time_get_nano() - orbis_flat_t0);
+       orbis_api_count(ORBIS_ID_ARM_BUILD_FLAT, 1);
+       if (dw == NULL) {
+@@ -10051,6 +10876,18 @@ ac_drm_cs_submit_raw2(ac_drm_device *dev, uint32_t ctx_id, uint32_t bo_list_hand
+        * of the target, so 0x14 | 0x2 made the dummy write to 0x16_00400040 instead of 0x2_00400040. Submit #1's
+        * real EOP still landed - the label reached 1 - and the dummy's write then faulted the GPU, which is why
+        * every submission after the first was accepted and never ran. Six hypotheses died on that symptom. */
++      {
++         uint32_t repacked_end = 0;
++         const uint32_t flat_len = (uint32_t)(dw - cb);
++         if (!orbis_repack_dcbs(cb, ORBIS_FENCE_CB_BYTES / 4, flat_len, dcb, dcb_bytes, &n_dcb,
++                                &repacked_end, seq)) {
++            --orbis_submit_seq_no;
++            simple_mtx_unlock(&orbis_submit_lock);
++            { return orbis_submit_return(-ENOMEM, orbis_submit_t0); }
++         }
++         dw = cb + repacked_end;
++      }
++
+       dw = orbis_emit_eop(dw, (uint64_t)(uintptr_t)orbis_fence_scratch, (uint32_t)seq - 1, sel_dummy);
+       dw = orbis_emit_eop(dw, (uint64_t)(uintptr_t)orbis_fence_label, (uint32_t)seq, sel);
+ 
+@@ -10060,18 +10897,25 @@ ac_drm_cs_submit_raw2(ac_drm_device *dev, uint32_t ctx_id, uint32_t bo_list_hand
+        * wrong; see orbis_pad_ib. */
+       dw = orbis_pad_ib(dw, cb);
+ 
+-      /* ONE entry, replacing the list. */
+-      dcb[0] = cb;
+-      dcb_bytes[0] = (uint32_t)((dw - cb) * 4);
+-      n_dcb = 1;
++      /* Update the last DCB size with the appended end-of-pipe and final pad. */
++      dcb_bytes[n_dcb - 1] = (uint32_t)((dw - (const uint32_t *)dcb[n_dcb - 1]) * 4);
+ 
+       /* Into the ring, so that if THIS is the submission that hangs, the next one can print it. Copied rather
+        * than referenced: the staging slot it lives in is reused ORBIS_FENCE_CB_SLOTS submissions later, and by the
+        * time a hang is noticed the original would be somebody else's stream. */
+       if (orbis_dump_hung_enabled()) {
+          struct orbis_hung_slot *const hs = &orbis_hung_ring[seq % ORBIS_HUNG_RING];
+-         hs->dwords = (uint32_t)(dw - cb);
++         const uint32_t total = (uint32_t)(dw - cb);
++         hs->dwords = MIN2(total, (uint32_t)ARRAY_SIZE(hs->stream));
+          memcpy(hs->stream, cb, (size_t)hs->dwords * 4);
++         if (total > hs->dwords) {
++            static unsigned trunc_said;
++            if (trunc_said < 4) {
++               trunc_said++;
++               mesa_logw("orbis-drm: hung-ring stream truncated from %u to %u dwords for submit #%" PRIu64,
++                         total, hs->dwords, seq);
++            }
++         }
+          /* Last, so a reader can never see a size that does not match the sequence number. */
+          hs->seq = seq;
+       }
+@@ -10191,7 +11035,7 @@ ac_drm_cs_submit_raw2(ac_drm_device *dev, uint32_t ctx_id, uint32_t bo_list_hand
+    if (getenv("ORBIS_CHECK_DEAD_PTRS") != NULL) {
+       const uint32_t *const w = (const uint32_t *)dcb[0];
+       const uint32_t        n = dcb_bytes[0] / 4;
+-      const uint64_t        hi = orbis_va_base & 0xffffffff00000000ull;
++      const uint64_t        hi = ((uint64_t)orbis_address32_hi << 32);
+       static unsigned       said;
+ 
+       for (uint32_t i = 0; i + 1 < n && said < 8;) {
+@@ -10596,6 +11440,7 @@ ac_drm_cs_submit_raw2(ac_drm_device *dev, uint32_t ctx_id, uint32_t bo_list_hand
+                }
+             }
+ 
++            orbis_memory_census("budget");
+             win_ns = now;
+             win_cpu_us = cpu_us;
+             win_seq = seq;
+diff --git a/src/amd/common/nir/ac_nir_lower_mem_access_bit_sizes.c b/src/amd/common/nir/ac_nir_lower_mem_access_bit_sizes.c
+index 3ca1f07..e4a4aed 100644
+--- a/src/amd/common/nir/ac_nir_lower_mem_access_bit_sizes.c
++++ b/src/amd/common/nir/ac_nir_lower_mem_access_bit_sizes.c
+@@ -207,6 +207,36 @@ fixup_smem_robust_oob_gfx6(nir_builder *b, nir_intrinsic_instr *intrin, fixup_me
+    return true;
+ }
+ 
++/* Mitigate out of bounds SMEM access from constant data. On GFX6-7,
++ * load_constant is also lowered to SMEM when the offset is uniform, but its
++ * descriptor is built later in ACO (PC-relative base and size) rather than
++ * coming from an intrinsic source. Clamp the offset to that same size, like
++ * fixup_smem_robust_oob_gfx6 does for descriptor loads.
++ */
++static bool
++fixup_smem_robust_oob_constant_gfx6(nir_builder *b, nir_intrinsic_instr *intrin,
++                                    fixup_mem_access_state *state)
++{
++   nir_def *offs = intrin->src[0].ssa;
++
++   const uint32_t bytes = (intrin->def.num_components * intrin->def.bit_size) / 8;
++   const uint64_t offset_uub =
++      nir_unsigned_upper_bound(b->shader, state->range_ht,
++         nir_scalar_chase_movs(nir_get_scalar(offs, 0)));
++
++   if (offset_uub <= state->padding_bytes - bytes)
++      return true;
++
++   const uint32_t size =
++      MIN2(nir_intrinsic_base(intrin) + nir_intrinsic_range(intrin),
++           b->shader->constant_data_size);
++
++   b->cursor = nir_before_instr(&intrin->instr);
++   nir_def *clamped = nir_umin(b, nir_imm_intN_t(b, size, offs->bit_size), offs);
++   nir_src_rewrite(&intrin->src[0], clamped);
++   return true;
++}
++
+ /* Fixup out of bounds behaviour of SMEM on GFX6-7.
+  *
+  * On GFX6-7, SMEM accesses memory even when the access would be out of bounds.
+@@ -218,6 +248,14 @@ fixup_smem_robust_oob_gfx6(nir_builder *b, nir_intrinsic_instr *intrin, fixup_me
+ static bool
+ fixup_smem_oob_access_gfx6(nir_builder *b, nir_intrinsic_instr *intrin, void *state_ptr)
+ {
++   if (intrin->intrinsic == nir_intrinsic_load_constant) {
++      fixup_mem_access_state *state = (fixup_mem_access_state *)state_ptr;
++      const unsigned access = nir_intrinsic_access(intrin);
++      if (!(access & ACCESS_SMEM_AMD) || !state->fixup_smem_oob)
++         return false;
++      return fixup_smem_robust_oob_constant_gfx6(b, intrin, state);
++   }
++
+    if (intrin->intrinsic != nir_intrinsic_load_ssbo &&
+        intrin->intrinsic != nir_intrinsic_load_ubo &&
+        intrin->intrinsic != nir_intrinsic_load_buffer_amd)
+diff --git a/src/amd/vulkan/meta/radv_meta.c b/src/amd/vulkan/meta/radv_meta.c
+index 2af6f96..b7d7eae 100644
+--- a/src/amd/vulkan/meta/radv_meta.c
++++ b/src/amd/vulkan/meta/radv_meta.c
+@@ -14,6 +14,27 @@
+ #include "vk_pipeline_cache.h"
+ #include "vk_util.h"
+ 
++#include <stdlib.h>
++
++bool
++radv_meta_force_compute(void)
++{
++#ifdef HAVE_ORBIS_PLATFORM
++   static int cached = -1;
++
++   if (cached < 0) {
++      const char *const e = getenv("ORBIS_META_COMPUTE");
++      cached = (e != NULL && e[0] != '\0' && e[0] != '0') ? 1 : 0;
++      if (cached)
++         mesa_logi("radv/orbis: ORBIS_META_COMPUTE - routing image copies/clears "
++                   "through the compute meta path");
++   }
++   return cached == 1;
++#else
++   return false;
++#endif
++}
++
+ static void
+ radv_suspend_queries(struct radv_meta_saved_state *state, struct radv_cmd_buffer *cmd_buffer)
+ {
+diff --git a/src/amd/vulkan/meta/radv_meta.h b/src/amd/vulkan/meta/radv_meta.h
+index f581f39..8787949 100644
+--- a/src/amd/vulkan/meta/radv_meta.h
++++ b/src/amd/vulkan/meta/radv_meta.h
+@@ -203,6 +203,11 @@ void radv_meta_bind_descriptors(struct radv_cmd_buffer *cmd_buffer, VkPipelineBi
+ 
+ VkImageViewType radv_meta_get_view_type(const struct radv_image *image);
+ 
++/* Orbis bring-up knob: force image copies/clears onto the compute meta path
++ * instead of the graphics meta pipelines (which rely on the GFX7 RECTLIST
++ * topology and texel-buffer fetch). Enabled with ORBIS_META_COMPUTE=1. */
++bool radv_meta_force_compute(void);
++
+ static inline VkFormat
+ radv_meta_get_96bit_channel_format(VkFormat format)
+ {
+diff --git a/src/amd/vulkan/meta/radv_meta_clear.c b/src/amd/vulkan/meta/radv_meta_clear.c
+index 7f7651a..6e7a635 100644
+--- a/src/amd/vulkan/meta/radv_meta_clear.c
++++ b/src/amd/vulkan/meta/radv_meta_clear.c
+@@ -1872,7 +1872,8 @@ radv_CmdClearColorImage(VkCommandBuffer commandBuffer, VkImage image_h, VkImageL
+ 
+    radv_suspend_conditional_rendering(cmd_buffer);
+ 
+-   cs = cmd_buffer->qf == RADV_QUEUE_COMPUTE || !radv_image_is_renderable(image);
++   cs = cmd_buffer->qf == RADV_QUEUE_COMPUTE || !radv_image_is_renderable(image) ||
++        (radv_meta_force_compute() && vk_format_is_color(image->vk.format));
+ 
+    radv_meta_begin(cmd_buffer);
+ 
+diff --git a/src/amd/vulkan/meta/radv_meta_copy.c b/src/amd/vulkan/meta/radv_meta_copy.c
+index b48ad04..1c28eb6 100644
+--- a/src/amd/vulkan/meta/radv_meta_copy.c
++++ b/src/amd/vulkan/meta/radv_meta_copy.c
+@@ -331,7 +331,9 @@ radv_CmdCopyBufferToImage2(VkCommandBuffer commandBuffer, const VkCopyBufferToIm
+       if (cmd_buffer->qf == RADV_QUEUE_TRANSFER) {
+          transfer_copy_memory_image(cmd_buffer, src_copy_flags, dst_image, &copy, true);
+       } else {
+-         const bool use_compute = cmd_buffer->qf == RADV_QUEUE_COMPUTE || !radv_image_is_renderable(dst_image);
++         const bool use_compute =
++            cmd_buffer->qf == RADV_QUEUE_COMPUTE || !radv_image_is_renderable(dst_image) ||
++            (radv_meta_force_compute() && vk_format_is_color(dst_image->vk.format));
+          gfx_or_compute_copy_memory_to_image(cmd_buffer, src_copy_flags, dst_image, &copy, use_compute);
+       }
+    }
+@@ -389,7 +391,9 @@ radv_CmdCopyMemoryToImageKHR(VkCommandBuffer commandBuffer, const VkCopyDeviceMe
+       if (cmd_buffer->qf == RADV_QUEUE_TRANSFER) {
+          transfer_copy_memory_image(cmd_buffer, copy_flags, dst_image, region, true);
+       } else {
+-         const bool use_compute = cmd_buffer->qf == RADV_QUEUE_COMPUTE || !radv_image_is_renderable(dst_image);
++         const bool use_compute =
++            cmd_buffer->qf == RADV_QUEUE_COMPUTE || !radv_image_is_renderable(dst_image) ||
++            (radv_meta_force_compute() && vk_format_is_color(dst_image->vk.format));
+          gfx_or_compute_copy_memory_to_image(cmd_buffer, copy_flags, dst_image, region, use_compute);
+       }
+    }
+@@ -825,7 +829,10 @@ radv_CmdCopyImage2(VkCommandBuffer commandBuffer, const VkCopyImageInfo2 *pCopyI
+          transfer_copy_image(cmd_buffer, src_image, pCopyImageInfo->srcImageLayout, dst_image,
+                              pCopyImageInfo->dstImageLayout, region);
+       } else {
+-         const bool use_compute = cmd_buffer->qf == RADV_QUEUE_COMPUTE || !radv_image_is_renderable(dst_image);
++         const bool use_compute =
++            cmd_buffer->qf == RADV_QUEUE_COMPUTE || !radv_image_is_renderable(dst_image) ||
++            (radv_meta_force_compute() && vk_format_is_color(src_image->vk.format) &&
++             vk_format_is_color(dst_image->vk.format));
+          gfx_or_compute_copy_image(cmd_buffer, src_image, pCopyImageInfo->srcImageLayout, dst_image,
+                                    pCopyImageInfo->dstImageLayout, region, use_compute);
+       }
+@@ -912,7 +919,9 @@ radv_CmdCopyMemoryToImageIndirectKHR(VkCommandBuffer commandBuffer,
+ 
+    radv_meta_begin(cmd_buffer);
+ 
+-   const bool use_compute = cmd_buffer->qf == RADV_QUEUE_COMPUTE || !radv_image_is_renderable(dst_image);
++   const bool use_compute =
++      cmd_buffer->qf == RADV_QUEUE_COMPUTE || !radv_image_is_renderable(dst_image) ||
++      (radv_meta_force_compute() && vk_format_is_color(dst_image->vk.format));
+    if (use_compute) {
+       radv_compute_copy_memory_to_image_indirect(cmd_buffer, pCopyMemoryToImageIndirectInfo);
+    } else {
+diff --git a/src/compiler/nir/nir.c b/src/compiler/nir/nir.c
+index 7003b8f..16acf7d 100644
+--- a/src/compiler/nir/nir.c
++++ b/src/compiler/nir/nir.c
+@@ -1965,8 +1965,9 @@ nir_block_cf_tree_next(nir_block *block)
+    if (cf_next)
+       return nir_cf_node_cf_tree_first(cf_next);
+ 
++   /* parent might be NULL if this is an extracted cf node. */
+    nir_cf_node *parent = block->cf_node.parent;
+-   if (parent->type == nir_cf_node_function)
++   if (!parent || parent->type == nir_cf_node_function)
+       return NULL;
+ 
+    /* Is this the last block of a cf_node? Return the following block */
+diff --git a/src/compiler/nir/nir.h b/src/compiler/nir/nir.h
+index c8c37aa..475b794 100644
+--- a/src/compiler/nir/nir.h
++++ b/src/compiler/nir/nir.h
+@@ -3128,7 +3128,12 @@ nir_def_instr_nonconst(nir_def *def)
+                  "nir_load_const_instr: nir_def always has to be at the same offset relative to nir_instr.");
+    static_assert(offsetof(nir_phi_instr, def) == offsetof(nir_undef_instr, def),
+                  "nir_phi_instr: nir_def always has to be at the same offset relative to nir_instr.");
+-   return &container_of(def, nir_undef_instr, def)->instr;
++
++   /* Manually calculate the pointer address to avoid accessing through
++    * an instr type that's not actually correct.
++    */
++   char *ptr = (char *)def - offsetof(nir_undef_instr, def);
++   return (nir_instr *)ptr;
+ }
+ 
+ static inline const nir_instr *
+diff --git a/src/compiler/nir/nir_control_flow.c b/src/compiler/nir/nir_control_flow.c
+index c5ad903..2776ad3 100644
+--- a/src/compiler/nir/nir_control_flow.c
++++ b/src/compiler/nir/nir_control_flow.c
+@@ -957,3 +957,21 @@ nir_sort_unstructured_blocks(nir_function_impl *impl)
+    nir_progress(true, impl, nir_metadata_live_defs);
+    impl->valid_metadata |= nir_metadata_block_index;
+ }
++
++/**
++ * Removes any uses of SSA defs which might be outside the list. It does this
++ * by rematerializing derefs and inserting load/store register instructions.
++ */
++void
++nir_cf_list_detach_ssa(nir_cf_list *cf_list)
++{
++   foreach_list_typed(nir_cf_node, node, node, &cf_list->list) {
++      nir_foreach_block_in_cf_node(block, node) {
++         nir_foreach_instr_safe(instr, block) {
++            if (instr->type == nir_instr_type_deref)
++               nir_rematerialize_deref_in_use_blocks(nir_instr_as_deref(instr));
++         }
++         nir_lower_ssa_defs_to_regs_block(block);
++      }
++   }
++}
+diff --git a/src/compiler/nir/nir_control_flow.h b/src/compiler/nir/nir_control_flow.h
+index ac7444c..ecc4452 100644
+--- a/src/compiler/nir/nir_control_flow.h
++++ b/src/compiler/nir/nir_control_flow.h
+@@ -145,6 +145,8 @@ void nir_cf_delete(nir_cf_list *cf_list);
+ void nir_cf_list_clone(nir_cf_list *dst, nir_cf_list *src, nir_cf_node *parent,
+                        struct hash_table *remap_table);
+ 
++void nir_cf_list_detach_ssa(nir_cf_list *cf_list);
++
+ static inline void
+ nir_cf_list_clone_and_reinsert(nir_cf_list *src_list, nir_cf_node *parent,
+                                nir_cursor cursor,
+diff --git a/src/compiler/nir/nir_lower_continue_constructs.c b/src/compiler/nir/nir_lower_continue_constructs.c
+index bab5936..ff52766 100644
+--- a/src/compiler/nir/nir_lower_continue_constructs.c
++++ b/src/compiler/nir/nir_lower_continue_constructs.c
+@@ -53,6 +53,7 @@ struct loop_simplify_state {
+    nir_def *jump_flag;
+    struct exec_list *cf_list;
+    nir_jump_type type;
++   nir_loop *loop;
+ };
+ 
+ static bool
+@@ -85,19 +86,47 @@ lower_jump(nir_block *block, struct loop_simplify_state *state)
+    return true;
+ }
+ 
++static bool
++cf_list_ends_in_jump(struct exec_list *cf_list)
++{
++   foreach_list_typed(nir_cf_node, node, node, cf_list) {
++      if (node->type == nir_cf_node_block) {
++         if (nir_block_ends_in_jump(nir_cf_node_as_block(node)))
++            return true;
++      } else if (node->type == nir_cf_node_if) {
++         nir_if *nif = nir_cf_node_as_if(node);
++         if (cf_list_ends_in_jump(&nif->then_list) &&
++             cf_list_ends_in_jump(&nif->else_list))
++            return true;
++      }
++   }
++
++   return false;
++}
++
+ static bool
+ lower_jumps_in_if(nir_if *nif, struct loop_simplify_state *state)
+ {
++   /* Lower phis before jump removal makes more predecessors reachable.
++    * Push their writes up the predecessor tree so newly reachable paths
++    * cannot bypass the definitions used by the writes.
++    */
++   nir_block *next_block = nir_cf_node_cf_tree_next(&nif->cf_node);
++   nir_lower_phis_to_regs_block(next_block, false);
++
+    nir_block *then_block = nir_if_last_then_block(nif);
+    nir_block *else_block = nir_if_last_else_block(nif);
+-   bool then_jumps = nir_block_ends_in_jump(then_block);
+-   bool else_jumps = nir_block_ends_in_jump(else_block);
++   /* A branch leg can also exit through jumps in both sides of a nested if.
++    * Detect this before lowering so following code is moved into the
++    * surviving branch leg before any of its jumps are removed.
++    */
++   bool then_jumps = cf_list_ends_in_jump(&nif->then_list);
++   bool else_jumps = cf_list_ends_in_jump(&nif->else_list);
+ 
+    bool progress = false;
+    progress |= lower_jump(then_block, state);
+    progress |= lower_jump(else_block, state);
+ 
+-   nir_block *next_block = nir_cf_node_cf_tree_next(&nif->cf_node);
+    bool is_empty_block = nir_cf_node_is_last(&next_block->cf_node) &&
+                          exec_list_is_empty(&next_block->instr_list);
+ 
+@@ -118,12 +147,16 @@ lower_jumps_in_if(nir_if *nif, struct loop_simplify_state *state)
+        * to lower and increases control-flow depth.
+        */
+       assert(then_jumps || else_jumps);
+-      /* Lower away potential single-src phis, if there was any. */
+-      nir_lower_phis_to_regs_block(nir_cf_node_cf_tree_next(&nif->cf_node), true);
+       nir_cf_list list;
+       nir_cf_extract(&list, nir_after_cf_node(&nif->cf_node),
+                      nir_after_cf_list(state->cf_list));
+ 
++      /* If this is top-level within the loop, phi lowering from the caller
++       * should handle this.
++       */
++      if (nif->cf_node.parent != &state->loop->cf_node)
++         nir_cf_list_detach_ssa(&list);
++
+       if (then_jumps && else_jumps) {
+          /* Both branches jump, just delete instructions following the IF. */
+          nir_cf_delete(&list);
+@@ -149,13 +182,15 @@ lower_jumps_in_if(nir_if *nif, struct loop_simplify_state *state)
+    if (!is_empty_block && progress) {
+       /* Predicate following blocks. */
+       nir_cf_list list;
+-      nir_cf_extract(&list, nir_after_cf_node_and_phis(&nif->cf_node),
++      nir_cf_extract(&list, nir_after_cf_node(&nif->cf_node),
+                      nir_after_cf_list(state->cf_list));
+ 
+-      state->b->cursor = nir_after_cf_node_and_phis(&nif->cf_node);
++      if (nif->cf_node.parent != &state->loop->cf_node)
++         nir_cf_list_detach_ssa(&list);
++
++      state->b->cursor = nir_after_cf_node(&nif->cf_node);
+       nir_if *if_stmt = nir_push_if(state->b, nir_load_reg(state->b, state->jump_flag));
+ 
+-      assert(!exec_list_is_empty(&list.list));
+       nir_cf_reinsert(&list, nir_before_cf_list(&if_stmt->else_list));
+       nir_pop_if(state->b, NULL);
+    }
+@@ -218,6 +253,7 @@ nir_simplify_loop(nir_loop *loop, nir_jump_type type)
+    state.type = type;
+    nir_builder b = nir_builder_at(nir_before_block_after_phis(nir_loop_first_block(loop)));
+    state.b = &b;
++   state.loop = loop;
+ 
+    /* Initialize the variable to False. */
+    state.jump_flag = nir_decl_reg(&b, 1, 1, 0);
+diff --git a/src/compiler/nir/nir_lower_io_vars_to_temporaries.c b/src/compiler/nir/nir_lower_io_vars_to_temporaries.c
+index b842268..f4c0239 100644
+--- a/src/compiler/nir/nir_lower_io_vars_to_temporaries.c
++++ b/src/compiler/nir/nir_lower_io_vars_to_temporaries.c
+@@ -358,14 +358,19 @@ create_shadow_temp(struct lower_io_state *state, nir_variable *var)
+    nir_variable_steal_name(state->shader, nvar, var);
+ 
+    assert(nvar->constant_initializer == NULL && nvar->pointer_initializer == NULL);
++   assert(nvar->num_members == 0 && nvar->members == NULL);
+ 
+    /* Give the original a new name with @<mode>-temp appended */
+    const char *mode = mode_str(temp->data.mode);
+    nir_variable_set_namef(state->shader, temp, "%s@%s-temp", mode, nvar->name);
+-   temp->data.mode = nir_var_shader_temp;
+-   temp->data.read_only = false;
+-   temp->data.fb_fetch_output = false;
+-   temp->data.compact = false;
++
++   /* Clear the data except the mode */
++   temp->data = (nir_variable_data) {
++      .mode = nir_var_shader_temp,
++   };
++
++   /* nir_var_shader_temp isn't an interface */
++   temp->interface_type = NULL;
+ 
+    return nvar;
+ }
+diff --git a/src/compiler/nir/nir_opt_copy_prop_vars.c b/src/compiler/nir/nir_opt_copy_prop_vars.c
+index 9cda7f1..6dc2a95 100644
+--- a/src/compiler/nir/nir_opt_copy_prop_vars.c
++++ b/src/compiler/nir/nir_opt_copy_prop_vars.c
+@@ -93,6 +93,8 @@ static void
+ value_set_ssa_components(struct value *value, nir_def *def,
+                          unsigned num_components)
+ {
++   if (!value->is_ssa)
++      memset(&value->ssa, 0, sizeof(value->ssa));
+    value->is_ssa = true;
+    for (unsigned i = 0; i < num_components; i++) {
+       value->ssa.def[i] = def;
+@@ -508,6 +510,16 @@ lookup_entry_and_kill_aliases_copy_array(struct copy_prop_var_state *state,
+                                          bool *entry_removed)
+ {
+    util_dynarray_foreach_reverse(copies_array, struct copy_entry, iter) {
++      if (!iter->src.is_ssa) {
++         /* If this write aliases the source of some entry, get rid of it */
++         nir_deref_compare_result result =
++            nir_compare_derefs_and_paths(state->mem_ctx, &iter->src.deref, deref);
++         if (result & nir_derefs_may_alias_bit) {
++            copy_entry_remove(copies_array, iter, entry);
++            continue;
++         }
++      }
++
+       nir_deref_compare_result comp =
+          nir_compare_derefs_and_paths(state->mem_ctx, &iter->dst, deref);
+ 
+@@ -581,18 +593,21 @@ lookup_entry_and_kill_aliases(struct copy_prop_var_state *state,
+       /*
+        * Fast path for regular variables: different variables can't alias
+        * each other's destinations, so only the same-variable bucket needs
+-       * the full dst+src check.
++       * the full dst+src check.  Don't create a bucket for a variable we
++       * aren't tracking, there is nothing in it to kill.
+        */
+-      struct copies_dynarray *cpda =
+-         copies_array_for_var(state, copies, write_var);
+-      struct util_dynarray *copies_array = &cpda->arr;
++      struct hash_entry *ht_entry =
++         _mesa_hash_table_search(&copies->ht, write_var);
++      if (ht_entry) {
++         struct copies_dynarray *cpda =
++            get_copies_array_from_ht_entry(state, copies, ht_entry);
+ 
+-      lookup_entry_and_kill_aliases_copy_array(state, copies_array, deref,
+-                                               write_mask, remove_entry,
+-                                               &entry, &entry_removed);
++         lookup_entry_and_kill_aliases_copy_array(state, &cpda->arr, deref,
++                                                  write_mask, remove_entry,
++                                                  &entry, &entry_removed);
+ 
+-      if (copies_array->size == 0) {
+-         _mesa_hash_table_remove_key(&copies->ht, deref->_path->path[0]->var);
++         if (cpda->arr.size == 0)
++            _mesa_hash_table_remove(&copies->ht, ht_entry);
+       }
+ 
+       /*
+@@ -631,7 +646,17 @@ kill_aliases(struct copy_prop_var_state *state,
+ {
+    /* TODO: Take into account the write_mask. */
+ 
+-   lookup_entry_and_kill_aliases(state, copies, deref, write_mask, true);
++   nir_deref_path path;
++   nir_deref_and_path tmp = *deref;
++   if (!tmp._path) {
++      nir_deref_path_init(&path, tmp.instr, NULL);
++      tmp._path = &path;
++   }
++
++   lookup_entry_and_kill_aliases(state, copies, &tmp, write_mask, true);
++
++   if (!deref->_path)
++      nir_deref_path_finish(&path);
+ }
+ 
+ static struct copy_entry *
+@@ -684,6 +709,8 @@ value_set_from_value(struct value *value, const struct value *from,
+ 
+    if (from->is_ssa) {
+       /* Clear value if it was being used as non-SSA. */
++      if (!value->is_ssa)
++         memset(&value->ssa, 0, sizeof(value->ssa));
+       value->is_ssa = true;
+       /* Only overwrite the written components */
+       for (unsigned i = 0; i < NIR_MAX_VEC_COMPONENTS; i++) {
+@@ -765,6 +792,7 @@ load_from_ssa_entry_value(struct copy_prop_var_state *state,
+    }
+ 
+    *value = entry->src;
++   assert(value->is_ssa);
+ 
+    const struct glsl_type *type = entry->dst.instr->type;
+    unsigned num_components = glsl_get_vector_elements(type);
+@@ -1002,6 +1030,12 @@ invalidate_copies_for_cf_node(struct copy_prop_var_state *state,
+ static void
+ print_value(struct value *value, unsigned num_components)
+ {
++   if (!value->is_ssa) {
++      printf(" %s ", glsl_get_type_name(value->deref.instr->type));
++      nir_print_deref(value->deref.instr, stdout);
++      return;
++   }
++
+    bool same_ssa = true;
+    for (unsigned i = 0; i < num_components; i++) {
+       if (value->ssa.component[i] != i ||
+diff --git a/src/compiler/nir/nir_opt_varyings.c b/src/compiler/nir/nir_opt_varyings.c
+index 0145227..823be84 100644
+--- a/src/compiler/nir/nir_opt_varyings.c
++++ b/src/compiler/nir/nir_opt_varyings.c
+@@ -2389,7 +2389,7 @@ remove_dead_varyings(struct linkage_info *linkage,
+                            assert(elem == 0);
+ 
+                            b->cursor = nir_before_instr(&load->instr);
+-                           *offset_src = nir_src_for_ssa(nir_imm_int(b, 0));
++                           nir_src_rewrite(offset_src, nir_imm_int(b, 0));
+ 
+                            /* Reduce the number of slots to 1. */
+                            nir_io_semantics sem =
+@@ -2490,7 +2490,7 @@ remove_dead_varyings(struct linkage_info *linkage,
+                         nir_if *if_eq =
+                            nir_push_if(b, nir_ieq_imm(b, offset.def,
+                                                       direct_index));
+-                        *offset_src = nir_src_for_ssa(nir_imm_int(b, 0));
++                        nir_src_rewrite(offset_src, nir_imm_int(b, 0));
+                         nir_instr_move(b->cursor, &store->instr);
+                         b->cursor = nir_after_instr(&store->instr);
+                         nir_pop_if(b, if_eq);
+diff --git a/src/compiler/nir/nir_serialize.c b/src/compiler/nir/nir_serialize.c
+index f9c39cf..137dd2b 100644
+--- a/src/compiler/nir/nir_serialize.c
++++ b/src/compiler/nir/nir_serialize.c
+@@ -27,9 +27,14 @@
+ #include "util/u_printf.h"
+ #include "nir_control_flow.h"
+ #include "nir_xfb_info.h"
++#include "util/log.h"
+ 
+ #define NIR_SERIALIZE_FUNC_HAS_IMPL ((void *)(intptr_t)1)
+ #define MAX_OBJECT_IDS              (1 << 20)
++/* Marker written for a phi source/pred object that could not be found in the
++ * serializer remap table.  Deserialization repairs a missing source with an
++ * undef def and drops a source whose predecessor block is missing. */
++#define NIR_SERIALIZE_MISSING_OBJECT 0xffffffffu
+ 
+ typedef struct {
+    size_t blob_offset;
+@@ -111,6 +116,18 @@ write_lookup_object(write_ctx *ctx, const void *obj)
+    return (uint32_t)(uintptr_t)entry->data;
+ }
+ 
++static bool
++write_lookup_object_optional(write_ctx *ctx, const void *obj, uint32_t *out)
++{
++   if (!obj)
++      return false;
++   struct hash_entry *entry = _mesa_hash_table_search(&ctx->remap_table, obj);
++   if (!entry)
++      return false;
++   *out = (uint32_t)(uintptr_t)entry->data;
++   return true;
++}
++
+ static void
+ read_add_object(read_ctx *ctx, void *obj)
+ {
+@@ -1506,10 +1523,23 @@ static void
+ write_fixup_phis(write_ctx *ctx)
+ {
+    util_dynarray_foreach(&ctx->phi_fixups, write_phi_fixup, fixup) {
++      uint32_t src_idx = 0, block_idx = 0;
++      const bool have_src =
++         write_lookup_object_optional(ctx, fixup->src, &src_idx);
++      const bool have_block =
++         write_lookup_object_optional(ctx, fixup->block, &block_idx);
++
++      if (!have_src || !have_block) {
++         mesa_loge("nir_serialize: missing phi object(s) during stage %u serialization: "
++                   "src=%p(%s) block=%p(%s); repairing",
++                   (unsigned)ctx->nir->info.stage,
++                   (const void *)fixup->src, have_src ? "ok" : "MISSING",
++                   (const void *)fixup->block, have_block ? "ok" : "MISSING");
++      }
+       blob_overwrite_uint32(ctx->blob, fixup->blob_offset,
+-                            write_lookup_object(ctx, fixup->src));
++                            have_src ? src_idx : NIR_SERIALIZE_MISSING_OBJECT);
+       blob_overwrite_uint32(ctx->blob, fixup->blob_offset + sizeof(uint32_t),
+-                            write_lookup_object(ctx, fixup->block));
++                            have_block ? block_idx : NIR_SERIALIZE_MISSING_OBJECT);
+    }
+ 
+    util_dynarray_clear(&ctx->phi_fixups);
+@@ -1556,12 +1586,37 @@ static void
+ read_fixup_phis(read_ctx *ctx)
+ {
+    list_for_each_entry_safe(nir_phi_src, src, &ctx->phi_srcs, src.use_link) {
+-      src->pred = read_lookup_object(ctx, (uintptr_t)src->pred);
+-      src->src.ssa = read_lookup_object(ctx, (uintptr_t)src->src.ssa);
++      const uint32_t pred_idx = (uint32_t)(uintptr_t)src->pred;
++      const uint32_t src_idx = (uint32_t)(uintptr_t)src->src.ssa;
+ 
+-      /* Remove from this list */
++      /* Remove from the pending phi fixup list. */
+       list_del(&src->src.use_link);
+ 
++      if (pred_idx == NIR_SERIALIZE_MISSING_OBJECT) {
++         /* The predecessor block was not serialized; drop the invalid phi
++          * source instead of linking it to a bogus block. */
++         exec_node_remove(&src->node);
++         mesa_loge("nir_deserialize: dropped phi source with missing predecessor");
++         continue;
++      }
++      src->pred = read_lookup_object(ctx, pred_idx);
++
++      if (src_idx == NIR_SERIALIZE_MISSING_OBJECT) {
++         /* Replace a missing source def with an undef defined in the function
++          * entry block, which dominates every block in the function. */
++         nir_phi_instr *phi = nir_instr_as_phi(nir_src_use_instr(&src->src));
++         nir_block *entry = nir_start_block(ctx->impl);
++         nir_undef_instr *undef =
++            nir_undef_instr_create(ctx->nir, phi->def.num_components,
++                                   phi->def.bit_size);
++         nir_instr_insert_after_block(entry, &undef->instr);
++         src->src.ssa = &undef->def;
++         mesa_loge("nir_deserialize: repaired missing phi source with undef (stage %u)",
++                   (unsigned)ctx->nir->info.stage);
++      } else {
++         src->src.ssa = read_lookup_object(ctx, src_idx);
++      }
++
+       list_addtail(&src->src.use_link, &src->src.ssa->uses);
+    }
+    assert(list_is_empty(&ctx->phi_srcs));
+diff --git a/src/compiler/nir/nir_sweep.c b/src/compiler/nir/nir_sweep.c
+index 8a27279..e81944f 100644
+--- a/src/compiler/nir/nir_sweep.c
++++ b/src/compiler/nir/nir_sweep.c
+@@ -150,8 +150,15 @@ sweep_cf_node(nir_shader *nir, nir_cf_node *cf_node)
+ }
+ 
+ static void
+-sweep_impl(nir_shader *nir, nir_function_impl *impl)
++sweep_impl(nir_shader *nir, void *rubbish, nir_function_impl *impl)
+ {
++   /*
++    * Move ownership of impl to the temporary context
++    * old block/if/loops are still in the impl context,
++    * transfer and let liveness move them back.
++    */
++   ralloc_adopt(rubbish, impl);
++
+    ralloc_steal(nir, impl);
+ 
+    sweep_var_list(nir, &impl->locals);
+@@ -173,7 +180,7 @@ sweep_impl(nir_shader *nir, nir_function_impl *impl)
+ }
+ 
+ static void
+-sweep_function(nir_shader *nir, nir_function *f)
++sweep_function(nir_shader *nir, void *rubbish, nir_function *f)
+ {
+    ralloc_steal(nir, f);
+    ralloc_steal(nir, f->params);
+@@ -182,7 +189,7 @@ sweep_function(nir_shader *nir, nir_function *f)
+       ralloc_steal(nir, (char *)f->params[i].name);
+ 
+    if (f->impl)
+-      sweep_impl(nir, f->impl);
++      sweep_impl(nir, rubbish, f->impl);
+ }
+ 
+ void
+@@ -210,7 +217,7 @@ nir_sweep(nir_shader *nir)
+ 
+    /* Recurse into functions, stealing their contents back. */
+    foreach_list_typed(nir_function, func, node, &nir->functions) {
+-      sweep_function(nir, func);
++      sweep_function(nir, rubbish, func);
+    }
+ 
+    ralloc_steal(nir, nir->constant_data);
+diff --git a/src/egl/drivers/dri2/egl_dri2.c b/src/egl/drivers/dri2/egl_dri2.c
+index 09ba9f3..057c2ef 100644
+--- a/src/egl/drivers/dri2/egl_dri2.c
++++ b/src/egl/drivers/dri2/egl_dri2.c
+@@ -77,6 +77,7 @@
+ #include "util/u_math.h"
+ #include "util/u_vector.h"
+ #include "egl_dri2.h"
++#include <orbis_log.h>
+ #include "egldefines.h"
+ #include "dispatch.h"
+ 
+@@ -891,6 +892,7 @@ dri2_initialize(_EGLDisplay *disp)
+ {
+    EGLBoolean ret = EGL_FALSE;
+    struct dri2_egl_display *dri2_dpy = dri2_egl_display(disp);
++   orbis_log("[m] dri2_initialize enter disp=%p dpy=%p\n", (void *)disp, (void *)dri2_dpy);
+ 
+    /* In the case where the application calls eglMakeCurrent(context1),
+     * eglTerminate, then eglInitialize again (without a call to eglReleaseThread
+@@ -909,10 +911,12 @@ dri2_initialize(_EGLDisplay *disp)
+       return EGL_TRUE;
+    }
+    dri2_dpy = dri2_display_create(disp);
++   orbis_log("[m] dri2_initialize display_create=%p\n", (void *)dri2_dpy);
+    if (!dri2_dpy)
+       return EGL_FALSE;
+ 
+    loader_set_logger(_eglLog);
++   orbis_log("[m] dri2_initialize loader logger ok platform=%d\n", (int)disp->Platform);
+ 
+    switch (disp->Platform) {
+    case _EGL_PLATFORM_SURFACELESS:
+@@ -944,6 +948,7 @@ dri2_initialize(_EGLDisplay *disp)
+       return EGL_FALSE;
+    }
+ 
++   orbis_log("[m] dri2_initialize platform ret=%d\n", (int)ret);
+    if (!ret) {
+       dri2_display_destroy(disp);
+       return EGL_FALSE;
+diff --git a/src/egl/drivers/dri2/platform_orbis.c b/src/egl/drivers/dri2/platform_orbis.c
+index 57134a2..f26787e 100644
+--- a/src/egl/drivers/dri2/platform_orbis.c
++++ b/src/egl/drivers/dri2/platform_orbis.c
+@@ -38,6 +38,7 @@
+ #include "mesa_interface.h"
+ #include "dri_util.h"
+ #include "dri_screen.h"
++#include <orbis_log.h>
+ 
+ /* ⚠ THE SCAN-OUT FORMAT IS FIXED AND NOTHING DOWNSTREAM WILL COMPLAIN ABOUT GETTING IT WRONG.
+  *
+@@ -398,6 +399,7 @@ EGLBoolean
+ dri2_initialize_orbis(_EGLDisplay *disp)
+ {
+    struct dri2_egl_display *dri2_dpy = dri2_egl_display(disp);
++   orbis_log("[m] orbis init enter\n");
+ 
+    /* There is no device to probe, no node to open and no driver to guess: this build has exactly one
+     * gallium driver linked into it and exactly one Vulkan driver under that. fd_render_gpu stays -1,
+@@ -408,6 +410,7 @@ dri2_initialize_orbis(_EGLDisplay *disp)
+    dri2_dpy->fd_display_gpu = -1;
+ 
+    dri2_dpy->driver_name = strdup("zink");
++   orbis_log("[m] orbis strdup=%p\n", (void *)dri2_dpy->driver_name);
+    if (!dri2_dpy->driver_name)
+       return _eglError(EGL_NOT_INITIALIZED, "orbis-egl: out of memory");
+ 
+@@ -417,6 +420,7 @@ dri2_initialize_orbis(_EGLDisplay *disp)
+     * present: Probe B recorded that the no-WSI configuration dies by SIGNAL rather than by error,
+     * and this is the place to make that impossible. */
+    dri2_detect_swrast_kopper(disp);
++   orbis_log("[m] orbis kopper=%d swrast=%d\n", (int)dri2_dpy->kopper, (int)dri2_dpy->swrast);
+    if (!dri2_dpy->kopper)
+       return _eglError(EGL_NOT_INITIALIZED,
+                        "orbis-egl: zink/kopper is the only driver on this "
+@@ -424,17 +428,25 @@ dri2_initialize_orbis(_EGLDisplay *disp)
+ 
+    dri2_dpy->loader_extensions = orbis_kopper_loader_extensions;
+ 
+-   if (!dri2_create_screen(disp))
++   orbis_log("[m] orbis create_screen\n");
++   if (!dri2_create_screen(disp)) {
++      orbis_log("[m] orbis create_screen FAILED\n");
+       return _eglError(EGL_NOT_INITIALIZED, "orbis-egl: failed to create screen");
++   }
++   orbis_log("[m] orbis create_screen ok\n");
+ 
+    /* The only _EGLDevice this build can produce is the software one: _eglRefreshDeviceList() enumerates
+     * DRM devices and there are none, so _eglGlobal.DeviceList has a single entry. Handing it to
+     * disp->Device is a label for EGL_EXT_device_query, not a claim about how anything renders - the
+     * rendering is RADV on Liverpool either way. */
+-   if (!dri2_setup_device(disp, EGL_TRUE))
++   orbis_log("[m] orbis setup_device\n");
++   if (!dri2_setup_device(disp, EGL_TRUE)) {
++      orbis_log("[m] orbis setup_device FAILED\n");
+       return _eglError(EGL_NOT_INITIALIZED, "orbis-egl: failed to set up EGLDevice");
+-
++   }
++   orbis_log("[m] orbis setup_screen\n");
+    dri2_setup_screen(disp);
++   orbis_log("[m] orbis add_configs\n");
+ 
+    /* Swap interval is left at the dri2_setup_screen() default of min = max = default = 1, and
+     * eglSwapInterval() therefore clamps every request to 1. That is the honest answer rather than a
+@@ -443,6 +455,7 @@ dri2_initialize_orbis(_EGLDisplay *disp)
+     * ahead. Interval 0 cannot be honoured by anything below us, so it is not offered. */
+ 
+    dri2_orbis_add_configs(disp);
++   orbis_log("[m] orbis init done\n");
+ 
+    /* Fill vtbl last to prevent accidentally calling virtual function during
+     * initialization.
+diff --git a/src/egl/main/eglapi.c b/src/egl/main/eglapi.c
+index c9fd721..b6b8600 100644
+--- a/src/egl/main/eglapi.c
++++ b/src/egl/main/eglapi.c
+@@ -105,6 +105,7 @@
+ #include "eglsurface.h"
+ #include "eglsync.h"
+ #include "egltypedefs.h"
++#include <orbis_log.h>
+ 
+ #include "GL/mesa_glinterop.h"
+ 
+@@ -669,13 +670,18 @@ _eglComputeVersion(_EGLDisplay *disp)
+ PUBLIC EGLBoolean EGLAPIENTRY
+ eglInitialize(EGLDisplay dpy, EGLint *major, EGLint *minor)
+ {
++   orbis_log("[m] eglInitialize lock\n");
+    _EGLDisplay *disp = _eglLockDisplay(dpy);
++   orbis_log("[m] eglInitialize locked %p\n", (void *)disp);
+ 
+    util_cpu_trace_init();
+    _EGL_FUNC_START(disp, EGL_OBJECT_DISPLAY_KHR, NULL);
++   orbis_log("[m] eglInitialize refresh\n");
+ 
+    _eglDeviceRefreshList();
++   orbis_log("[m] eglInitialize atexit\n");
+    _eglRegisterAtExit();
++   orbis_log("[m] eglInitialize opts\n");
+ 
+    if (!disp)
+       RETURN_EGL_ERROR(NULL, EGL_BAD_DISPLAY, EGL_FALSE);
+@@ -699,7 +705,9 @@ eglInitialize(EGLDisplay dpy, EGLint *major, EGLint *minor)
+        * Initialize the display using the driver's function.
+        * If the initialisation fails, try again using only software rendering.
+        */
++      orbis_log("[m] eglInitialize call driver Initialize\n");
+       if (!_eglDriver.Initialize(disp)) {
++         orbis_log("[m] eglInitialize driver Initialize FAILED\n");
+          if (disp->Options.ForceSoftware)
+             RETURN_EGL_ERROR(disp, EGL_NOT_INITIALIZED, EGL_FALSE);
+          else {
+@@ -717,6 +725,7 @@ eglInitialize(EGLDisplay dpy, EGLint *major, EGLint *minor)
+          }
+       }
+ 
++      orbis_log("[m] eglInitialize driver Initialize ok\n");
+       disp->Initialized = EGL_TRUE;
+       disp->Driver = &_eglDriver;
+ 
+diff --git a/src/gallium/drivers/zink/zink_descriptors.c b/src/gallium/drivers/zink/zink_descriptors.c
+index 0414ac8..738d61d 100644
+--- a/src/gallium/drivers/zink/zink_descriptors.c
++++ b/src/gallium/drivers/zink/zink_descriptors.c
+@@ -113,14 +113,16 @@ create_layout(struct zink_screen *screen, enum zink_descriptor_type type,
+       return NULL;
+ 
+    size_t bindings_size = num_bindings * sizeof(VkDescriptorSetLayoutBinding);
++   simple_mtx_lock(&screen->ralloc_lock);
+    struct zink_descriptor_layout_key *k = ralloc_size(screen, sizeof(struct zink_descriptor_layout_key) + bindings_size);
++   struct zink_descriptor_layout *layout = rzalloc(screen, struct zink_descriptor_layout);
++   simple_mtx_unlock(&screen->ralloc_lock);
+    k->num_bindings = num_bindings;
+    if (num_bindings) {
+       k->bindings = (void *)(k + 1);
+       memcpy(k->bindings, bindings, bindings_size);
+    }
+ 
+-   struct zink_descriptor_layout *layout = rzalloc(screen, struct zink_descriptor_layout);
+    layout->layout = dsl;
+    *layout_key = k;
+    return layout;
+@@ -140,9 +142,9 @@ descriptor_util_layout_get(struct zink_screen *screen, enum zink_descriptor_type
+    /* push descriptor layouts are unique and can't be reused */
+    if (type != ZINK_DESCRIPTOR_TYPE_UNIFORMS) {
+       hash = hash_descriptor_layout(&key);
+-      simple_mtx_lock(&screen->desc_set_layouts_lock);
++      simple_mtx_lock(&screen->ralloc_lock);
+       struct hash_entry *he = _mesa_hash_table_search_pre_hashed(&screen->desc_set_layouts[type], hash, &key);
+-      simple_mtx_unlock(&screen->desc_set_layouts_lock);
++      simple_mtx_unlock(&screen->ralloc_lock);
+       if (he) {
+          *layout_key = (void*)he->key;
+          return he->data;
+@@ -151,18 +153,18 @@ descriptor_util_layout_get(struct zink_screen *screen, enum zink_descriptor_type
+ 
+    struct zink_descriptor_layout *layout = create_layout(screen, type, bindings, num_bindings, layout_key);
+    if (layout && type != ZINK_DESCRIPTOR_TYPE_UNIFORMS) {
+-      simple_mtx_lock(&screen->desc_set_layouts_lock);
++      simple_mtx_lock(&screen->ralloc_lock);
+       struct hash_entry *he = _mesa_hash_table_search_pre_hashed(&screen->desc_set_layouts[type], hash, &key);
+       if (he) {
+          VKSCR(DestroyDescriptorSetLayout)(screen->dev, layout->layout, NULL);
+          ralloc_free(layout);
+          *layout_key = (void*)he->key;
+-         simple_mtx_unlock(&screen->desc_set_layouts_lock);
++         simple_mtx_unlock(&screen->ralloc_lock);
+          return he->data;
+       } else {
+          _mesa_hash_table_insert_pre_hashed(&screen->desc_set_layouts[type], hash, *layout_key, layout);
+       }
+-      simple_mtx_unlock(&screen->desc_set_layouts_lock);
++      simple_mtx_unlock(&screen->ralloc_lock);
+    }
+    return layout;
+ }
+@@ -213,13 +215,17 @@ descriptor_util_pool_key_get(struct zink_screen *screen, enum zink_descriptor_ty
+       }
+    }
+ 
++   simple_mtx_lock(&screen->ralloc_lock);
+    struct zink_descriptor_pool_key *pool_key = rzalloc(screen, struct zink_descriptor_pool_key);
++   simple_mtx_unlock(&screen->ralloc_lock);
+    pool_key->layout = layout_key;
+    pool_key->num_type_sizes = num_type_sizes;
+    assert(pool_key->num_type_sizes);
+    memcpy(pool_key->sizes, sizes, num_type_sizes * sizeof(VkDescriptorPoolSize));
+    if (type != ZINK_DESCRIPTOR_TYPE_UNIFORMS) {
++      simple_mtx_lock(&screen->ralloc_lock);
+       _mesa_set_add_pre_hashed(&screen->desc_pool_keys[type], hash, pool_key);
++      simple_mtx_unlock(&screen->ralloc_lock);
+       pool_key->id = screen->desc_pool_keys[type].entries - 1;
+       simple_mtx_unlock(&screen->desc_pool_keys_lock);
+    }
+@@ -1749,7 +1755,6 @@ zink_descriptor_layouts_init(struct zink_screen *screen)
+       _mesa_hash_table_init(&screen->desc_set_layouts[i], screen, hash_descriptor_layout, equals_descriptor_layout);
+       _mesa_set_init(&screen->desc_pool_keys[i], screen, hash_descriptor_pool_key, equals_descriptor_pool_key);
+    }
+-   simple_mtx_init(&screen->desc_set_layouts_lock, mtx_plain);
+    simple_mtx_init(&screen->desc_pool_keys_lock, mtx_plain);
+    return true;
+ }
+@@ -1766,7 +1771,7 @@ zink_descriptor_layouts_deinit(struct zink_screen *screen)
+          _mesa_hash_table_remove(&screen->desc_set_layouts[i], he);
+       }
+    }
+-   simple_mtx_destroy(&screen->desc_set_layouts_lock);
++   simple_mtx_destroy(&screen->ralloc_lock);
+    simple_mtx_destroy(&screen->desc_pool_keys_lock);
+ }
+ 
+diff --git a/src/gallium/drivers/zink/zink_program.c b/src/gallium/drivers/zink/zink_program.c
+index 1038af8..743660e 100644
+--- a/src/gallium/drivers/zink/zink_program.c
++++ b/src/gallium/drivers/zink/zink_program.c
+@@ -1361,9 +1361,10 @@ gfx_program_init(struct zink_context *ctx, struct zink_gfx_program *prog)
+       if (prog->shaders[i]) {
+          util_queue_fence_wait(&prog->shaders[i]->precompile.fence);
+          /* this may have already been precompiled for separate shader */
+-         if (prog->shaders[i]->info.stage == MESA_SHADER_TESS_CTRL && prog->shaders[i]->non_fs.is_generated && prog->shaders[MESA_SHADER_TESS_CTRL]->nir)
++         if (prog->shaders[i]->info.stage == MESA_SHADER_TESS_CTRL && prog->shaders[i]->non_fs.is_generated && prog->shaders[MESA_SHADER_TESS_CTRL]->nir) {
+             zink_shader_tcs_init(screen, prog->shaders[MESA_SHADER_TESS_CTRL], nir[MESA_SHADER_TESS_EVAL], &nir[i]);
+-         else
++            prog->shaders[MESA_SHADER_TESS_CTRL]->nir = NULL;
++         } else
+             nir[i] = zink_shader_deserialize(screen, prog->shaders[i]);
+       } else {
+          nir[i] = NULL;
+diff --git a/src/gallium/drivers/zink/zink_screen.c b/src/gallium/drivers/zink/zink_screen.c
+index 5ae2b01..0db31a0 100644
+--- a/src/gallium/drivers/zink/zink_screen.c
++++ b/src/gallium/drivers/zink/zink_screen.c
+@@ -765,6 +765,13 @@ zink_init_screen_caps(struct zink_screen *screen)
+       uint32_t modes = BITFIELD_MASK(MESA_PRIM_COUNT);
+       if (!screen->have_triangle_fans || !screen->info.feats.features.geometryShader)
+          modes &= ~BITFIELD_BIT(MESA_PRIM_QUADS);
++#ifdef HAVE_ORBIS_PLATFORM
++      /* RADV/Orbis hangs in the GPU when zink emulates GL_QUADS with its
++       * generated lines-adjacency geometry shader (Minecraft 1.16.5
++       * fixed-function GUI quads). Leaving QUADS unsupported makes Mesa's
++       * u_vbuf/primconvert expand them to triangle indices on the CPU instead. */
++      modes &= ~BITFIELD_BIT(MESA_PRIM_QUADS);
++#endif
+       modes &= ~BITFIELD_BIT(MESA_PRIM_QUAD_STRIP);
+       modes &= ~BITFIELD_BIT(MESA_PRIM_POLYGON);
+       modes &= ~BITFIELD_BIT(MESA_PRIM_LINE_LOOP);
+@@ -2256,11 +2263,13 @@ retry:
+       }
+ 
+       if (screen->info.have_EXT_image_drm_format_modifier && mod_props.drmFormatModifierCount) {
++         simple_mtx_lock(&screen->ralloc_lock);
+          /* The A8_UNORM workaround below can retry this query for the same pformat. */
+          ralloc_free(screen->modifier_props[pformat].pDrmFormatModifierProperties);
+ 
+          screen->modifier_props[pformat].drmFormatModifierCount = mod_props.drmFormatModifierCount;
+          screen->modifier_props[pformat].pDrmFormatModifierProperties = ralloc_array(screen, VkDrmFormatModifierPropertiesEXT, mod_props.drmFormatModifierCount);
++         simple_mtx_unlock(&screen->ralloc_lock);
+          if (mod_props.pDrmFormatModifierProperties) {
+             for (unsigned j = 0; j < mod_props.drmFormatModifierCount; j++)
+                screen->modifier_props[pformat].pDrmFormatModifierProperties[j] = mod_props.pDrmFormatModifierProperties[j];
+@@ -3437,6 +3446,7 @@ zink_internal_create_screen(const struct pipe_screen_config *config, int64_t dev
+ 
+    screen->driver_name_is_inferred = config && config->driver_name_is_inferred;
+    screen->drm_fd = -1;
++   simple_mtx_init(&screen->ralloc_lock, mtx_plain);
+ 
+    glsl_type_singleton_init_or_ref();
+    zink_debug = debug_get_option_zink_debug();
+diff --git a/src/gallium/drivers/zink/zink_types.h b/src/gallium/drivers/zink/zink_types.h
+index 34bcaf6..8fbf298 100644
+--- a/src/gallium/drivers/zink/zink_types.h
++++ b/src/gallium/drivers/zink/zink_types.h
+@@ -1429,7 +1429,7 @@ struct zink_screen {
+    struct set mesh_pipeline_libs[2];
+    simple_mtx_t mesh_pipeline_libs_lock[2];
+ 
+-   simple_mtx_t desc_set_layouts_lock;
++   simple_mtx_t ralloc_lock;
+    struct hash_table desc_set_layouts[ZINK_DESCRIPTOR_BASE_TYPES];
+    simple_mtx_t desc_pool_keys_lock;
+    struct set desc_pool_keys[ZINK_DESCRIPTOR_BASE_TYPES];
+diff --git a/src/gallium/frontends/dri/dri_util.c b/src/gallium/frontends/dri/dri_util.c
+index 0f44644..c832f1b 100644
+--- a/src/gallium/frontends/dri/dri_util.c
++++ b/src/gallium/frontends/dri/dri_util.c
+@@ -40,6 +40,7 @@
+ 
+ 
+ #include <stdbool.h>
++#include <orbis_log.h>
+ #include "dri_util.h"
+ #include "dri_context.h"
+ #include "dri_screen.h"
+@@ -103,12 +104,15 @@ driCreateNewScreen3(int scrn, int fd,
+                     bool has_multibuffer, void *data)
+ {
+     struct dri_screen *screen;
++    orbis_log("[m] driCreateNewScreen3 enter type=%d fd=%d\n", (int)type, fd);
+ 
+     screen = CALLOC_STRUCT(dri_screen);
++    orbis_log("[m] dri screen=%p\n", (void *)screen);
+     if (!screen)
+        return NULL;
+ 
+     setupLoaderExtensions(screen, loader_extensions);
++    orbis_log("[m] dri loader ext ok\n");
+ 
+     screen->loaderPrivate = data;
+ 
+@@ -117,17 +121,22 @@ driCreateNewScreen3(int scrn, int fd,
+     screen->type = type;
+ 
+     /* Option parsing before ->InitScreen(), as some options apply there. */
++    orbis_log("[m] dri parse option info\n");
+     driParseOptionInfo(&screen->optionInfo,
+                        __dri2ConfigOptions, ARRAY_SIZE(__dri2ConfigOptions));
++    orbis_log("[m] dri parse config files\n");
+     driParseConfigFiles(&screen->optionCache, &screen->optionInfo,
+                         &(driConfigFileParseParams) {
+                            .screenNum = screen->myNum,
+                            .driverName = "dri2",
+                         });
+ 
++    orbis_log("[m] dri config files ok\n");
+    (void) mtx_init(&screen->opencl_func_mutex, mtx_plain);
++   orbis_log("[m] dri mtx_init ok\n");
+ 
+    struct pipe_screen *pscreen = NULL;
++   orbis_log("[m] dri init_screen switch type=%d\n", (int)type);
+    switch (type) {
+    case DRI_SCREEN_DRI3:
+       pscreen = dri2_init_screen(screen, driver_name_is_inferred);
+@@ -144,11 +153,14 @@ driCreateNewScreen3(int scrn, int fd,
+    default:
+       UNREACHABLE("unknown dri screen type");
+    }
++   orbis_log("[m] dri pscreen=%p\n", (void *)pscreen);
+    if (pscreen == NULL) {
+       dri_destroy_screen(screen);
+       return NULL;
+    }
++   orbis_log("[m] dri init_screen enter\n");
+    *driver_configs = dri_init_screen(screen, pscreen, has_multibuffer);
++   orbis_log("[m] dri init_screen done configs=%p\n", (const void *)*driver_configs);
+    if (*driver_configs == NULL) {
+       dri_destroy_screen(screen);
+       return NULL;
+diff --git a/src/util/ralloc.c b/src/util/ralloc.c
+index 5736dd6..0b7f8f0 100644
+--- a/src/util/ralloc.c
++++ b/src/util/ralloc.c
+@@ -618,7 +618,15 @@ typedef struct
+  * allocated using a freelist backed by a simple linear allocator.
+  */
+ typedef struct gc_slab {
+-   alignas(HEADER_ALIGN)
++   /* Slabs that handle the same-sized objects. Users of this list must ensure that their list_head
++    * is aligned properly.
++    */
++   alignas(HEADER_ALIGN) struct list_head link;
++
++   /* Free slabs that handle the same-sized objects. Users of this list must ensure that their
++    * list_head is also aligned properly.
++    */
++   alignas(HEADER_ALIGN) struct list_head free_link;
+ 
+    gc_ctx *ctx;
+ 
+@@ -629,12 +637,6 @@ typedef struct gc_slab {
+    char *next_available;
+    gc_block_header *freelist;
+ 
+-   /* Slabs that handle the same-sized objects. */
+-   struct list_head link;
+-
+-   /* Free slabs that handle the same-sized objects. */
+-   struct list_head free_link;
+-
+    /* Number of allocated and free objects, recorded so that we can free the slab if it
+     * becomes empty or add one to the freelist if it's no longer full.
+     */
+@@ -652,20 +654,31 @@ struct gc_ctx {
+     * fixed size. slabs[N] contains allocations of size
+     * FREELIST_ALIGNMENT * (N + 1).
+     */
+-   struct {
+-      /* List of slabs in this bucket. */
+-      struct list_head slabs;
++   struct gc_slab_bucket {
++      /* List of slabs in this bucket. The member must be aligned identically to gc_slab.link. */
++      alignas(HEADER_ALIGN) struct list_head slabs;
+ 
+       /* List of slabs with free space in this bucket, so we can quickly choose one when
+-       * allocating.
++       * allocating. The member must be aligned identically to gc_slab.free_link.
+        */
+-      struct list_head free_slabs;
++      alignas(HEADER_ALIGN) struct list_head free_slabs;
+    } slabs[NUM_FREELIST_BUCKETS];
+ 
+    uint8_t current_gen;
+    void *rubbish;
+ };
+ 
++/* These asserts are necessary to enforce that the offset of link and free_link within gc_slab are
++ * congruent modulo alignof(gc_slab) to the offset of slabs and free_slabs within gc_ctx to avoid
++ * alignment issues.
++ */
++static_assert((offsetof(gc_ctx, slabs) +
++               offsetof(struct gc_slab_bucket, slabs)) % alignof(gc_slab) ==
++              offsetof(gc_slab, link) % alignof(gc_slab), "");
++static_assert((offsetof(gc_ctx, slabs) +
++               offsetof(struct gc_slab_bucket, free_slabs)) % alignof(gc_slab) ==
++              offsetof(gc_slab, free_link) % alignof(gc_slab), "");
++
+ static gc_block_header *
+ get_gc_header(const void *ptr)
+ {
+diff --git a/src/util/u_process.c b/src/util/u_process.c
+index 6846acd..ed7f8ed 100644
+--- a/src/util/u_process.c
++++ b/src/util/u_process.c
+@@ -53,6 +53,7 @@
+ #endif
+ 
+ #include "util/u_call_once.h"
++#include <orbis_log.h>
+ 
+ #undef GET_PROGRAM_NAME_NOT_AVAILABLE
+ 
+@@ -99,7 +100,11 @@ __getProgramName()
+ static char *
+ __getProgramName()
+ {
+-   return strdup(program_invocation_short_name);
++   const char *name = program_invocation_short_name;
++   orbis_log("[m] proc progname=%p\n", (const void *)name);
++   if (!name)
++      name = "ps4mc";
++   return strdup(name);
+ }
+ #elif defined(__FreeBSD__) || defined(__DragonFly__) || defined(__APPLE__) || DETECT_OS_ANDROID || defined(__NetBSD__)
+ #if defined(__NetBSD__)
+@@ -204,8 +209,11 @@ free_program_name(void)
+ static void
+ util_get_process_name_callback(void)
+ {
++   orbis_log("[m] proc callback enter\n");
+    const char *override_name = os_get_option("MESA_PROCESS_NAME");
++   orbis_log("[m] proc override=%p\n", (const void *)override_name);
+    program_name = override_name ? strdup(override_name) : __getProgramName();
++   orbis_log("[m] proc callback name=%p\n", (void *)program_name);
+ 
+    if (program_name)
+       atexit(free_program_name);
+@@ -215,7 +223,9 @@ const char *
+ util_get_process_name(void)
+ {
+    static util_once_flag once_state = UTIL_ONCE_FLAG_INIT;
++   orbis_log("[m] proc enter called=%d\n", (int)once_state.called);
+    util_call_once(&once_state, util_get_process_name_callback);
++   orbis_log("[m] proc call_once returned name=%p\n", (void *)program_name);
+    return program_name;
+ }
+ 
+diff --git a/src/util/xmlconfig.c b/src/util/xmlconfig.c
+index 687714a..9ca8e40 100644
+--- a/src/util/xmlconfig.c
++++ b/src/util/xmlconfig.c
+@@ -44,6 +44,9 @@
+ #include <dirent.h>
+ #include <sys/stat.h>
+ #endif
++/* PS4: libc regcomp SIGSEGVs on the first driconf regex ("UnrealEngine4.*"), so parse no regexes.
++ * driconf entries only tune other applications; ours match none either way. */
++#define NO_REGEX 1
+ #ifdef NO_REGEX
+ typedef int regex_t;
+ #define REG_EXTENDED 0
+@@ -61,6 +64,7 @@ static inline void regfree(regex_t* r) {}
+ #include "u_process.h"
+ #include "os_file.h"
+ #include "os_misc.h"
++#include <orbis_log.h>
+ 
+ /* For systems like Hurd */
+ #ifndef PATH_MAX
+@@ -1336,7 +1340,9 @@ void
+ driParseConfigFiles(driOptionCache *cache, const driOptionCache *info,
+                     const driConfigFileParseParams *params)
+ {
++   orbis_log("[m] xml initOptionCache\n");
+    initOptionCache(cache, info);
++   orbis_log("[m] xml options copied\n");
+    struct OptConfData userData = {0};
+ 
+    if (!execname)
+@@ -1383,7 +1389,9 @@ driParseConfigFiles(driOptionCache *cache, const driOptionCache *info,
+       parseOneConfigFile(&userData, filename);
+    }
+ #else
++   orbis_log("[m] xml parseStaticConfig\n");
+    parseStaticConfig(&userData);
++   orbis_log("[m] xml parseStaticConfig done\n");
+ #endif /* WITH_XMLCONFIG */
+ }
+ 
+diff --git a/src/vulkan/wsi/wsi_orbis.c b/src/vulkan/wsi/wsi_orbis.c
+index 82c3304..d144e15 100644
+--- a/src/vulkan/wsi/wsi_orbis.c
++++ b/src/vulkan/wsi/wsi_orbis.c
+@@ -588,6 +588,192 @@ wsi_orbis_fail_this_flip(uint64_t flip)
+    return true;
+ }
+ 
++/* Software cursor overlay for the native Vulkan path.  The SDL3 shim publishes
++ * the pad-driven mouse position/visibility here, and the WSI draws the arrow
++ * into the linear CPU-mapped swapchain image after the GPU has finished and
++ * before the scan-out copy/flip.  The image format is R8G8B8A8 (Vulkan names
++ * the bytes RGBA; the scan-out buffer is A8B8G8R8 in MSB-first order). */
++static volatile int orbis_cursor_x = 960;
++static volatile int orbis_cursor_y = 540;
++static volatile int orbis_cursor_visible = 1;
++
++__attribute__((visibility("default")))
++void tessel_vk_cursor_state(int x, int y, int visible);
++
++__attribute__((visibility("default")))
++void
++tessel_vk_cursor_state(int x, int y, int visible)
++{
++   __atomic_store_n(&orbis_cursor_x, x, __ATOMIC_RELAXED);
++   __atomic_store_n(&orbis_cursor_y, y, __ATOMIC_RELAXED);
++   __atomic_store_n(&orbis_cursor_visible, visible ? 1 : 0, __ATOMIC_RELEASE);
++}
++
++/* Smooth anti-aliased vector arrow for the software cursor.  The shape is a
++ * classic pointer with a slightly rounded visual weight: a white fill, a dark
++ * outline and a soft drop shadow, rasterised with signed-distance coverage so
++ * it stays crisp at 1080p instead of the old 3x blocky staircase. */
++typedef struct {
++   float x, y;
++} orbis_cursor_pt;
++
++static const orbis_cursor_pt orbis_cursor_arrow[] = {
++   { 0.0f, 0.0f },
++   { 0.0f, 25.5f },
++   { 6.0f, 20.2f },
++   { 10.1f, 29.2f },
++   { 13.4f, 27.8f },
++   { 9.3f, 19.0f },
++   { 17.2f, 19.0f },
++};
++
++static float
++orbis_cursor_abs(float v)
++{
++   return v < 0.0f ? -v : v;
++}
++
++static float
++orbis_cursor_clamp01(float v)
++{
++   return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
++}
++
++/* Small Newton sqrt without pulling libm into the PRX. */
++static float
++orbis_cursor_sqrt(float v)
++{
++   if (v <= 0.0f)
++      return 0.0f;
++   union { float f; uint32_t u; } x;
++   x.f = v;
++   x.u = (x.u >> 1) + 0x1fc00000u;
++   float y = x.f;
++   y = 0.5f * (y + v / y);
++   y = 0.5f * (y + v / y);
++   y = 0.5f * (y + v / y);
++   return y;
++}
++
++/* Signed distance to the arrow polygon: positive inside, negative outside. */
++static float
++orbis_cursor_sdf(float px, float py)
++{
++   const int n = (int)(sizeof(orbis_cursor_arrow) / sizeof(orbis_cursor_arrow[0]));
++   bool inside = false;
++   float min_d2 = 1.0e30f;
++   for (int i = 0, j = n - 1; i < n; j = i++) {
++      const float xi = orbis_cursor_arrow[i].x, yi = orbis_cursor_arrow[i].y;
++      const float xj = orbis_cursor_arrow[j].x, yj = orbis_cursor_arrow[j].y;
++      if (((yi > py) != (yj > py)) &&
++          (px < (xj - xi) * (py - yi) / (yj - yi) + xi))
++         inside = !inside;
++      const float vx = xj - xi, vy = yj - yi;
++      const float wx = px - xi, wy = py - yi;
++      float t = (wx * vx + wy * vy) / (vx * vx + vy * vy);
++      if (t < 0.0f) t = 0.0f;
++      else if (t > 1.0f) t = 1.0f;
++      const float dx = wx - t * vx, dy = wy - t * vy;
++      const float d2 = dx * dx + dy * dy;
++      if (d2 < min_d2) min_d2 = d2;
++   }
++   const float d = orbis_cursor_sqrt(min_d2);
++   return inside ? d : -d;
++}
++
++static void
++orbis_draw_software_cursor(uint8_t *pixels, uint32_t width, uint32_t height, uint32_t pitch)
++{
++   if (!__atomic_load_n(&orbis_cursor_visible, __ATOMIC_ACQUIRE))
++      return;
++   if (pixels == NULL || pitch < width * 4u)
++      return;
++
++   const int mx = __atomic_load_n(&orbis_cursor_x, __ATOMIC_RELAXED);
++   const int my = __atomic_load_n(&orbis_cursor_y, __ATOMIC_RELAXED);
++   const float hi = 1.05f;          /* half outline width in pixels */
++   const float out_r = 0.06f, out_g = 0.08f, out_b = 0.12f;
++   const float fill_r = 0.985f, fill_g = 0.99f, fill_b = 1.0f;
++
++   for (int dy = -4; dy < 35; dy++) {
++      const int sy = my + dy;
++      if (sy < 0 || sy >= (int)height)
++         continue;
++      for (int dx = -4; dx < 22; dx++) {
++         const int sx = mx + dx;
++         if (sx < 0 || sx >= (int)width)
++            continue;
++         const float px = (float)dx + 0.5f;
++         const float py = (float)dy + 0.5f;
++
++         /* Soft blurred drop shadow behind the arrow. */
++         const float sds = orbis_cursor_sdf(px - 1.6f, py - 2.2f);
++         float st = orbis_cursor_clamp01((sds + 2.0f) * 0.5f);
++         st = st * st * (3.0f - 2.0f * st);
++         const float shadow = st * 0.30f;
++
++         float lr = 0.0f, lg = 0.0f, lb = 0.0f;
++         float la = shadow; /* premultiplied black shadow */
++
++         const float sd = orbis_cursor_sdf(px, py);
++         const float oa = orbis_cursor_clamp01((hi + 0.5f) - orbis_cursor_abs(sd));
++         if (oa > 0.0f) {
++            lr = out_r * oa + lr * (1.0f - oa);
++            lg = out_g * oa + lg * (1.0f - oa);
++            lb = out_b * oa + lb * (1.0f - oa);
++            la = oa + la * (1.0f - oa);
++         }
++         const float fa = orbis_cursor_clamp01(sd - hi + 0.5f);
++         if (fa > 0.0f) {
++            lr = fill_r * fa + lr * (1.0f - fa);
++            lg = fill_g * fa + lg * (1.0f - fa);
++            lb = fill_b * fa + lb * (1.0f - fa);
++            la = fa + la * (1.0f - fa);
++         }
++         if (la <= 0.001f)
++            continue;
++
++         uint8_t *dst = pixels + (size_t)sy * pitch + (size_t)sx * 4u;
++         const float inv = 1.0f - la;
++         float r = lr * 255.0f + (float)dst[0] * inv;
++         float g = lg * 255.0f + (float)dst[1] * inv;
++         float b = lb * 255.0f + (float)dst[2] * inv;
++         if (r < 0.0f) r = 0.0f; else if (r > 255.0f) r = 255.0f;
++         if (g < 0.0f) g = 0.0f; else if (g > 255.0f) g = 255.0f;
++         if (b < 0.0f) b = 0.0f; else if (b > 255.0f) b = 255.0f;
++         dst[0] = (uint8_t)(r + 0.5f);
++         dst[1] = (uint8_t)(g + 0.5f);
++         dst[2] = (uint8_t)(b + 0.5f);
++         dst[3] = 255;
++      }
++   }
++
++   /* The zero-copy scan-out buffer is CPU-cached ONION memory.  Dirty cache
++    * lines written here must reach DRAM before the flip or the display
++    * controller shows stale rows (the striped cursor).  Flush just the
++    * cursor's bounding box, then order the writebacks. */
++   {
++      int x0 = mx - 5;
++      int x1 = mx + 23;
++      int y0 = my - 5;
++      int y1 = my + 36;
++      if (x0 < 0) x0 = 0;
++      if (y0 < 0) y0 = 0;
++      if (x1 > (int)width) x1 = (int)width;
++      if (y1 > (int)height) y1 = (int)height;
++      if (x0 < x1 && y0 < y1) {
++         for (int y = y0; y < y1; y++) {
++            uintptr_t a = (uintptr_t)(pixels + (size_t)y * pitch + (size_t)x0 * 4u);
++            const uintptr_t e = (uintptr_t)(pixels + (size_t)y * pitch + (size_t)x1 * 4u);
++            a &= ~(uintptr_t)63u;
++            for (; a < e; a += 64)
++               __builtin_ia32_clflush((const void *)a);
++         }
++         __builtin_ia32_sfence();
++      }
++   }
++}
++
+ bool
+ wsi_orbis_scanout_present(struct wsi_orbis_scanout *so, uint32_t index, const void *src,
+                           uint32_t src_pitch, uint64_t gpu_seq)
+@@ -636,6 +822,8 @@ wsi_orbis_scanout_present(struct wsi_orbis_scanout *so, uint32_t index, const vo
+           if (orbis_raster_ab(&nb)) { orbis_ab_live = true; orbis_ab_bucket = nb; } } }
+    }
+ 
++   orbis_draw_software_cursor((uint8_t *)(uintptr_t)src, so->width, so->height, src_pitch);
++
+    /* ⚠ THE FRAME BOUNDARY SONY'S DRIVER HAS NEVER BEEN TOLD ABOUT.
+     *
+     * `sceGnmSubmitDone` means, in Sony's own words as quoted in ac_orbis_drm.c, "tell the driver that all command
+@@ -656,8 +844,14 @@ wsi_orbis_scanout_present(struct wsi_orbis_scanout *so, uint32_t index, const vo
+     * assumed - and `sceGnmAreSubmitsAllowed` is asked first, so a stall is reported instead of suffered. */
+    {
+       static int enabled = -1;
+-      if (enabled < 0)
+-         enabled = getenv("ORBIS_SUBMIT_DONE") != NULL ? 1 : 0;
++      if (enabled < 0) {
++         const char *e = getenv("ORBIS_SUBMIT_DONE");
++         /* Sony's driver expects one sceGnmSubmitDone per frame from an app
++          * that has used the GPU; without it closing from the PS menu can end
++          * in CE-34878-0.  This runs after the GPU-idle wait above, so it is
++          * cheap.  ORBIS_SUBMIT_DONE=0 is only a debug opt-out. */
++         enabled = (e != NULL && strcmp(e, "0") == 0) ? 0 : 1;
++      }
+       if (enabled == 1) {
+          const int32_t allowed = sceGnmAreSubmitsAllowed();
+          const uint64_t t0 = os_time_get_nano();

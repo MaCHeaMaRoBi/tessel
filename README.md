@@ -368,7 +368,7 @@ The input is the official Mojang runtime library `lwjgl-2.9.4-nightly-20150209.j
 Tessel is an independent community project and is not affiliated with, endorsed by, or sponsored by Microsoft, Mojang Studios, Sony Interactive Entertainment, PlayStation, OpenOrbis, Mesa, LWJGL, SDL, FreeType, OpenAL, JNA, Modrinth, Sodium, Iris, OptiFine, or any other third party. "Minecraft", "PlayStation", "PS4" and other names are trademarks of their respective owners.
 
 - This repository does not contain Minecraft game files, account credentials, or Sony proprietary SDK binaries.
-- Release packages bundle the owned native PRX shims and the Orbis OpenJDK 25 runtime; see [`LEGAL.md`](LEGAL.md) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- Release packages bundle the owned native PRX shims and the Orbis OpenJDK 25 runtime; see [`LEGAL.md`](LEGAL.md), [`docs/source-offer/README.md`](docs/source-offer/README.md) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 - The project's own source is licensed under **GPL-3.0-only**; see [`LICENSE`](LICENSE).
 - Online Play uses your own legitimate Microsoft account owning Minecraft: Java Edition and downloads game files only from Mojang's official servers. Do not use Tessel to bypass ownership or licensing requirements.
 

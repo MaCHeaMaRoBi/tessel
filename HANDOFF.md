@@ -378,7 +378,10 @@ GPLv2+CE. Keep licenses/attribution in sync with `LEGAL.md` and
 broken `third_party/graphics.{cpp,h}` symlinks were removed; removed tracked
 build log and dead/unbuilt legacy files; offline profile default name is
 `OfflinePlayer`. `THIRD_PARTY_NOTICES.md`/`LEGAL.md` also cover Modrinth,
-Sodium, Iris and OptiFine names/services.
+Sodium, Iris and OptiFine names/services. Published local source patches
+(`BsdSocketOptions.java`, local Mesa Orbis patch diff, `orbis-tls.ld` and its
+license), exact upstream OpenJDK/OpenOrbis source locations, and the written
+offer for external source trees live in `docs/source-offer/` and `LEGAL.md`.
 
 ## Runtime data paths
 
