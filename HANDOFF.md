@@ -95,8 +95,12 @@ updates; **v1.17** remains available for rollback (Round 10; SHA-256
   `mc_launch.cpp`/package while clearing remote `jvm_extra.txt` to avoid
   duplicate options (keep the `--patch-module=java.base=/data/tessel/jdkpatch/base`
   and `jdk.net` patches); Microsoft sign-in doesn't work at the moment, so Play
-  Offline is the way to play; launcher layout/readability can still be refined
-  in future releases; controller mapping can be tuned only if requested.
+  Offline is the way to play; profile resolution (1920x1080/1280x720) is a
+  Round 11 source change for LWJGL 3 profiles (including 26.1/26.4.1) not in
+  the existing candidate package - rebuild the affected native PRXs and
+  launcher/package and PS4-test before treating it as confirmed; launcher
+  layout/readability can still be refined in future releases; controller
+  mapping can be tuned only if requested.
 
 **Critical invariants (do not regress):**
 
@@ -445,7 +449,7 @@ path no longer exists; the 1.06 transition details are in
 | `/data/tessel/games/<profile>/` | Other profile game folders (`saves/`, `screenshots/`, `mods/`, `resourcepacks/`, `shaderpacks/`, `config/`, `logs/`, `options.txt`, `options.txt.bak`, `.tessel-modrinth.json`) |
 | `/data/tessel/backups/<YYYYMMDD-HHMMSS>[-NN]/` | World backups `{world,manifest.txt,files.sha1}` (v2 hashed manifests and automatic safety backups; legacy v1 listable/restorable with warning) |
 | `/data/tessel/tmp/`, `tmp/jna`, `tmp/lwjgl`, `tmp/netty`, `tmp/lwjgl2-unsealed/` | Runtime temp dirs tightened to mode `0700`; unsealed derived LWJGL2 classpath copies under `tmp/lwjgl2-unsealed/`; downloads use `.part` resume files |
-| `/data/tessel/launch_profiles.cfg` | Profiles, active profile, per-profile RAM/JVM args/play stats/colors/Fabric fields, `noauto=` tombstones |
+| `/data/tessel/launch_profiles.cfg` | Profiles, active profile, per-profile RAM/resolution/JVM args/play stats/colors/Fabric fields, `noauto=` tombstones |
 | `/data/tessel/controls.cfg` | Controller settings (incl. `ime_chat_confirm=0` default off) |
 | `/data/tessel/diagnostics.cfg` | Diagnostic logging toggle (`verbose_logs=0/1`) |
 | `/data/tessel/update_check.cfg` | Quiet startup update-check setting (`quiet_check=0/1`) |
@@ -686,7 +690,11 @@ path no longer exists; the 1.06 transition details are in
 - **Profile / world / Modrinth / settings behavior:** per-profile game folders,
   safe rename/move/delete (refuse merge into existing folder; keeps worlds/
   saves/mods/screenshots; cannot delete last profile; writes `noauto=`
-  tombstone), 8 accent colors, play stats, settings backup
+  tombstone), 8 accent colors, play stats, per-profile resolution (1080p/720p
+  stored as `resolution=<profile>|<name>`; LWJGL 3 launches get matching
+  `--width`/`--height`, `ORBIS_EGL_MODE`, and SDL window sizing; 26.4.1 Modern
+  SDL also exposes 720p/1080p modes in the Video menu; LWJGL 2/pre-1.6 stay
+  1080p), settings backup
   (`/data/tessel/settings_backup.cfg`, allowlisted controls/diagnostics/profiles
   only, atomic with rollback), resource packs toggle `options.txt` with
   `options.txt.bak`, world v2 hash manifests + automatic safety backups before

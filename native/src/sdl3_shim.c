@@ -110,6 +110,7 @@ static void set_error(const char *fmt, ...) {
 static void push_event(const SDL_Event *ev);
 static void queue_window_size_events(Uint32 window_id, int old_w, int old_h,
                                       int new_w, int new_h);
+static void sync_vk_cursor_state(void);
 
 /* ---- time ---- */
 static Uint64 g_start_ns;
@@ -150,8 +151,29 @@ static bool resolution_modes_enabled(void) {
     return enabled != 0;
 }
 
+static bool window_size_enabled(void) {
+    static int enabled = -1;
+    if (enabled < 0) {
+        const char *v = getenv("TESSEL_SDL_WINDOW_SIZE");
+        enabled = (v && v[0] == '1') ? 1 : 0;
+    }
+    return enabled != 0;
+}
+
 static int display_mode_count(void) {
     return resolution_modes_enabled() ? TESSEL_DISPLAY_MODE_COUNT : 1;
+}
+
+static int default_display_mode_index(void) {
+    static int index = -1;
+    if (index < 0) {
+        index = 0;
+        const char *v = getenv("TESSEL_DEFAULT_RESOLUTION");
+        int w = 0, h = 0;
+        if (v && sscanf(v, "%dx%d", &w, &h) == 2 && w > 0 && h > 0)
+            index = tessel_display_mode_closest(w, h);
+    }
+    return index;
 }
 
 static void ensure_display_modes(void) {
@@ -200,13 +222,17 @@ bool SDL_GetDisplayBounds(SDL_DisplayID displayID, SDL_Rect *rect) {
 const SDL_DisplayMode *SDL_GetDesktopDisplayMode(SDL_DisplayID displayID) {
     (void)displayID;
     ensure_display_modes();
-    return &g_modes[0];
+    int idx = default_display_mode_index();
+    if (idx < 0 || idx >= display_mode_count()) idx = 0;
+    return &g_modes[idx];
 }
 
 const SDL_DisplayMode *SDL_GetCurrentDisplayMode(SDL_DisplayID displayID) {
     (void)displayID;
     ensure_display_modes();
-    return &g_modes[0];
+    int idx = default_display_mode_index();
+    if (idx < 0 || idx >= display_mode_count()) idx = 0;
+    return &g_modes[idx];
 }
 
 SDL_DisplayMode **SDL_GetFullscreenDisplayModes(SDL_DisplayID displayID, int *count) {
@@ -267,17 +293,20 @@ static bool g_has_fs_mode;
 
 static SWin *as_win(SDL_Window *w) { return (SWin *)w; }
 
-/* Only the modern SDL/RenderPearl Vulkan window can resize its swapchain at
- * runtime; GL/GLFW clients keep the fixed 1080p scan-out path they had before. */
-static bool window_can_resize_swapchain(const SWin *win) {
-    return resolution_modes_enabled() && win &&
-           (win->flags & SDL_WINDOW_VULKAN) != 0;
+static float g_mouse_x = 960.0f, g_mouse_y = 540.0f;
+
+/* Launcher sets TESSEL_SDL_WINDOW_SIZE for LWJGL 3 profiles so the shim
+ * reports the game's requested window size (e.g. 1280x720) instead of a fixed
+ * 1080p. Modern SDL profiles also enable in-game mode selection. */
+static bool window_follows_requested_size(const SWin *win) {
+    return win && (resolution_modes_enabled() || window_size_enabled());
 }
 
 static void window_effective_size(const SWin *win, int *w, int *h) {
-    if (window_can_resize_swapchain(win)) {
+    if (window_follows_requested_size(win)) {
         int fullscreen = (win->flags & SDL_WINDOW_FULLSCREEN) != 0;
-        tessel_display_effective_size(fullscreen, g_has_fs_mode ? 1 : 0,
+        int has_mode = resolution_modes_enabled() && g_has_fs_mode;
+        tessel_display_effective_size(fullscreen, has_mode,
                                       g_fs_mode.w, g_fs_mode.h,
                                       win->w, win->h, w, h);
     } else {
@@ -286,10 +315,35 @@ static void window_effective_size(const SWin *win, int *w, int *h) {
     }
 }
 
+static void current_window_size(int *w, int *h) {
+    int ww = 1920, hh = 1080;
+    SWin *win = g_input_win ? g_input_win : g_main_win;
+    if (!win) {
+        for (int i = 0; i < MAX_WINS; i++) {
+            if (g_wins[i] && g_wins[i]->alive) { win = g_wins[i]; break; }
+        }
+    }
+    if (win) window_effective_size(win, &ww, &hh);
+    if (ww <= 0) ww = 1920;
+    if (hh <= 0) hh = 1080;
+    if (w) *w = ww;
+    if (h) *h = hh;
+}
+
 static void notify_window_size_change(SWin *win, int old_w, int old_h) {
     if (!win) return;
     int new_w = 0, new_h = 0;
     window_effective_size(win, &new_w, &new_h);
+    if (new_w == old_w && new_h == old_h) return;
+    if (old_w > 0 && old_h > 0) {
+        g_mouse_x = g_mouse_x * (float)new_w / (float)old_w;
+        g_mouse_y = g_mouse_y * (float)new_h / (float)old_h;
+    }
+    if (g_mouse_x < 0.0f) g_mouse_x = 0.0f;
+    if (g_mouse_y < 0.0f) g_mouse_y = 0.0f;
+    if (g_mouse_x > (float)(new_w - 1)) g_mouse_x = (float)(new_w - 1);
+    if (g_mouse_y > (float)(new_h - 1)) g_mouse_y = (float)(new_h - 1);
+    sync_vk_cursor_state();
     queue_window_size_events(win->id, old_w, old_h, new_w, new_h);
 }
 
@@ -327,6 +381,10 @@ SDL_Window *SDL_CreateWindow(const char *title, int w, int h, SDL_WindowFlags fl
     }
     g_wins[slot] = win;
     if (flags & SDL_WINDOW_RESIZABLE) g_main_win = win;
+    if (win->w > 0 && win->h > 0) {
+        g_mouse_x = (float)win->w * 0.5f;
+        g_mouse_y = (float)win->h * 0.5f;
+    }
     slog("[sdl] CreateWindow '%s' %dx%d flags=0x%llx id=%u\n", title ? title : "", w, h,
          (unsigned long long)flags, win->id);
     return (SDL_Window *)win;
@@ -974,7 +1032,6 @@ void SDL_FlushEvents(Uint32 minType, Uint32 maxType) {
 /* ---- input ---- */
 static bool g_keys[SDL_SCANCODE_COUNT];
 static SDL_Keymod g_modstate;
-static float g_mouse_x = 960.0f, g_mouse_y = 540.0f;
 static Uint32 g_mouse_buttons; /* SDL button masks: 1 left, 2 middle, 4 right */
 static bool g_relative_mouse;
 static bool g_text_input_active;
@@ -1632,16 +1689,20 @@ static void set_mouse_button(int button, bool down) {
 
 static void push_mouse_motion(float dx, float dy) {
     if (dx == 0.0f && dy == 0.0f) return;
+    int win_w = 1920, win_h = 1080;
+    current_window_size(&win_w, &win_h);
     if (g_relative_mouse) {
-        g_mouse_x = 960.0f;
-        g_mouse_y = 540.0f;
+        g_mouse_x = (float)win_w * 0.5f;
+        g_mouse_y = (float)win_h * 0.5f;
     } else {
+        dx *= (float)win_w / 1920.0f;
+        dy *= (float)win_h / 1080.0f;
         g_mouse_x += dx;
         g_mouse_y += dy;
         if (g_mouse_x < 0) g_mouse_x = 0;
-        if (g_mouse_x > 1919) g_mouse_x = 1919;
+        if (g_mouse_x > (float)(win_w - 1)) g_mouse_x = (float)(win_w - 1);
         if (g_mouse_y < 0) g_mouse_y = 0;
-        if (g_mouse_y > 1079) g_mouse_y = 1079;
+        if (g_mouse_y > (float)(win_h - 1)) g_mouse_y = (float)(win_h - 1);
     }
     SDL_Event ev;
     memset(&ev, 0, sizeof ev);
@@ -2078,8 +2139,10 @@ bool SDL_SetWindowRelativeMouseMode(SDL_Window *window, bool enabled) {
         if (enabled) {
             chat_confirm_clear();
             g_chat_entry_hint_ns = 0;
-            g_mouse_x = 960.0f;
-            g_mouse_y = 540.0f;
+            int win_w = 1920, win_h = 1080;
+            current_window_size(&win_w, &win_h);
+            g_mouse_x = (float)win_w * 0.5f;
+            g_mouse_y = (float)win_h * 0.5f;
         }
         slog("[sdl] relative mouse mode %d\n", enabled ? 1 : 0);
         sync_vk_cursor_state();
@@ -2094,6 +2157,12 @@ bool SDL_GetWindowRelativeMouseMode(SDL_Window *window) {
 
 void SDL_WarpMouseInWindow(SDL_Window *window, float x, float y) {
     (void)window;
+    int win_w = 1920, win_h = 1080;
+    current_window_size(&win_w, &win_h);
+    if (x < 0.0f) x = 0.0f;
+    if (y < 0.0f) y = 0.0f;
+    if (x > (float)(win_w - 1)) x = (float)(win_w - 1);
+    if (y > (float)(win_h - 1)) y = (float)(win_h - 1);
     g_mouse_x = x;
     g_mouse_y = y;
     sync_vk_cursor_state();
@@ -2197,14 +2266,15 @@ static bool cgl_load(void) {
     return g_cgl.ok;
 }
 
-static void cursor_rect(int x, int y_top, int w, int h, float r, float g, float b) {
+static void cursor_rect(int x, int y_top, int w, int h, int surf_w, int surf_h,
+                        float r, float g, float b) {
     if (w <= 0 || h <= 0) return;
     if (x < 0) { w += x; x = 0; }
     if (y_top < 0) { h += y_top; y_top = 0; }
-    if (x + w > 1920) w = 1920 - x;
-    if (y_top + h > 1080) h = 1080 - y_top;
+    if (x + w > surf_w) w = surf_w - x;
+    if (y_top + h > surf_h) h = surf_h - y_top;
     if (w <= 0 || h <= 0) return;
-    g_cgl.scissor(x, 1080 - (y_top + h), w, h);
+    g_cgl.scissor(x, surf_h - (y_top + h), w, h);
     g_cgl.clear_color(r, g, b, 1.0f);
     g_cgl.clear(CGL_COLOR_BUFFER_BIT);
 }
@@ -2295,11 +2365,13 @@ static void draw_software_cursor(void) {
         }
     }
 
+    int surf_w = 1920, surf_h = 1080;
+    current_window_size(&surf_w, &surf_h);
     int cx = (int)(g_mouse_x + 0.5f);
     int cy = (int)(g_mouse_y + 0.5f);
 
     CGLint prev_fbo = 0;
-    CGLint scissor_box[4] = {0, 0, 1920, 1080};
+    CGLint scissor_box[4] = {0, 0, surf_w, surf_h};
     CGLfloat clear_col[4] = {0, 0, 0, 0};
     CGLboolean color_mask[4] = {1, 1, 1, 1};
     g_cgl.get_integerv(CGL_DRAW_FRAMEBUFFER_BINDING, &prev_fbo);
@@ -2315,9 +2387,11 @@ static void draw_software_cursor(void) {
     g_cgl.color_mask(1, 1, 1, 1);
 
     for (int i = 0; i < ndark; i++)
-        cursor_rect(cx + dark[i].x, cy + dark[i].y, dark[i].w, 1, 0.06f, 0.08f, 0.12f);
+        cursor_rect(cx + dark[i].x, cy + dark[i].y, dark[i].w, 1, surf_w, surf_h,
+                    0.06f, 0.08f, 0.12f);
     for (int i = 0; i < nlight; i++)
-        cursor_rect(cx + light[i].x, cy + light[i].y, light[i].w, 1, 0.985f, 0.99f, 1.0f);
+        cursor_rect(cx + light[i].x, cy + light[i].y, light[i].w, 1, surf_w, surf_h,
+                    0.985f, 0.99f, 1.0f);
 
     g_cgl.color_mask(color_mask[0], color_mask[1], color_mask[2], color_mask[3]);
     g_cgl.clear_color(clear_col[0], clear_col[1], clear_col[2], clear_col[3]);

@@ -91,6 +91,7 @@ static TesselSettingsBackup make_bundle(void) {
     assert(profiles_add(&ps, "Legacy", "1.16.5"));
     assert(profiles_set_active(&ps, 1));
     assert(profiles_set_ram(&ps, 1, 1280));
+    assert(profiles_set_resolution(&ps, 2, 720));
     assert(profiles_set_color(&ps, 1, PROFILE_COLOR_TEAL));
     assert(profiles_set_color(&ps, 2, PROFILE_COLOR_AMBER));
     char rerr[160] = "";
@@ -123,8 +124,8 @@ int main(void) {
         "controls.sprint_toggle", "controls.swap_triggers",
         "controls.swap_face", "controls.deadzone", "controls.ime_chat_confirm",
         "diagnostics.verbose_logs", "profiles.active", "profile",
-        "profile.ram", "profile.jvm_args", "profile.play_count",
-        "profile.last_played", "profile.color", "noauto"
+        "profile.ram", "profile.resolution", "profile.jvm_args",
+        "profile.play_count", "profile.last_played", "profile.color", "noauto"
     };
     std::vector<std::string> keys = keys_of(text);
     assert(!keys.empty());
@@ -141,6 +142,9 @@ int main(void) {
     assert(contains(encoded, "diagnostics.verbose_logs=1\n"));
     assert(contains(encoded, "profile=Fabric Pack|1.20.1|fabric|0.20.1\n"));
     assert(contains(encoded, "profile.ram=Fabric Pack|1280\n"));
+    assert(contains(encoded, "profile.resolution=Legacy|720p\n"));
+    assert(!contains(encoded, "profile.resolution=Main|"));
+    assert(!contains(encoded, "profile.resolution=Fabric Pack|"));
     assert(contains(encoded, "profile.jvm_args=Fabric Pack|-XX:+UseSerialGC -Dfoo=bar\n"));
     assert(contains(encoded, "profile.play_count=Fabric Pack|2\n"));
     assert(contains(encoded, "profile.last_played=Fabric Pack|1797863401\n"));
@@ -179,6 +183,9 @@ int main(void) {
     assert(r.profiles.items[1].play_count == 2 &&
            r.profiles.items[1].last_played == 1797863401ull);
     assert(r.profiles.items[2].ram_mb == PROFILE_RAM_DEFAULT);
+    assert(r.profiles.items[2].resolution_h == 720);
+    assert(r.profiles.items[0].resolution_h == PROFILE_RESOLUTION_DEFAULT);
+    assert(r.profiles.items[1].resolution_h == PROFILE_RESOLUTION_DEFAULT);
     assert(r.profiles.items[2].color == PROFILE_COLOR_AMBER);
     assert(r.profiles.items[2].play_count == PROFILE_PLAY_COUNT_MAX &&
            r.profiles.items[2].last_played == PROFILE_LAST_PLAYED_MAX);
@@ -203,6 +210,9 @@ int main(void) {
         TesselSettingsBackup bad4 = b;
         bad4.profiles.items[0].color = 99;
         assert(!settings_backup_encode(&bad4, text, SETTINGS_BACKUP_MAX_TEXT, err, sizeof(err)));
+        TesselSettingsBackup bad5 = b;
+        bad5.profiles.items[0].resolution_h = 900;
+        assert(!settings_backup_encode(&bad5, text, SETTINGS_BACKUP_MAX_TEXT, err, sizeof(err)));
         // Restore canonical encoded text for later tests.
         assert(settings_backup_encode(&b, text, sizeof(text), err, sizeof(err)));
     }
@@ -225,6 +235,7 @@ int main(void) {
         assert(c.diagnostics.verbose_logs == 0);
         assert(c.profiles.count == 2 && c.profiles.active == 0);
         assert(c.profiles.items[0].ram_mb == PROFILE_RAM_DEFAULT);
+        assert(c.profiles.items[0].resolution_h == PROFILE_RESOLUTION_DEFAULT);
         assert(c.profiles.items[0].color == PROFILE_COLOR_BLUE);
         assert(c.profiles.items[1].color == PROFILE_COLOR_BLUE);
         assert(c.profiles.items[0].play_count == 0 &&
@@ -267,6 +278,10 @@ int main(void) {
             "tessel_settings=1\nprofile=One|1.20.1\nprofile.last_played=One|253402300800\n",
             "tessel_settings=1\nprofile=One|1.20.1\nprofile.last_played=One|abc\n",
             "tessel_settings=1\nprofile=One|1.20.1\nprofile.color=One|neon\n",
+            "tessel_settings=1\nprofile=One|1.20.1\nprofile.resolution=One|900p\n",
+            "tessel_settings=1\nprofile=One|1.20.1\nprofile.resolution=One\n",
+            "tessel_settings=1\nprofile=One|1.20.1\nprofile.resolution=Missing|720p\n",
+            "tessel_settings=1\nprofile=One|1.20.1\nprofile.resolution=Bad/Name|720p\n",
             "tessel_settings=1\nprofile=One|1.20.1\nprofile.color=One|Teal\n",
             "tessel_settings=1\nprofile=One|1.20.1\nprofile.color=One\n",
             "tessel_settings=1\nprofile=One|1.20.1\nprofile.color=Missing|blue\n",
@@ -329,7 +344,8 @@ int main(void) {
             " profile = One | 1.20.1 \r\n"
             " profile = Two | 1.20.1 | fabric | 0.20.2 \r\n"
             " profile.ram = Two | 1024 \r\n"
-            " profile.color = Two | pink \r\n";
+            " profile.color = Two | pink \r\n"
+            " profile.resolution = Two | 720p \r\n";
         TesselSettingsBackup w;
         assert(settings_backup_decode(ws, &w, err, sizeof(err)));
         assert(w.controls.look_sensitivity == 0 && w.controls.invert_y == 1);
@@ -339,6 +355,8 @@ int main(void) {
         assert(w.profiles.active == 1 && w.profiles.items[1].ram_mb == 1024);
         assert(w.profiles.items[0].color == PROFILE_COLOR_BLUE);
         assert(w.profiles.items[1].color == PROFILE_COLOR_PINK);
+        assert(w.profiles.items[1].resolution_h == 720);
+        assert(w.profiles.items[0].resolution_h == PROFILE_RESOLUTION_DEFAULT);
     }
 
     // Atomic backup file write/read, mode and no leftover temp files.

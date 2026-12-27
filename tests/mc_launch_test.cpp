@@ -287,6 +287,44 @@ int main(void) {
     assert(arg_val(spec.game_args, "--xuid") == NULL);
     assert(arg_val(spec.game_args, "--graphicsBackend") == NULL);
 
+    // Per-profile resolution: replaces existing --width/--height pairs
+    // (including --width= forms) and inserts them when absent.
+    {
+        McLaunchSpec rspec = spec;
+        assert(mc_launch_apply_resolution(&rspec, 1280, 720));
+        assert(strcmp(arg_val(rspec.game_args, "--width"), "1280") == 0);
+        assert(strcmp(arg_val(rspec.game_args, "--height"), "720") == 0);
+        int wc = 0, hc = 0;
+        for (size_t i = 0; i < rspec.game_args.size(); i++) {
+            if (rspec.game_args[i] == "--width") wc++;
+            if (rspec.game_args[i] == "--height") hc++;
+        }
+        assert(wc == 1 && hc == 1);
+        assert(rspec.game_args.size() % 2 == 0);
+
+        McLaunchSpec eqspec;
+        eqspec.game_args = {"--username", "Steve", "--width=1920",
+                            "--height=1080", "--versionType", "release"};
+        assert(mc_launch_apply_resolution(&eqspec, 1280, 720));
+        assert(eqspec.game_args.size() == 6);
+        assert(eqspec.game_args[2] == "--width=1280");
+        assert(eqspec.game_args[3] == "--height=720");
+
+        McLaunchSpec addspec;
+        addspec.game_args = {"--username", "Steve"};
+        assert(mc_launch_apply_resolution(&addspec, 1280, 720));
+        assert(strcmp(arg_val(addspec.game_args, "--username"), "Steve") == 0);
+        assert(strcmp(arg_val(addspec.game_args, "--width"), "1280") == 0);
+        assert(strcmp(arg_val(addspec.game_args, "--height"), "720") == 0);
+
+        McLaunchSpec badspec;
+        badspec.game_args = {"--width", "1920", "--height", "1080"};
+        assert(!mc_launch_apply_resolution(&badspec, 0, 720));
+        assert(!mc_launch_apply_resolution(&badspec, 1280, -1));
+        assert(!mc_launch_apply_resolution(NULL, 1280, 720));
+        assert(badspec.game_args[1] == "1920");
+    }
+
     // 26.2 needs the explicit Vulkan launch argument because the game's
     // options datafixer/safe-startup fallback can reset preferredGraphicsBackend.
     {

@@ -333,7 +333,23 @@ int main(void) {
         profiles_load(cfg, &t);
         t.count = 4;
         assert(t.items[0].ram_mb == PROFILE_RAM_DEFAULT);
+        assert(t.items[0].resolution_h == PROFILE_RESOLUTION_DEFAULT);
         assert(t.items[0].jvm_args[0] == '\0');
+        assert(strcmp(profiles_resolution_name(1080), "1080p") == 0);
+        assert(strcmp(profiles_resolution_name(720), "720p") == 0);
+        assert(strcmp(profiles_resolution_label(720), "1280x720 (720p)") == 0);
+        assert(strcmp(profiles_resolution_label(1080), "1920x1080 (1080p)") == 0);
+        assert(profiles_resolution_width(720) == 1280);
+        assert(profiles_resolution_width(1080) == 1920);
+        assert(profiles_resolution_from_name("720p") == 720);
+        assert(profiles_resolution_from_name("1080p") == 1080);
+        assert(profiles_resolution_from_name("1280x720") == 720);
+        assert(profiles_resolution_from_name("1920x1080") == 1080);
+        assert(profiles_resolution_from_name("bogus") == -1);
+        assert(profiles_valid_resolution(720) && profiles_valid_resolution(1080));
+        assert(!profiles_valid_resolution(480) && !profiles_valid_resolution(0));
+        assert(profiles_next_resolution(1080) == 720);
+        assert(profiles_next_resolution(720) == 1080);
         assert(!profiles_valid_ram(PROFILE_RAM_MIN - 1));
         assert(profiles_valid_ram(PROFILE_RAM_MIN));
         assert(profiles_valid_ram(PROFILE_RAM_MAX));
@@ -358,6 +374,10 @@ int main(void) {
 
         assert(profiles_set_ram(&t, 1, 1024));
         assert(!profiles_set_ram(&t, 1, 2048));
+        assert(profiles_set_resolution(&t, 1, 720));
+        assert(!profiles_set_resolution(&t, 1, 900));
+        assert(!profiles_set_resolution(&t, 99, 720));
+        assert(!profiles_set_resolution(NULL, 0, 720));
         char rerr[160] = "";
         assert(profiles_set_jvm_args(&t, 1, "-XX:+UseSerialGC -Dfoo=bar",
                                      rerr, sizeof(rerr)));
@@ -365,6 +385,7 @@ int main(void) {
         assert(strstr(rerr, "reserved") != NULL);
         // Fabric profile keeps loader/fabric_loader when settings are added.
         assert(profiles_set_ram(&t, 3, 1280));
+        assert(profiles_set_resolution(&t, 3, 720));
         assert(profiles_set_jvm_args(&t, 3, "-XX:+UseSerialGC", rerr, sizeof(rerr)));
         assert(profiles_is_fabric(&t.items[3]));
         assert(strcmp(t.items[3].fabric_loader, "0.20.2") == 0);
@@ -374,37 +395,54 @@ int main(void) {
         ProfileStore tr;
         assert(profiles_load(scfg, &tr));
         assert(tr.items[1].ram_mb == 1024);
+        assert(tr.items[1].resolution_h == 720);
         assert(strcmp(tr.items[1].jvm_args, "-XX:+UseSerialGC -Dfoo=bar") == 0);
         assert(tr.items[3].ram_mb == 1280);
+        assert(tr.items[3].resolution_h == 720);
+        assert(tr.items[0].resolution_h == PROFILE_RESOLUTION_DEFAULT);
         assert(profiles_is_fabric(&tr.items[3]) &&
                strcmp(tr.items[3].fabric_loader, "0.20.2") == 0);
         assert(strcmp(tr.items[3].jvm_args, "-XX:+UseSerialGC") == 0);
+        char scfg_text[4096];
+        FILE *sfr = fopen(scfg, "rb");
+        assert(sfr);
+        size_t sfn = fread(scfg_text, 1, sizeof(scfg_text) - 1, sfr);
+        fclose(sfr);
+        scfg_text[sfn] = '\0';
+        assert(strstr(scfg_text, "resolution=1.16.5|720p\n") != NULL);
+        assert(strstr(scfg_text, "resolution=26.4.1|") == NULL);
         // Fabric loader upsert/refresh preserves per-profile RAM/JVM settings.
         bool fups = false;
         assert(profiles_upsert_ex(&tr, "Fabric 26.4.1", "26.4.1", "fabric",
                                   "0.20.3", &fups));
         assert(!fups && tr.items[3].ram_mb == 1280);
+        assert(tr.items[3].resolution_h == 720);
         assert(strcmp(tr.items[3].jvm_args, "-XX:+UseSerialGC") == 0);
         assert(strcmp(tr.items[3].fabric_loader, "0.20.3") == 0);
         // Legacy file with no settings lines still loads defaults.
         ProfileStore oldp;
         assert(profiles_load(cfg, &oldp));
         assert(oldp.items[0].ram_mb == PROFILE_RAM_DEFAULT &&
+               oldp.items[0].resolution_h == PROFILE_RESOLUTION_DEFAULT &&
                oldp.items[0].jvm_args[0] == '\0');
         // Settings lines may precede profile lines; invalid/orphan lines ignored.
         char setcfg[256];
         snprintf(setcfg, sizeof(setcfg), "%s/settings_order.cfg", ROOT);
         write_file(setcfg,
             "ram=one|9999\n"
+            "resolution=one|999p\n"
             "jvm_args=one|-Xmx2048M\n"
             "active=one\n"
             "profile=one|1.20.1\n"
             "ram=one|1024\n"
+            "resolution=one|720p\n"
             "jvm_args=one|-XX:+UseSerialGC\n"
-            "ram=missing|512\n");
+            "ram=missing|512\n"
+            "resolution=missing|720p\n");
         ProfileStore so;
         assert(profiles_load(setcfg, &so));
         assert(so.count == 1 && so.items[0].ram_mb == 1024);
+        assert(so.items[0].resolution_h == 720);
         assert(strcmp(so.items[0].jvm_args, "-XX:+UseSerialGC") == 0);
 
         // Rename validation, active-name update and metadata preservation.

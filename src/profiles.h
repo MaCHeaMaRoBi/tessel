@@ -14,6 +14,7 @@
 #define PROFILE_RAM_MIN 512
 #define PROFILE_RAM_MAX 1536
 #define PROFILE_RAM_DEFAULT 768
+#define PROFILE_RESOLUTION_DEFAULT 1080
 #define PROFILE_JVM_ARGS_MAX TESSEL_JVM_ARGS_MAX
 #define MAX_PROFILE_TOMBSTONES 64
 #define PROFILE_PLAY_COUNT_MAX 1000000000u
@@ -38,6 +39,7 @@ struct LaunchProfile {
     char loader[PROFILE_LOADER_MAX];               // "vanilla" or "fabric"
     char fabric_loader[PROFILE_FABRIC_LOADER_MAX]; // Fabric Loader version
     int ram_mb;                                    // 512..1536, default 768
+    int resolution_h;                              // 720 or 1080, default 1080
     char jvm_args[PROFILE_JVM_ARGS_MAX];           // validated extra JVM options
     uint64_t last_played;                          // Unix UTC seconds, 0 = never
     unsigned int play_count;                       // saturating launch counter
@@ -91,6 +93,13 @@ void profiles_format_last_played(uint64_t unix_seconds, char *out, size_t out_sz
 bool profiles_set_ram(ProfileStore *s, int index, int ram_mb);
 bool profiles_set_jvm_args(ProfileStore *s, int index, const char *args,
                            char *err, size_t err_sz);
+bool profiles_valid_resolution(int height);
+int profiles_resolution_width(int height);
+const char *profiles_resolution_name(int height);
+const char *profiles_resolution_label(int height);
+int profiles_resolution_from_name(const char *name);
+int profiles_next_resolution(int current);
+bool profiles_set_resolution(ProfileStore *s, int index, int height);
 
 // Bounded profile accent colors persisted as color=<name>|<token> lines in
 // launch_profiles.cfg (non-default only; old configs default to blue).

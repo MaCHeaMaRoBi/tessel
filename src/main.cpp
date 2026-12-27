@@ -1073,10 +1073,6 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
         return false;
     const char *natives_dir = native_set.dir;
     const char *tmp_dir = "/data/tessel/tmp";
-    if (native_set.info.plan == MC_NATIVE_MODERN_SDL)
-        setenv("TESSEL_SDL_RESOLUTION_MODES", "1", 1);
-    else
-        unsetenv("TESSEL_SDL_RESOLUTION_MODES");
     logf("play: %s native plan=%s lwjgl=%s window=%s dir=%s", version_id,
          mc_native_plan_name(native_set.info.plan),
          native_set.info.lwjgl_version[0] ? native_set.info.lwjgl_version : "none",
@@ -1243,6 +1239,29 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
              fabric_profile.main_class, profile->fabric_loader,
              fabric_profile.n_libs);
     }
+    int resolution_h = profiles_valid_resolution(profile->resolution_h)
+                           ? profile->resolution_h : PROFILE_RESOLUTION_DEFAULT;
+    int resolution_w = profiles_resolution_width(resolution_h);
+    if (!mc_launch_apply_resolution(spec, resolution_w, resolution_h))
+        logf("play: could not apply profile resolution");
+    char resolution_dims[32];
+    snprintf(resolution_dims, sizeof(resolution_dims), "%dx%d",
+             resolution_w, resolution_h);
+    if (mc_native_plan_uses_lwjgl3(native_set.info.plan)) {
+        setenv("TESSEL_DEFAULT_RESOLUTION", resolution_dims, 1);
+        setenv("ORBIS_EGL_MODE", resolution_dims, 1);
+        setenv("TESSEL_SDL_WINDOW_SIZE", "1", 1);
+        if (native_set.info.plan == MC_NATIVE_MODERN_SDL)
+            setenv("TESSEL_SDL_RESOLUTION_MODES", "1", 1);
+        else
+            unsetenv("TESSEL_SDL_RESOLUTION_MODES");
+    } else {
+        unsetenv("TESSEL_DEFAULT_RESOLUTION");
+        unsetenv("ORBIS_EGL_MODE");
+        unsetenv("TESSEL_SDL_WINDOW_SIZE");
+        unsetenv("TESSEL_SDL_RESOLUTION_MODES");
+    }
+    logf("play: resolution=%dx%d", resolution_w, resolution_h);
     return true;
 }
 
@@ -3096,6 +3115,21 @@ int main(void) {
                                  : sreason);
                     logf("sodium+iris: open profile=%s mc=%s support=%d",
                          pp.name, pp.version, (int)sst);
+                } else if (sel == 12) {
+                    int nr = profiles_next_resolution(pp.resolution_h);
+                    ProfileStore next = g_profiles;
+                    if (profiles_set_resolution(&next, detail_idx, nr) &&
+                        profiles_save(PROFILE_CFG, &next)) {
+                        g_profiles = next;
+                        snprintf(status, sizeof(status),
+                                 "Profile resolution: %s",
+                                 profiles_resolution_label(nr));
+                        logf("profile resolution: %s -> %s", pp.name,
+                             profiles_resolution_name(nr));
+                    } else {
+                        snprintf(status, sizeof(status),
+                                 "Failed to save profile resolution setting");
+                    }
                 } else {
                     page = P_PROFILES;
                     sel = detail_idx;

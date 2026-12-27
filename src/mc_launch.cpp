@@ -747,6 +747,50 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
         add_pair(g, "--graphicsBackend", "vulkan");
 }
 
+bool mc_launch_apply_resolution(McLaunchSpec *out, int width, int height) {
+    if (!out || width <= 0 || height <= 0) return false;
+    const std::string warg = std::to_string(width);
+    const std::string harg = std::to_string(height);
+    std::vector<std::string> args;
+    args.reserve(out->game_args.size() + 4);
+    bool have_width = false, have_height = false;
+    for (size_t i = 0; i < out->game_args.size();) {
+        const std::string &a = out->game_args[i];
+        if (a == "--width" && i + 1 < out->game_args.size()) {
+            args.push_back("--width");
+            args.push_back(warg);
+            have_width = true;
+            i += 2;
+        } else if (a.compare(0, 8, "--width=") == 0) {
+            args.push_back(std::string("--width=") + warg);
+            have_width = true;
+            i++;
+        } else if (a == "--height" && i + 1 < out->game_args.size()) {
+            args.push_back("--height");
+            args.push_back(harg);
+            have_height = true;
+            i += 2;
+        } else if (a.compare(0, 9, "--height=") == 0) {
+            args.push_back(std::string("--height=") + harg);
+            have_height = true;
+            i++;
+        } else {
+            args.push_back(a);
+            i++;
+        }
+    }
+    if (!have_width) {
+        args.push_back("--width");
+        args.push_back(warg);
+    }
+    if (!have_height) {
+        args.push_back("--height");
+        args.push_back(harg);
+    }
+    out->game_args.swap(args);
+    return true;
+}
+
 bool mc_launch_assets_dir(const char *assets_root, const char *asset_index_id,
                           bool virtual_assets, char *out, size_t out_sz) {
     if (out && out_sz) out[0] = '\0';

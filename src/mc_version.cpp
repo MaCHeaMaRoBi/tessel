@@ -383,6 +383,22 @@ bool mc_native_plan_supported(McNativePlan plan) {
     }
 }
 
+bool mc_native_plan_uses_lwjgl3(McNativePlan plan) {
+    switch (plan) {
+        case MC_NATIVE_LEGACY_322:
+        case MC_NATIVE_MODERN_SDL:
+        case MC_NATIVE_GLFW_316:
+        case MC_NATIVE_GLFW_321:
+        case MC_NATIVE_GLFW_331:
+        case MC_NATIVE_GLFW_332:
+        case MC_NATIVE_GLFW_333:
+        case MC_NATIVE_GLFW_341:
+            return true;
+        default:
+            return false;
+    }
+}
+
 const char *mc_native_plan_name(McNativePlan plan) {
     switch (plan) {
         case MC_NATIVE_LEGACY_322: return "legacy-3.2.2";

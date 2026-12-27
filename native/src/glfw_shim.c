@@ -607,6 +607,14 @@ static void size_cb_invoke(GWindow *w) {
     if (nw <= 0) nw = 1920;
     if (nh <= 0) nh = 1080;
     if (nw != w->width || nh != w->height) {
+        if (w->width > 0 && w->height > 0) {
+            w->cursor_x = w->cursor_x * (double)nw / (double)w->width;
+            w->cursor_y = w->cursor_y * (double)nh / (double)w->height;
+        }
+        if (w->cursor_x < 0.0) w->cursor_x = 0.0;
+        if (w->cursor_y < 0.0) w->cursor_y = 0.0;
+        if (w->cursor_x > (double)(nw - 1)) w->cursor_x = (double)(nw - 1);
+        if (w->cursor_y > (double)(nh - 1)) w->cursor_y = (double)(nh - 1);
         w->width = nw;
         w->height = nh;
         if (w->size_cb) w->size_cb((GLFWwindow *)w, nw, nh);
@@ -706,8 +714,27 @@ int glfwGetPlatform(void) { return GLFW_PLATFORM_NULL; }
 int glfwPlatformSupported(int platform) { (void)platform; return GLFW_FALSE; }
 
 /* ---- monitors / video mode ---- */
-static GLFWvidmode g_vidmode = { 1920, 1080, 8, 8, 8, 60 };
+static GLFWvidmode g_vidmode;
+static bool g_vidmode_ready;
 static GLFWgammaramp g_gamma = { NULL, NULL, NULL, 0 };
+
+static void ensure_vidmode(void) {
+    if (g_vidmode_ready) return;
+    g_vidmode.width = 1920;
+    g_vidmode.height = 1080;
+    g_vidmode.redBits = 8;
+    g_vidmode.greenBits = 8;
+    g_vidmode.blueBits = 8;
+    g_vidmode.refreshRate = 60;
+    const char *res = getenv("TESSEL_DEFAULT_RESOLUTION");
+    int w = 0, h = 0;
+    if (res && sscanf(res, "%dx%d", &w, &h) == 2 &&
+        ((w == 1920 && h == 1080) || (w == 1280 && h == 720))) {
+        g_vidmode.width = w;
+        g_vidmode.height = h;
+    }
+    g_vidmode_ready = true;
+}
 
 GLFWmonitor **glfwGetMonitors(int *count) {
     static GLFWmonitor *m[1];
@@ -747,11 +774,13 @@ void *glfwGetMonitorUserPointer(GLFWmonitor *monitor) { (void)monitor; return NU
 GLFWmonitorfun glfwSetMonitorCallback(GLFWmonitorfun callback) { (void)callback; return NULL; }
 const GLFWvidmode *glfwGetVideoModes(GLFWmonitor *monitor, int *count) {
     (void)monitor;
+    ensure_vidmode();
     if (count) *count = 1;
     return &g_vidmode;
 }
 const GLFWvidmode *glfwGetVideoMode(GLFWmonitor *monitor) {
     (void)monitor;
+    ensure_vidmode();
     return &g_vidmode;
 }
 void glfwSetGamma(GLFWmonitor *monitor, float gamma) { (void)monitor; (void)gamma; }
@@ -1216,8 +1245,8 @@ static void handle_event(const SDL_Event *ev) {
             if (!relative) {
                 if (nx < 0) nx = 0;
                 if (ny < 0) ny = 0;
-                if (nx > 1919) nx = 1919;
-                if (ny > 1079) ny = 1079;
+                if (nx > (double)(w->width - 1)) nx = (double)(w->width - 1);
+                if (ny > (double)(w->height - 1)) ny = (double)(w->height - 1);
             }
             if (!w->cursor_entered) {
                 w->cursor_entered = 1;

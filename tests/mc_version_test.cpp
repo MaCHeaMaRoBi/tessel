@@ -899,6 +899,21 @@ int main(void) {
         assert(!mc_version_experimental_warning("1.21.4", wmsg, 0));
     }
 
+    // LWJGL 3 plans follow the per-profile launch resolution; LWJGL 2 and
+    // unsupported families stay on their existing fixed path.
+    assert(mc_native_plan_uses_lwjgl3(MC_NATIVE_LEGACY_322));
+    assert(mc_native_plan_uses_lwjgl3(MC_NATIVE_MODERN_SDL));
+    assert(mc_native_plan_uses_lwjgl3(MC_NATIVE_GLFW_316));
+    assert(mc_native_plan_uses_lwjgl3(MC_NATIVE_GLFW_321));
+    assert(mc_native_plan_uses_lwjgl3(MC_NATIVE_GLFW_331));
+    assert(mc_native_plan_uses_lwjgl3(MC_NATIVE_GLFW_332));
+    assert(mc_native_plan_uses_lwjgl3(MC_NATIVE_GLFW_333));
+    assert(mc_native_plan_uses_lwjgl3(MC_NATIVE_GLFW_341));
+    assert(!mc_native_plan_uses_lwjgl3(MC_NATIVE_LWJGL2));
+    assert(!mc_native_plan_uses_lwjgl3(MC_NATIVE_UNSUPPORTED_LWJGL2));
+    assert(!mc_native_plan_uses_lwjgl3(MC_NATIVE_UNSUPPORTED_GLFW));
+    assert(!mc_native_plan_uses_lwjgl3(MC_NATIVE_UNSUPPORTED_UNKNOWN));
+
     printf("mc_version_test OK\n");
     return 0;
 }

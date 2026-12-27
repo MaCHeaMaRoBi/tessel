@@ -114,6 +114,9 @@ struct McNativeClassification {
 bool version_native_classify(const char *json, McNativeClassification *out);
 McNativePlan version_native_plan(const char *json);
 bool mc_native_plan_supported(McNativePlan plan);
+// Supported LWJGL 3 plans can follow the profile's launch resolution (window
+// dimensions and EGL scan-out env); legacy LWJGL 2/pre-1.6 stay at 1080p.
+bool mc_native_plan_uses_lwjgl3(McNativePlan plan);
 const char *mc_native_plan_name(McNativePlan plan);
 const char *mc_native_plan_set_id(McNativePlan plan);
 const char *mc_native_plan_label(McNativePlan plan);

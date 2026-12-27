@@ -65,7 +65,8 @@ enum Action {
     A_WORLD_RESTORE_LIST, A_WORLD_RESTORE_CONFIRM, A_WORLD_DELETE,
     A_WORLD_DELETE_CONFIRM, A_OPEN_WHATS_NEW, A_PROFILE_COLOR_CYCLE,
     A_UPDATE_CHECK, A_UPDATE_QUIET_CYCLE, A_OPEN_MODRINTH,
-    A_PROFILE_INSTALL_SODIUM_IRIS, A_SODIUM_IRIS_CONFIRM
+    A_PROFILE_INSTALL_SODIUM_IRIS, A_SODIUM_IRIS_CONFIRM,
+    A_PROFILE_RESOLUTION_CYCLE
 };
 
 static const char BUG_REPORT_URL[] = CRASH_ISSUE_URL;
@@ -104,6 +105,7 @@ static const Item PROFILE_DETAIL_ITEMS[] = {
     {"Profile color", A_PROFILE_COLOR_CYCLE},
     {"Browse Modrinth", A_OPEN_MODRINTH},
     {"Install Sodium + Iris", A_PROFILE_INSTALL_SODIUM_IRIS},
+    {"Resolution", A_PROFILE_RESOLUTION_CYCLE},
     {"Back", A_BACK},
 };
 static const Item PROFILE_DELETE_ITEMS[] = {
@@ -192,7 +194,7 @@ static const Item *PAGE_ITEMS[P_COUNT] = {
     WORLD_RESTORE_ITEMS, WORLD_DELETE_ITEMS, MODRINTH_ITEMS, WHATS_NEW_ITEMS,
     PROFILE_SODIUM_IRIS_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 13, 2, 2, 1, 1, 11, 8, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 14, 2, 2, 1, 1, 11, 8, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
     "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls",
@@ -977,6 +979,7 @@ private:
         case A_UPDATE_QUIET_CYCLE: return IC_SLIDERS;
         case A_OPEN_MODRINTH: return IC_LAYERS;
         case A_PROFILE_INSTALL_SODIUM_IRIS: return IC_LAYERS;
+        case A_PROFILE_RESOLUTION_CYCLE: return IC_SLIDERS;
         case A_SODIUM_IRIS_CONFIRM: return IC_LAYERS;
         default: return IC_PLAY;
         }
@@ -1521,6 +1524,13 @@ private:
         if (i == 9 && p) {
             snprintf(buf, sz, "Profile color: %s",
                      profiles_color_label((int)p->color));
+            return buf;
+        }
+        if (i == 12 && p) {
+            int rh = profiles_valid_resolution(p->resolution_h)
+                         ? p->resolution_h : PROFILE_RESOLUTION_DEFAULT;
+            snprintf(buf, sz, "Resolution: %s",
+                     profiles_resolution_label(rh));
             return buf;
         }
         return PROFILE_DETAIL_ITEMS[i].label;
@@ -3339,7 +3349,8 @@ private:
         else if (m.sel == 9) hint = "Cross  Cycle profile color";
         else if (m.sel == 10) hint = "Cross  Open Modrinth browser";
         else if (m.sel == 11) hint = "Cross  Install Sodium + Iris (asks to confirm)";
-        else if (m.sel == 12) hint = "Cross  Back to profiles";
+        else if (m.sel == 12) hint = "Cross  Cycle resolution (1080p/720p)";
+        else if (m.sel == 13) hint = "Cross  Back to profiles";
         glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
         text_vc(hint, ix + 42, PANEL_Y + 656, 21, accent_hi());
     }

@@ -85,6 +85,10 @@ bool mc_launch_spec_lwjgl2(const McAccount *acct, const char *version_id,
 bool mc_launch_parse_jvm_args(const char *args, std::vector<std::string> *out,
                               char *err, size_t err_sz);
 
+// Replaces/inserts the --width and --height launch arguments in out->game_args.
+// Used by the per-profile resolution setting for both modern and legacy specs.
+bool mc_launch_apply_resolution(McLaunchSpec *out, int width, int height);
+
 // Applies the PS4 performance profile to options.txt while preserving all
 // Fancy visual toggles (AO, fancy clouds/leaves, fog, shadows, particles,
 // mipmaps, filtering). Missing options.txt is not an error; the game creates

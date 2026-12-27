@@ -31,7 +31,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 | 🎮 **Controller-first launcher** | Navigate the whole launcher with a DualShock 4; the default PS4 keyboard opens automatically for text fields. |
 | ⚡ **Native Vulkan graphics** | RenderPearl through Mesa RADV/Orbis WSI at **1920×1080** and **60 FPS**, with Fancy visual settings kept. |
 | 📦 **Verified installs** | SHA-1 and exact-size verification, resumable downloads, strict HTTPS allowlists and Mojang-only game files. |
-| 🧩 **Profiles & Fabric** | Per-profile RAM and JVM options, accent colors, play stats, optional Fabric Loader and Fabric API installation. |
+| 🧩 **Profiles & Fabric** | Per-profile RAM, resolution (1080p/720p), JVM options, accent colors, play stats, optional Fabric Loader and Fabric API installation. |
 | 🌍 **Worlds & screenshots** | Hash-verified world backups with automatic safety backups, plus an in-launcher PNG screenshot viewer. |
 | 🛠️ **Crash reports & updates** | Redacted crash viewer with a Report a bug QR overlay for prefilled GitHub issue drafts, GitHub release update checking and a quiet startup toggle. |
 | 💾 **Settings backup & resource packs** | Export/import safe launcher settings and enable/disable local resource packs without editing files by hand. |
@@ -223,7 +223,7 @@ In Minecraft menus, clicking an editable text field opens the **default PS4 syst
 
 | Where | What it does |
 | :--- | :--- |
-| **Home → Profiles → profile** | Per-version profile with its own game folder, play count, last-played time and **Profile color** (8 accent colors). **Set active profile**; **Memory (RAM)** 512–1536 MB (default 768); **Extra JVM options**; **Rename profile**; **Delete profile** (confirmation; game folder kept); **Worlds**, **Screenshots**, **Install Fabric API**, **Resource packs**, **Browse Modrinth** and **Install Sodium + Iris**. |
+| **Home → Profiles → profile** | Per-version profile with its own game folder, play count, last-played time and **Profile color** (8 accent colors). **Set active profile**; **Memory (RAM)** 512–1536 MB (default 768); **Resolution** 1920×1080 or 1280×720 (LWJGL 3 profiles such as 1.13+, 26.1 and 26.4.1; applies on the next launch; 26.4.1 also lists 720p/1080p in the in-game Video menu); **Extra JVM options**; **Rename profile**; **Delete profile** (confirmation; game folder kept); **Worlds**, **Screenshots**, **Install Fabric API**, **Resource packs**, **Browse Modrinth** and **Install Sodium + Iris**. |
 | **Worlds** (Profiles → profile → Worlds) | List, back up, restore or delete worlds. Version 2 backups include SHA-1 manifests; restore/delete first create an automatic safety backup. Legacy v1 backups restore with an unverified warning. |
 | **Resource packs** (Profiles → profile → Resource packs) | Lists local packs in `resourcepacks/`; Cross enables/disables the selected pack in `options.txt` and keeps an `options.txt.bak` backup. Tessel never bundles packs. |
 | **Browse Modrinth** (Profiles → profile → Browse Modrinth) | Filter **Mods**, **Shaders** or **Resource packs**, search with the PS4 keyboard, install SHA-512/SHA-1-verified files with required dependencies, and remove only manifest-owned unchanged Tessel-installed files. Uses only `api.modrinth.com` and `cdn.modrinth.com`; Mods and Shaders require a Fabric profile. |
@@ -274,7 +274,7 @@ Note: `native/src/orbis_crashlog.c` exists as unbuilt legacy source and is not l
 | `/data/tessel/games/<profile>/` | Other profile game folders (`saves/`, `screenshots/`, `mods/`, `resourcepacks/`, `options.txt`) |
 | `/data/tessel/tmp/lwjgl2-unsealed/` | Derived unsealed LWJGL 2 jar classpath copies (official jars stay unchanged) |
 | `/data/tessel/backups/` | World backups and automatic safety backups |
-| `/data/tessel/launch_profiles.cfg` | Profiles, RAM/JVM settings, play stats and colors |
+| `/data/tessel/launch_profiles.cfg` | Profiles, RAM/resolution/JVM settings, play stats and colors |
 | `/data/tessel/controls.cfg` | Controller settings |
 | `/data/tessel/diagnostics.cfg` | Diagnostic logging toggle |
 | `/data/tessel/update_check.cfg` | Quiet startup update-check setting |

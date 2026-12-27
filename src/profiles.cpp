@@ -69,6 +69,33 @@ bool profiles_valid_jvm_args(const char *args) {
     return tessel_jvm_args_parse(args, NULL, NULL, 0);
 }
 
+bool profiles_valid_resolution(int height) {
+    return height == 1080 || height == 720;
+}
+
+int profiles_resolution_width(int height) {
+    return height == 720 ? 1280 : 1920;
+}
+
+const char *profiles_resolution_name(int height) {
+    return height == 720 ? "720p" : "1080p";
+}
+
+const char *profiles_resolution_label(int height) {
+    return height == 720 ? "1280x720 (720p)" : "1920x1080 (1080p)";
+}
+
+int profiles_resolution_from_name(const char *name) {
+    if (!name) return -1;
+    if (strcmp(name, "720p") == 0 || strcmp(name, "1280x720") == 0) return 720;
+    if (strcmp(name, "1080p") == 0 || strcmp(name, "1920x1080") == 0) return 1080;
+    return -1;
+}
+
+int profiles_next_resolution(int current) {
+    return current == 1080 ? 720 : 1080;
+}
+
 bool profiles_valid_loader_pair(const char *loader, const char *fabric_loader) {
     if (!loader || !loader[0] || strcmp(loader, "vanilla") == 0) return true;
     if (strcmp(loader, "fabric") != 0) return false;
@@ -173,6 +200,7 @@ void profiles_defaults(ProfileStore *s) {
     snprintf(s->items[0].version, sizeof(s->items[0].version), "%s", MC_VERSION_ID);
     snprintf(s->items[0].loader, sizeof(s->items[0].loader), "vanilla");
     s->items[0].ram_mb = PROFILE_RAM_DEFAULT;
+    s->items[0].resolution_h = PROFILE_RESOLUTION_DEFAULT;
     s->items[0].color = PROFILE_COLOR_BLUE;
     s->count = 1;
     s->active = 0;
@@ -210,6 +238,7 @@ bool profiles_add_ex(ProfileStore *s, const char *name, const char *version,
         snprintf(p.fabric_loader, sizeof(p.fabric_loader), "%s",
                  fabric_loader ? fabric_loader : "");
     p.ram_mb = PROFILE_RAM_DEFAULT;
+    p.resolution_h = PROFILE_RESOLUTION_DEFAULT;
     p.color = PROFILE_COLOR_BLUE;
     s->count++;
     if (s->active < 0 || s->active >= s->count) s->active = 0;
@@ -241,6 +270,8 @@ bool profiles_upsert_ex(ProfileStore *s, const char *name, const char *version,
     if (strcmp(ld, "fabric") == 0)
         snprintf(p.fabric_loader, sizeof(p.fabric_loader), "%s",
                  fabric_loader ? fabric_loader : "");
+    if (!profiles_valid_resolution(p.resolution_h))
+        p.resolution_h = PROFILE_RESOLUTION_DEFAULT;
     if (!profiles_valid_color((int)p.color)) p.color = PROFILE_COLOR_BLUE;
     profiles_clear_tombstone(s, version);
     return true;
@@ -285,6 +316,7 @@ bool profiles_load(const char *path, ProfileStore *s) {
     bool saw_profile = false;
     struct Setting { char name[PROFILE_NAME_MAX]; char value[PROFILE_JVM_ARGS_MAX * 2]; };
     std::vector<Setting> ram_lines;
+    std::vector<Setting> resolution_lines;
     std::vector<Setting> jvm_lines;
     std::vector<Setting> play_count_lines;
     std::vector<Setting> last_played_lines;
@@ -334,6 +366,7 @@ bool profiles_load(const char *path, ProfileStore *s) {
                 snprintf(p.fabric_loader, sizeof(p.fabric_loader), "%s",
                          fabric_loader);
             p.ram_mb = PROFILE_RAM_DEFAULT;
+            p.resolution_h = PROFILE_RESOLUTION_DEFAULT;
             p.color = PROFILE_COLOR_BLUE;
             saw_profile = true;
         } else if (strcmp(key, "noauto") == 0) {
@@ -345,7 +378,8 @@ bool profiles_load(const char *path, ProfileStore *s) {
                     snprintf(parsed.tombstones[parsed.tombstone_count++],
                              PROFILE_VERSION_MAX, "%s", val);
             }
-        } else if (strcmp(key, "ram") == 0 || strcmp(key, "jvm_args") == 0 ||
+        } else if (strcmp(key, "ram") == 0 || strcmp(key, "resolution") == 0 ||
+                   strcmp(key, "jvm_args") == 0 ||
                    strcmp(key, "play_count") == 0 ||
                    strcmp(key, "last_played") == 0 ||
                    strcmp(key, "color") == 0) {
@@ -360,6 +394,8 @@ bool profiles_load(const char *path, ProfileStore *s) {
             snprintf(st.name, sizeof(st.name), "%s", name);
             snprintf(st.value, sizeof(st.value), "%s", setting);
             if (strcmp(key, "ram") == 0) ram_lines.push_back(st);
+            else if (strcmp(key, "resolution") == 0)
+                resolution_lines.push_back(st);
             else if (strcmp(key, "jvm_args") == 0) jvm_lines.push_back(st);
             else if (strcmp(key, "play_count") == 0) play_count_lines.push_back(st);
             else if (strcmp(key, "last_played") == 0) last_played_lines.push_back(st);
@@ -381,6 +417,13 @@ bool profiles_load(const char *path, ProfileStore *s) {
         long v = strtol(ram_lines[i].value, &endp, 10);
         if (endp && *endp == '\0' && v >= PROFILE_RAM_MIN && v <= PROFILE_RAM_MAX)
             parsed.items[pi].ram_mb = (int)v;
+    }
+    for (size_t i = 0; i < resolution_lines.size(); i++) {
+        int pi = profiles_find_name(&parsed, resolution_lines[i].name);
+        if (pi < 0) continue;
+        int h = profiles_resolution_from_name(resolution_lines[i].value);
+        if (profiles_valid_resolution(h))
+            parsed.items[pi].resolution_h = h;
     }
     for (size_t i = 0; i < jvm_lines.size(); i++) {
         int pi = profiles_find_name(&parsed, jvm_lines[i].name);
@@ -446,6 +489,10 @@ bool profiles_save(const char *path, const ProfileStore *s) {
         const LaunchProfile &p = s->items[i];
         if (profiles_valid_ram(p.ram_mb) && p.ram_mb != PROFILE_RAM_DEFAULT)
             ok = fprintf(f, "ram=%s|%d\n", p.name, p.ram_mb) > 0;
+        if (ok && profiles_valid_resolution(p.resolution_h) &&
+            p.resolution_h != PROFILE_RESOLUTION_DEFAULT)
+            ok = fprintf(f, "resolution=%s|%s\n", p.name,
+                         profiles_resolution_name(p.resolution_h)) > 0;
         if (ok && p.jvm_args[0] && profiles_valid_jvm_args(p.jvm_args))
             ok = fprintf(f, "jvm_args=%s|%s\n", p.name, p.jvm_args) > 0;
         if (ok && profiles_valid_color((int)p.color) &&
@@ -576,6 +623,14 @@ bool profiles_set_ram(ProfileStore *s, int index, int ram_mb) {
     if (!s || index < 0 || index >= s->count || !profiles_valid_ram(ram_mb))
         return false;
     s->items[index].ram_mb = ram_mb;
+    return true;
+}
+
+bool profiles_set_resolution(ProfileStore *s, int index, int height) {
+    if (!s || index < 0 || index >= s->count ||
+        !profiles_valid_resolution(height))
+        return false;
+    s->items[index].resolution_h = height;
     return true;
 }
 

@@ -156,12 +156,19 @@ bool settings_backup_encode(const TesselSettingsBackup *b, char *out,
             set_error(err, err_sz, "invalid profile RAM setting");
             return false;
         }
+        if (!profiles_valid_resolution(p.resolution_h)) {
+            set_error(err, err_sz, "invalid profile resolution");
+            return false;
+        }
         if (!profiles_valid_color((int)p.color)) {
             set_error(err, err_sz, "invalid profile color");
             return false;
         }
         if (p.ram_mb != PROFILE_RAM_DEFAULT)
             appendf(s, "profile.ram=%s|%d\n", p.name, p.ram_mb);
+        if (p.resolution_h != PROFILE_RESOLUTION_DEFAULT)
+            appendf(s, "profile.resolution=%s|%s\n", p.name,
+                    profiles_resolution_name(p.resolution_h));
         if (p.jvm_args[0]) {
             if (!profiles_valid_jvm_args(p.jvm_args)) {
                 set_error(err, err_sz, "invalid profile JVM options");
@@ -224,7 +231,8 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
         std::string value;
         int line;
     };
-    std::vector<Keyed> ram_lines, jvm_lines, play_lines, last_lines, color_lines;
+    std::vector<Keyed> ram_lines, resolution_lines, jvm_lines, play_lines,
+        last_lines, color_lines;
     std::string active_name;
     bool saw_header = false;
     bool saw_any = false;
@@ -370,8 +378,10 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
                 snprintf(p.fabric_loader, sizeof(p.fabric_loader), "%s",
                          fabric_loader);
             p.ram_mb = PROFILE_RAM_DEFAULT;
+            p.resolution_h = PROFILE_RESOLUTION_DEFAULT;
             p.color = PROFILE_COLOR_BLUE;
-        } else if (key == "profile.ram" || key == "profile.jvm_args" ||
+        } else if (key == "profile.ram" || key == "profile.resolution" ||
+                   key == "profile.jvm_args" ||
                    key == "profile.play_count" ||
                    key == "profile.last_played" ||
                    key == "profile.color") {
@@ -387,6 +397,8 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
             k.value = value;
             k.line = line_no;
             if (key == "profile.ram") ram_lines.push_back(k);
+            else if (key == "profile.resolution")
+                resolution_lines.push_back(k);
             else if (key == "profile.jvm_args") jvm_lines.push_back(k);
             else if (key == "profile.play_count") play_lines.push_back(k);
             else if (key == "profile.last_played") last_lines.push_back(k);
@@ -435,6 +447,21 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
             continue;
         }
         parsed.profiles.items[pi].ram_mb = (int)v;
+    }
+    for (size_t i = 0; i < resolution_lines.size(); i++) {
+        const Keyed &k = resolution_lines[i];
+        int pi = profiles_find_name(&parsed.profiles, k.name.c_str());
+        if (pi < 0) {
+            if (!apply_keyed_error(k, "resolution setting for unknown profile"))
+                return false;
+            continue;
+        }
+        int rh = profiles_resolution_from_name(k.value.c_str());
+        if (!profiles_valid_resolution(rh)) {
+            if (!apply_keyed_error(k, "invalid profile resolution")) return false;
+            continue;
+        }
+        parsed.profiles.items[pi].resolution_h = rh;
     }
     for (size_t i = 0; i < jvm_lines.size(); i++) {
         const Keyed &k = jvm_lines[i];

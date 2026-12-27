@@ -90,13 +90,15 @@ def main():
     assert "A_SODIUM_IRIS_CONFIRM" in ui
     detail_items = between(ui, "static const Item PROFILE_DETAIL_ITEMS[] = {",
                            "static const Item PROFILE_DELETE_ITEMS[] = {")
-    # Existing indices 0..10 stay put; new item sits at index 11, Back at 12.
+    # Existing indices 0..10 stay put; Sodium + Iris stays at 11, Resolution
+    # is appended at 12, and Back is last at 13.
     order = [
         "A_PROFILE_SET_ACTIVE", "A_PROFILE_RAM_CYCLE", "A_PROFILE_JVM_EDIT",
         "A_PROFILE_RENAME", "A_PROFILE_DELETE", "A_PROFILE_WORLDS",
         "A_PROFILE_SCREENSHOTS", "A_PROFILE_INSTALL_FABRIC_API",
         "A_PROFILE_RESOURCE_PACKS", "A_PROFILE_COLOR_CYCLE",
-        "A_OPEN_MODRINTH", "A_PROFILE_INSTALL_SODIUM_IRIS", "A_BACK",
+        "A_OPEN_MODRINTH", "A_PROFILE_INSTALL_SODIUM_IRIS",
+        "A_PROFILE_RESOLUTION_CYCLE", "A_BACK",
     ]
     positions = [detail_items.index(a) for a in order]
     assert positions == sorted(positions)

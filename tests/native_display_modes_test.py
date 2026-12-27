@@ -35,17 +35,38 @@ def main() -> int:
     closest_block = sdl[closest_pos:closest_end]
     assert "tessel_display_mode_closest(w, h)" in closest_block
 
-    # Only modern SDL/Vulkan windows follow the selected mode.
-    assert "SDL_WINDOW_VULKAN" in sdl
-    assert "window_can_resize_swapchain" in sdl
-
-    # Extra modes stay behind the launcher's Modern SDL plan flag so legacy
-    # GLFW/LWJGL clients keep their single 1080p mode list.
+    # LWJGL 3 profiles follow the requested window size (720p/1080p);
+    # Modern SDL profiles also expose the in-game mode list.
+    assert "window_follows_requested_size" in sdl
+    assert "current_window_size" in sdl
     assert "TESSEL_SDL_RESOLUTION_MODES" in sdl
+    assert "TESSEL_SDL_WINDOW_SIZE" in sdl
+    assert "TESSEL_DEFAULT_RESOLUTION" in sdl
     assert "resolution_modes_enabled" in sdl
+    assert "default_display_mode_index" in sdl
     main_cpp = (ROOT / "src/main.cpp").read_text()
     assert 'setenv("TESSEL_SDL_RESOLUTION_MODES", "1", 1)' in main_cpp
     assert 'unsetenv("TESSEL_SDL_RESOLUTION_MODES")' in main_cpp
+    assert 'setenv("TESSEL_DEFAULT_RESOLUTION", resolution_dims, 1)' in main_cpp
+    assert 'setenv("ORBIS_EGL_MODE", resolution_dims, 1)' in main_cpp
+    assert 'setenv("TESSEL_SDL_WINDOW_SIZE", "1", 1)' in main_cpp
+    assert "mc_native_plan_uses_lwjgl3" in main_cpp
+    assert "mc_launch_apply_resolution" in main_cpp
+    # GLFW builds stay a single-mode list but match the profile resolution.
+    glfw = (ROOT / "native/src/glfw_shim.c").read_text()
+    assert "TESSEL_DEFAULT_RESOLUTION" in glfw
+    assert "ensure_vidmode" in glfw
+    # Profile setting persistence and UI cycle action.
+    profiles_h = (ROOT / "src/profiles.h").read_text()
+    profiles_cpp = (ROOT / "src/profiles.cpp").read_text()
+    assert "resolution_h" in profiles_h
+    assert "profiles_set_resolution" in profiles_cpp
+    assert "profile.resolution" in (ROOT / "src/settings_backup.cpp").read_text()
+    ui = (ROOT / "src/launcher_ui.h").read_text()
+    assert "A_PROFILE_RESOLUTION_CYCLE" in ui
+    assert "Resolution" in ui
+    assert "Cycle resolution" in ui
+    assert "profiles_next_resolution" in main_cpp
     assert "tessel_display_effective_size(" in sdl
     assert "SDL_EVENT_WINDOW_RESIZED" in sdl
     assert "SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED" in sdl
