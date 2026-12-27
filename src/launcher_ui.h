@@ -674,6 +674,17 @@ private:
         text(str, x, baseline_vc(cy, px), px, col);
     }
 
+    // Brand wordmark: "tes" in Mist, "sel" in Lime (see
+    // assets/branding/tessel/BRAND_NOTES.md and wordmark_dark.svg).
+    void text_tessel_word(int x, int cy, int px) {
+        static const char prefix[] = "tes";
+        static const char suffix[] = "sel";
+        const int baseline = baseline_vc(cy, px);
+        text(prefix, x, baseline, px, theme_color(tessel_theme::wordmark_prefix));
+        text(suffix, x + text_w(prefix, px), baseline, px,
+             theme_color(tessel_theme::wordmark_suffix));
+    }
+
     static size_t utf8_prefix_within(const char *src, size_t len, size_t cap) {
         size_t pos = 0;
         size_t last = 0;
@@ -1087,7 +1098,7 @@ private:
     void draw_header(const UiModel &m) {
         // App icon brand mark.
         draw_tessel_icon(LEFT_X, 44, 52, 14);
-        text_vc("tessel", LEFT_X + 72, 70, 36, text());
+        text_tessel_word(LEFT_X + 72, 70, 36);
         int divx = LEFT_X + 72 + text_w("tessel", 36) + 24;
         rect(divx, 54, 2, 34, theme_color(tessel_theme::panel_highlight_line));
         text_vc("Minecraft: Java Edition", divx + 24, 71, 20, dim());
@@ -4211,7 +4222,7 @@ inline void LauncherUI::draw_loading(const char *profile, const char *version, b
     int bx = cx - total_w / 2;
     int by = 296;
     draw_tessel_icon(bx, by, mark, 24);
-    text_vc(word, bx + mark + gap, by + mark / 2, word_px, text());
+    text_tessel_word(bx + mark + gap, by + mark / 2, word_px);
 
     rect(cx - 300, by + mark + 56, 600, 1, theme_color(tessel_theme::divider));
 

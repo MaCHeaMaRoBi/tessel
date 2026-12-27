@@ -77,6 +77,9 @@ inline constexpr Rgb accent_solid_border = mint;
 inline constexpr Rgb brand_top = lime;
 inline constexpr Rgb brand_bottom = mint;
 inline constexpr Rgb brand_text = rgb(0x08100C);
+// Two-tone brand wordmark from assets/branding/tessel: "tes" Mist, "sel" Lime.
+inline constexpr Rgb wordmark_prefix = text;
+inline constexpr Rgb wordmark_suffix = lime;
 inline constexpr Rgb on_accent = rgb(0x08100C);
 inline constexpr Rgb selected_top = rgb(0x25543A);
 inline constexpr Rgb selected_bottom = rgb(0x1D4130);

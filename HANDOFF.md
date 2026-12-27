@@ -40,14 +40,15 @@ still opens the default PS4 IME, unplugging releases held inputs, and the
 Off/no-device path leaves pad/IME/cursor behavior unchanged. The software
 cursor now scales with the scan-out height (`height / 1080`) so 720p renders
 the same on-screen cursor size as 1080p (both Mesa `wsi_orbis` and the GL
-fallback). Launcher menus remain pad-driven (no mouse pointer in the Scene2D
-launcher). Rebuilt `libSDL3.so`, `libvulkan.so.1` and
+fallback). The launcher header and loading-screen wordmark use the brand kit
+two-tone split (`tes` Mist `#F2FFF6`, `sel` Lime `#C6FF3D`). Launcher menus
+remain pad-driven (no mouse pointer in the Scene2D launcher). Rebuilt `libSDL3.so`, `libvulkan.so.1` and
 `libglfw322.so`/`libglfw340.so`/`libglfw341.so` (new hashes in the PRX
 table/round note); all other PRXs, `tessel-lwjgl2-compat.jar`,
 `assets/jre-runtime.bundle` and `MC_CONFIRMED_VERSIONS` (29 IDs) are unchanged.
 User-reported partial PS4 test: **USB keyboard works on 26.1**; mouse,
 other versions and the updated 720p cursor scale still need confirmation.
-Test package SHA-256 `2f53f13e254cec26fdef24435b3eebcdae9378b072387f87522a9de2364e1f40`
+Test package SHA-256 `5a0cbc7b6c1dec1ee868bd45da3bd083f0f5b08b5eb98c3de4c418b04072071c`
 (uploaded to `/data/pkg/` with matching FTP readback; copies
 `.work/v1.20_test.pkg`/`.work/v1.20_test_readback.pkg`; pre-cursor-scale copy
 `.work/v1.20_test_pre_cursor.pkg`); **1.20 is an unreleased test package
@@ -62,7 +63,7 @@ kit.
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.20** | 12 | `2f53f13e254cec26fdef24435b3eebcdae9378b072387f87522a9de2364e1f40` | `.work/v1.20_test.pkg`; test package on `round12` (Accounts notice, opt-in JVM diagnostic, default-off optional USB mouse/keyboard, 720p cursor scaling; rebuilt `libSDL3.so`, `libvulkan.so.1` + `libglfw322/340/341.so`), uploaded to `/data/pkg/` with matching readback `.work/v1.20_test_readback.pkg`; USB keyboard works on 26.1 (user-reported), rest awaiting PS4 confirmation (unreleased) |
+| **v1.20** | 12 | `5a0cbc7b6c1dec1ee868bd45da3bd083f0f5b08b5eb98c3de4c418b04072071c` | `.work/v1.20_test.pkg`; test package on `round12` (Accounts notice, opt-in JVM diagnostic, default-off optional USB mouse/keyboard, 720p cursor scaling; rebuilt `libSDL3.so`, `libvulkan.so.1` + `libglfw322/340/341.so`), uploaded to `/data/pkg/` with matching readback `.work/v1.20_test_readback.pkg`; USB keyboard works on 26.1 (user-reported), rest awaiting PS4 confirmation (unreleased) |
 | **v1.19** | 11 | `918b4b09fbdc42f84d2e54f5bbeecf4ec12c1d19233f6d5a5da947d48c6844f1` | `.work/v1.19_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; exact tested console package attached to GitHub release; hardware-confirmed on PS4 (resolution changer 720p, `26.3-snapshot-1..3`, pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7`, `1.5.2`; shaders on 26.1 only) |
 | **v1.18** | issue #5 | `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` | `.work/v1.18_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; hardware-confirmed on PS4 (issue #5 Sodium + Iris + existing Fabric API verified) |
 | **v1.17** | 10 | `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543` | `.work/v1.17_release_new.pkg`; FTP readback matched; clean release contents identical to console-tested package (51 extracted files plus `PARAM_SFO`/`ICON0_PNG`); outer hash differs only from PKG metadata |

@@ -604,7 +604,7 @@ with the scan-out height (`height / 1080`) so 720p looks the same size as
 consumes the same SDL events without a PRX change. All other PRXs are
 unchanged. Rebuilt staged assets for package version **1.20** are the five
 PRXs below; test package `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256
-`2f53f13e254cec26fdef24435b3eebcdae9378b072387f87522a9de2364e1f40`
+`5a0cbc7b6c1dec1ee868bd45da3bd083f0f5b08b5eb98c3de4c418b04072071c`
 (uploaded to `/data/pkg/` with matching FTP readback; copy
 `.work/v1.20_test.pkg`). The initial 1.20 test build had `libSDL3.so`
 `dafe679bd8af82b1683af1072c52d799a37b4fc054c3ab722a3f38d1b1ec2c82` before the

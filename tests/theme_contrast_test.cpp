@@ -91,6 +91,14 @@ int main(void) {
     require_text(active_badge_text, active_badge_bg, "active badge");
     require_text(brand_text, brand_top, "brand mark top");
     require_text(brand_text, brand_bottom, "brand mark bottom");
+    require_text(wordmark_prefix, backdrop_top, "wordmark prefix");
+    require_text(wordmark_prefix, backdrop_bottom, "wordmark prefix");
+    require_text(wordmark_suffix, backdrop_top, "wordmark suffix");
+    require_text(wordmark_suffix, backdrop_bottom, "wordmark suffix");
+    assert(wordmark_prefix.r == 0xF2 && wordmark_prefix.g == 0xFF &&
+           wordmark_prefix.b == 0xF6);
+    assert(wordmark_suffix.r == 0xC6 && wordmark_suffix.g == 0xFF &&
+           wordmark_suffix.b == 0x3D);
     require_text(text, avatar_fill, "avatar initial");
     require_ui(avatar_icon, avatar_fill, "avatar icon");
     require_text(qr_fg, qr_bg, "QR code");
