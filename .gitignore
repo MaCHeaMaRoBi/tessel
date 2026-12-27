@@ -1,9 +1,9 @@
 # local build outputs
 /build/
-/build.log
+*.log
 /eboot.bin
-/*.pkg
-/pkg.gp4
+*.pkg
+pkg.gp4
 /sce_module/
 /sce_sys/
 
