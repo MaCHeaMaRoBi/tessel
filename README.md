@@ -10,8 +10,8 @@
 
 **A native PS4 launcher and runtime for Minecraft: Java Edition.**
 
-[![Latest release](assets/badges/latest_release-v1.19.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases)
-[![Previous release](assets/badges/previous_release-v1.18.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.18)
+[![Latest release](assets/badges/latest_release-v1.20.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases)
+[![Previous release](assets/badges/previous_release-v1.19.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.19)
 [![Platform](assets/badges/platform-PS4_Orbis.svg)](#requirements)
 [![License](assets/badges/license-GPL-3.0-only.svg)](LICENSE)
 
@@ -29,6 +29,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 | Feature | What you get |
 | :--- | :--- |
 | 🎮 **Controller-first launcher** | Navigate the whole launcher with a DualShock 4; the default PS4 keyboard opens automatically for text fields. |
+| 🖱️ **Optional USB mouse + keyboard** | Turn on **Settings → Controls → Mouse and keyboard** to play with a USB mouse and keyboard alongside the pad; Off by default (1.20 test package, awaiting PS4 confirmation). |
 | ⚡ **Native Vulkan graphics** | RenderPearl through Mesa RADV/Orbis WSI at **1920×1080** and **60 FPS**, with Fancy visual settings kept. |
 | 📦 **Verified installs** | SHA-1 and exact-size verification, resumable downloads, strict HTTPS allowlists and Mojang-only game files. |
 | 🧩 **Profiles & Fabric** | Per-profile RAM, resolution (1080p/720p), JVM options, accent colors, play stats, optional Fabric Loader and Fabric API installation. |
@@ -44,8 +45,9 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 
 | Channel | Version | Branch | Status |
 | :--- | :---: | :---: | :--- |
-| ✅ Stable release | **v1.19** | `main` | Hardware-confirmed on PS4 (resolution changer, 26.3 snapshots, pre-1.6; shaders on 26.1 only) |
-| 🏷️ Previous release | **v1.18** | tag `v1.18` | Hardware-confirmed; available for rollback |
+| ✅ Stable release | **v1.20** | `round12` | Test package uploaded; awaiting PS4 confirmation (USB input, CPU diagnostic, Accounts notice) |
+| 🏷️ Previous release | **v1.19** | tag `v1.19` | Hardware-confirmed; available for rollback |
+| 🏷️ Older release | **v1.18** | tag `v1.18` | Hardware-confirmed; available for rollback |
 | 🏷️ Older release | **v1.17** | tag `v1.17` | Available for rollback |
 | 🏷️ Older release | **v1.16** | tag `v1.16` | Available for rollback |
 | 🏷️ Older release | **v1.15** | tag `v1.15` | Available for rollback |
@@ -61,7 +63,9 @@ The **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with
 
 **1.16 release (historical):** Round 9 adds profile folder permissions, a Modrinth browser, one-tap Sodium + Iris install for supported OpenGL Fabric versions, opt-in IME chat-confirm mode, a README OptiFine FAQ, D-pad Left = Shift, and a rebuilt `libSDL3.so` with a safe large-chunk `realloc` fix, upstream Mesa NIR memory-corruption fixes, the NIR phi-serialization repair and the Mesa GFX6/7 SMEM constant-load clamp. Hardware-confirmed on PS4 for BSL/ComplementaryReimagined shader rendering on Minecraft **26.1 only** (Fabric 26.1 + Sodium 0.8.7 + Iris 1.10.9); all other shader versions remain Experimental. The 1.16 release package is this build; the released `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 is `e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce` (FTP readback matched; exact copy preserved at `.work/v1.16_release_new.pkg`), with released `libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324`. The clean release package matched the console-tested package contents exactly (51 extracted files plus `param.sfo`/`icon0.png`); no new version IDs were added to `MC_CONFIRMED_VERSIONS`.
 
-**1.19 release:** Adds support for `26.3-snapshot-1`, `26.3-snapshot-2` and `26.3-snapshot-3` on the existing GLFW 3.4.1/GLFWVulkan native set (Vulkan backend, no new native set or spng module), and pre-1.6 releases `1.0`–`1.5.2` through an owned `LegacyLaunch` applet launcher, `pre-1.6` `map_to_resources` materialization into each profile's `resources/` folder and legacy performance options. Hardware-confirmed on PS4 in 1.19: `26.3-snapshot-1`..`3` and pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7`, `1.5.2`; the remaining pre-1.6 releases `1.2.1`, `1.2.2`, `1.2.3`, `1.2.4`, `1.3.1`, `1.4.2`, `1.4.4`, `1.4.5`, `1.4.6` and `1.5.1` remain **Experimental**. Pre-1.6 supports offline singleplayer only (legacy online auth/skins remain unsupported); `1.6.1`/`1.6.2`, alpha/beta and the `1.5` snapshot remain unsupported. This package also fixes the pre-1.6 canvas startup check (`LegacyLaunch$TesselCanvas`), adds an owned `sun.font.PlatformFontInfo` `java.desktop` patch for pre-1.6 AWT font drawing (preloading the JRE FreeType module), initializes Scene2D's frame-buffer count/index before rendering so launcher text cannot disappear from stale heap contents, updates `THIRD_PARTY_NOTICES.md`, refreshes What's New, rebuilds the owned `tessel-lwjgl2-compat.jar` with `LegacyLaunch`, and adds the 9 confirmed IDs (`MC_CONFIRMED_VERSIONS` now has 29 IDs). It also adds the per-profile **Resolution** changer (`Profiles → profile → Resolution`, 1920×1080 default or 1280×720, stored as `resolution=<profile>|<name>`; applies on the next launch for LWJGL 3 profiles; 26.4.1 also lists 720p/1080p in the Video menu; higher resolutions use more GPU memory and may crash the Vulkan versions — see issues #3 and #6), rebuilding `libSDL3.so` and `libglfw322.so`/`libglfw340.so`/`libglfw341.so` with per-PRX launch-environment propagation. The launcher/package version **1.19** is this release; the released `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 is `918b4b09fbdc42f84d2e54f5bbeecf4ec12c1d19233f6d5a5da947d48c6844f1` (FTP readback matched; exact tested copy preserved at `.work/v1.19_release_new.pkg` and attached to the GitHub release). Its extracted contents matched the console-tested `/data/pkg/` package exactly.
+**1.20 test package:** Adds an Accounts screen notice that Microsoft sign-in is currently unavailable and Play Offline is the way to play (the sign-in code remains intact), opt-in Diagnostic logging output for the JVM processor count and GC/JIT thread counts (`Runtime.availableProcessors`, `OperatingSystemMXBean`, `ParallelGCThreads`, `ConcGCThreads`, `CICompilerCount`; F3 `CPU: 1x` was traced to cosmetic OSHI reporting while the Orbis JVM already sees 6 CPUs, so no `-XX:ActiveProcessorCount` launch flag was added), and optional USB keyboard/mouse support via the public PS4 `libSceKeyboard`/`libSceMouse` sysmodules. USB input is controlled by **Settings → Controls → Mouse and keyboard** (Off by default) and **Mouse sensitivity** (Low/Normal/High); pad input still works alongside it, direct typing works when a USB keyboard is connected while Touchpad still opens the default PS4 IME, unplugging releases held keys/buttons, and pad mapping/IME/cursor remain unchanged when Off. `libSDL3.so` plus `libglfw322.so`/`libglfw340.so`/`libglfw341.so` were rebuilt (only those PRXs changed); the exact new hashes and old→new values are in `HANDOFF.md`/`native/README.md`. Launcher menus remain pad-driven (no launcher mouse pointer yet). The launcher/package version **1.20** is this test package on branch `round12`; candidate `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 is `38e71c09b51517b8e018cf1c96a4825a4e46bacffe252a398462f99ead449e50` (uploaded to `/data/pkg/` with matching FTP readback; exact copy `.work/v1.20_test.pkg`); awaiting PS4 confirmation; `main` still holds released v1.19.
+
+**1.19 release (historical):** Adds support for `26.3-snapshot-1`, `26.3-snapshot-2` and `26.3-snapshot-3` on the existing GLFW 3.4.1/GLFWVulkan native set (Vulkan backend, no new native set or spng module), and pre-1.6 releases `1.0`–`1.5.2` through an owned `LegacyLaunch` applet launcher, `pre-1.6` `map_to_resources` materialization into each profile's `resources/` folder and legacy performance options. Hardware-confirmed on PS4 in 1.19: `26.3-snapshot-1`..`3` and pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7`, `1.5.2`; the remaining pre-1.6 releases `1.2.1`, `1.2.2`, `1.2.3`, `1.2.4`, `1.3.1`, `1.4.2`, `1.4.4`, `1.4.5`, `1.4.6` and `1.5.1` remain **Experimental**. Pre-1.6 supports offline singleplayer only (legacy online auth/skins remain unsupported); `1.6.1`/`1.6.2`, alpha/beta and the `1.5` snapshot remain unsupported. This package also fixes the pre-1.6 canvas startup check (`LegacyLaunch$TesselCanvas`), adds an owned `sun.font.PlatformFontInfo` `java.desktop` patch for pre-1.6 AWT font drawing (preloading the JRE FreeType module), initializes Scene2D's frame-buffer count/index before rendering so launcher text cannot disappear from stale heap contents, updates `THIRD_PARTY_NOTICES.md`, refreshes What's New, rebuilds the owned `tessel-lwjgl2-compat.jar` with `LegacyLaunch`, and adds the 9 confirmed IDs (`MC_CONFIRMED_VERSIONS` now has 29 IDs). It also adds the per-profile **Resolution** changer (`Profiles → profile → Resolution`, 1920×1080 default or 1280×720, stored as `resolution=<profile>|<name>`; applies on the next launch for LWJGL 3 profiles; 26.4.1 also lists 720p/1080p in the Video menu; higher resolutions use more GPU memory and may crash the Vulkan versions — see issues #3 and #6), rebuilding `libSDL3.so` and `libglfw322.so`/`libglfw340.so`/`libglfw341.so` with per-PRX launch-environment propagation. This release was package version **1.19**; the released `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 is `918b4b09fbdc42f84d2e54f5bbeecf4ec12c1d19233f6d5a5da947d48c6844f1` (FTP readback matched; exact tested copy preserved at `.work/v1.19_release_new.pkg` and attached to the GitHub release). Its extracted contents matched the console-tested `/data/pkg/` package exactly.
 
 **1.18 release (historical):** Fixes issue #5 (Sodium + Iris pinned installs on all supported OpenGL Fabric versions) by fixing Modrinth environment parsing: the API value `client_or_server_prefers_both` (29 characters) was truncated to a 24-byte buffer and rejected, and overlong allowlisted fields now fail parsing instead of silently truncating. Unknown environment values are rejected with a clear log line naming the value, and pinned-install errors now name the failed check (environment, loader, game version or hash) instead of a generic version mismatch. All four pinned Fabric API versions and the pinned Sodium/Iris versions were re-checked against the live Modrinth API with no pin changes; SHA-512/SHA-1/size verification is unchanged. This package also updates `THIRD_PARTY_NOTICES.md`, rewrites What's New, requires `TESSEL_VERSION` at build time (no stale fallback), keeps an existing Fabric API jar installed from the profile page instead of reporting a conflict, and makes Diagnostic logging list every verbose native log file (`sdl.log`, `mesa.log`, `vk_shim.log`, `gl.log`, `glfw.log`, `dlopen.log`, `openal.log`, `jit.log`, `lwjgl2.log`). No native PRXs or staged assets changed and `MC_CONFIRMED_VERSIONS` still has the 20 confirmed IDs. The 1.18 release used `IV0000-TESS00001_00-TESSEL0000000000.pkg` with SHA-256 `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` (FTP readback matched; exact copy preserved at `.work/v1.18_release_new.pkg`). The clean release package matched the console-tested package contents exactly (51 extracted files plus `param.sfo`/`icon0.png`); no new version IDs were added to `MC_CONFIRMED_VERSIONS`.
 
@@ -112,6 +116,13 @@ The **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with
 - **Resolution changer** — Profiles → profile → Resolution cycles 1920×1080 (default) and 1280×720 per profile; LWJGL 3 profiles get matching launch arguments, EGL sizing and window/framebuffer sizing, 26.4.1 also lists 720p/1080p in the Video menu, and higher resolutions use more GPU memory (may crash the Vulkan versions — issues #3 and #6). LWJGL 2/pre-1.6 stay at 1080p.
 - **Notes** — untested mapped versions stay Experimental until individually confirmed on PS4; existing confirmed versions stay supported; `libSDL3.so` and the three `libglfw*.so` shims were rebuilt for the resolution launch-env propagation, and `OptiFine` is not supported.
 
+### 🆕 What's new in 1.20
+
+- **Accounts notice** — the Accounts screen now clearly states that Microsoft sign-in is currently unavailable and Play Offline is the way to play; the sign-in flow/code is kept for when it returns.
+- **CPU diagnostic** — with Diagnostic logging on, Tessel logs the JVM's processor count and GC/JIT thread counts (`Runtime.availableProcessors`, OS bean count, `ParallelGCThreads`, `ConcGCThreads`, `CICompilerCount`) to `launcher.log`. F3's `CPU: 1x` is a cosmetic OSHI reporting failure; the Orbis JVM already sees 6 CPUs, so no `ActiveProcessorCount` launch flag was added.
+- **Optional USB mouse and keyboard** — Settings → Controls → **Mouse and keyboard** (Off by default) and **Mouse sensitivity** (Low/Normal/High). When On, a USB mouse and keyboard control Minecraft alongside the pad (WASD, mouse look/buttons/wheel, Escape pause, direct text typing); unplugging releases held keys/buttons, and with no USB keyboard connected the pad/IME/Touchpad paths are unchanged. Text fields accept direct typing when a USB keyboard is connected; Touchpad still opens the default PS4 on-screen keyboard and the system IME remains available. Launcher menus remain controller-driven.
+- **Native scope** — only `libSDL3.so`, `libglfw322.so`, `libglfw340.so` and `libglfw341.so` were rebuilt (`liblwjgl2.so` unchanged; LWJGL2/pre-1.6 consume the same SDL events). USB input awaits PS4 confirmation.
+
 ## ✅ Supported versions
 
 Tessel labels every Minecraft version so you know what to expect:
@@ -154,7 +165,7 @@ Tessel labels every Minecraft version so you know what to expect:
 
 ### Install Tessel on your PS4
 
-1. **Get the package.** Use the latest stable **v1.19** release. The filename is `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
+1. **Get the package.** Use the latest stable **v1.20** release. The filename is `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
 2. **Upload it to the console** (replace `<PS4_IP>`):
 
    ```sh
@@ -214,11 +225,15 @@ Because Minecraft Java has no native PS4 gamepad API, Tessel's SDL shim translat
 | L3 / R3 | Sprint (hold or toggle) · Debug overlay (`F3`) |
 | Touchpad / Options | Player list (`Tab`) · Pause (`Esc`) |
 
-**Settings → Controls** changes **Look sensitivity**, **Invert Y axis**, **Sprint mode**, **Swap L2 / R2**, **Swap Triangle / Square**, **Stick deadzone**, and **IME chat confirm mode** (off by default; when enabled for chat/command input, IME confirm keeps chat open for suggestions with **R3** = Tab, **D-pad Up/Down** = arrows and **R2** = Enter). Changes apply to the next Minecraft launch.
+**Settings → Controls** changes **Look sensitivity**, **Invert Y axis**, **Sprint mode**, **Swap L2 / R2**, **Swap Triangle / Square**, **Stick deadzone**, **IME chat confirm mode** (off by default; when enabled for chat/command input, IME confirm keeps chat open for suggestions with **R3** = Tab, **D-pad Up/Down** = arrows and **R2** = Enter), **Mouse and keyboard** (Off by default; On enables optional USB mouse/keyboard input alongside the pad), and **Mouse sensitivity** (Low/Normal/High). Changes apply to the next Minecraft launch.
+
+### Optional USB mouse and keyboard
+
+With **Settings → Controls → Mouse and keyboard** set **On** and a USB mouse/keyboard plugged into the PS4, Minecraft accepts relative mouse look, left/right/middle buttons, wheel, USB keyboard keys (WASD, Space, Shift, **Escape** pause, chat, etc.) and direct typing in text fields. Pad input keeps working alongside USB input, and unplugging a device releases its held keys/buttons. With the setting Off (the default) or no USB device connected, pad mapping, IME mapping (Cross/Circle/R2), cursor and Touchpad behavior are unchanged. USB mouse/keyboard support is new in the 1.20 test package and awaits PS4 confirmation; launcher menus remain pad-driven.
 
 ### Text fields and the PS4 keyboard
 
-In Minecraft menus, clicking an editable text field opens the **default PS4 system keyboard** automatically (newer GLFW clients on an I-beam click; older GLFW clients via a brief clipboard/IME probe). When editing an existing field, it opens prefilled so you can edit or backspace; confirming replaces the field with the edited text. In the keyboard dialog, **Cross** = enter/select, **Circle** = back/cancel, **R2** = confirm text (and send Enter for chat unless IME chat confirm mode is on). Touchpad opens the keyboard manually on the focused field as a fallback.
+In Minecraft menus, clicking an editable text field opens the **default PS4 system keyboard** automatically (newer GLFW clients on an I-beam click; older GLFW clients via a brief clipboard/IME probe). When editing an existing field, it opens prefilled so you can edit or backspace; confirming replaces the field with the edited text. In the keyboard dialog, **Cross** = enter/select, **Circle** = back/cancel, **R2** = confirm text (and send Enter for chat unless IME chat confirm mode is on). Touchpad opens the keyboard manually on the focused field as a fallback. With a USB keyboard connected and **Mouse and keyboard** On, text fields accept direct typing and the keyboard dialog does not pop up automatically; Touchpad still opens the system keyboard at any time.
 
 ## ⚙️ Settings & features
 
@@ -373,7 +388,8 @@ The input is the official Mojang runtime library `lwjgl-2.9.4-nightly-20150209.j
 | No notice when a new version is available | Keep **Settings → Quiet startup check** on, or run **Settings → Check for updates** manually. |
 | A version shows `Experimental` | It is not on the hardware-confirmed list; it runs with an experimental warning. |
 | A version is refused as `Not supported yet` | It needs an unsupported native family or windowing stack. See [Supported versions](#-supported-versions). |
-| Text fields do not open the keyboard | In Minecraft menus, tap **Touchpad** as a fallback on the focused field, and reinstall the latest package so the rebuilt GLFW shims sync. Launcher text fields open the PS4 keyboard automatically when selected. |
+| Text fields do not open the keyboard | In Minecraft menus, tap **Touchpad** as a fallback on the focused field, and reinstall the latest package so the rebuilt GLFW shims sync. Launcher text fields open the PS4 keyboard automatically when selected. With **Mouse and keyboard** On and a USB keyboard connected, text fields type directly by design; Touchpad still opens the PS4 keyboard. |
+| USB mouse or keyboard not responding | Enable **Settings → Controls → Mouse and keyboard** (default Off), press the confirmation on the next launch, and check that Diagnostic logging is on and `/data/tessel/sdl.log` shows the `usb hid:` open/read lines. Pad input remains available regardless. |
 | Need logs for a bug report | Enable **Settings → Diagnostic logging**, reproduce the issue, and fetch the logs above. For Minecraft crashes use **Settings → Crash report**; **Cross → Report a bug** opens the prefilled QR overlay. |
 | Shader pack freezes or crashes while compiling | On Fabric with Sodium + Iris, use light shader packs first, expect a long first load, and remove or rename any old `/data/tessel/runtime_env.cfg` debug override (for example `ORBIS_ARENA_MIB=1536`) before relaunching. Since 1.16, releases include a safe large-buffer `realloc` fix, upstream Mesa NIR memory-corruption fixes, the NIR phi-serialization repair and the GFX6/7 SMEM constant-load clamp (fixes the BSL/ComplementaryReimagined GPU fault) in the rebuilt `libSDL3.so`; shader rendering is confirmed on Minecraft 26.1 only. |
 
@@ -383,7 +399,7 @@ The input is the official Mojang runtime library `lwjgl-2.9.4-nightly-20150209.j
 - Microsoft sign-in doesn't work at the moment; Play Offline is the way to play.
 - `26.1`/`26.2` are hardware-confirmed on the GLFW 3.4.1 set (26.1 OpenGL, 26.2 Vulkan); 26.2 launches pass `--graphicsBackend vulkan`; `26.3-snapshot-1`–`3` are hardware-confirmed on the same set with Vulkan, and `26.3-snapshot-4+` use Modern SDL. Pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7` and `1.5.2` are hardware-confirmed on the LWJGL 2.9.x set; other pre-1.6 releases remain Experimental.
 - If relaunch is rejected, Tessel falls back to clean `"exit"` and finally `_exit(0)` rather than idling.
-- **v1.19** is the latest released/hardware-confirmed package; **v1.18**, **v1.17**, **v1.16**, **v1.15**, **v1.14**, **v1.13** and **v1.12** remain available for rollback.
+- **v1.20** is the current test package on `round12` (awaiting PS4 confirmation); **v1.19**, **v1.18**, **v1.17**, **v1.16**, **v1.15**, **v1.14**, **v1.13** and **v1.12** remain available for rollback.
 - 1.6.4, 1.7.10 and 1.12.2 are hardware-confirmed on the LWJGL 2.9.x set; other numeric 1.6.4–1.12.2 releases remain Experimental.
 - Sodium + Iris shader rendering is hardware-confirmed on **26.1 only**; all other shader versions remain Experimental. Vulkan versions (26.2, 26.3, 26.4.1) are not supported for shaders; OptiFine is not supported.
 - Higher resolutions use more GPU memory and may crash the Vulkan versions (see issues #3 and #6); if a Vulkan profile crashes, switch its profile Resolution back to 1920×1080 (the default).
@@ -402,7 +418,7 @@ Tessel is an independent community project and is not affiliated with, endorsed 
 
 ## 🗂️ Branches & further reading
 
-- `main` — latest released, hardware-confirmed **v1.19** package.
+- `round12` — unreleased **v1.20** test package pending PS4 confirmation; `main` still holds the hardware-confirmed **v1.19** package.
 - `v1.19` / `v1.18` / `v1.17` / `v1.16` / `v1.15` / `v1.14` / `v1.13` / `v1.12` tags — hardware-confirmed releases, available for rollback.
 - [`HANDOFF.md`](HANDOFF.md) — current hardware test state, environment, known issues and next steps.
 - [`native/README.md`](native/README.md) — native PRX stack, ABI notes and PRX build/link recipes.

@@ -36,7 +36,7 @@
 #include "sodium_iris.h"
 
 #ifndef TESSEL_VERSION
-#define TESSEL_VERSION "1.19"
+#define TESSEL_VERSION "1.20"
 #endif
 
 // ---------------------------------------------------------------------------

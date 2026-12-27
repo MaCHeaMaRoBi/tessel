@@ -20,30 +20,28 @@ struct RawNote {
 // runtime via the {VERSION} placeholder (never hard-coded here).
 static const RawNote kNotes[] = {
     {WHATS_NEW_HEADING, "What's new in Tessel {VERSION}"},
-    {WHATS_NEW_BODY, "Experimental 26.3 snapshots and pre-1.6 1.0-1.5.2 support."},
+    {WHATS_NEW_BODY, "Optional USB input, CPU diagnostics and Accounts notice."},
+    {WHATS_NEW_BLANK, ""},
+
+    {WHATS_NEW_HEADING, "USB mouse and keyboard (optional)"},
+    {WHATS_NEW_BULLET, "Settings > Controls: Mouse and keyboard (Off by default) and Mouse sensitivity."},
+    {WHATS_NEW_BULLET, "USB input works alongside the pad; unplugging releases held keys/buttons."},
+    {WHATS_NEW_BULLET, "With a USB keyboard, text fields type directly; Touchpad still opens the PS4 keyboard."},
+    {WHATS_NEW_BULLET, "Pad mapping, IME Cross/Circle/R2 and cursor stay unchanged when Off."},
+    {WHATS_NEW_BULLET, "Launcher menus remain pad-driven; new USB input awaits PS4 confirmation."},
+    {WHATS_NEW_BLANK, ""},
+
+    {WHATS_NEW_HEADING, "CPU diagnostic"},
+    {WHATS_NEW_BULLET, "Diagnostic logging records the JVM processor count and GC/JIT thread counts."},
+    {WHATS_NEW_BULLET, "F3 CPU: 1x is a cosmetic OSHI reporting issue; the JVM already sees 6 CPUs."},
     {WHATS_NEW_BLANK, ""},
 
     {WHATS_NEW_HEADING, "Accounts"},
     {WHATS_NEW_BULLET, "Microsoft sign-in is currently unavailable; Play Offline is the way to play."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "26.3 snapshots 1-3 (Experimental)"},
-    {WHATS_NEW_BULLET, "26.3-snapshot-1, -2 and -3 run on GLFW 3.4.1 with Vulkan."},
-    {WHATS_NEW_BULLET, "Existing 3.4.1 native set; no new PRX or spng module needed."},
-    {WHATS_NEW_BULLET, "26.3-snapshot-4+ keep the Modern SDL path."},
-    {WHATS_NEW_BLANK, ""},
-
-    {WHATS_NEW_HEADING, "Pre-1.6 1.0-1.5.2 (Experimental)"},
-    {WHATS_NEW_BULLET, "Owned LegacyLaunch replaces Java 25-broken launchwrapper/AWT."},
-    {WHATS_NEW_BULLET, "pre-1.6 resources materialize into each profile's resources/."},
-    {WHATS_NEW_BULLET, "Legacy options use viewDistance/fpsLimit/vsync/ao keys."},
-    {WHATS_NEW_BULLET, "Offline singleplayer only; legacy online auth is unsupported."},
-    {WHATS_NEW_BULLET, "1.6.1/1.6.2, alpha/beta and 1.5 snapshot stay unsupported."},
-    {WHATS_NEW_BLANK, ""},
-
     {WHATS_NEW_HEADING, "Notes"},
-    {WHATS_NEW_BULLET, "New versions stay Experimental until confirmed on PS4."},
-    {WHATS_NEW_BULLET, "Confirmed versions and PRXs are unchanged."},
+    {WHATS_NEW_BULLET, "Existing confirmed versions and behavior remain unchanged."},
     {WHATS_NEW_BULLET, "OptiFine is not supported; use Sodium and Iris."},
 };
 

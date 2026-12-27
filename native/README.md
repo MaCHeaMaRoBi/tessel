@@ -16,15 +16,12 @@ auto-created by the OpenOrbis `create-gp4` CLI, so keep the staged files flat
 in `assets/`. No PRX binaries, compatibility jar, runtime bundle or staged
 assets are tracked in git.
 
-Current release is **v1.18** (issue #5 fix + deferred fixes, hardware-confirmed
-on PS4). Branch `round11` carries the unreleased **v1.19** test package
-(hardware-confirmed 26.3-snapshot-1..3 on the existing GLFW 3.4.1 set and
-pre-1.6 1.0-1.5.2 via LegacyLaunch, with `1.0`, `1.1`, `1.2.5`, `1.3.2`,
-`1.4.7`, `1.5.2` confirmed and the other pre-1.6 releases Experimental): no
-native PRX or native-set mapping changes; the owned shared
-`tessel-lwjgl2-compat.jar` was rebuilt with LegacyLaunch (existing classes
-byte-identical). **v1.17** is the previous
-released/hardware-confirmed package. Release history by round:
+Current release is **v1.19** (Round 11, hardware-confirmed on PS4). Branch
+`round12` carries the unreleased **v1.20** test package (Accounts sign-in
+notice, opt-in JVM processor/GC/JIT diagnostic logging, optional USB
+keyboard/mouse input default Off): rebuilt `libSDL3.so` and
+`libglfw322.so`/`libglfw340.so`/`libglfw341.so` only; all other PRXs unchanged.
+**v1.18** is the previous hardware-confirmed package. Release history by round:
 
 - **Round 3 (1.10, hardware-confirmed):** rebuilt/relinked TLS/contract/
   diagnostics and OpenAL PRXs (SDL3, Vulkan, GL, GLFW, modern/legacy LWJGL,
@@ -52,7 +49,7 @@ released/hardware-confirmed package. Release history by round:
   changes; reuses the 1.16 assets.
 - **Issue #5 / 1.18 (hardware-confirmed):** no native PRX or staged asset
   changes; reuses the 1.16/1.17 assets.
-- **Round 11 (1.19, test package pending PS4 confirmation):** no native PRX or
+- **Round 11 (1.19, hardware-confirmed):** no native PRX or
   native-set mapping changes; owned shared `tessel-lwjgl2-compat.jar` rebuilt
   with `LegacyLaunch` and its `TesselCanvas` fix (existing 8 classes
   byte-identical); runtime bundle adds only the project-owned
@@ -61,6 +58,11 @@ released/hardware-confirmed package. Release history by round:
   returning `OrbisFontManager` so the Orbis module initializers run). The
   launcher also initializes Scene2D's frame-buffer count/index before drawing
   (launcher text fix).
+- **Round 12 (1.20, test package pending PS4 confirmation):** rebuilt
+  `libSDL3.so` and `libglfw322.so`/`libglfw340.so`/`libglfw341.so` for optional
+  USB keyboard/mouse input (public `libSceKeyboard`/`libSceMouse` sysmodules,
+  default Off in Settings → Controls; USB key source tag in GLFW skips
+  duplicate char synthesis). All other PRXs unchanged.
 
 Detailed per-round notes, hashes and build recipes follow below. Release
 package hashes are recorded in `HANDOFF.md` and the per-round sections.
@@ -69,14 +71,14 @@ package hashes are recorded in `HANDOFF.md` and the per-round sections.
 
 | File | Purpose |
 | --- | --- |
-| `src/sdl3_shim.c` | Real SDL3 core shim: window/display/EGL GL path, event queue, PS4 pad → SDL mouse/keyboard bridge, PS4 system IME keyboard dialog integration (including menu text-field click clipboard probe and Touchpad fallback → `SDL_StartTextInput` on legacy GLFW clients), clipboard, Vulkan loader bridge + `tessel_vk_cursor_state` hook. Round 9 adds the opt-in IME chat-confirm mode (`ime_chat_confirm`) and D-pad Left = Shift quick-move/sneak |
+| `src/sdl3_shim.c` | Real SDL3 core shim: window/display/EGL GL path, event queue, PS4 pad → SDL mouse/keyboard bridge, PS4 system IME keyboard dialog integration (including menu text-field click clipboard probe and Touchpad fallback → `SDL_StartTextInput` on legacy GLFW clients), clipboard, Vulkan loader bridge + `tessel_vk_cursor_state` hook. Round 9 adds the opt-in IME chat-confirm mode (`ime_chat_confirm`) and D-pad Left = Shift quick-move/sneak; Round 12 adds default-off optional USB keyboard/mouse input via public `libSceKeyboard`/`libSceMouse` sysmodules (per-source pad/USB merge, direct typing, hotplug cleanup) |
 | `src/sdl_stubs.c` | Generated link-only SDL3 stubs for the remaining LWJGL SDL symbol set (do not hand-edit; edit only if removing symbols implemented in `sdl3_shim.c`) |
 | `src/realloc_safe.c` | `realloc` interposer linked with `-Wl,--wrap=realloc` into `libSDL3.so`: routes chunks at/above 192 KiB through `malloc` + bounded `min(old,new)` copy + `free` to avoid the OpenOrbis musl mmap-shrink overflow; smaller heap chunks keep musl's normal in-place `realloc` |
 | `src/vulkan_shim.c` | `libvulkan.so.1` loader entry point over Mesa RADV Orbis (`vk_icdGetInstanceProcAddr`): loader-style `vkEnumerateInstanceLayerProperties`, Mesa logging env, present/submit diagnostics |
 | `src/lwjgl_glue.c` | POSIX dlopen/dlsym/dlclose over Orbis modules, LWJGL library-path override (handle/path registry), Orbis JDK PRX contract hooks |
 | `src/lwjgl2_shim.c` | Owned LWJGL 2 platform bridge for the LWJGL 2.9.x set (Minecraft 1.6.4–1.12.2): loads the confirmed `/data/tessel/natives/libSDL3.so` for EGL/Mesa zink fixed-function GL, window/context, pad→mouse/keyboard SDL3 event queue and IME/clipboard; exposes `TesselBridge` JNI and `extgl_*` hooks. Compiled into `assets/liblwjgl2.so` with upstream LWJGL 2.9.x generated GL/AL JNI wrappers |
 | `src/lwjgl2_al.c` | Owned LWJGL 2 OpenAL loader/glue: loads `/data/tessel/natives-lwjgl/2.9.x/libopenal.so` with `sceKernelLoadStartModule`/`sceKernelDlsym`, Orbis contract/initializer hooks and `AL_nCreate`/`nDestroy`/`resetNativeStubs` (complete LWJGL 2 native surface) |
-| `src/glfw_shim.c` | GLFW 3.3/3.4 C ABI shim over the libSDL3 PRX, loaded as `libglfw.so` in per-version native directories. Shape-aware `glfwCreateStandardCursor`/`glfwSetCursor` tokens detect the I-beam over editable EditBoxes and open the PS4 IME on click (Round 6). Compile-time `TESSEL_GLFW_EXTENDED` adds the GLFW 3.3+/3.4 API subset (title storage/query, `GLFW_NO_API` handling, version reported as 3.4.0) only for `libglfw340.so`; `libglfw322.so` is unchanged. Round 7 adds `TESSEL_GLFW_341` (implies `TESSEL_GLFW_EXTENDED`) for `libglfw341.so`: version 3.4.1, the mandatory LWJGL 3.4.1 IME/preedit ABI (`glfwSetPreeditCallback`, `glfwSetIMEStatusCallback`, `glfwSetPreeditCandidateCallback`, `glfwGetPreeditCursorRectangle`, `glfwSetPreeditCursorRectangle`, `glfwResetPreeditText`, `glfwGetPreeditCandidate`, `GLFW_IME`, `GLFW_MANAGE_PREEDIT_CANDIDATE`) and real `GLFWVulkan` wrappers backed by the existing SDL3 Vulkan/headless-WSI bridge (`glfwCreateWindowSurface`, `glfwGetInstanceProcAddress`, `glfwGetRequiredInstanceExtensions`, `glfwGetPhysicalDevicePresentationSupport`, `glfwVulkanSupported`, `glfwInitVulkanLoader`) |
+| `src/glfw_shim.c` | GLFW 3.3/3.4 C ABI shim over the libSDL3 PRX, loaded as `libglfw.so` in per-version native directories. Shape-aware `glfwCreateStandardCursor`/`glfwSetCursor` tokens detect the I-beam over editable EditBoxes and open the PS4 IME on click (Round 6). Round 12 skips synthetic char callbacks for USB-sourced key events (`TESSEL_USB_KEY_SRC`) so USB text arrives once via `SDL_EVENT_TEXT_INPUT`. Compile-time `TESSEL_GLFW_EXTENDED` adds the GLFW 3.3+/3.4 API subset (title storage/query, `GLFW_NO_API` handling, version reported as 3.4.0) only for `libglfw340.so`; `libglfw322.so` is unchanged. Round 7 adds `TESSEL_GLFW_341` (implies `TESSEL_GLFW_EXTENDED`) for `libglfw341.so`: version 3.4.1, the mandatory LWJGL 3.4.1 IME/preedit ABI (`glfwSetPreeditCallback`, `glfwSetIMEStatusCallback`, `glfwSetPreeditCandidateCallback`, `glfwGetPreeditCursorRectangle`, `glfwSetPreeditCursorRectangle`, `glfwResetPreeditText`, `glfwGetPreeditCandidate`, `GLFW_IME`, `GLFW_MANAGE_PREEDIT_CANDIDATE`) and real `GLFWVulkan` wrappers backed by the existing SDL3 Vulkan/headless-WSI bridge (`glfwCreateWindowSurface`, `glfwGetInstanceProcAddress`, `glfwGetRequiredInstanceExtensions`, `glfwGetPhysicalDevicePresentationSupport`, `glfwVulkanSupported`, `glfwInitVulkanLoader`) |
 | `src/tinyfd_shim.c` | Minimal TinyFileDialogs JNI stub for legacy LWJGL 3.2.2 clients. Compile-time `TESSEL_TINYFD_33` adds the LWJGL 3.3+ `ntinyfd_getGlobalChar`/`getGlobalInt`/`setGlobalInt` JNI surface only for the `liblwjgl_tinyfd33.so` build; the legacy `liblwjgl_tinyfd322.so` build and JNI surface remain unchanged |
 | `src/lwjgl316_threadlocal.c` | Owned JNI replacement for LWJGL 3.1.6's JVMTI-dependent `ThreadLocalUtil` native surface, compiled only into `liblwjgl316.so`: `jvmtiGetJNIFunctionTable` allocates a copy of the current JNIEnv function table using `GetVersion`-derived sizing (same layout LWJGL 3.2.1+ uses) and `jvmtiDeallocate` frees it, avoiding the NULL JVMTI environment on the Orbis JDK |
 | `src/dyncall_wx_orbis.c` | Orbis executable-memory allocator for legacy dyncall callbacks |
@@ -589,7 +591,12 @@ with the existing pad state per source. `libSDL3.so` reads the public PS4
 SDL key/mouse/wheel/text events; `libglfw322.so`/`libglfw340.so`/
 `libglfw341.so` skip pad-style char synthesis for USB-sourced keys so text is
 delivered once through `SDL_EVENT_TEXT_INPUT`. LWJGL2 consumes the same SDL
-events without a PRX change. All other PRXs are unchanged.
+events without a PRX change. All other PRXs are unchanged. Rebuilt staged
+assets for package version **1.20** are the four PRXs below; test package
+`IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256
+`38e71c09b51517b8e018cf1c96a4825a4e46bacffe252a398462f99ead449e50`
+(uploaded to `/data/pkg/` with matching FTP readback; copy
+`.work/v1.20_test.pkg`).
 
 - `assets/libSDL3.so`: `d91d54b480ead5b42ccc5695861e269c97259845ffbbe172ed3a5414165dcd5e`
   -> `dafe679bd8af82b1683af1072c52d799a37b4fc054c3ab722a3f38d1b1ec2c82`.
@@ -602,7 +609,7 @@ events without a PRX change. All other PRXs are unchanged.
 
 ## Round 11 (1.19 test package, pending PS4 confirmation)
 
-Round 11 adds `26.3-snapshot-1`..`3` on the existing GLFW 3.4.1/GLFWVulkan set and pre-1.6 `1.0`–`1.5.2` via owned `LegacyLaunch` + `map_to_resources` profile copies. Hardware-confirmed on PS4: `26.3-snapshot-1`..`3` and pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7`, `1.5.2`; other pre-1.6 releases remain Experimental. No native PRX or native-set mapping changed; `assets/tessel-lwjgl2-compat.jar` was rebuilt only to add `LegacyLaunch`/`LegacyLaunch$Stub`/`LegacyLaunch$TesselCanvas` (existing 8 classes byte-identical, new SHA-256 `b7689893f98da1e5d4bed36cd70efb7ffd7bd26eab68741e67da6f864c0a1466`). Staged assets are reused for package version **1.19**:
+Round 11 adds `26.3-snapshot-1`..`3` on the existing GLFW 3.4.1/GLFWVulkan set and pre-1.6 `1.0`–`1.5.2` via owned `LegacyLaunch` + `map_to_resources` profile copies. Hardware-confirmed on PS4: `26.3-snapshot-1`..`3` and pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7`, `1.5.2`; other pre-1.6 releases remain Experimental. No native PRX or native-set mapping changed; `assets/tessel-lwjgl2-compat.jar` was rebuilt only to add `LegacyLaunch`/`LegacyLaunch$Stub`/`LegacyLaunch$TesselCanvas` (existing 8 classes byte-identical, new SHA-256 `b7689893f98da1e5d4bed36cd70efb7ffd7bd26eab68741e67da6f864c0a1466`). Staged assets were reused for the **1.19** test package:
 - `assets/libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324` (unchanged release build).
 - Test package (unreleased): `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.19. Local confirmed-list candidate SHA-256 `463544d0d405ce9681e0b667ed80aee42d35f95e77656aadedac8bf3307246a5` at `.work/v1.19_confirmed_local.pkg` (**not uploaded yet**, pending user approval); the previously uploaded console test package was `9ae34fd7837671d9325b248c3954c83fc7943ca41c705e47b90c3d1a528cc489` (`.work/v1.19_test.pkg`; FTP readback matched). Changes from the earlier 1.19 test package are `assets/tessel-lwjgl2-compat.jar`/notices (pre-1.6 `TesselCanvas`), the launcher `eboot.bin` Scene2D frame-buffer state fix (`src/scene2d_ext.h`/`scene2d_dtor.cpp`) and confirmed-version list update, and the runtime bundle adding only `jdkpatch/desktop/sun/font/PlatformFontInfo.class` plus the pre-1.6-only `--patch-module=java.desktop=/data/tessel/jdkpatch/desktop` flag (the patch preloads the JRE `libfreetype.so` before `OrbisFontManager`); `main` still holds released v1.18.
 

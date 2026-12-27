@@ -23,32 +23,40 @@ deleted; SHA-256
 `918b4b09fbdc42f84d2e54f5bbeecf4ec12c1d19233f6d5a5da947d48c6844f1`;
 uploaded to `/data/pkg/` with matching FTP readback; exact tested copy
 preserved at `.work/v1.19_release_new.pkg` and attached to the GitHub release
-`https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.19`). The current launcher/package version is **1.19**. It adds hardware-confirmed
-`26.3-snapshot-1`..`3` on the existing GLFW 3.4.1/GLFWVulkan native set and
-pre-1.6 `1.0`–`1.5.2` through owned `LegacyLaunch` plus `map_to_resources`
-profile `resources/` copies (confirmed `1.0`, `1.1`, `1.2.5`, `1.3.2`,
-`1.4.7`, `1.5.2`; other pre-1.6 releases remain Experimental). It also adds
-the per-profile 1080p/720p resolution changer (default 1920x1080;
-hardware-tested at 720p on 26.4.1 with Display and Window both 1280x720 and
-aligned cursor). Rebuilt native PRXs: `libSDL3.so` (`d91d54...`),
-`libglfw322.so` (`961fd7...`), `libglfw340.so` (`3be9f2...`), `libglfw341.so`
-(`442b8d...`); rebuilt owned `tessel-lwjgl2-compat.jar` gained `LegacyLaunch`
-and its existing class entries are byte-identical (`b76898...`); updated
-`assets/jre-runtime.bundle` adds only `jdkpatch/desktop/sun/font/PlatformFontInfo.class`
-(`eeac80...`). The launcher initializes Scene2D's frame-buffer count/index
-through owned `src/scene2d_ext.h`/`scene2d_dtor.cpp` (fixes launcher text
-disappearing after a crash/restart, issue #7), and `PlatformFontInfo` preloads
-`/data/tessel/jre/25/lib/libfreetype.so` so pre-1.6 AWT font rendering works.
-`MC_CONFIRMED_VERSIONS` has 29 IDs. The extracted contents of the released
-package matched the console-tested `/data/pkg/` package exactly;
-`make test`/`make check-version` pass. **v1.18** remains available for
-rollback (`24d01b2d...`; exact copy `.work/v1.18_release_new.pkg`); **v1.17**
-remains available for rollback (`be1c6385...`; `.work/v1.17_release_new.pkg`).
-The theme palette lives in the single theme file `src/tessel_theme.h`, sampled
-from `assets/icon0.png` and the Tessel brand kit.
+`https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.19`). Branch `round12`
+carries the unreleased **1.20** test package; the current launcher/package version is **1.20**.
+Round 12 adds: an Accounts screen notice that Microsoft sign-in is currently
+unavailable and Play Offline is the way to play (sign-in code kept); opt-in
+Diagnostic logging of the JVM processor count and GC/JIT thread counts
+(`Runtime.availableProcessors`, OS bean, `ParallelGCThreads`, `ConcGCThreads`,
+`CICompilerCount`, `ActiveProcessorCount`; F3 `CPU: 1x` was traced to cosmetic
+OSHI reporting while the Orbis JVM already sees 6 CPUs, so no
+`-XX:ActiveProcessorCount` launch flag or per-profile CPU setting was added);
+and optional USB keyboard/mouse input via public `libSceKeyboard`/
+`libSceMouse` sysmodules (`Settings -> Controls -> Mouse and keyboard`, default
+Off; `Mouse sensitivity` Low/Normal/High). USB input is merged per source with
+the pad, direct typing works with a connected USB keyboard while Touchpad
+still opens the default PS4 IME, unplugging releases held inputs, and the
+Off/no-device path leaves pad/IME/cursor behavior unchanged. Launcher menus
+remain pad-driven (no mouse pointer in the Scene2D launcher). Only
+`libSDL3.so` and `libglfw322.so`/`libglfw340.so`/`libglfw341.so` were rebuilt
+(new hashes in the PRX table/round note); all other PRXs, `tessel-lwjgl2-compat.jar`,
+`assets/jre-runtime.bundle` and `MC_CONFIRMED_VERSIONS` (29 IDs) are unchanged.
+Test package SHA-256 `38e71c09b51517b8e018cf1c96a4825a4e46bacffe252a398462f99ead449e50`
+(uploaded to `/data/pkg/` with matching FTP readback; copies
+`.work/v1.20_test.pkg`/`.work/v1.20_test_readback.pkg`); **1.20 is an
+unreleased test package pending PS4 confirmation — do not merge, push, tag or
+release until the user approves.** `make test`/`make check-version` pass.
+**v1.19** is the previous released/hardware-confirmed package; **v1.18**
+remains available for rollback (`24d01b2d...`; `.work/v1.18_release_new.pkg`);
+**v1.17** remains available for rollback (`be1c6385...`;
+`.work/v1.17_release_new.pkg`). The theme palette lives in the single theme
+file `src/tessel_theme.h`, sampled from `assets/icon0.png` and the Tessel brand
+kit.
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
+| **v1.20** | 12 | `38e71c09b51517b8e018cf1c96a4825a4e46bacffe252a398462f99ead449e50` | `.work/v1.20_test.pkg`; test package on `round12` (Accounts notice, opt-in JVM diagnostic, default-off optional USB mouse/keyboard; rebuilt `libSDL3.so` + `libglfw322/340/341.so`), uploaded to `/data/pkg/` with matching readback `.work/v1.20_test_readback.pkg`; awaiting PS4 confirmation (unreleased) |
 | **v1.19** | 11 | `918b4b09fbdc42f84d2e54f5bbeecf4ec12c1d19233f6d5a5da947d48c6844f1` | `.work/v1.19_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; exact tested console package attached to GitHub release; hardware-confirmed on PS4 (resolution changer 720p, `26.3-snapshot-1..3`, pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7`, `1.5.2`; shaders on 26.1 only) |
 | **v1.18** | issue #5 | `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` | `.work/v1.18_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; hardware-confirmed on PS4 (issue #5 Sodium + Iris + existing Fabric API verified) |
 | **v1.17** | 10 | `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543` | `.work/v1.17_release_new.pkg`; FTP readback matched; clean release contents identical to console-tested package (51 extracted files plus `PARAM_SFO`/`ICON0_PNG`); outer hash differs only from PKG metadata |
@@ -82,8 +90,16 @@ from `assets/icon0.png` and the Tessel brand kit.
   `26.3-snapshot-1`, `26.3-snapshot-2`, `26.3-snapshot-3`). The 1.19 round
   added the 9 PS4-confirmed IDs; other pre-1.6 releases remain Experimental;
   Sodium + Iris shader rendering remains hardware-confirmed on **26.1 only**.
-- **Next steps:** optionally fold
-  `--patch-module=jdk.net=/data/tessel/jdkpatch` into
+- **Next steps:** PS4-test the v1.20 test package (Accounts notice, Diagnostic
+  logging JVM/GC/JIT lines, and USB keyboard/mouse with Settings → Controls →
+  Mouse and keyboard set On: FW 9.00 public `libSceKeyboard`/`libSceMouse`
+  open/read, direct typing, Escape pause, mouse look/buttons/wheel, pad+USB
+  together, hotplug without stuck inputs, Touchpad IME fallback, and no-device
+  pad parity). Inspect `sdl.log`/`launcher.log` with Diagnostic logging on if
+  USB device open fails (the mouse ABI is community-documented, checked
+  defensively, and defaults Off). Launcher menus remain pad-only (mouse
+  pointer/hit-testing in Scene2D is a separate change). Other known items:
+  optionally fold `--patch-module=jdk.net=/data/tessel/jdkpatch` into
   `mc_launch.cpp`/package while clearing remote `jvm_extra.txt` to avoid
   duplicate options (keep the `--patch-module=java.base=/data/tessel/jdkpatch/base`
   and `jdk.net` patches); Microsoft sign-in doesn't work at the moment, so Play
@@ -440,7 +456,7 @@ path no longer exists; the 1.06 transition details are in
 | `/data/tessel/backups/<YYYYMMDD-HHMMSS>[-NN]/` | World backups `{world,manifest.txt,files.sha1}` (v2 hashed manifests and automatic safety backups; legacy v1 listable/restorable with warning) |
 | `/data/tessel/tmp/`, `tmp/jna`, `tmp/lwjgl`, `tmp/netty`, `tmp/lwjgl2-unsealed/` | Runtime temp dirs tightened to mode `0700`; unsealed derived LWJGL2 classpath copies under `tmp/lwjgl2-unsealed/`; downloads use `.part` resume files |
 | `/data/tessel/launch_profiles.cfg` | Profiles, active profile, per-profile RAM/resolution/JVM args/play stats/colors/Fabric fields, `noauto=` tombstones |
-| `/data/tessel/controls.cfg` | Controller settings (incl. `ime_chat_confirm=0` default off) |
+| `/data/tessel/controls.cfg` | Controller/input settings (incl. `ime_chat_confirm=0` default off, `mouse_keyboard=0` default off, `mouse_sensitivity=normal`) |
 | `/data/tessel/diagnostics.cfg` | Diagnostic logging toggle (`verbose_logs=0/1`) |
 | `/data/tessel/update_check.cfg` | Quiet startup update-check setting (`quiet_check=0/1`) |
 | `/data/tessel/whats_new.cfg` | Seen release-notes version (`last_seen_version=<version>`) |
@@ -521,7 +537,18 @@ path no longer exists; the 1.06 transition details are in
   success is only claimed after user confirmation on PS4. Historical details of
   all confirmed runs and package hashes are in
   [`docs/history/`](docs/history/README.md).
-- **Current released feature set (v1.18):** issue #5 Sodium + Iris fixes
+- **v1.20 test package (pending confirmation):** Accounts sign-in-unavailable
+  notice; Diagnostic logging of JVM processor/GC/JIT thread counts (F3 CPU 1x
+  is cosmetic OSHI reporting; JVM sees 6 CPUs); optional default-off USB
+  keyboard/mouse via public `libSceKeyboard`/`libSceMouse` sysmodules with
+  per-source pad merge, direct typing, sensitivity setting and hotplug cleanup.
+  Rebuilt only `libSDL3.so` and `libglfw322.so`/`libglfw340.so`/`libglfw341.so`.
+  USB mouse/keyboard hardware behavior (including FW 9.00 module open/read and
+  direct typing across families) still needs PS4 confirmation. Launcher menus
+  stay pad-driven.
+- **Current released feature set (v1.19):** 26.3 snapshots 1-3 and pre-1.6
+  1.0-1.5.2, resolution changer, Scene2D text fix, and all prior rounds;
+  previous v1.18 summary: issue #5 Sodium + Iris fixes
   (Modrinth environment parsing, detailed pin/hash errors, keeping an existing
   Fabric API jar), `THIRD_PARTY_NOTICES.md` update, 1.18 What's New, required
   `TESSEL_VERSION` at build time and complete Diagnostic logging file list;
@@ -769,15 +796,17 @@ history files.
 | `assets/tessel-lwjgl2-compat.jar` | owned `java/org/lwjgl/...` and `java/org/tessel/compat/...` platform/AWT providers plus `LegacyLaunch` | `b7689893f98da1e5d4bed36cd70efb7ffd7bd26eab68741e67da6f864c0a1466` | Not a PRX: owned LWJGL 2 compat/AWT/clipboard/Toolkit/pre-1.6 LegacyLaunch layer (prepended to LWJGL2 classpath; mapped as `tessel-lwjgl2-compat.jar`) |
 
 Round 12 (1.20, pending PS4 confirmation) rebuilt only four PRXs for optional
-USB keyboard/mouse input (default Off): `libSDL3.so` `d91d54...` ->
-`dafe679bd8af82b1683af1072c52d799a37b4fc054c3ab722a3f38d1b1ec2c82`
-(`-lSceMouse -lSceKeyboard` added), `libglfw322.so` `961fd7...` ->
-`041a385843fb630b1f4117f9474cc8497cd45057a76c4f67a63c7770e826ef1c`,
-`libglfw340.so` `3be9f2...` ->
-`088e6306eac88b68ddf6cd5a77d7be02f119f24a3140578c0f295dc4741d9e6f`,
-`libglfw341.so` `442b8d...` ->
-`3b2a310d317379973364de52e2e9567f8a4c610a5335244a9d7fa8ffdcb1ab9f`.
-No other PRX changed. Full old hashes and the native round note are in
+USB keyboard/mouse input (default Off):
+- `libSDL3.so`: old `d91d54b480ead5b42ccc5695861e269c97259845ffbbe172ed3a5414165dcd5e`
+  -> new `dafe679bd8af82b1683af1072c52d799a37b4fc054c3ab722a3f38d1b1ec2c82`
+  (`-lSceMouse -lSceKeyboard` added).
+- `libglfw322.so`: old `961fd71228a746287768029e7af0a2ed37cfc575bb0d223f938f266deaee7bd7`
+  -> new `041a385843fb630b1f4117f9474cc8497cd45057a76c4f67a63c7770e826ef1c`.
+- `libglfw340.so`: old `3be9f29ae26793fec91c08dc8e4ad63ef775257adbb31bef6d2887248ce3019a`
+  -> new `088e6306eac88b68ddf6cd5a77d7be02f119f24a3140578c0f295dc4741d9e6f`.
+- `libglfw341.so`: old `442b8d5240971c5805310bcb1a08a26c807b9c21f0fabee9574c61c3174c1368`
+  -> new `3b2a310d317379973364de52e2e9567f8a4c610a5335244a9d7fa8ffdcb1ab9f`.
+No other PRX changed. The native round note is in
 [`native/README.md`](native/README.md).
 
 Other staged assets include `assets/jre-runtime.bundle` (Orbis OpenJDK 25 +
@@ -798,8 +827,10 @@ preserved in [Round 3](docs/history/round-3.md),
 ## Known limits
 
 - **Never claim hardware success until the user confirms it on PS4;** current
-  features listed above are hardware-confirmed through v1.19 except the
-  explicit limits below. New Experimental versions remain unconfirmed.
+  features listed above are hardware-confirmed through v1.19; the v1.20 test
+  package additions (Accounts notice, JVM diagnostic, optional USB
+  keyboard/mouse) await PS4 confirmation, and new Experimental versions remain
+  unconfirmed. Explicit limits are below.
 - **Online Play:** Microsoft sign-in doesn't work at the moment, so Play Offline
   is the way to play. The sign-in setup remains documented for when it works
   again; when online Play is available it requires a legitimate Microsoft
@@ -812,7 +843,14 @@ preserved in [Round 3](docs/history/round-3.md),
   the PS4 pad and translates it to SDL mouse/keyboard events; controls are
   controller-like but not exposed to Minecraft as a native gamepad. User
   expressed unhappiness with controls; mapping can be tuned (for example D-pad
-  hotbar, sensitivity, menu navigation) only if requested.
+  hotbar, sensitivity, menu navigation) only if requested. **USB mouse/keyboard
+  (v1.20 test package):** optional and default Off (Settings → Controls);
+  uses public PS4 `libSceKeyboard`/`libSceMouse` sysmodules (not internal
+  keyboard), merges with pad per source, releases held USB inputs on IME/quit/
+  hotplug, and skips GLFW synthetic chars for USB keys so text arrives once via
+  `SDL_EVENT_TEXT_INPUT`. Touchpad still opens the system IME as the manual
+  fallback; launcher menus remain pad-only. Hardware confirmation on PS4 FW
+  9.00 is still required.
 - **Version limits:** only the 29 IDs in `MC_CONFIRMED_VERSIONS` are Confirmed.
   All other versions mapping to a supported family are Experimental (warning).
   `1.6.1`/`1.6.2`, alpha/beta/weekly snapshots and pre-releases (including
@@ -935,6 +973,16 @@ versions (26.2, 26.3, 26.4.1) do not support shaders; OptiFine is not supported.
   version notice: keep Quiet startup check on or run Check for updates manually;
   Experimental warning: version not on hardware-confirmed list; `Not supported yet`:
   see version limits.
+- JVM diagnostic logging (v1.20, `Diagnostic logging` on): `src/jvm_runner.cpp`
+  logs three `jvm: diag ...` lines to `launcher.log` after VM creation:
+  `processors runtime=<Runtime.availableProcessors> osbean=<OS bean>
+  active_processor_count=<flag>`, `threads gc=<ParallelGCThreads>
+  gc_concurrent=<ConcGCThreads> jit=<CICompilerCount> total=<live threads>`,
+  and `gc_flags parallel=... g1=... serial=... tiered=...`. Local evidence
+  shows the Orbis JVM sees 6 CPUs (GC Parallel Workers 6, CICompilerCount 3)
+  while F3 `CPU: 1x` comes from OSHI sysctl/FFM failure; no launch flag was
+  added. No `-Xlog:os=info` (mapping hitch) — existing `gc.log` has the same
+  `CPUs: 6 total, 6 available` line.
 - Startup timing baseline: launcher logs show roughly 40 s from Play Offline to
   game display on PS4 Slim (down from ~50 s after disabling verbose Orbis JDK
   native tracing): JVM create/lookup to `Main` ~6.5 s, `Main` to

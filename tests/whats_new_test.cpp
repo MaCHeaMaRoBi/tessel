@@ -84,21 +84,19 @@ int main(void) {
     assert(whats_new_decision(&st, "1.12", true) == WHATS_NEW_SHOW);
     assert(whats_new_decision(&st, "bad", true) == WHATS_NEW_NONE);
 
-    // Bounded, pre-wrapped view with runtime version placeholder (1.18 notes).
+    // Bounded, pre-wrapped view with runtime version placeholder (1.20 notes).
     WhatsNewView v;
     memset(&v, 0x5a, sizeof(v));
-    whats_new_build_view("1.19", &v);
-    assert(strcmp(v.version, "1.19") == 0);
+    whats_new_build_view("1.20", &v);
+    assert(strcmp(v.version, "1.20") == 0);
     assert(v.line_count > 0 && v.line_count <= WHATS_NEW_MAX_LINES);
     bool saw_accounts_notice = false;
-    bool saw_263 = false;
-    bool saw_snapshots = false;
-    bool saw_pre16 = false;
-    bool saw_legacy = false;
-    bool saw_resources = false;
-    bool saw_offline = false;
-    bool saw_unsupported = false;
-    bool saw_experimental = false;
+    bool saw_usb = false;
+    bool saw_usb_settings = false;
+    bool saw_usb_default = false;
+    bool saw_usb_direct = false;
+    bool saw_diag = false;
+    bool saw_f3 = false;
     bool saw_optifine = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
@@ -110,25 +108,21 @@ int main(void) {
         if (ln.kind == WHATS_NEW_BULLET &&
             strstr(ln.text, "Microsoft sign-in is currently unavailable; Play Offline is the way to play."))
             saw_accounts_notice = true;
-        if (strstr(ln.text, "26.3-snapshot-1")) saw_263 = true;
-        if (strstr(ln.text, "26.3 snapshots 1-3")) saw_snapshots = true;
-        if (strstr(ln.text, "Pre-1.6 1.0-1.5.2")) saw_pre16 = true;
-        if (strstr(ln.text, "LegacyLaunch")) saw_legacy = true;
-        if (strstr(ln.text, "resources/")) saw_resources = true;
-        if (strstr(ln.text, "Offline singleplayer")) saw_offline = true;
-        if (strstr(ln.text, "stay unsupported")) saw_unsupported = true;
-        if (strstr(ln.text, "stay Experimental")) saw_experimental = true;
+        if (strstr(ln.text, "USB mouse and keyboard")) saw_usb = true;
+        if (strstr(ln.text, "Settings > Controls: Mouse and keyboard")) saw_usb_settings = true;
+        if (strstr(ln.text, "Off by default")) saw_usb_default = true;
+        if (strstr(ln.text, "Touchpad still opens the PS4 keyboard")) saw_usb_direct = true;
+        if (strstr(ln.text, "JVM processor count and GC/JIT thread counts")) saw_diag = true;
+        if (strstr(ln.text, "cosmetic OSHI reporting issue")) saw_f3 = true;
         if (strstr(ln.text, "OptiFine")) saw_optifine = true;
     }
     assert(saw_accounts_notice);
-    assert(saw_263);
-    assert(saw_snapshots);
-    assert(saw_pre16);
-    assert(saw_legacy);
-    assert(saw_resources);
-    assert(saw_offline);
-    assert(saw_unsupported);
-    assert(saw_experimental);
+    assert(saw_usb);
+    assert(saw_usb_settings);
+    assert(saw_usb_default);
+    assert(saw_usb_direct);
+    assert(saw_diag);
+    assert(saw_f3);
     assert(saw_optifine);
     WhatsNewView v2;
     whats_new_build_view(NULL, &v2);
