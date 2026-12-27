@@ -124,9 +124,9 @@ Tessel labels every Minecraft version so you know what to expect:
 | LWJGL 3.4.1 (GLFW) | 26.1, 26.2 | 26.1 OpenGL / 26.2 Vulkan; `/data/tessel/natives-lwjgl/3.4.1/` |
 | LWJGL 2.9.x | 1.6.4, 1.7.10, 1.12.2 | Legacy OpenGL path over the SDL3/zink fixed-function stack; `/data/tessel/natives-lwjgl/2.9.x/` |
 
-**Experimental** covers other versions that map to a supported native family — for example `1.13`/`1.13.1`, `1.14 Pre-Release 1`, `1.14.4`, `1.15.2`, `1.17.1`, `1.19`, `1.20.2`, `1.20.6`, `1.21.4`, `24w14potato`, `26.1-snapshot-8+`, `26w14a`, matching `26.2` snapshots/pre-releases and matching snapshots. Other numeric Minecraft releases in `1.6.4`–`1.12.2` map to the Experimental LWJGL 2.9.x native set (`/data/tessel/natives-lwjgl/2.9.x/`) until individually confirmed. Experimental versions show `Experimental: Minecraft <id> is not hardware-confirmed on PS4.` when launched.
+**Experimental** covers other versions that map to a supported native family — for example `1.0`–`1.5.2` releases (owned legacy applet launcher, offline singleplayer; legacy online auth/skins are not supported), `1.13`/`1.13.1`, `1.14 Pre-Release 1`, `1.14.4`, `1.15.2`, `1.17.1`, `1.19`, `1.20.2`, `1.20.6`, `1.21.4`, `24w14potato`, `26.1-snapshot-8+`, `26w14a`, matching `26.2` snapshots/pre-releases and matching snapshots. Other numeric Minecraft releases in `1.6.4`–`1.12.2` map to the Experimental LWJGL 2.9.x native set (`/data/tessel/natives-lwjgl/2.9.x/`) until individually confirmed. Experimental versions show `Experimental: Minecraft <id> is not hardware-confirmed on PS4.` when launched.
 
-**Not supported yet** includes older LWJGL 2 versions (`1.6.2` and earlier, `1.5.2`, alpha/beta and pre-release/snapshot IDs), old LWJGL 3.1.2 snapshots, the LWJGL 3.3.6 outlier (`25w43a`), and unknown or ambiguous families.
+**Not supported yet** includes `1.6.1`/`1.6.2`, alpha/beta and pre-release/snapshot IDs (including `1.5` snapshot), old LWJGL 3.1.2 snapshots, the LWJGL 3.3.6 outlier (`25w43a`), and unknown or ambiguous families.
 
 > [!NOTE]
 > `26.1` (OpenGL) and `26.2` (Vulkan) use the staged GLFW 3.4.1/GLFWVulkan shim set and are hardware-confirmed on PS4 in 1.14. `26.3-snapshot-1`–`3` are Experimental on the same GLFW 3.4.1/GLFWVulkan set; `26.3-snapshot-4` and later use the Modern SDL path. The 1.15 release's LWJGL 2.9.x path is hardware-confirmed on PS4 for 1.6.4, 1.7.10 and 1.12.2.
@@ -335,7 +335,7 @@ The build produces `IV0000-TESS00001_00-TESSEL0000000000.pkg`. Do **not** use `m
 
 ### LWJGL 2 compatibility jar
 
-`assets/tessel-lwjgl2-compat.jar` is the owned GPL-3.0-only Java platform layer for the LWJGL 2.9.x native set (`java/org/lwjgl/...` and `java/org/tessel/compat/...`). It is gitignored and generated locally; it is never tracked in git and never bundled with official LWJGL jars.
+`assets/tessel-lwjgl2-compat.jar` is the owned GPL-3.0-only Java platform layer for the LWJGL 2.9.x native set (`java/org/lwjgl/...` and `java/org/tessel/compat/...`, including `LegacyLaunch` for pre-1.6 applets). It is gitignored and generated locally; it is never tracked in git and never bundled with official LWJGL jars.
 
 Build and verify it with:
 
@@ -345,7 +345,7 @@ make lwjgl2-compat-jar
 make lwjgl2-compat-jar LWJGL2_API_JAR=/path/to/lwjgl-2.9.4-nightly-20150209.jar
 ```
 
-The target compiles the eight owned Java sources listed in `Makefile` `LWJGL2_COMPAT_SOURCES` against the official LWJGL 2 API jar (`javac --add-exports java.desktop/sun.java2d=ALL-UNNAMED`), writes `build/tessel-lwjgl2-compat.jar`, and compares every entry name and uncompressed byte with the staged `assets/tessel-lwjgl2-compat.jar` using `python3 tools/check_jar_contents.py` (jar metadata is ignored). The target does not modify `assets/`; copy `build/tessel-lwjgl2-compat.jar` to `assets/tessel-lwjgl2-compat.jar` to stage a refreshed package asset, then rerun the target to confirm. If the staged asset does not exist yet, the check fails after building until you copy it into `assets/`.
+The target compiles the nine owned Java sources listed in `Makefile` `LWJGL2_COMPAT_SOURCES` against the official LWJGL 2 API jar (`javac --add-exports java.desktop/sun.java2d=ALL-UNNAMED`), writes `build/tessel-lwjgl2-compat.jar`, and compares every entry name and uncompressed byte with the staged `assets/tessel-lwjgl2-compat.jar` using `python3 tools/check_jar_contents.py` (jar metadata is ignored). The target does not modify `assets/`; copy `build/tessel-lwjgl2-compat.jar` to `assets/tessel-lwjgl2-compat.jar` to stage a refreshed package asset, then rerun the target to confirm. If the staged asset does not exist yet, the check fails after building until you copy it into `assets/`.
 
 The input is the official Mojang runtime library `lwjgl-2.9.4-nightly-20150209.jar` listed by Minecraft 1.12.2's version JSON (`org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209`), downloaded from Mojang's official library server: `https://libraries.minecraft.net/org/lwjgl/lwjgl/lwjgl/2.9.4-nightly-20150209/lwjgl-2.9.4-nightly-20150209.jar` (SHA-1 `697517568c68e78ae0b4544145af031c81082dfe`). It is downloaded, not committed, and must never be added to the repo or `assets/`; `tests/lwjgl2_compat_test.py` also rejects official LWJGL 2 jars in `assets/`. Its optional host compile probe looks for the downloaded jar at `.work/lwjgl2/lwjgl-2.9.4-nightly-20150209.jar`.
 

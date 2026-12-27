@@ -91,6 +91,17 @@ bool mc_install_virtual_assets_verify(const char *data_root,
                                       const char *index_json,
                                       char *err, size_t err_sz);
 
+// Copies the materialized asset tree for a pre-1.6 map_to_resources index
+// into <game_dir>/resources/<key>, preserving profile 0777/0666 permissions
+// and verifying each target by size/SHA-1. Existing matching files are kept;
+// missing/stale files are atomically replaced from the verified shared tree.
+// Never follows symlinks or removes unrelated files.
+bool mc_install_profile_resources_prepare(const char *data_root,
+                                          const char *game_dir,
+                                          const char *index_id,
+                                          const char *index_json,
+                                          char *err, size_t err_sz);
+
 // Background full verification ----------------------------------------------
 // Marker-valid launches return immediately; the launcher schedules a full
 // SHA-1 re-verification on an AsyncJob worker while it is idle. A failure

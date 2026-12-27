@@ -1,6 +1,7 @@
 #include "http.h"
 #include "log.h"
 #include "mc_install.h"
+#include "profile_perms.h"
 #include "mc_version.h"
 #include "profiles.h"
 #include "sha1.h"
@@ -253,6 +254,15 @@ static void marker_path_for(const char *id, char *out, size_t sz) {
 static bool file_exists(const char *path) {
     struct stat st;
     return stat(path, &st) == 0;
+}
+
+static bool file_content_equals(const char *path, const char *want, size_t n) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    char buf[64];
+    size_t got = fread(buf, 1, sizeof(buf), f);
+    fclose(f);
+    return got == n && memcmp(buf, want, n) == 0;
 }
 
 static void corrupt_file_same_size(const char *path) {
@@ -738,7 +748,7 @@ int main(void) {
                                              vpath, sizeof(vpath)));
         assert(strstr(vpath, "/assets/virtual/test-index/asset/one") != NULL);
         const char *badkeys[] = {"../escape", "/abs", "a/../../x", "a//b",
-                                 "a\\b", "a:b", "a b"};
+                                 "a\\b", "a:b", "a\tb"};
         for (size_t bi = 0; bi < sizeof(badkeys) / sizeof(badkeys[0]); bi++)
             assert(!mc_install_virtual_asset_path(ROOT, "test-index",
                                                   badkeys[bi], vpath,
@@ -762,6 +772,47 @@ int main(void) {
                                                      verr, sizeof(verr)));
         mc_install_marker_remove(ROOT, vid);
         assert(mc_install_version_installed(ROOT, vid));
+    }
+
+    // 11b. Pre-1.6 map_to_resources: space-containing keys materialize into
+    // the shared virtual tree and copy into the profile's resources/ tree with
+    // 0777/0666 permissions; stale/tampered files are replaced atomically.
+    {
+        const char *rid = "pre-1.6";
+        char ridx[1024];
+        snprintf(ridx, sizeof(ridx),
+                 "{\"map_to_resources\":true,\"objects\":{"
+                 "\"streaming/where are we now.mus\":{\"hash\":\"%s\",\"size\":4}}}",
+                 HEX1);
+        char verr[256] = "";
+        assert(mc_install_virtual_assets_materialize(ROOT, rid, ridx, verr,
+                                                     sizeof(verr)));
+        assert(mc_install_virtual_assets_verify(ROOT, rid, ridx, verr,
+                                                sizeof(verr)));
+        char game_dir[512];
+        snprintf(game_dir, sizeof(game_dir), "%s/game", ROOT);
+        assert(profile_perms_ensure_dir(ROOT, game_dir, NULL, verr,
+                                        sizeof(verr)));
+        assert(mc_install_profile_resources_prepare(ROOT, game_dir, rid, ridx,
+                                                    verr, sizeof(verr)));
+        char resource[1024];
+        snprintf(resource, sizeof(resource),
+                 "%s/resources/streaming/where are we now.mus", game_dir);
+        assert(file_exists(resource));
+        assert(file_content_equals(resource, "AAAA", 4));
+        struct stat rst;
+        assert(stat(resource, &rst) == 0 && ((rst.st_mode & 0777) == 0666));
+        corrupt_file_same_size(resource);
+        assert(mc_install_profile_resources_prepare(ROOT, game_dir, rid, ridx,
+                                                    verr, sizeof(verr)));
+        assert(file_content_equals(resource, "AAAA", 4));
+        char badidx[512];
+        snprintf(badidx, sizeof(badidx),
+                 "{\"map_to_resources\":true,\"objects\":{"
+                 "\"../evil\":{\"hash\":\"%s\",\"size\":4}}}", HEX1);
+        assert(!mc_install_profile_resources_prepare(ROOT, game_dir, rid,
+                                                     badidx, verr,
+                                                     sizeof(verr)));
     }
 
     // 12. Corrupt partial / download SHA-1 retry path.

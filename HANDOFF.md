@@ -520,12 +520,14 @@ path no longer exists; the 1.06 transition details are in
 | LWJGL 3.3.2 (GLFW) | 1.20.4, 24w03a | `/data/tessel/natives-lwjgl/3.3.2/`; OpenGL backend; freetype mapped Round 6 |
 | LWJGL 3.3.3 (GLFW) | 1.21.11, 1.20.5, 26.1-snapshot-7 | `/data/tessel/natives-lwjgl/3.3.3/`; OpenGL backend |
 | LWJGL 3.4.1 (GLFW/GLFWVulkan) | 26.1, 26.2 | `/data/tessel/natives-lwjgl/3.4.1/`; 26.1 OpenGL, 26.2 Vulkan with `--graphicsBackend vulkan`; confirmed in v1.14 |
-| LWJGL 2.9.x (Experimental family, selected versions confirmed) | 1.6.4, 1.7.10, 1.12.2 | `/data/tessel/natives-lwjgl/2.9.x/`; legacy OpenGL over SDL3/zink fixed-function stack; confirmed in v1.15 |
+| LWJGL 2.9.x (Experimental family, selected versions confirmed) | 1.0–1.5.2 (Experimental), 1.6.4, 1.7.10, 1.12.2 | `/data/tessel/natives-lwjgl/2.9.x/`; legacy OpenGL over SDL3/zink fixed-function stack; confirmed in v1.15 |
 
-- **Experimental / Not supported:** Other numeric `1.6.4`–`1.12.2` releases map
-  to `2.9.x` as **Experimental** until individually tested. **Not supported
-  yet:** older LWJGL 2 versions (`1.6.1`/`1.6.2`, `1.5.2` and earlier,
-  alpha/beta/weekly snapshots and pre-releases), old LWJGL 3.1.2 snapshots, the
+- **Experimental / Not supported:** Other numeric `1.6.4`–`1.12.2` releases and
+  exact pre-1.6 releases `1.0`–`1.5.2` (owned `LegacyLaunch` applet launcher,
+  offline singleplayer; legacy online auth/skins unsupported) map to `2.9.x`
+  as **Experimental** until individually tested. **Not supported yet:**
+  `1.6.1`/`1.6.2`, alpha/beta/weekly snapshots and pre-releases (including
+  `1.5` snapshot), old LWJGL 3.1.2 snapshots, the
   LWJGL `3.3.6` outlier (`25w43a`), and unknown or ambiguous families.
   `26.3-snapshot-1`–`3` are Experimental on the GLFW 3.4.1/GLFWVulkan set.
   The launcher shows
@@ -732,7 +734,7 @@ history files.
 | `assets/libglfw341.so` | `native/src/glfw_shim.c` with `-DTESSEL_GLFW_341` | `1c0ed9ac7e939d670b8ca827f0f08f2a4dfd36352c98cd713b3a9a3eeccaf4bd` | GLFW 3.4.1 shim: mandatory IME/preedit ABI + real GLFWVulkan wrappers over SDL3 Vulkan/headless-WSI bridge |
 | `assets/libopenal341.so` | `native/src/openal_fake.c` (LWJGL 3.4.1 capability additions) | `da6153ec9a6353308358c72bffa1b25bb77db319294222f1b07cb2ef36765425` | 3.4.1-only `libopenal.so`: `alcEventIsSupportedSOFT` (returns unsupported → polling), event/reopen entries, optional AL stubs, advertises `ALC_SOFT_system_events` + `ALC_SOFT_HRTF` |
 | `assets/liblwjgl2.so` | `native/src/lwjgl2_shim.c`, `lwjgl2_al.c`, `orbis_contract.c`, `orbis_tls.c` + external LWJGL `lwjgl2.9.3` generated GL/AL JNI wrappers (BSD-3) | `0f40a33e202eceaba2f638b5f96c91e8e7819bea2446270a4929fa11bc0bf20d` | Owned LWJGL 2 platform bridge for 1.6.4–1.12.2 (EGL/Mesa zink fixed-function GL, input/IME/clipboard, OpenAL via shared `libopenal.so`); mapped as `liblwjgl64.so`/`liblwjgl.so` |
-| `assets/tessel-lwjgl2-compat.jar` | owned `java/org/lwjgl/...` and `java/org/tessel/compat/...` platform/AWT providers | `9b5278ef5b5ab71721cfd8b7d6030165f2b6975e5d54ee1ac18b22609ad63a4f` | Not a PRX: owned LWJGL 2 compat/AWT/clipboard/Toolkit layer (prepended to LWJGL2 classpath; mapped as `tessel-lwjgl2-compat.jar`) |
+| `assets/tessel-lwjgl2-compat.jar` | owned `java/org/lwjgl/...` and `java/org/tessel/compat/...` platform/AWT providers plus `LegacyLaunch` | `8bb78da8466da9a307d259736d2153e417ea29e6aeec2dc6d58d01e058c95666` | Not a PRX: owned LWJGL 2 compat/AWT/clipboard/Toolkit/pre-1.6 LegacyLaunch layer (prepended to LWJGL2 classpath; mapped as `tessel-lwjgl2-compat.jar`) |
 
 Other staged assets include `assets/jre-runtime.bundle` (Orbis OpenJDK 25 +
 jdkpatch), `assets/font.ttf` (Gontserrat Regular, SIL OFL), `assets/icon0.png`
@@ -766,15 +768,21 @@ preserved in [Round 3](docs/history/round-3.md),
   hotbar, sensitivity, menu navigation) only if requested.
 - **Version limits:** only the 20 IDs in `MC_CONFIRMED_VERSIONS` are Confirmed.
   All other versions mapping to a supported family are Experimental (warning).
-  Older LWJGL 2 versions (`1.6.1`/`1.6.2`, `1.5.2` and earlier, alpha/beta/
-  weekly snapshots and pre-releases), old LWJGL 3.1.2 snapshots, the LWJGL
+  `1.6.1`/`1.6.2`, alpha/beta/weekly snapshots and pre-releases (including
+  `1.5` snapshot), old LWJGL 3.1.2 snapshots, the LWJGL
   `3.3.6` outlier (`25w43a`), and unknown/ambiguous families are **Not
-  supported yet**. `26.3-snapshot-1`–`3` are Experimental on the existing
+  supported yet**. Pre-1.6 releases `1.0`–`1.5.2` are Experimental on the
+  existing LWJGL 2.9.x set via `LegacyLaunch` with per-profile `resources/`
+  copies from the `pre-1.6` `map_to_resources` index; `26.3-snapshot-1`–`3`
+  are Experimental on the existing
   GLFW 3.4.1/GLFWVulkan set; `26.3-snapshot-4+` use Modern SDL. Do not claim
   them confirmed until PS4 testing. Round 8 Stage 2 (Java 25
   launchwrapper/headless AWT/legacy auth for older loaders) and Stage 3 are
-  NO-GO/deferred. LWJGL 2 1.6.4 virtual asset tree adds ~1120 copies on
-  1.6.4 install; JNA 4.4 expects native version 5.1.0 while shared
+  NO-GO/deferred (pre-1.6 1.0–1.5.2 now has the owned LegacyLaunch path;
+  beta/alpha remain deferred). LWJGL 2 1.6.4 virtual asset tree adds ~1120
+  copies on 1.6.4 install; pre-1.6 `map_to_resources` adds 749 canonical
+  copies plus per-profile `resources/` copies (~46 MiB unique); JNA 4.4 expects
+  native version 5.1.0 while shared
   `libjnidispatch.so` reports 7.0.4 (Minecraft 1.12.2 catches the `Native` init
   error; logged warning). `native/src/orbis_crashlog.c` is not linked into this
   launcher/LWJGL 2 set; the shipped LWJGL 2 crash fixes are AWT

@@ -862,6 +862,8 @@ bool mc_launch_spec_lwjgl2(const McAccount *acct, const char *version_id,
         return false;
     }
     out->main_class = meta->main_class;
+    if (mc_version_is_pre_1_6_release(version_id))
+        out->main_class = "org.tessel.compat.LegacyLaunch";
     out->jvm_opts.clear();
     out->game_args.clear();
 
@@ -911,7 +913,10 @@ bool mc_launch_spec_lwjgl2(const McAccount *acct, const char *version_id,
         : (acct->access_token[0] ? std::string(acct->access_token)
                                  : std::string("0"));
     std::string session;
-    if (offline_mode) {
+    if (offline_mode || mc_version_is_pre_1_6_release(version_id)) {
+        // Pre-1.6 clients expect the dead legacy session protocol; never pass
+        // a modern Microsoft token to those HTTP endpoints. Offline single-
+        // player works with the opaque "0" session id.
         session = "0";
     } else if (acct->access_token[0]) {
         session = "token:" + access_token + ":" + acct->id;
@@ -1000,6 +1005,18 @@ static bool version_id_is_262(const char *version_id) {
     return mc_version_id_uses_glfw341_vulkan(version_id);
 }
 
+// Legacy Minecraft 1.0-1.5.2 uses old option keys (viewDistance/fpsLimit/
+// fancyGraphics/enableVsync/ao/particles) instead of the modern names.
+static const char *const LEGACY_PERF_OPTIONS[][2] = {
+    {"viewDistance", "2"},
+    {"fpsLimit", "60"},
+    {"fancyGraphics", "true"},
+    {"enableVsync", "true"},
+    {"ao", "true"},
+    {"particles", "2"},
+    {"snooperEnabled", "false"},
+};
+
 static bool plan_prefers_opengl(McNativePlan plan, const char *version_id) {
     switch (plan) {
         case MC_NATIVE_LWJGL2:
@@ -1019,8 +1036,26 @@ static bool plan_prefers_opengl(McNativePlan plan, const char *version_id) {
     }
 }
 
+static int perf_option_count(bool legacy) {
+    return (int)(sizeof(PERF_OPTIONS) / sizeof(PERF_OPTIONS[0])) +
+           (legacy ? (int)(sizeof(LEGACY_PERF_OPTIONS) /
+                           sizeof(LEGACY_PERF_OPTIONS[0])) : 0);
+}
+
+static const char *perf_option_key(int i, bool legacy) {
+    int base = (int)(sizeof(PERF_OPTIONS) / sizeof(PERF_OPTIONS[0]));
+    if (i < base) return PERF_OPTIONS[i][0];
+    if (legacy && i - base < (int)(sizeof(LEGACY_PERF_OPTIONS) /
+                                   sizeof(LEGACY_PERF_OPTIONS[0])))
+        return LEGACY_PERF_OPTIONS[i - base][0];
+    return "";
+}
+
 static const char *perf_option_value(int i, McNativePlan plan,
-                                     const char *version_id) {
+                                     const char *version_id, bool legacy) {
+    int base = (int)(sizeof(PERF_OPTIONS) / sizeof(PERF_OPTIONS[0]));
+    if (legacy && i >= base)
+        return LEGACY_PERF_OPTIONS[i - base][1];
     if (strcmp(PERF_OPTIONS[i][0], "preferredGraphicsBackend") == 0)
         return plan_prefers_opengl(plan, version_id) ? "\"opengl\""
                                                     : "\"vulkan\"";
@@ -1119,7 +1154,8 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
         // chunk view distance, fancy graphics and 120 FPS cap, which makes
         // first launch/world generation very slow on PS4 (notably 1.18.2).
 
-        const int nopts = (int)(sizeof(PERF_OPTIONS) / sizeof(PERF_OPTIONS[0]));
+        const bool legacy_options = mc_version_is_pre_1_6_release(version_id);
+        const int nopts = perf_option_count(legacy_options);
         std::vector<bool> seen((size_t)nopts, false);
         std::string out;
         out.reserve(data.size() + 512);
@@ -1134,10 +1170,11 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
             if (colon != std::string::npos && colon > 0) {
                 std::string key = line.substr(0, colon);
                 for (int i = 0; i < nopts; i++) {
-                    if (key == PERF_OPTIONS[i][0]) {
+                    if (key == perf_option_key(i, legacy_options)) {
                         line = key;
                         line.push_back(':');
-                        line += perf_option_value(i, plan, version_id);
+                        line += perf_option_value(i, plan, version_id,
+                                                  legacy_options);
                         seen[(size_t)i] = true;
                         break;
                     }
@@ -1148,9 +1185,9 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
         }
         for (int i = 0; i < nopts; i++) {
             if (!seen[(size_t)i]) {
-                out += PERF_OPTIONS[i][0];
+                out += perf_option_key(i, legacy_options);
                 out.push_back(':');
-                out += perf_option_value(i, plan, version_id);
+                out += perf_option_value(i, plan, version_id, legacy_options);
                 out.push_back('\n');
             }
         }

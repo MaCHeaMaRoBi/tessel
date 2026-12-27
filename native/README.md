@@ -210,7 +210,7 @@ copy; large modern/legacy PRXs remain stamp-skipped.
 | LWJGL 3.3.1 | 1.19–1.20.1 | `/data/tessel/natives-lwjgl/3.3.1/` | `liblwjgl331.so`, `liblwjgl_opengl331.so`, `liblwjgl_stb331.so`, `libglfw340.so`→`libglfw.so`, `liblwjgl_tinyfd33.so`→`liblwjgl_tinyfd.so`, existing `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` |
 | LWJGL 3.3.2 | 1.20.2–1.20.4 | `/data/tessel/natives-lwjgl/3.3.2/` | `liblwjgl332.so`, `liblwjgl_opengl332.so`, `liblwjgl_stb332.so`, `libglfw340.so`, `liblwjgl_tinyfd33.so`, existing `libfreetype.so` (Round 6 mapping fix), `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` |
 | LWJGL 3.3.3 | 1.20.5–1.21.11 and matching snapshots | `/data/tessel/natives-lwjgl/3.3.3/` | `liblwjgl333.so`, `liblwjgl_opengl333.so`, `liblwjgl_stb333.so`, `libglfw340.so`, `liblwjgl_tinyfd33.so`, existing `libfreetype.so`, `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` |
-| LWJGL 2.9.x | 1.6.4–1.12.2 numeric releases (`1.6.4`, `1.7.10`, `1.12.2` confirmed; other numeric releases Experimental) | `/data/tessel/natives-lwjgl/2.9.x/` | new `assets/liblwjgl2.so`→`liblwjgl64.so` and `liblwjgl.so`, new `assets/tessel-lwjgl2-compat.jar`→same, shared `libopenal.so`, `libjnidispatch.so`; reuses confirmed `libSDL3.so` from `/data/tessel/natives/` at runtime |
+| LWJGL 2.9.x | 1.0–1.5.2 and 1.6.4–1.12.2 numeric releases (`1.6.4`, `1.7.10`, `1.12.2` confirmed; pre-1.6 and other numeric releases Experimental) | `/data/tessel/natives-lwjgl/2.9.x/` | new `assets/liblwjgl2.so`→`liblwjgl64.so` and `liblwjgl.so`, new `assets/tessel-lwjgl2-compat.jar`→same, shared `libopenal.so`, `libjnidispatch.so`; reuses confirmed `libSDL3.so` from `/data/tessel/natives/` at runtime |
 | LWJGL 3.4.1 | 26.1 (OpenGL), 26.2 (Vulkan) confirmed; matching 26.1-snapshot-8+/26w14a/26.2 snapshots Experimental | `/data/tessel/natives-lwjgl/3.4.1/` | new `liblwjgl341.so`, `liblwjgl_opengl341.so`, `liblwjgl_stb341.so`, new `libglfw341.so`→`libglfw.so`, `liblwjgl_tinyfd33.so`, existing `libfreetype.so`, `libGL.so.1`, `libopenal.so`, `libjnidispatch.so`, `libvulkan.so.1`, `liblwjgl_vma.so`, `libshaderc.so`, `libspirv-cross.so`; 26.1 uses OpenGL, 26.2 uses Vulkan |
 
 The LWJGL cores/opengl/stb PRXs for 3.1.6/3.2.1/3.3.1/3.3.2/3.3.3/3.4.1 are
@@ -243,8 +243,9 @@ external `~/ps4/src/lwjgl3-3.4.1` tag checkout, not vendored).
 
 ### LWJGL 2.9.x native set (`natives-lwjgl/2.9.x/`)
 
-For numeric Minecraft `1.6.4`–`1.12.2` releases using `org.lwjgl.lwjgl:lwjgl`
-`2.9.x`, the launcher selects `/data/tessel/natives-lwjgl/2.9.x/` and adds
+For numeric Minecraft `1.6.4`–`1.12.2` releases and experimental `1.0`–`1.5.2`
+releases using `org.lwjgl.lwjgl:lwjgl` `2.9.x`, the launcher selects
+`/data/tessel/natives-lwjgl/2.9.x/` and adds
 `tessel-lwjgl2-compat.jar` to the classpath. The set contains
 `liblwjgl2.so` mapped as both `liblwjgl64.so` and `liblwjgl.so`, plus
 `tessel-lwjgl2-compat.jar`, shared `libopenal.so` and `libjnidispatch.so`.
@@ -271,10 +272,11 @@ make lwjgl2-compat-jar
 make lwjgl2-compat-jar LWJGL2_API_JAR=/path/to/lwjgl-2.9.4-nightly-20150209.jar
 ```
 
-The target compiles the eight sources in `Makefile` `LWJGL2_COMPAT_SOURCES`
+The target compiles the nine sources in `Makefile` `LWJGL2_COMPAT_SOURCES`
 (`LinuxSysImplementation`, `LinuxDisplay`, `LinuxContextImplementation`,
 `TesselBridge`, `TesselPeerInfo`, `TesselToolkit`, `TesselClipboard`,
-`TesselGraphicsEnvironment`) against the official `lwjgl-2.9.4-nightly-20150209.jar`
+`TesselGraphicsEnvironment`, and `LegacyLaunch` for pre-1.6 applets) against
+the official `lwjgl-2.9.4-nightly-20150209.jar`
 with `javac --add-exports java.desktop/sun.java2d=ALL-UNNAMED`, creates
 `build/tessel-lwjgl2-compat.jar`, and compares every entry name and
 uncompressed byte with `assets/tessel-lwjgl2-compat.jar` via
@@ -591,8 +593,9 @@ Round 8 implements Stage 1: numeric Minecraft `1.6.4`–`1.12.2` releases using
 LWJGL `2.9.x`. `1.6.4`, `1.7.10` and `1.12.2` are hardware-confirmed on PS4
 and added to `MC_CONFIRMED_VERSIONS`; other numeric releases in the range
 remain **Experimental**. Existing confirmed PRXs/assets are unchanged;
-`1.6.1`/`1.6.2`, `1.5.2` and earlier, alpha/beta and weekly snapshots/
-pre-releases stay **Not supported yet**. The crash report page gained a QR
+`1.6.1`/`1.6.2`, alpha/beta and weekly snapshots/pre-releases stay **Not
+supported yet**; pre-1.6 releases `1.0`–`1.5.2` are Experimental via the
+owned `LegacyLaunch` + `map_to_resources` support added later. The crash report page gained a QR
 code (replaced in 1.17 by the centered Report a bug QR overlay for the
 prefilled GitHub issue URL).
 
@@ -604,7 +607,8 @@ prefilled GitHub issue URL).
   `liblwjgl2.so` =
   `0f40a33e202eceaba2f638b5f96c91e8e7819bea2446270a4929fa11bc0bf20d`,
   `tessel-lwjgl2-compat.jar` =
-  `9b5278ef5b5ab71721cfd8b7d6030165f2b6975e5d54ee1ac18b22609ad63a4f`.
+  `8bb78da8466da9a307d259736d2153e417ea29e6aeec2dc6d58d01e058c95666`
+  (rebuilt with `LegacyLaunch` for pre-1.6; existing classes byte-identical).
 - **Owned Java platform layer (`java/`):** `org/lwjgl/opengl/TesselBridge.java`
   native declarations; `LinuxDisplay.java`/`LinuxContextImplementation.java`/
   `TesselPeerInfo.java` implement `DisplayImplementation`/`ContextImplementation`/

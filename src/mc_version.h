@@ -78,6 +78,10 @@ bool version_lwjgl_version(const char *json, char *out, size_t sz);
 // that require the Vulkan (GLFWVulkan) backend.
 bool mc_version_id_uses_glfw341_vulkan(const char *version_id);
 
+// Exact pre-1.6 release IDs (1.0 through 1.5.2) that use the legacy
+// LaunchWrapper/Applet path, pre-1.6 resources and LWJGL 2.9.0.
+bool mc_version_is_pre_1_6_release(const char *version_id);
+
 // Classifies which PS4 native set a version JSON can use. Pure host-testable
 // helper: classification is conservative and driven by the version JSON's
 // allowed Linux x86_64 LWJGL core version and windowing module
@@ -171,8 +175,9 @@ bool version_plan_parse(const char *json, McLibrary *libs, int max_libs, int *nl
 // Parses legacy version JSON mainClass and minecraftArguments strings.
 bool version_launch_metadata_parse(const char *json, McLaunchMetadata *out);
 
-// Parses an asset index JSON's optional virtual flag. Returns true for valid
-// JSON/field types; virtual_out defaults to false when omitted.
+// Parses an asset index JSON's virtual/map_to_resources flags. Returns true
+// when the index needs a materialized key tree ("virtual": true or
+// "map_to_resources": true) or false otherwise. virtual_out defaults false.
 bool version_asset_index_virtual(const char *json, bool *virtual_out);
 
 // One asset-index object with its logical key, used for virtual asset

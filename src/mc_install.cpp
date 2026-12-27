@@ -4,6 +4,7 @@
 #include "http.h"
 #include "http_policy.h"
 #include "log.h"
+#include "profile_perms.h"
 #include "sha1.h"
 
 #include <atomic>
@@ -1116,6 +1117,152 @@ bool mc_install_virtual_assets_verify(const char *data_root,
     }
     return true;
 }
+
+static bool profile_resource_copy_file(const char *data_root,
+                                       const char *game_dir,
+                                       const char *rel,
+                                       const char *src,
+                                       const McVirtualAsset *a,
+                                       char *err, size_t err_sz) {
+    char dst[1200];
+    char perr[160] = "";
+    if (!profile_perms_prepare_file(data_root, game_dir, rel, dst,
+                                    sizeof(dst), perr, sizeof(perr))) {
+        if (err && err_sz)
+            snprintf(err, err_sz, "profile resources path invalid: %.120s",
+                     perr[0] ? perr : rel);
+        return false;
+    }
+    unsigned short dmode = 0;
+    if (tessel_lstat_mode(dst, &dmode)) {
+        if (!S_ISREG((mode_t)dmode)) {
+            if (err && err_sz)
+                snprintf(err, err_sz, "profile resource is not a regular file: %.120s",
+                         a->key);
+            return false;
+        }
+        if (file_sha1_ok(dst, a->hash, a->size)) return true;
+    } else if (errno != ENOENT) {
+        if (err && err_sz)
+            snprintf(err, err_sz, "could not inspect profile resource: %.120s",
+                     a->key);
+        return false;
+    }
+    long long src_size = 0;
+    if (!tessel_is_regular(src) || !tessel_file_size(src, &src_size) ||
+        src_size != a->size || !file_sha1_ok(src, a->hash, a->size)) {
+        if (err && err_sz)
+            snprintf(err, err_sz, "shared asset missing or invalid: %.120s",
+                     a->key);
+        return false;
+    }
+    char tmp[1260];
+    int tfd = tessel_open_atomic_temp(dst, tmp, sizeof(tmp), PROFILE_GAME_FILE_MODE);
+    if (tfd < 0) {
+        if (err && err_sz)
+            snprintf(err, err_sz, "could not create profile resource temp: %.120s",
+                     a->key);
+        return false;
+    }
+    FILE *in = fopen(src, "rb");
+    FILE *out = fdopen(tfd, "wb");
+    if (!in || !out) {
+        if (in) fclose(in);
+        if (out) fclose(out); else close(tfd);
+        unlink(tmp);
+        if (err && err_sz)
+            snprintf(err, err_sz, "could not copy profile resource: %.120s",
+                     a->key);
+        return false;
+    }
+    const size_t kBufSize = 64 * 1024;
+    char *buf = (char *)malloc(kBufSize);
+    if (!buf) {
+        fclose(in);
+        fclose(out);
+        unlink(tmp);
+        if (err && err_sz) snprintf(err, err_sz, "out of memory copying resource");
+        return false;
+    }
+    bool ok = true;
+    long long copied = 0;
+    size_t nread;
+    while ((nread = fread(buf, 1, kBufSize, in)) > 0) {
+        if (fwrite(buf, 1, nread, out) != nread) {
+            ok = false;
+            break;
+        }
+        copied += (long long)nread;
+    }
+    free(buf);
+    if (ferror(in)) ok = false;
+    if (fflush(out) != 0) ok = false;
+    if (fclose(out) != 0) ok = false;
+    fclose(in);
+    if (!ok || copied != a->size || rename(tmp, dst) != 0) {
+        unlink(tmp);
+        if (err && err_sz)
+            snprintf(err, err_sz, "could not finalize profile resource: %.120s",
+                     a->key);
+        return false;
+    }
+    if (!profile_perms_chmod_file_under(data_root, dst,
+                                        PROFILE_GAME_FILE_MODE, perr,
+                                        sizeof(perr))) {
+        if (err && err_sz)
+            snprintf(err, err_sz, "could not set profile resource mode: %.120s",
+                     perr[0] ? perr : a->key);
+        return false;
+    }
+    return true;
+}
+
+bool mc_install_profile_resources_prepare(const char *data_root,
+                                          const char *game_dir,
+                                          const char *index_id,
+                                          const char *index_json,
+                                          char *err, size_t err_sz) {
+    if (err && err_sz) err[0] = '\0';
+    if (!data_root || !data_root[0] || !game_dir || !game_dir[0] ||
+        !index_id || !index_json) {
+        if (err && err_sz) snprintf(err, err_sz, "profile resource inputs missing");
+        return false;
+    }
+    std::vector<McVirtualAsset> entries((size_t)MAX_ASSETS);
+    int count = 0;
+    bool virt = false;
+    if (!asset_index_virtual_entries_parse(index_json, entries.data(),
+                                           MAX_ASSETS, &count, &virt)) {
+        if (err && err_sz) snprintf(err, err_sz, "asset index parse failed");
+        return false;
+    }
+    if (!virt) return true;
+    for (int i = 0; i < count; i++) {
+        const McVirtualAsset *a = &entries[(size_t)i];
+        char rel[320];
+        int rn = snprintf(rel, sizeof(rel), "resources/%s", a->key);
+        if (rn <= 0 || (size_t)rn >= sizeof(rel) ||
+            !profile_perms_rel_safe(rel)) {
+            if (err && err_sz)
+                snprintf(err, err_sz, "profile resource key invalid: %.120s",
+                         a->key);
+            return false;
+        }
+        char src[1200];
+        if (!mc_install_virtual_asset_path(data_root, index_id, a->key, src,
+                                           sizeof(src))) {
+            if (err && err_sz)
+                snprintf(err, err_sz, "shared resource path invalid: %.120s",
+                         a->key);
+            return false;
+        }
+        if (!profile_resource_copy_file(data_root, game_dir, rel, src, a, err,
+                                        err_sz))
+            return false;
+    }
+    return true;
+}
+
 
 static void sweep_temp_dir(const char *dir, int depth) {
     if (depth > 8) return;

@@ -1124,6 +1124,7 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
     char ai_buf[64];
     const char *asset_index = read_asset_index(version_id, ai_buf, sizeof(ai_buf)) ? ai_buf : NULL;
     bool is_lwjgl2 = native_set.info.plan == MC_NATIVE_LWJGL2;
+    std::string asset_index_text;
     McLaunchMetadata legacy_meta;
     memset(&legacy_meta, 0, sizeof(legacy_meta));
     if (is_lwjgl2) {
@@ -1134,13 +1135,13 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
         char index_path[640];
         snprintf(index_path, sizeof(index_path), "/data/tessel/assets/indexes/%s.json",
                  asset_index);
-        std::string index_text;
-        if (!read_small_text_path(index_path, 4 * 1024 * 1024, &index_text)) {
+        if (!read_small_text_path(index_path, 4 * 1024 * 1024, &asset_index_text)) {
             snprintf(err, err_sz, "asset index missing; install version first");
             return false;
         }
         bool virtual_assets = false;
-        if (!version_asset_index_virtual(index_text.c_str(), &virtual_assets)) {
+        if (!version_asset_index_virtual(asset_index_text.c_str(),
+                                         &virtual_assets)) {
             snprintf(err, err_sz, "asset index invalid; reinstall version");
             return false;
         }
@@ -1179,6 +1180,18 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
                                       PROFILE_SUBDIRS[i], perr, sizeof(perr))) {
             snprintf(err, err_sz, "could not create profile %s folder: %s",
                      PROFILE_SUBDIRS[i], perr[0] ? perr : "invalid path");
+            logf("play: %s", err);
+            return false;
+        }
+    }
+    if (is_lwjgl2 && asset_index &&
+        mc_version_is_pre_1_6_release(version_id)) {
+        char rerr[200] = "";
+        if (!mc_install_profile_resources_prepare(
+                "/data/tessel", game_dir, asset_index,
+                asset_index_text.c_str(), rerr, sizeof(rerr))) {
+            snprintf(err, err_sz, "could not prepare legacy resources: %s",
+                     rerr[0] ? rerr : "asset tree not ready");
             logf("play: %s", err);
             return false;
         }

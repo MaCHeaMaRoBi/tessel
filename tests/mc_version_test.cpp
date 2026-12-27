@@ -492,11 +492,34 @@ int main(void) {
             assert(version_native_classify(l2json, &ci));
             assert(ci.plan == MC_NATIVE_LWJGL2);
         }
-        // Out-of-range IDs, pre-releases, snapshots and non-2.9 cores stay
-        // unsupported even with legacy LWJGL coordinates present.
+        // Exact pre-1.6 release IDs (1.0-1.5.2) use the legacy LWJGL 2.9.x
+        // path as Experimental; snapshots/pre-releases/1.6.1/1.6.2 stay
+        // unsupported.
+        static const char *const PRE_1_6[] = {
+            "1.0", "1.1", "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5",
+            "1.3.1", "1.3.2", "1.4.2", "1.4.4", "1.4.5", "1.4.6", "1.4.7",
+            "1.5.1", "1.5.2",
+        };
+        for (size_t i = 0; i < sizeof(PRE_1_6) / sizeof(PRE_1_6[0]); i++) {
+            char l2json[256];
+            snprintf(l2json, sizeof(l2json),
+                     "{\"id\":\"%s\",\"libraries\":["
+                     "{\"name\":\"org.lwjgl.lwjgl:lwjgl:2.9.0\"}]}",
+                     PRE_1_6[i]);
+            assert(version_native_classify(l2json, &ci));
+            assert(ci.plan == MC_NATIVE_LWJGL2);
+            assert(mc_version_is_pre_1_6_release(PRE_1_6[i]));
+            assert(mc_version_id_plan_estimate(PRE_1_6[i], "release") ==
+                   MC_NATIVE_LWJGL2);
+            assert(mc_version_status_for_id(PRE_1_6[i], "release") ==
+                   MC_VERSION_STATUS_EXPERIMENTAL);
+        }
+        assert(!mc_version_is_pre_1_6_release("1.5"));
+        assert(!mc_version_is_pre_1_6_release("1.5-snapshot"));
+        assert(!mc_version_is_pre_1_6_release("1.6.1"));
         const char *l2_refused[] = {
-            "1.6.1", "1.6.2", "1.5.2", "1.12.2-pre1", "1.12.2-rc1",
-            "1.13.2", "1.7.10-pre1",
+            "1.6.1", "1.6.2", "1.5", "1.5.2-pre1", "1.12.2-pre1",
+            "1.12.2-rc1", "1.13.2", "1.7.10-pre1",
         };
         for (size_t i = 0; i < sizeof(l2_refused) / sizeof(l2_refused[0]); i++) {
             char l2json[256];
@@ -567,6 +590,16 @@ int main(void) {
         assert(version_asset_index_virtual(
             "{\"virtual\":false,\"objects\":{}}", &virt));
         assert(!virt);
+        assert(version_asset_index_virtual(
+            "{\"map_to_resources\":true,\"objects\":{}}", &virt));
+        assert(virt);
+        assert(version_asset_index_virtual(
+            "{\"virtual\":false,\"map_to_resources\":true,\"objects\":{}}",
+            &virt));
+        assert(virt);
+        assert(version_asset_index_virtual(
+            "{\"map_to_resources\":false,\"objects\":{}}", &virt));
+        assert(!virt);
         assert(!version_asset_index_virtual("not json", &virt));
         assert(!version_asset_index_virtual(NULL, &virt));
         assert(!version_asset_index_virtual("{\"virtual\":\"yes\"}", &virt));
@@ -587,6 +620,12 @@ int main(void) {
         assert(strcmp(va[1].key, "sounds/a.ogg") == 0 && va[1].size == 7);
         assert(!asset_index_virtual_entries_parse(vjson, va, 1, &nv, &virt));
         assert(!asset_index_virtual_entries_parse(NULL, va, 8, &nv, &virt));
+        const char *mjson =
+            "{\"map_to_resources\":true,\"objects\":{"
+            "\"streaming/where are we now.mus\":{\"hash\":\"b9993e364706816aba3e25717850c26c9cd0d89d\",\"size\":7}}}";
+        assert(asset_index_virtual_entries_parse(mjson, va, 8, &nv, &virt));
+        assert(virt && nv == 1);
+        assert(strcmp(va[0].key, "streaming/where are we now.mus") == 0);
         assert(mc_asset_key_valid("lang/en_US.lang"));
         assert(mc_asset_key_valid("sounds/foo.ogg"));
         assert(!mc_asset_key_valid(NULL));
@@ -598,11 +637,14 @@ int main(void) {
         assert(!mc_asset_key_valid("a/"));
         assert(!mc_asset_key_valid("a\\b"));
         assert(!mc_asset_key_valid("a:b"));
-        assert(!mc_asset_key_valid("a b"));
+        assert(mc_asset_key_valid("a b"));
+        assert(mc_asset_key_valid("streaming/where are we now.mus"));
+        assert(mc_asset_key_valid("sound3/random/wood click.ogg"));
         assert(!mc_asset_key_valid("./a"));
+        assert(!mc_asset_key_valid("a b/../x"));
         const char *bad_keys[] = {
             "../escape", "/abs/file", "a/../../x", "a//b", "a\\b", "a:b",
-            "a b", "./a"
+            "./a", "a\tb"
         };
         for (size_t i = 0; i < sizeof(bad_keys) / sizeof(bad_keys[0]); i++) {
             char badv[512];
@@ -741,7 +783,8 @@ int main(void) {
             {"1.6.1", "release", MC_NATIVE_UNSUPPORTED_LWJGL2},
             {"1.6.2", "release", MC_NATIVE_UNSUPPORTED_LWJGL2},
             {"1.12.2-pre1", "snapshot", MC_NATIVE_UNSUPPORTED_LWJGL2},
-            {"1.5.2", "release", MC_NATIVE_UNSUPPORTED_LWJGL2},
+            {"1.5.2", "release", MC_NATIVE_LWJGL2},
+            {"1.5", "snapshot", MC_NATIVE_UNSUPPORTED_LWJGL2},
             {"b1.7.3", "old_beta", MC_NATIVE_UNSUPPORTED_LWJGL2},
             {"a1.2.6", "old_alpha", MC_NATIVE_UNSUPPORTED_LWJGL2},
             {"rd-132211", "old_alpha", MC_NATIVE_UNSUPPORTED_LWJGL2},

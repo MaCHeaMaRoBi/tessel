@@ -561,6 +561,25 @@ int main(void) {
         text = read_file(p.c_str());
         assert(text.find("preferredGraphicsBackend:\"opengl\"\n") != std::string::npos);
         assert(text.find("preferredGraphicsBackend:\"vulkan\"") == std::string::npos);
+        // Pre-1.6 options use legacy keys and update existing lines in place.
+        write_file(p.c_str(), "viewDistance:0\nfpsLimit:120\n");
+        assert(mc_options_apply_perf(p.c_str(), e, sizeof(e),
+                                     MC_NATIVE_LWJGL2, "1.5.2"));
+        text = read_file(p.c_str());
+        assert(text.find("viewDistance:2\n") != std::string::npos);
+        assert(text.find("fpsLimit:60\n") != std::string::npos);
+        assert(text.find("fancyGraphics:true\n") != std::string::npos);
+        assert(text.find("enableVsync:true\n") != std::string::npos);
+        assert(text.find("ao:true\n") != std::string::npos);
+        assert(text.find("particles:2\n") != std::string::npos);
+        assert(text.find("snooperEnabled:false\n") != std::string::npos);
+        // Confirmed 1.6.4 does not get the legacy-only keys.
+        write_file(p.c_str(), "viewDistance:0\n");
+        assert(mc_options_apply_perf(p.c_str(), e, sizeof(e),
+                                     MC_NATIVE_LWJGL2, "1.6.4"));
+        text = read_file(p.c_str());
+        assert(text.find("fpsLimit:60") == std::string::npos);
+        assert(text.find("viewDistance:0\n") != std::string::npos);
         unlink(p.c_str());
     }
 
@@ -630,6 +649,44 @@ int main(void) {
                       "/data/tessel/assets/virtual/legacy") == 0);
         assert(strcmp(arg_val(l2.game_args, "--width"), "1920") == 0);
         assert(strcmp(arg_val(l2.game_args, "--height"), "1080") == 0);
+
+        // Pre-1.6 (1.0-1.5.2) uses the owned LegacyLaunch instead of the
+        // Java 25-incompatible launchwrapper/AWT main; arguments stay the
+        // legacy positional username/session + --gameDir/--assetsDir form.
+        {
+            McLaunchMetadata oldmeta;
+            memset(&oldmeta, 0, sizeof(oldmeta));
+            snprintf(oldmeta.main_class, sizeof(oldmeta.main_class),
+                     "net.minecraft.launchwrapper.Launch");
+            snprintf(oldmeta.minecraft_arguments,
+                     sizeof(oldmeta.minecraft_arguments),
+                     "${auth_player_name} ${auth_session} --gameDir "
+                     "${game_directory} --assetsDir ${game_assets}");
+            McLaunchSpec old;
+            assert(mc_launch_spec_lwjgl2(
+                &l2acct, "1.5.2", "pre-1.6", "/cp", "/games/old",
+                "/data/tessel/assets/virtual/pre-1.6",
+                "/data/tessel/natives-lwjgl/2.9.x", "/tmp/l2", &oldmeta,
+                &old, true, 0, NULL, lerr, sizeof(lerr)));
+            assert(old.main_class == "org.tessel.compat.LegacyLaunch");
+            assert(strcmp(arg_val(old.game_args, "--gameDir"), "/games/old") == 0);
+            assert(strcmp(arg_val(old.game_args, "--assetsDir"),
+                          "/data/tessel/assets/virtual/pre-1.6") == 0);
+            assert(strcmp(arg_val(old.game_args, "--width"), "1920") == 0);
+            assert(strcmp(arg_val(old.game_args, "--height"), "1080") == 0);
+            assert(old.game_args.size() >= 2);
+            assert(old.game_args[0] == "L2Player");
+            assert(old.game_args[1] == "0");
+            // Even an online account must not send a modern token to the dead
+            // pre-1.6 legacy session protocol.
+            McLaunchSpec oldon;
+            assert(mc_launch_spec_lwjgl2(
+                &l2acct, "1.5.2", "pre-1.6", "/cp", "/games/old",
+                "/data/tessel/assets/virtual/pre-1.6",
+                "/data/tessel/natives-lwjgl/2.9.x", "/tmp/l2", &oldmeta,
+                &oldon, false, 0, NULL, lerr, sizeof(lerr)));
+            assert(oldon.game_args[1] == "0");
+        }
 
         // 1.12.2 template with offline mode: session/access token "0", user
         // properties "{}", user type legacy and versionType offline.

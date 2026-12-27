@@ -101,7 +101,7 @@ static const VersionCase CASES[] = {
     {"1.12.2", "", MC_NATIVE_LWJGL2, "/data/tessel/natives-lwjgl/2.9.x", "1.12", 33, 1, 0, true},
     {"1.7.10", "", MC_NATIVE_LWJGL2, "/data/tessel/natives-lwjgl/2.9.x", "1.7.10", 29, 0, 0, true},
     {"1.6.4", "", MC_NATIVE_LWJGL2, "/data/tessel/natives-lwjgl/2.9.x", "legacy", 16, 0, 0, false},
-    {"1.5.2", "", MC_NATIVE_UNSUPPORTED_LWJGL2, "", "pre-1.6", 7, 0, 0, false},
+    {"1.5.2", "", MC_NATIVE_LWJGL2, "/data/tessel/natives-lwjgl/2.9.x", "pre-1.6", 7, 0, 0, false},
     {"rd-132211", "", MC_NATIVE_UNSUPPORTED_LWJGL2, "", "pre-1.6", 7, 0, 0, false},
 };
 
@@ -181,7 +181,7 @@ int main(void) {
         }
         const char *unsupported_manifest[] = {
             "25w43a",
-            "18w01a", "1.5.2", "a1.2.6",
+            "18w01a", "a1.2.6",
         };
         for (size_t i = 0; i < sizeof(unsupported_manifest) /
                                        sizeof(unsupported_manifest[0]); i++) {
@@ -194,7 +194,7 @@ int main(void) {
             "26.4.1-rc-4", "26.4-pre-3", "26.3-snapshot-4",
             "26.3-snapshot-3", "26.3-snapshot-2", "26.3-snapshot-1",
             "1.21.4", "1.14.4", "1.14 Pre-Release 1", "24w14potato",
-            "3D Shareware v1.34", "1.20.6",
+            "3D Shareware v1.34", "1.20.6", "1.5.2",
         };
         for (size_t i = 0; i < sizeof(experimental_manifest) /
                                        sizeof(experimental_manifest[0]); i++) {

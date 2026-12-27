@@ -4,6 +4,20 @@
 #include <cstring>
 #include "cJSON.h"
 
+static const char *const PRE_1_6_RELEASES[] = {
+    "1.0", "1.1", "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5",
+    "1.3.1", "1.3.2", "1.4.2", "1.4.4", "1.4.5", "1.4.6", "1.4.7",
+    "1.5.1", "1.5.2",
+};
+
+bool mc_version_is_pre_1_6_release(const char *version_id) {
+    if (!version_id || !version_id[0]) return false;
+    for (size_t i = 0; i < sizeof(PRE_1_6_RELEASES) /
+                               sizeof(PRE_1_6_RELEASES[0]); i++)
+        if (strcmp(version_id, PRE_1_6_RELEASES[i]) == 0) return true;
+    return false;
+}
+
 static bool lwjgl2_release_id_supported(const char *id);
 
 bool mc_id_valid(const char *id, size_t max_field_size) {
@@ -308,7 +322,9 @@ bool version_native_classify(const char *json, McNativeClassification *out) {
         // Legacy LWJGL 2 coordinates are supported only for the numeric
         // 1.6.4-1.12.2 release range with a 2.9.x core. Other LWJGL 2 metadata
         // (1.6.1/1.6.2 and earlier, snapshots, pre-releases) stays refused.
-        if (have_lwjgl2_29 && lwjgl2_release_id_supported(version_id))
+        if (have_lwjgl2_29 &&
+            (lwjgl2_release_id_supported(version_id) ||
+             mc_version_is_pre_1_6_release(version_id)))
             out->plan = MC_NATIVE_LWJGL2;
         else
             out->plan = (have_lwjgl2 || has_library_prefix(root, LEGACY2, true))
@@ -776,6 +792,7 @@ McNativePlan mc_version_id_plan_estimate(const char *id, const char *type) {
                  strcmp(type, "old_beta_alpha") == 0)) {
         return MC_NATIVE_UNSUPPORTED_LWJGL2;
     }
+    if (mc_version_is_pre_1_6_release(id)) return MC_NATIVE_LWJGL2;
     if (strcmp(id, "3D Shareware v1.34") == 0) return MC_NATIVE_GLFW_321;
     int year = 0, week = 0;
     if (parse_weekly_id(id, &year, &week))
@@ -1002,7 +1019,10 @@ bool version_asset_index_virtual(const char *json, bool *virtual_out) {
         else if (cJSON_IsTrue(v)) virt = true;
     }
     const cJSON *m = cJSON_GetObjectItemCaseSensitive(root, "map_to_resources");
-    if (m && !cJSON_IsBool(m)) ok = false;
+    if (m) {
+        if (!cJSON_IsBool(m)) ok = false;
+        else if (cJSON_IsTrue(m)) virt = true;
+    }
     cJSON_Delete(root);
     if (ok) *virtual_out = virt;
     return ok;
@@ -1024,7 +1044,7 @@ bool mc_asset_key_valid(const char *key) {
             unsigned char c = (unsigned char)seg[i];
             bool okc = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
                        (c >= '0' && c <= '9') || c == '.' || c == '_' ||
-                       c == '-' || c == '+';
+                       c == '-' || c == '+' || c == ' ';
             if (!okc) return false;
         }
         if (*p == '/') {
@@ -1052,6 +1072,11 @@ bool asset_index_virtual_entries_parse(const char *json, McVirtualAsset *out,
     if (v) {
         if (!cJSON_IsBool(v)) ok = false;
         else if (cJSON_IsTrue(v)) virt = true;
+    }
+    const cJSON *m = cJSON_GetObjectItemCaseSensitive(root, "map_to_resources");
+    if (m) {
+        if (!cJSON_IsBool(m)) ok = false;
+        else if (cJSON_IsTrue(m)) virt = true;
     }
     const cJSON *objects = cJSON_GetObjectItemCaseSensitive(root, "objects");
     if (!cJSON_IsObject(objects)) ok = false;

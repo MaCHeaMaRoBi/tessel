@@ -50,6 +50,7 @@ LWJGL2_COMPAT_SOURCES := \
     java/org/lwjgl/opengl/LinuxDisplay.java \
     java/org/lwjgl/opengl/TesselBridge.java \
     java/org/lwjgl/opengl/TesselPeerInfo.java \
+    java/org/tessel/compat/LegacyLaunch.java \
     java/org/tessel/compat/TesselClipboard.java \
     java/org/tessel/compat/TesselGraphicsEnvironment.java \
     java/org/tessel/compat/TesselToolkit.java

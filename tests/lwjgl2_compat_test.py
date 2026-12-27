@@ -82,6 +82,18 @@ JAVA_FILES = {
         "sun.java2d.SunGraphics2D",
         "sun.java2d.SurfaceData",
     ],
+    "java/org/tessel/compat/LegacyLaunch.java": [
+        "public final class LegacyLaunch",
+        "net.minecraft.client.Minecraft",
+        "net.minecraft.client.MinecraftApplet",
+        "setGameDirectory(gameDir);",
+        "applet.setStub(new Stub(username, session));",
+        "invoke(applet, \"init\");",
+        "invoke(applet, \"start\");",
+        "invoke(applet, \"a\");",
+        "field.getType() == Thread.class",
+        "new URL(\"http://www.minecraft.net/game/\")",
+    ],
 }
 
 NATIVE_CONTRACTS = {
@@ -169,6 +181,8 @@ def check_launcher_wiring():
         "version_launch_metadata_parse",
         "version_asset_index_virtual",
         "asset_index_virtual_entries_parse",
+        "mc_version_is_pre_1_6_release",
+        "map_to_resources",
     ]:
         assert needle in version, f"mc_version.cpp missing {needle!r}"
 
@@ -179,6 +193,8 @@ def check_launcher_wiring():
         "Manifest-Version: 1.0",
         "mc_launch_spec_lwjgl2",
         '"/tessel-lwjgl2-compat.jar"',
+        'out->main_class = "org.tessel.compat.LegacyLaunch";',
+        "mc_version_is_pre_1_6_release(version_id)",
         '"-Djava.awt.headless=false"',
         '"-Dorbis.awt.toolkit=org.tessel.compat.TesselToolkit"',
         '"-Dorbis.awt.graphicsenv=org.tessel.compat.TesselGraphicsEnvironment"',
@@ -205,6 +221,7 @@ def check_launcher_wiring():
         "assets/virtual/%s",
         "INST_VIRTUAL",
         "char *buf = (char *)malloc(kBufSize)",
+        "mc_install_profile_resources_prepare",
     ]:
         assert needle in install, f"mc_install.cpp missing {needle!r}"
     # The install worker runs on a small PS4 thread stack; a 64 KiB local
@@ -286,6 +303,64 @@ def optional_host_compile():
             capture_output=True, text=True, timeout=60,
         )
         assert r.returncode == 0, r.stdout + r.stderr
+
+        # Synthetic pre-1.6 client classes verify LegacyLaunch reflection,
+        # Applet stub parameters, explicit a() thread start, join/cleanup.
+        fake_src = Path(td) / "fakesrc"
+        pkg = fake_src / "net" / "minecraft" / "client"
+        pkg.mkdir(parents=True)
+        (pkg / "Minecraft.java").write_text(
+            "package net.minecraft.client;\n"
+            "import java.io.File;\n"
+            "public class Minecraft implements Runnable {\n"
+            "  private static File gameDir;\n"
+            "  public static File gameDirectory() { return gameDir; }\n"
+            "  public void run() {\n"
+            "    System.out.println(\"FAKE_RUN \" + (gameDir == null ? \"null\" : gameDir.getPath()));\n"
+            "  }\n"
+            "}\n",
+            encoding="utf-8")
+        (pkg / "MinecraftApplet.java").write_text(
+            "package net.minecraft.client;\n"
+            "import java.applet.Applet;\n"
+            "public class MinecraftApplet extends Applet {\n"
+            "  private Thread c;\n"
+            "  public void init() {\n"
+            "    System.out.println(\"FAKE_INIT \" + getParameter(\"username\") + \" \" +\n"
+            "        getParameter(\"sessionid\") + \" \" +\n"
+            "        Minecraft.gameDirectory().getPath() + \" \" + getWidth() + \"x\" + getHeight());\n"
+            "  }\n"
+            "  public void start() { System.out.println(\"FAKE_START\"); }\n"
+            "  public void a() {\n"
+            "    System.out.println(\"FAKE_A\");\n"
+            "    c = new Thread(new Runnable() { public void run() {\n"
+            "      try { Thread.sleep(30); } catch (Exception e) {}\n"
+            "      System.out.println(\"FAKE_THREAD_DONE\");\n"
+            "    } });\n"
+            "    c.start();\n"
+            "  }\n"
+            "  public void stop() { System.out.println(\"FAKE_STOP\"); }\n"
+            "  public void destroy() { System.out.println(\"FAKE_DESTROY\"); }\n"
+            "}\n",
+            encoding="utf-8")
+        r = subprocess.run(
+            [javac, "-d", td, str(pkg / "Minecraft.java"),
+             str(pkg / "MinecraftApplet.java")],
+            capture_output=True, text=True, timeout=60,
+        )
+        assert r.returncode == 0, r.stdout + r.stderr
+        fake_game = str(Path(td) / "game")
+        r = subprocess.run(
+            [java, "-cp", td, "org.tessel.compat.LegacyLaunch", "TestUser",
+             "-TestSession", "--gameDir", fake_game, "--width", "1280",
+             "--height", "720"],
+            capture_output=True, text=True, timeout=60,
+        )
+        out = r.stdout + r.stderr
+        assert r.returncode == 0, out
+        assert "FAKE_INIT TestUser -TestSession " + fake_game + " 1280x720" in out, out
+        assert "FAKE_START" in out and "FAKE_A" in out, out
+        assert "FAKE_THREAD_DONE" in out and "FAKE_STOP" in out and "FAKE_DESTROY" in out, out
 
 
 def main():
