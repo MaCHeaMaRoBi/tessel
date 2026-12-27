@@ -80,6 +80,8 @@ static TesselSettingsBackup make_bundle(void) {
     b.controls.swap_face = 1;
     b.controls.deadzone = 0;
     b.controls.ime_chat_confirm = 1;
+    b.controls.mouse_keyboard = 1;
+    b.controls.mouse_sensitivity = 2;
     b.diagnostics.verbose_logs = 1;
 
     ProfileStore &ps = b.profiles;
@@ -123,6 +125,7 @@ int main(void) {
         "controls.look_sensitivity", "controls.invert_y",
         "controls.sprint_toggle", "controls.swap_triggers",
         "controls.swap_face", "controls.deadzone", "controls.ime_chat_confirm",
+        "controls.mouse_keyboard", "controls.mouse_sensitivity",
         "diagnostics.verbose_logs", "profiles.active", "profile",
         "profile.ram", "profile.resolution", "profile.jvm_args",
         "profile.play_count", "profile.last_played", "profile.color", "noauto"
@@ -139,6 +142,8 @@ int main(void) {
     assert(contains(encoded, "controls.look_sensitivity=high\n"));
     assert(contains(encoded, "controls.deadzone=small\n"));
     assert(contains(encoded, "controls.ime_chat_confirm=1\n"));
+    assert(contains(encoded, "controls.mouse_keyboard=1\n"));
+    assert(contains(encoded, "controls.mouse_sensitivity=high\n"));
     assert(contains(encoded, "diagnostics.verbose_logs=1\n"));
     assert(contains(encoded, "profile=Fabric Pack|1.20.1|fabric|0.20.1\n"));
     assert(contains(encoded, "profile.ram=Fabric Pack|1280\n"));
@@ -167,6 +172,7 @@ int main(void) {
            r.controls.sprint_toggle == 1 && r.controls.swap_triggers == 1 &&
            r.controls.swap_face == 1 && r.controls.deadzone == 0);
     assert(r.controls.ime_chat_confirm == 1);
+    assert(r.controls.mouse_keyboard == 1 && r.controls.mouse_sensitivity == 2);
     assert(r.diagnostics.verbose_logs == 1);
     assert(r.profiles.count == 3 && r.profiles.active == 1);
     assert(strcmp(r.profiles.items[0].name, "Main") == 0);
@@ -232,6 +238,7 @@ int main(void) {
         assert(c.controls.look_sensitivity == 1 && c.controls.invert_y == 0 &&
                c.controls.deadzone == 1);
         assert(c.controls.ime_chat_confirm == 0);
+        assert(c.controls.mouse_keyboard == 0 && c.controls.mouse_sensitivity == 1);
         assert(c.diagnostics.verbose_logs == 0);
         assert(c.profiles.count == 2 && c.profiles.active == 0);
         assert(c.profiles.items[0].ram_mb == PROFILE_RAM_DEFAULT);
@@ -262,6 +269,8 @@ int main(void) {
             "tessel_settings=1\ncontrols.look_sensitivity=ultra\nprofile=One|1.20.1\n",
             "tessel_settings=1\ncontrols.deadzone=huge\nprofile=One|1.20.1\n",
             "tessel_settings=1\ncontrols.ime_chat_confirm=maybe\nprofile=One|1.20.1\n",
+            "tessel_settings=1\ncontrols.mouse_keyboard=maybe\nprofile=One|1.20.1\n",
+            "tessel_settings=1\ncontrols.mouse_sensitivity=ultra\nprofile=One|1.20.1\n",
             "tessel_settings=1\ndiagnostics.verbose_logs=2\nprofile=One|1.20.1\n",
             "tessel_settings=1\nprofile=One\n",
             "tessel_settings=1\nprofile=One|1.20.1|fabric|\n",
@@ -339,6 +348,8 @@ int main(void) {
             " controls.look_sensitivity = low \r\n"
             " controls.invert_y = on \r\n"
             " controls.ime_chat_confirm = on \r\n"
+            " controls.mouse_keyboard = on \r\n"
+            " controls.mouse_sensitivity = low \r\n"
             " diagnostics.verbose_logs = yes \r\n"
             " profiles.active = Two \r\n"
             " profile = One | 1.20.1 \r\n"
@@ -351,6 +362,7 @@ int main(void) {
         assert(w.controls.look_sensitivity == 0 && w.controls.invert_y == 1);
         assert(w.controls.sprint_toggle == 0);
         assert(w.controls.ime_chat_confirm == 1);
+        assert(w.controls.mouse_keyboard == 1 && w.controls.mouse_sensitivity == 0);
         assert(w.diagnostics.verbose_logs == 1);
         assert(w.profiles.active == 1 && w.profiles.items[1].ram_mb == 1024);
         assert(w.profiles.items[0].color == PROFILE_COLOR_BLUE);
@@ -389,6 +401,8 @@ int main(void) {
     assert(settings_backup_read(backup_path, &loaded, err, sizeof(err)));
     assert(loaded.profiles.count == 3 && loaded.profiles.active == 1);
     assert(loaded.controls.deadzone == 0 && loaded.controls.ime_chat_confirm == 1 &&
+           loaded.controls.mouse_keyboard == 1 &&
+           loaded.controls.mouse_sensitivity == 2 &&
            loaded.diagnostics.verbose_logs == 1);
     // Overwrite existing backup atomically.
     TesselSettingsBackup b2;
@@ -468,6 +482,7 @@ int main(void) {
     assert(profiles_load(ppath, &np));
     assert(nc.look_sensitivity == 2 && nc.invert_y == 1 && nc.deadzone == 0);
     assert(nc.ime_chat_confirm == 1);
+    assert(nc.mouse_keyboard == 1 && nc.mouse_sensitivity == 2);
     assert(nd.verbose_logs == 1);
     assert(np.count == 3 && np.active == 1);
     assert(np.items[0].color == PROFILE_COLOR_BLUE);

@@ -118,6 +118,9 @@ bool settings_backup_encode(const TesselSettingsBackup *b, char *out,
                                 ? 2 : b->controls.look_sensitivity);
     int dz_i = b->controls.deadzone < 0
                    ? 0 : (b->controls.deadzone > 2 ? 2 : b->controls.deadzone);
+    int ms_i = b->controls.mouse_sensitivity < 0
+                   ? 0 : (b->controls.mouse_sensitivity > 2
+                              ? 2 : b->controls.mouse_sensitivity);
 
     std::string s;
     s.reserve(1024);
@@ -130,6 +133,9 @@ bool settings_backup_encode(const TesselSettingsBackup *b, char *out,
     appendf(s, "controls.deadzone=%s\n", dz_names[dz_i]);
     appendf(s, "controls.ime_chat_confirm=%d\n",
             b->controls.ime_chat_confirm ? 1 : 0);
+    appendf(s, "controls.mouse_keyboard=%d\n",
+            b->controls.mouse_keyboard ? 1 : 0);
+    appendf(s, "controls.mouse_sensitivity=%s\n", look_names[ms_i]);
     appendf(s, "diagnostics.verbose_logs=%d\n",
             b->diagnostics.verbose_logs ? 1 : 0);
 
@@ -315,7 +321,8 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
                    key == "controls.sprint_toggle" ||
                    key == "controls.swap_triggers" ||
                    key == "controls.swap_face" ||
-                   key == "controls.ime_chat_confirm") {
+                   key == "controls.ime_chat_confirm" ||
+                   key == "controls.mouse_keyboard") {
             int v;
             if (!parse_bool01(val, &v)) return line_error("invalid boolean");
             if (key == "controls.invert_y") parsed.controls.invert_y = v;
@@ -325,8 +332,15 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
                 parsed.controls.swap_triggers = v;
             else if (key == "controls.swap_face")
                 parsed.controls.swap_face = v;
+            else if (key == "controls.mouse_keyboard")
+                parsed.controls.mouse_keyboard = v;
             else
                 parsed.controls.ime_chat_confirm = v;
+        } else if (key == "controls.mouse_sensitivity") {
+            int v;
+            if (!parse_tristate(val, "low", "high", &v))
+                return line_error("invalid mouse_sensitivity");
+            parsed.controls.mouse_sensitivity = v;
         } else if (key == "controls.deadzone") {
             int v;
             if (!parse_tristate(val, "small", "large", &v))

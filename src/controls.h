@@ -12,6 +12,8 @@ struct ControlSettings {
     int swap_face;        // 0 = Triangle inventory/Square off-hand, 1 = swapped
     int deadzone;         // 0 = small, 1 = normal, 2 = large
     int ime_chat_confirm; // 0 = off, 1 = keep chat/command IME open for suggestions
+    int mouse_keyboard;   // 0 = off (default), 1 = USB mouse/keyboard input enabled
+    int mouse_sensitivity;// 0 = low, 1 = normal, 2 = high
 };
 
 enum {
@@ -22,6 +24,8 @@ enum {
     CTRL_OPT_SWAP_FACE,
     CTRL_OPT_DEADZONE,
     CTRL_OPT_IME_CHAT_CONFIRM,
+    CTRL_OPT_MOUSE_KEYBOARD,
+    CTRL_OPT_MOUSE_SENSITIVITY,
     CTRL_OPT_COUNT
 };
 

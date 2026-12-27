@@ -3649,10 +3649,11 @@ int main(void) {
                         } else {
                             snprintf(status, sizeof(status), "Controls: failed to save controls.cfg");
                         }
-                        logf("controls: look=%d invert=%d sprint_toggle=%d swap_triggers=%d swap_face=%d deadzone=%d ime_chat_confirm=%d",
+                        logf("controls: look=%d invert=%d sprint_toggle=%d swap_triggers=%d swap_face=%d deadzone=%d ime_chat_confirm=%d mouse_keyboard=%d mouse_sensitivity=%d",
                              controls.look_sensitivity, controls.invert_y, controls.sprint_toggle,
                              controls.swap_triggers, controls.swap_face, controls.deadzone,
-                             controls.ime_chat_confirm);
+                             controls.ime_chat_confirm, controls.mouse_keyboard,
+                             controls.mouse_sensitivity);
                     }
                     break;
                 case A_SIGNIN: auth_begin(); break;

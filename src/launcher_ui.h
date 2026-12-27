@@ -176,6 +176,8 @@ static const Item CONTROL_ITEMS[] = {
     {"Swap Triangle / Square", A_CONTROL_CYCLE},
     {"Stick deadzone", A_CONTROL_CYCLE},
     {"IME chat confirm mode", A_CONTROL_CYCLE},
+    {"Mouse and keyboard", A_CONTROL_CYCLE},
+    {"Mouse sensitivity", A_CONTROL_CYCLE},
     {"Back", A_BACK},
 };
 static const Item MODRINTH_ITEMS[] = {
@@ -194,7 +196,7 @@ static const Item *PAGE_ITEMS[P_COUNT] = {
     WORLD_RESTORE_ITEMS, WORLD_DELETE_ITEMS, MODRINTH_ITEMS, WHATS_NEW_ITEMS,
     PROFILE_SODIUM_IRIS_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 14, 2, 2, 1, 1, 11, 8, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 14, 2, 2, 1, 1, 11, 10, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
     "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls",
@@ -4041,8 +4043,8 @@ private:
     void draw_controls(const UiModel &m) {
         int ix = RIGHT_X + 56;
         const ControlSettings *ctl = m.controls;
-        text("Controller settings", ix, PANEL_Y + 96, 42, text());
-        text("Customize the pad mapping used by the Minecraft input shim.", ix,
+        text("Controller and input settings", ix, PANEL_Y + 96, 42, text());
+        text("Customize pad mapping and optional USB mouse/keyboard input.", ix,
              PANEL_Y + 156, 22, dim());
         text("Changes take effect the next time Minecraft launches.", ix,
              PANEL_Y + 188, 22, dim());
@@ -4057,6 +4059,8 @@ private:
                 "Off: Triangle inventory, Square off-hand. On: swap them.",
                 "Stick travel needed before movement starts: Small, Normal or Large.",
                 "Off: IME confirm sends chat/command. On: keeps chat open for suggestions (R3 Tab, D-pad arrows, R2 Enter).",
+                "Off by default. On: USB mouse and keyboard control Minecraft directly; pad input still works alongside them.",
+                "USB mouse movement speed: Low, Normal or High. Applies with Mouse and keyboard = On.",
             };
             text(controls_option_label(m.sel), ix, PANEL_Y + 294, 34, text());
             text(controls_option_value(ctl, m.sel), ix, PANEL_Y + 352, 30, accent_hi());

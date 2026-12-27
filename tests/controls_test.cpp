@@ -17,6 +17,7 @@ int main() {
     assert(c.look_sensitivity == 1 && c.invert_y == 0 && c.sprint_toggle == 0);
     assert(c.swap_triggers == 0 && c.swap_face == 0 && c.deadzone == 1);
     assert(c.ime_chat_confirm == 0);
+    assert(c.mouse_keyboard == 0 && c.mouse_sensitivity == 1);
 
     controls_cycle(&c, CTRL_OPT_LOOK);
     controls_cycle(&c, CTRL_OPT_INVERT_Y);
@@ -25,9 +26,17 @@ int main() {
     controls_cycle(&c, CTRL_OPT_SWAP_FACE);
     controls_cycle(&c, CTRL_OPT_DEADZONE);
     controls_cycle(&c, CTRL_OPT_IME_CHAT_CONFIRM);
+    controls_cycle(&c, CTRL_OPT_MOUSE_KEYBOARD);
+    controls_cycle(&c, CTRL_OPT_MOUSE_SENSITIVITY);
+    controls_cycle(&c, CTRL_OPT_MOUSE_SENSITIVITY);
     assert(c.look_sensitivity == 2 && c.invert_y == 1 && c.sprint_toggle == 1);
     assert(c.swap_triggers == 1 && c.swap_face == 1 && c.deadzone == 2);
     assert(c.ime_chat_confirm == 1);
+    assert(c.mouse_keyboard == 1 && c.mouse_sensitivity == 0);
+    // Cycle high -> low wraps.
+    controls_cycle(&c, CTRL_OPT_MOUSE_SENSITIVITY);
+    controls_cycle(&c, CTRL_OPT_MOUSE_SENSITIVITY);
+    assert(c.mouse_sensitivity == 2);
     assert(controls_save(path, &c));
 
     ControlSettings r;
@@ -35,6 +44,7 @@ int main() {
     assert(r.look_sensitivity == 2 && r.invert_y == 1 && r.sprint_toggle == 1);
     assert(r.swap_triggers == 1 && r.swap_face == 1 && r.deadzone == 2);
     assert(r.ime_chat_confirm == 1);
+    assert(r.mouse_keyboard == 1 && r.mouse_sensitivity == 2);
     {
         FILE *cf = std::fopen(path, "rb");
         assert(cf);
@@ -43,9 +53,18 @@ int main() {
         std::fclose(cf);
         cfg[cn] = '\0';
         assert(std::strstr(cfg, "ime_chat_confirm=1\n") != NULL);
+        assert(std::strstr(cfg, "mouse_keyboard=1\n") != NULL);
+        assert(std::strstr(cfg, "mouse_sensitivity=high\n") != NULL);
     }
     assert(std::strcmp(controls_option_label(CTRL_OPT_SPRINT), "Sprint mode") == 0);
     assert(std::strcmp(controls_option_value(&r, CTRL_OPT_SPRINT), "Toggle L3") == 0);
+    assert(std::strcmp(controls_option_label(CTRL_OPT_MOUSE_KEYBOARD),
+                       "Mouse and keyboard") == 0);
+    assert(std::strcmp(controls_option_value(&r, CTRL_OPT_MOUSE_KEYBOARD), "On") == 0);
+    assert(std::strcmp(controls_option_label(CTRL_OPT_MOUSE_SENSITIVITY),
+                       "Mouse sensitivity") == 0);
+    assert(std::strcmp(controls_option_value(&r, CTRL_OPT_MOUSE_SENSITIVITY),
+                       "High") == 0);
 
     // Cycling wraps at both ends and reports matching values.
     controls_cycle(&r, CTRL_OPT_LOOK);
@@ -87,16 +106,18 @@ int main() {
     FILE *wf = std::fopen(ws_path, "wb");
     assert(wf);
     std::fputs("  look_sensitivity = high \r\ninvert_y = on\r\ndeadzone=small\r\n"
-               "ime_chat_confirm = on\r\n", wf);
+               "ime_chat_confirm = on\r\nmouse_keyboard = on\r\n"
+               "mouse_sensitivity = low\r\n", wf);
     std::fclose(wf);
     ControlSettings w;
     assert(controls_load(ws_path, &w));
     assert(w.look_sensitivity == 2 && w.invert_y == 1 && w.deadzone == 0);
     assert(w.ime_chat_confirm == 1);
+    assert(w.mouse_keyboard == 1 && w.mouse_sensitivity == 0);
     remove(ws_path);
 
-    // Existing 1.14/1.15 controls.cfg files without the new key stay
-    // default-off (confirmed IME/chat behavior).
+    // Existing 1.14/1.15 controls.cfg files without the new keys stay
+    // default-off (confirmed IME/chat and pad-only behavior).
     char old_path[512];
     snprintf(old_path, sizeof(old_path), "%s/controls_old.cfg", root);
     FILE *of = std::fopen(old_path, "wb");
@@ -107,6 +128,7 @@ int main() {
     ControlSettings oldc;
     assert(controls_load(old_path, &oldc));
     assert(oldc.ime_chat_confirm == 0);
+    assert(oldc.mouse_keyboard == 0 && oldc.mouse_sensitivity == 1);
     assert(oldc.look_sensitivity == 1 && oldc.deadzone == 1);
     remove(old_path);
 
@@ -132,10 +154,12 @@ int main() {
     controls_defaults(&cl);
     cl.look_sensitivity = 99;
     cl.deadzone = -3;
+    cl.mouse_sensitivity = 99;
     assert(controls_save(clamp_path, &cl));
     ControlSettings cr;
     assert(controls_load(clamp_path, &cr));
     assert(cr.look_sensitivity == 2 && cr.deadzone == 0);
+    assert(cr.mouse_sensitivity == 2);
     remove(clamp_path);
     remove(path);
     rmdir(root);

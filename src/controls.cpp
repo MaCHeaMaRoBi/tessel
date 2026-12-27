@@ -14,6 +14,8 @@ void controls_defaults(ControlSettings *c) {
     c->swap_face = 0;
     c->deadzone = 1;
     c->ime_chat_confirm = 0;
+    c->mouse_keyboard = 0;
+    c->mouse_sensitivity = 1;
 }
 
 void controls_cycle(ControlSettings *c, int option) {
@@ -39,6 +41,12 @@ void controls_cycle(ControlSettings *c, int option) {
         break;
     case CTRL_OPT_IME_CHAT_CONFIRM:
         c->ime_chat_confirm = !c->ime_chat_confirm;
+        break;
+    case CTRL_OPT_MOUSE_KEYBOARD:
+        c->mouse_keyboard = !c->mouse_keyboard;
+        break;
+    case CTRL_OPT_MOUSE_SENSITIVITY:
+        c->mouse_sensitivity = (c->mouse_sensitivity + 1) % 3;
         break;
     default:
         break;
@@ -96,6 +104,11 @@ bool controls_load(const char *path, ControlSettings *c) {
         } else if (strcmp(key, "ime_chat_confirm") == 0) {
             c->ime_chat_confirm = (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
             good++;
+        } else if (strcmp(key, "mouse_keyboard") == 0) {
+            c->mouse_keyboard = (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
+            good++;
+        } else if (strcmp(key, "mouse_sensitivity") == 0) {
+            if (parse_tristate(val, "low", "high", &v)) { c->mouse_sensitivity = v; good++; }
         }
     }
     fclose(f);
@@ -117,6 +130,7 @@ bool controls_save(const char *path, const ControlSettings *c) {
     static const char *dz[] = {"small", "normal", "large"};
     int look_i = c->look_sensitivity < 0 ? 0 : (c->look_sensitivity > 2 ? 2 : c->look_sensitivity);
     int dz_i = c->deadzone < 0 ? 0 : (c->deadzone > 2 ? 2 : c->deadzone);
+    int ms_i = c->mouse_sensitivity < 0 ? 0 : (c->mouse_sensitivity > 2 ? 2 : c->mouse_sensitivity);
     bool ok = fprintf(f,
         "look_sensitivity=%s\n"
         "invert_y=%d\n"
@@ -124,10 +138,13 @@ bool controls_save(const char *path, const ControlSettings *c) {
         "swap_triggers=%d\n"
         "swap_face=%d\n"
         "deadzone=%s\n"
-        "ime_chat_confirm=%d\n",
+        "ime_chat_confirm=%d\n"
+        "mouse_keyboard=%d\n"
+        "mouse_sensitivity=%s\n",
         look[look_i], c->invert_y ? 1 : 0, c->sprint_toggle ? 1 : 0,
         c->swap_triggers ? 1 : 0, c->swap_face ? 1 : 0, dz[dz_i],
-        c->ime_chat_confirm ? 1 : 0) > 0;
+        c->ime_chat_confirm ? 1 : 0, c->mouse_keyboard ? 1 : 0,
+        look[ms_i]) > 0;
     if (fflush(f) != 0) ok = false;
     if (fclose(f) != 0) ok = false;
     if (!ok || rename(tmp, path) != 0) {
@@ -146,6 +163,8 @@ const char *controls_option_label(int option) {
     case CTRL_OPT_SWAP_FACE: return "Swap Triangle / Square";
     case CTRL_OPT_DEADZONE: return "Stick deadzone";
     case CTRL_OPT_IME_CHAT_CONFIRM: return "IME chat confirm mode";
+    case CTRL_OPT_MOUSE_KEYBOARD: return "Mouse and keyboard";
+    case CTRL_OPT_MOUSE_SENSITIVITY: return "Mouse sensitivity";
     default: return "";
     }
 }
@@ -167,6 +186,10 @@ const char *controls_option_value(const ControlSettings *c, int option) {
         return c->deadzone <= 0 ? "Small" : (c->deadzone >= 2 ? "Large" : "Normal");
     case CTRL_OPT_IME_CHAT_CONFIRM:
         return c->ime_chat_confirm ? "On" : "Off";
+    case CTRL_OPT_MOUSE_KEYBOARD:
+        return c->mouse_keyboard ? "On" : "Off";
+    case CTRL_OPT_MOUSE_SENSITIVITY:
+        return c->mouse_sensitivity <= 0 ? "Low" : (c->mouse_sensitivity >= 2 ? "High" : "Normal");
     default:
         return "";
     }
