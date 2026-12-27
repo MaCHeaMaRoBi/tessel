@@ -1,5 +1,6 @@
 // Minimal Orbis OpenJDK runner: loads lib/server/libjvm.prx and calls a Java main.
 #include "jvm_runner.h"
+#include "diagnostics.h"
 #include "log.h"
 #include "relaunch.h"
 #include "tessel_exit_hook_class.h"
@@ -57,6 +58,224 @@ static void JNICALL tessel_exit_hook_run(JNIEnv *env, jobject self) {
         }
     }
     logf("app: relaunch from JVM exit failed; allowing JVM shutdown");
+}
+
+static void jvm_diag_option(JNIEnv *env, jobject bean, jmethodID getter,
+                            const char *name, char *out, size_t out_sz) {
+    if (!out || out_sz == 0) return;
+    snprintf(out, out_sz, "?");
+    if (!env || !bean || !getter) return;
+    jstring jname = env->NewStringUTF(name);
+    if (!jname) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return;
+    }
+    jobject opt = env->CallObjectMethod(bean, getter, jname);
+    env->DeleteLocalRef(jname);
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        if (opt) env->DeleteLocalRef(opt);
+        return;
+    }
+    if (!opt) return;
+    jclass cls = env->GetObjectClass(opt);
+    jmethodID get_value =
+        cls ? env->GetMethodID(cls, "getValue", "()Ljava/lang/String;") : NULL;
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        get_value = NULL;
+    }
+    if (get_value) {
+        jstring val = (jstring)env->CallObjectMethod(opt, get_value);
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            val = NULL;
+        }
+        if (val) {
+            const char *s = env->GetStringUTFChars(val, NULL);
+            if (s) {
+                snprintf(out, out_sz, "%s", s);
+                env->ReleaseStringUTFChars(val, s);
+            }
+            env->DeleteLocalRef(val);
+        }
+    }
+    if (cls) env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(opt);
+}
+
+// Diagnostic logging (opt-in via /data/tessel/diagnostics.cfg): record the
+// processor count the JVM/Java runtime sees plus GC and JIT thread counts.
+// F3's CPU count comes from OSHI, not from these values, so this is for
+// verifying JVM ergonomics without changing any launch flags.
+static void jvm_log_diagnostics(JNIEnv *env) {
+    if (!env) return;
+    jint runtime_cpus = -1;
+    jclass rt = env->FindClass("java/lang/Runtime");
+    if (rt && !env->ExceptionCheck()) {
+        jmethodID get_rt = env->GetStaticMethodID(
+            rt, "getRuntime", "()Ljava/lang/Runtime;");
+        jmethodID avail =
+            get_rt ? env->GetMethodID(rt, "availableProcessors", "()I") : NULL;
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            get_rt = NULL;
+            avail = NULL;
+        }
+        if (get_rt && avail) {
+            jobject jrt = env->CallStaticObjectMethod(rt, get_rt);
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+                jrt = NULL;
+            }
+            if (jrt) {
+                jint n = env->CallIntMethod(jrt, avail);
+                if (env->ExceptionCheck()) env->ExceptionClear();
+                else runtime_cpus = n;
+                env->DeleteLocalRef(jrt);
+            }
+        }
+    } else if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+    }
+    if (rt) env->DeleteLocalRef(rt);
+
+    jint osbean_cpus = -1;
+    jint thread_count = -1;
+    jclass mf = env->FindClass("java/lang/management/ManagementFactory");
+    if (mf && !env->ExceptionCheck()) {
+        jmethodID get_os = env->GetStaticMethodID(
+            mf, "getOperatingSystemMXBean",
+            "()Ljava/lang/management/OperatingSystemMXBean;");
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            get_os = NULL;
+        }
+        if (get_os) {
+            jobject osb = env->CallStaticObjectMethod(mf, get_os);
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+                osb = NULL;
+            }
+            if (osb) {
+                jclass ocls = env->GetObjectClass(osb);
+                jmethodID get_avail = ocls ? env->GetMethodID(
+                    ocls, "getAvailableProcessors", "()I") : NULL;
+                if (env->ExceptionCheck()) {
+                    env->ExceptionClear();
+                    get_avail = NULL;
+                }
+                if (get_avail) {
+                    jint n = env->CallIntMethod(osb, get_avail);
+                    if (env->ExceptionCheck()) env->ExceptionClear();
+                    else osbean_cpus = n;
+                }
+                if (ocls) env->DeleteLocalRef(ocls);
+                env->DeleteLocalRef(osb);
+            }
+        }
+        jmethodID get_tm = env->GetStaticMethodID(
+            mf, "getThreadMXBean",
+            "()Ljava/lang/management/ThreadMXBean;");
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            get_tm = NULL;
+        }
+        if (get_tm) {
+            jobject tmb = env->CallStaticObjectMethod(mf, get_tm);
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+                tmb = NULL;
+            }
+            if (tmb) {
+                jclass tcls = env->GetObjectClass(tmb);
+                jmethodID get_tc =
+                    tcls ? env->GetMethodID(tcls, "getThreadCount", "()I") : NULL;
+                if (env->ExceptionCheck()) {
+                    env->ExceptionClear();
+                    get_tc = NULL;
+                }
+                if (get_tc) {
+                    jint n = env->CallIntMethod(tmb, get_tc);
+                    if (env->ExceptionCheck()) env->ExceptionClear();
+                    else thread_count = n;
+                }
+                if (tcls) env->DeleteLocalRef(tcls);
+                env->DeleteLocalRef(tmb);
+            }
+        }
+    } else if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+    }
+    if (mf) env->DeleteLocalRef(mf);
+
+    char opt_active[64] = "?", opt_parallel_gc[64] = "?",
+         opt_conc_gc[64] = "?", opt_compiler[64] = "?",
+         opt_use_parallel[64] = "?", opt_use_g1[64] = "?",
+         opt_use_serial[64] = "?", opt_tiered[64] = "?";
+    jclass hs = env->FindClass("com/sun/management/HotSpotDiagnosticMXBean");
+    if (hs && !env->ExceptionCheck()) {
+        jmethodID get_platform = NULL;
+        jclass mf2 = env->FindClass("java/lang/management/ManagementFactory");
+        if (mf2 && !env->ExceptionCheck()) {
+            get_platform = env->GetStaticMethodID(
+                mf2, "getPlatformMXBean",
+                "(Ljava/lang/Class;)Ljava/lang/Object;");
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+                get_platform = NULL;
+            }
+            if (get_platform) {
+                jobject bean =
+                    env->CallStaticObjectMethod(mf2, get_platform, hs);
+                if (env->ExceptionCheck()) {
+                    env->ExceptionClear();
+                    bean = NULL;
+                }
+                if (bean) {
+                    jmethodID get_opt = env->GetMethodID(
+                        hs, "getVMOption",
+                        "(Ljava/lang/String;)Lcom/sun/management/HotSpotDiagnosticMXBean$VMOption;");
+                    if (env->ExceptionCheck()) {
+                        env->ExceptionClear();
+                        get_opt = NULL;
+                    }
+                    if (get_opt) {
+                        jvm_diag_option(env, bean, get_opt, "ActiveProcessorCount",
+                                        opt_active, sizeof(opt_active));
+                        jvm_diag_option(env, bean, get_opt, "ParallelGCThreads",
+                                        opt_parallel_gc, sizeof(opt_parallel_gc));
+                        jvm_diag_option(env, bean, get_opt, "ConcGCThreads",
+                                        opt_conc_gc, sizeof(opt_conc_gc));
+                        jvm_diag_option(env, bean, get_opt, "CICompilerCount",
+                                        opt_compiler, sizeof(opt_compiler));
+                        jvm_diag_option(env, bean, get_opt, "UseParallelGC",
+                                        opt_use_parallel, sizeof(opt_use_parallel));
+                        jvm_diag_option(env, bean, get_opt, "UseG1GC", opt_use_g1,
+                                        sizeof(opt_use_g1));
+                        jvm_diag_option(env, bean, get_opt, "UseSerialGC",
+                                        opt_use_serial, sizeof(opt_use_serial));
+                        jvm_diag_option(env, bean, get_opt, "TieredCompilation",
+                                        opt_tiered, sizeof(opt_tiered));
+                    }
+                    env->DeleteLocalRef(bean);
+                }
+            }
+        } else if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        }
+        if (mf2) env->DeleteLocalRef(mf2);
+    } else if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+    }
+    if (hs) env->DeleteLocalRef(hs);
+
+    logf("jvm: diag processors runtime=%d osbean=%d active_processor_count=%s",
+         (int)runtime_cpus, (int)osbean_cpus, opt_active);
+    logf("jvm: diag threads gc=%s gc_concurrent=%s jit=%s total=%d",
+         opt_parallel_gc, opt_conc_gc, opt_compiler, (int)thread_count);
+    logf("jvm: diag gc_flags parallel=%s g1=%s serial=%s tiered=%s",
+         opt_use_parallel, opt_use_g1, opt_use_serial, opt_tiered);
 }
 
 static bool jni_check(JNIEnv *env, const char *what) {
@@ -247,6 +466,14 @@ int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
     if (jrc != 0 || !env) {
         snprintf(err, err_sz, "JNI_CreateJavaVM failed %d", (int)jrc);
         return -1;
+    }
+
+    {
+        DiagnosticsSettings diag;
+        diagnostics_defaults(&diag);
+        if (diagnostics_load("/data/tessel/diagnostics.cfg", &diag) &&
+            diag.verbose_logs)
+            jvm_log_diagnostics(env);
     }
 
     // The game's stdout/stderr are otherwise lost on the console.

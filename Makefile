@@ -210,7 +210,7 @@ $(INTDIR)/%.o: src/%.cpp Makefile | prepare
 $(INTDIR)/cJSON.o: third_party/cJSON.c third_party/cJSON.h Makefile | prepare
 	$(CC) $(CFLAGS) -o $@ $<
 
-$(INTDIR)/jvm_runner.o: src/jvm_runner.cpp src/jvm_runner.h src/log.h Makefile | prepare
+$(INTDIR)/jvm_runner.o: src/jvm_runner.cpp src/jvm_runner.h src/log.h src/diagnostics.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -I$(JNI_INC) -I$(JNI_INC)/linux -o $@ $<
 
 $(INTDIR)/graphics.o: $(COMMONDIR)/graphics.cpp $(COMMONDIR)/graphics.h Makefile | prepare
@@ -382,6 +382,7 @@ test:
 	python3 tests/native_ime_trigger_test.py
 	python3 tests/native_glfw341_test.py
 	python3 tests/native_display_modes_test.py
+	python3 tests/jvm_diag_source_test.py
 	python3 tests/lwjgl2_compat_test.py
 	python3 tests/scene2d_state_test.py
 	python3 tests/musl_libc_abi.py
