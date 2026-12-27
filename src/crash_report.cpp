@@ -660,6 +660,7 @@ static bool line_is_benign_log_block_start(const char *s) {
            strstr(s, "Failed to verify authentication") ||
            strstr(s, "Failed to fetch user properties") ||
            strstr(s, "Couldn't connect to realms") ||
+           strstr(s, "Couldn't open url '") ||
            strstr(s, "Error while loading the narrator");
 }
 
@@ -678,6 +679,7 @@ static bool line_is_known_benign(const char *s) {
            strstr(s, "Failed to verify authentication") ||
            strstr(s, "Failed to fetch user properties") ||
            strstr(s, "Couldn't connect to realms") ||
+           strstr(s, "Couldn't open url '") ||
            strstr(s, "Error while loading the narrator");
 }
 

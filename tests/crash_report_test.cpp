@@ -445,11 +445,26 @@ static void test_benign_log_noise(const char *root) {
         "[23:53:31] [Render thread/ERROR]: Error while loading the narrator\n"
         "com.mojang.text2speech.Narrator$InitializeException: Unsupported platform FreeBSD\n"
         "\tat com.mojang.text2speech.Narrator.getNarrator(Narrator.java:44)\n"
+        // Iris \"Open Shader Pack Folder\" logs a handled ERROR + stack when
+        // xdg-open cannot run on Orbis; a clean exit must not open a crash page.
+        "[19:29:11] [ForkJoinPool.commonPool-worker-2/ERROR]: Couldn't open url "
+        "'file:/data/tessel/games/Fabric_1.20.1/shaderpacks/'\n"
+        "java.security.PrivilegedActionException: null\n"
+        "\tat java.security.AccessController.wrapException(AccessController.java:394) ~[?:?]\n"
+        "\tat net.minecraft.class_156$class_158.method_669(class_156.java:313) ~[?:?]\n"
+        "Caused by: java.io.IOException: Cannot run program \"xdg-open\": "
+        "Process creation is not supported on Orbis\n"
+        "\tat java.lang.ProcessBuilder.start(ProcessBuilder.java:1112) ~[?:?]\n"
+        "\tat java.lang.Runtime.exec(Runtime.java:605) ~[?:?]\n"
+        "\t... 9 more\n"
         "[23:57:12] [Render thread/INFO]: Stopping!\n");
     assert(!crash_has_latest_crash_signature(game));
     assert(crash_report_load(game, "1.20.1", "1.20.1", NULL,
                              "crash-2026-12-20_16.24.08-client.txt", NULL, 0, &v));
     assert(v.has_crash_evidence == 0);
+    assert(!view_contains(v, "Couldn't open url"));
+    assert(!view_contains(v, "xdg-open"));
+    assert(!view_contains(v, "Process creation is not supported"));
     assert(!view_contains(v, "incompatible JNA"));
     assert(!view_contains(v, "Failed to verify authentication"));
     assert(!view_contains(v, "Failed to fetch user properties"));
