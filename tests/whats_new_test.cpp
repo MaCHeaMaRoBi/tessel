@@ -104,6 +104,7 @@ int main(void) {
     bool saw_opengl_choice = false;
     bool saw_opengl_install_switch = false;
     bool saw_default_unchanged = false;
+    bool saw_spvc_tls_fix = false;
     bool saw_ram_offer = false;
     bool saw_ram_never_silent = false;
     bool saw_ram_cap = false;
@@ -141,6 +142,8 @@ int main(void) {
             strstr(ln.text, "default 26.4.1 Vulkan launch") != NULL &&
             strstr(ln.text, "unchanged") != NULL)
             saw_default_unchanged = true;
+        if (strstr(ln.text, "libspirv-cross with Orbis TLS") != NULL)
+            saw_spvc_tls_fix = true;
         if (strstr(ln.text, "Raise RAM to 1024 MB + install"))
             saw_ram_offer = true;
         if (strstr(ln.text, "RAM never changes silently"))
@@ -162,6 +165,7 @@ int main(void) {
     assert(saw_opengl_choice);
     assert(saw_opengl_install_switch);
     assert(saw_default_unchanged);
+    assert(saw_spvc_tls_fix);
     assert(saw_ram_offer);
     assert(saw_ram_never_silent);
     assert(saw_ram_cap);

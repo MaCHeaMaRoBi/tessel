@@ -34,6 +34,7 @@ static const RawNote kNotes[] = {
     {WHATS_NEW_BULLET, "Installing Sodium + Iris for 26.4.1 confirms switching that profile to OpenGL."},
     {WHATS_NEW_BULLET, "The default 26.4.1 Vulkan launch, native set and confirmed behavior are unchanged."},
     {WHATS_NEW_BULLET, "OpenGL on 26.4.1 is Experimental and awaits PS4 confirmation; expect lower FPS."},
+    {WHATS_NEW_BULLET, "Relinked libspirv-cross with Orbis TLS, fixing a 26.4.1 OpenGL startup crash."},
     {WHATS_NEW_BLANK, ""},
 
     {WHATS_NEW_HEADING, "Shader RAM offer (confirmation only)"},
