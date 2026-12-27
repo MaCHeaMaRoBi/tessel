@@ -28,6 +28,7 @@ static const RawNote kNotes[] = {
     {WHATS_NEW_BULLET, "Handles client_or_server_prefers_both from the Modrinth API."},
     {WHATS_NEW_BULLET, "Unknown environment values are rejected with a clear log line."},
     {WHATS_NEW_BULLET, "Errors now name the failed check: environment, loader or game version."},
+    {WHATS_NEW_BULLET, "Keeps a Fabric API jar installed from the profile page instead of failing."},
     {WHATS_NEW_BLANK, ""},
 
     {WHATS_NEW_HEADING, "Diagnostics and notices"},

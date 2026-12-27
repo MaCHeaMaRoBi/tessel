@@ -100,6 +100,7 @@ int main(void) {
     bool saw_optifine = false;
     bool saw_vulkan = false;
     bool saw_existing = false;
+    bool saw_existing_fabric = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -117,6 +118,7 @@ int main(void) {
         if (strstr(ln.text, "OptiFine")) saw_optifine = true;
         if (strstr(ln.text, "Vulkan")) saw_vulkan = true;
         if (strstr(ln.text, "Existing confirmed")) saw_existing = true;
+        if (strstr(ln.text, "profile page")) saw_existing_fabric = true;
     }
     assert(saw_issue5);
     assert(saw_environment);
@@ -128,6 +130,7 @@ int main(void) {
     assert(saw_optifine);
     assert(saw_vulkan);
     assert(saw_existing);
+    assert(saw_existing_fabric);
     WhatsNewView v2;
     whats_new_build_view(NULL, &v2);
     assert(v2.line_count > 0);

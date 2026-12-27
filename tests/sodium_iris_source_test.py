@@ -62,6 +62,8 @@ def main():
     assert "pinned_jar_conflict_check(" in mod
     assert "sodium_iris_jar_kind(" in mod
     assert "pinned_jar_conflict_check(mods_dir, plan, plan_count" in mod
+    assert "existing_fabric_api_jar_count(" in mod
+    assert "keep_existing_fabric_api" in mod
     assert "http_modrinth_get(" in mod and "modrinth_file_verify(" in mod
     # Never duplicate raw network/hash logic in pinned work.
     assert "http_request(" not in mod

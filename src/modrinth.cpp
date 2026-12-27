@@ -672,13 +672,54 @@ static void pinned_source_meta(const char *project_id, char *slug,
     }
 }
 
+// Returns the number of Fabric API jars already present in mods_dir (0, 1 or
+// more than 1). Existing files are never removed or overwritten; a single
+// existing Fabric API jar (for example from Profiles -> Install Fabric API) is
+// kept and the pinned one-tap install skips downloading another Fabric API.
+static int existing_fabric_api_jar_count(const char *mods_dir,
+                                         char *first_name,
+                                         size_t first_name_sz, char *err,
+                                         size_t err_sz) {
+    if (first_name && first_name_sz) first_name[0] = '\0';
+    DIR *d = opendir(mods_dir);
+    if (!d) {
+        set_err(err, err_sz, "Could not read profile mods folder");
+        return -1;
+    }
+    int count = 0;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        if (!e->d_name[0] || strcmp(e->d_name, ".") == 0 ||
+            strcmp(e->d_name, "..") == 0)
+            continue;
+        if (sodium_iris_jar_kind(e->d_name) != SODIUM_IRIS_JAR_FABRIC_API)
+            continue;
+        char full[900];
+        if (snprintf(full, sizeof(full), "%s/%s", mods_dir, e->d_name) >=
+            (int)sizeof(full))
+            continue;
+        unsigned short mode = 0;
+        if (tessel_lstat_mode(full, &mode) && S_ISDIR((mode_t)mode))
+            continue;
+        if (count == 0 && first_name && first_name_sz) {
+            snprintf(first_name, first_name_sz, "%s", e->d_name);
+        }
+        count++;
+    }
+    closedir(d);
+    return count;
+}
+
 // Refuses to install beside an existing user jar of Sodium, Iris or Fabric API
 // under any filename other than the pinned destination. Existing files are
-// never deleted or overwritten.
+// never deleted or overwritten. When the caller is intentionally keeping an
+// already-installed Fabric API jar (installed from the profile page), that one
+// managed Fabric API jar is allowed instead of being reported as a conflict.
 static bool pinned_jar_conflict_check(const char *mods_dir,
                                       const InstallPlanItem *plan,
-                                      int plan_count, char *err,
-                                      size_t err_sz) {
+                                      int plan_count,
+                                      bool keep_existing_fabric_api,
+                                      char *err, size_t err_sz) {
     DIR *d = opendir(mods_dir);
     if (!d) {
         set_err(err, err_sz, "Could not read profile mods folder");
@@ -692,6 +733,8 @@ static bool pinned_jar_conflict_check(const char *mods_dir,
             continue;
         SodiumIrisJarKind kind = sodium_iris_jar_kind(e->d_name);
         if (kind == SODIUM_IRIS_JAR_NONE) continue;
+        if (kind == SODIUM_IRIS_JAR_FABRIC_API && keep_existing_fabric_api)
+            continue;
         char full[900];
         if (snprintf(full, sizeof(full), "%s/%s", mods_dir, e->d_name) >=
             (int)sizeof(full)) {
@@ -756,6 +799,8 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
     char mpath[700];
     char merr[160];
     bool manifest_exists = false;
+    bool keep_existing_fabric_api = false;
+    char existing_fabric_api[256] = "";
     int plan_count = 0;
     int to_download = 0;
     int new_manifest_entries = 0;
@@ -963,6 +1008,22 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
         if (!modrinth_game_subdir(gd, "mods", true, mods_dir,
                                   sizeof(mods_dir), err, err_sz))
             goto cleanup;
+        int existing_api = existing_fabric_api_jar_count(
+            mods_dir, existing_fabric_api, sizeof(existing_fabric_api), err,
+            err_sz);
+        if (existing_api < 0) goto cleanup;
+        if (existing_api > 1) {
+            set_err(err, err_sz,
+                    "Multiple Fabric API jars are already in mods; keep only one.");
+            logf("modrinth sodium+iris: multiple existing Fabric API jars in mods (%d)",
+                 existing_api);
+            goto cleanup;
+        }
+        if (existing_api == 1) {
+            keep_existing_fabric_api = true;
+            logf("modrinth sodium+iris: keeping existing Fabric API mods/%s",
+                 existing_fabric_api);
+        }
     }
     if (!modrinth_manifest_path(gd, mpath, sizeof(mpath))) {
         set_err(err, err_sz, "Profile folder path too long");
@@ -989,6 +1050,10 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
             goto cleanup;
         }
         const ModrinthVersion *v = &install_versions[i];
+        if (pinned && keep_existing_fabric_api &&
+            strcmp(v->project_id, SODIUM_IRIS_FABRIC_API_PROJECT_ID) == 0) {
+            continue;
+        }
         ModrinthProjectType type = install_types[i];
         ModrinthFile pf;
         if (!modrinth_pick_primary_file(v, &pf)) {
@@ -1103,7 +1168,8 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
     }
     (void)existing_manifest_entries;
     if (pinned &&
-        !pinned_jar_conflict_check(mods_dir, plan, plan_count, err, err_sz))
+        !pinned_jar_conflict_check(mods_dir, plan, plan_count,
+                                   keep_existing_fabric_api, err, err_sz))
         goto cleanup;
     if (manifest->count + new_manifest_entries >
         MODRINTH_MANIFEST_MAX_FILES) {
@@ -1114,9 +1180,13 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
         fill_installed(&g_work, manifest);
         g_work.phase = MODRINTH_PHASE_INSTALLED;
         if (pinned && pin) {
-            set_work_message("Already installed: Fabric API %s, Sodium %s, Iris %s.",
-                             pin->fabric_api_display, pin->sodium_display,
-                             pin->iris_display);
+            if (keep_existing_fabric_api)
+                set_work_message("Already installed: Sodium %s, Iris %s (kept existing Fabric API).",
+                                 pin->sodium_display, pin->iris_display);
+            else
+                set_work_message("Already installed: Fabric API %s, Sodium %s, Iris %s.",
+                                 pin->fabric_api_display, pin->sodium_display,
+                                 pin->iris_display);
         } else {
             set_work_message("Already installed: %s %s",
                              ctx->title[0] ? ctx->title : ctx->slug,
@@ -1219,12 +1289,20 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
     fill_installed(&g_work, manifest);
     g_work.phase = MODRINTH_PHASE_INSTALLED;
     if (pinned && pin) {
-        set_work_message("Installed Fabric API %s, Sodium %s, Iris %s.",
-                         pin->fabric_api_display, pin->sodium_display,
-                         pin->iris_display);
-        logf("modrinth: sodium+iris installed profile=%s mc=%s files=%d warnings=%d",
-             ctx->profile_name, ctx->mc_version, to_download,
-             g_work.warning_count);
+        if (keep_existing_fabric_api) {
+            set_work_message("Installed Sodium %s, Iris %s (kept existing Fabric API).",
+                             pin->sodium_display, pin->iris_display);
+            logf("modrinth: sodium+iris installed profile=%s mc=%s files=%d warnings=%d kept_fabric_api=%.80s",
+                 ctx->profile_name, ctx->mc_version, to_download,
+                 g_work.warning_count, existing_fabric_api);
+        } else {
+            set_work_message("Installed Fabric API %s, Sodium %s, Iris %s.",
+                             pin->fabric_api_display, pin->sodium_display,
+                             pin->iris_display);
+            logf("modrinth: sodium+iris installed profile=%s mc=%s files=%d warnings=%d",
+                 ctx->profile_name, ctx->mc_version, to_download,
+                 g_work.warning_count);
+        }
     } else {
         set_work_message("Installed %s %s%s",
                          ctx->title[0] ? ctx->title

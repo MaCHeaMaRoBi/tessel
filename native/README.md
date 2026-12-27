@@ -565,7 +565,7 @@ hardware confirmation is complete (released as v1.13).
 
 This change fixes the Modrinth environment parser (issue #5 Sodium + Iris pinned install) and applies the deferred launcher/notices/diagnostics/doc updates; no native PRX or staged asset changed. Staged 1.16 assets are reused for package version **1.18**:
 - `assets/libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324` (unchanged release build).
-- Test package (unreleased): `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.18, SHA-256 `1e6969995a6bbbee425c6c4bc1cdd434a1f3012d82341386a434b0fcecfc2bfa` (uploaded to `/data/pkg/`; FTP readback matched; exact copy `.work/v1.18_test.pkg`); awaiting PS4 confirmation; see HANDOFF.md for details. `main` still holds released v1.17.
+- Test package (unreleased): `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.18, SHA-256 `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` (uploaded to `/data/pkg/`; FTP readback matched; exact copy `.work/v1.18_test.pkg`); awaiting PS4 confirmation; see HANDOFF.md for details. `main` still holds released v1.17.
 
 ## Round 10 (1.17 release, hardware-confirmed)
 
