@@ -97,6 +97,12 @@ JAVA_FILES = {
         "public boolean isDisplayable()",
         "replaceCanvas(applet, minecraft, width, height);",
     ],
+    "java/sun/font/PlatformFontInfo.java": [
+        "package sun.font;",
+        "final class PlatformFontInfo",
+        "static FontManager createFontManager()",
+        "return new OrbisFontManager();",
+    ],
 }
 
 NATIVE_CONTRACTS = {
@@ -203,6 +209,7 @@ def check_launcher_wiring():
         '"-Dorbis.awt.graphicsenv=org.tessel.compat.TesselGraphicsEnvironment"',
         '"--add-opens=java.base/java.nio=ALL-UNNAMED"',
         '"--add-exports=java.desktop/sun.java2d=ALL-UNNAMED"',
+        '"--patch-module=java.desktop=/data/tessel/jdkpatch/desktop"',
         '${auth_session}',
         '${user_properties}',
         '${user_type}',

@@ -35,6 +35,10 @@ def make_jdkpatch(base, name="jdk/net/BsdSocketOptions.class"):
         os.path.join(base, "base/sun/net/dns/ResolverConfigurationImpl.class"),
         b"DNS",
     )
+    write_file(
+        os.path.join(base, "desktop/sun/font/PlatformFontInfo.class"),
+        b"FONT",
+    )
 
 
 def run_tool(jre, jdkpatch, out):
@@ -90,7 +94,8 @@ def test_success_and_determinism(tmp):
     assert entries["jre/25/release"] == b"JAVA_VERSION=25\n"
     assert entries["jdkpatch/jdk/net/BsdSocketOptions.class"] == b"PATCH"
     assert entries["jdkpatch/base/sun/net/dns/ResolverConfigurationImpl.class"] == b"DNS"
-    assert len(entries) == 5
+    assert entries["jdkpatch/desktop/sun/font/PlatformFontInfo.class"] == b"FONT"
+    assert len(entries) == 6
     no_temp_files(os.path.dirname(out1))
 
     r2 = run_tool(jre, patch, out2)
@@ -154,6 +159,15 @@ def test_missing_inputs_fail_without_output(tmp):
     r = run_tool(jre, patch3, out)
     assert r.returncode != 0
     assert "ResolverConfigurationImpl.class" in r.stderr
+    assert not os.path.exists(out)
+
+    # Missing critical java.desktop PlatformFontInfo patch file.
+    patch4 = os.path.join(tmp, "patch_missing_desktop")
+    make_jdkpatch(patch4)
+    os.unlink(os.path.join(patch4, "desktop", "sun", "font", "PlatformFontInfo.class"))
+    r = run_tool(jre, patch4, out)
+    assert r.returncode != 0
+    assert "PlatformFontInfo.class" in r.stderr
     assert not os.path.exists(out)
 
 

@@ -669,6 +669,10 @@ int main(void) {
                 "/data/tessel/natives-lwjgl/2.9.x", "/tmp/l2", &oldmeta,
                 &old, true, 0, NULL, lerr, sizeof(lerr)));
             assert(old.main_class == "org.tessel.compat.LegacyLaunch");
+            assert(has_opt(old.jvm_opts,
+                "--patch-module=java.desktop=/data/tessel/jdkpatch/desktop"));
+            assert(!has_opt(l2.jvm_opts,
+                "--patch-module=java.desktop=/data/tessel/jdkpatch/desktop"));
             assert(strcmp(arg_val(old.game_args, "--gameDir"), "/games/old") == 0);
             assert(strcmp(arg_val(old.game_args, "--assetsDir"),
                           "/data/tessel/assets/virtual/pre-1.6") == 0);

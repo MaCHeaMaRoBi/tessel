@@ -5,7 +5,8 @@
 // Extracts the bundled Orbis OpenJDK runtime + jdkpatch from the package
 // bundle (assets/jre-runtime.bundle) into dst_root (/data/tessel) when the
 // version stamp differs or critical files are missing. Ensures jvm_extra.txt
-// carries the required jdk.net and java.base patch-module flags.
+// carries the required jdk.net and java.base patch-module flags. The desktop
+// PlatformFontInfo patch is loaded only by pre-1.6 launches (mc_launch.cpp).
 // Returns 1 if files were extracted, 0 if already up to date, -1 on error.
 int runtime_sync_bundle(const char *bundle_path, const char *dst_root,
                         const char *version, char *err, size_t err_sz);

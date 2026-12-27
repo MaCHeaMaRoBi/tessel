@@ -176,6 +176,7 @@ static const char *const CRITICAL_FILES[] = {
     "jre/25/lib/modules",
     "jdkpatch/jdk/net/BsdSocketOptions.class",
     "jdkpatch/base/sun/net/dns/ResolverConfigurationImpl.class",
+    "jdkpatch/desktop/sun/font/PlatformFontInfo.class",
 };
 
 static bool copy_dns_token(const char *in, char *out, size_t out_sz) {

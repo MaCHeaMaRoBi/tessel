@@ -27,6 +27,7 @@ CRITICAL_PATHS = (
     "jre/25/lib/modules",
     "jdkpatch/jdk/net/BsdSocketOptions.class",
     "jdkpatch/base/sun/net/dns/ResolverConfigurationImpl.class",
+    "jdkpatch/desktop/sun/font/PlatformFontInfo.class",
 )
 COPY_CHUNK = 1024 * 1024
 
@@ -117,6 +118,9 @@ def collect_bundle_entries(jre_dir, jdkpatch_dir):
     _require_critical_file(jdkpatch_dir, "jdk/net/BsdSocketOptions.class", "--jdkpatch")
     _require_critical_file(
         jdkpatch_dir, "base/sun/net/dns/ResolverConfigurationImpl.class", "--jdkpatch"
+    )
+    _require_critical_file(
+        jdkpatch_dir, "desktop/sun/font/PlatformFontInfo.class", "--jdkpatch"
     )
 
     entries = _collect_entries(jre_dir, "jre/25", "--jre")

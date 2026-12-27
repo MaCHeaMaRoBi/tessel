@@ -26,9 +26,11 @@ This repository does not contain or distribute:
 
 **Bundled OpenJDK runtime:** starting with release 1.06, the `.pkg` bundles an
 externally built Orbis OpenJDK 25 runtime and the project-owned JDK patch
-classes (`jdk.net.BsdSocketOptions` and the resolver configuration patch under
-`jdkpatch/base/`) inside `assets/jre-runtime.bundle`; the launcher extracts
-them to `/data/tessel/jre/25/` and `/data/tessel/jdkpatch/` on first launch.
+classes (`jdk.net.BsdSocketOptions`, the resolver configuration patch under
+`jdkpatch/base/`, and the pre-1.6 `java.desktop` `sun.font.PlatformFontInfo`
+patch under `jdkpatch/desktop/`) inside `assets/jre-runtime.bundle`; the
+launcher extracts them to `/data/tessel/jre/25/` and `/data/tessel/jdkpatch/`
+on first launch.
 The bundle records its provenance in `jre/25/build-provenance.json`:
 `JAVA_VERSION="25.0.4"` (`jre/25/release`), source repository
 `https://github.com/battleblow/jdk25u.git`, base commit
@@ -49,8 +51,9 @@ offer was prepared. **The full JDK source tree is not in this repository or
 package.** It is covered by the written source offer below; anyone
 distributing or modifying the package must satisfy the GPLv2+CE source/notice
 obligations, OpenJDK trademark guidance, and confirm the runtime build's
-provenance/license. Both project-owned patch sources are now published:
-`java/sun/net/dns/ResolverConfigurationImpl.java` in this repository and
+provenance/license. All three project-owned patch sources are now published:
+`java/sun/net/dns/ResolverConfigurationImpl.java` and
+`java/sun/font/PlatformFontInfo.java` in this repository, and
 `docs/source-offer/jdkpatch/jdk/net/BsdSocketOptions.java` (which compiles
 byte-for-byte to the bundled class). The project's own source code remains
 GPL-3.0-only.
