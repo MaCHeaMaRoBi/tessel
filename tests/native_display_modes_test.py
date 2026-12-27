@@ -78,6 +78,15 @@ def main() -> int:
     glfw = (ROOT / "native/src/glfw_shim.c").read_text()
     assert "TESSEL_DEFAULT_RESOLUTION" in glfw
     assert "ensure_vidmode" in glfw
+
+    # Software cursor scales with the scan-out/window height so 720p looks the
+    # same on-screen size as 1080p (both WSI overlay and GL fallback).
+    assert "float scale = (float)surf_h / 1080.0f;" in sdl
+    assert "spans_scale != scale" in sdl
+    assert "float inv_scale = 1.0f / scale;" in sdl
+    mesa_patch = (ROOT / "docs/source-offer/mesa-ps4-local-orbis-patches.patch").read_text()
+    assert "(float)height / 1080.0f" in mesa_patch
+    assert "inv_scale = 1.0f / scale;" in mesa_patch
     # Profile setting persistence and UI cycle action.
     profiles_h = (ROOT / "src/profiles.h").read_text()
     profiles_cpp = (ROOT / "src/profiles.cpp").read_text()

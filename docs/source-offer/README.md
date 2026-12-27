@@ -17,7 +17,7 @@ included in this repository.
 | --- | --- | --- |
 | `jdkpatch/jdk/net/BsdSocketOptions.java` | `533a2b627dc2c733e2218f7b3b947b15a4d3a4ba6943bac09877c38a7d2758fb` | Project-owned GPL-3.0-only `jdk.net.BsdSocketOptions` patch source. |
 | `../../java/sun/font/PlatformFontInfo.java` | `caae30d512ecd3b6a8012ea3d980c4c134e750043d08e186226c18f7a37dc5c1` | Project-owned GPL-3.0-only `sun.font.PlatformFontInfo` patch source (bundled as `jdkpatch/desktop/sun/font/PlatformFontInfo.class`). |
-| `mesa-ps4-local-orbis-patches.patch` | `af9683cce9d12fafcc7a7942cbf4095068ef28bbe2304fb4f5b213768adf3e55` | Local Mesa Orbis patches as a unified diff against the upstream `orbis-ports/mesa-ps4` tree. |
+| `mesa-ps4-local-orbis-patches.patch` | `52b47920d8d5c74ec70cbd785ac8c192ed84ecb6c2d2a47b26f972b60f0df82b` | Local Mesa Orbis patches as a unified diff against the upstream `orbis-ports/mesa-ps4` tree. |
 | `orbis-tls/orbis-tls.ld` | `a27a6714cc437e120f1e6afe59602decd5c2cf0da49ca15fcd4e992690fb94b1` | Orbis TLS linker script from `orbis-ports/orbis-porting-kit` (GPL-3.0-only). |
 | `orbis-tls/LICENSE` | `4779da3951b061ca11b215a91995f551ce5fed842274aa099b783d155ebcdc3e` | License/notice file of `orbis-ports/orbis-porting-kit`, including the GPL-3.0-only exception for `cmake/orbis-tls.ld`. |
 
@@ -58,7 +58,7 @@ sources are project-owned GPL-3.0-only code.
   `https://github.com/orbis-ports/mesa-ps4/commit/1a59cc147b54e3970814b37313e2f27357672e9d`).
 - **Mesa version at that commit:** `26.3.0-devel` (`VERSION` file).
 - **Patch:** `mesa-ps4-local-orbis-patches.patch` — 29 files changed,
-  +1472/-107 lines, including `src/vulkan/wsi/wsi_orbis.c`,
+  +1480/-107 lines, including `src/vulkan/wsi/wsi_orbis.c`,
   `src/amd/common/ac_orbis_drm.c`,
   `src/amd/common/nir/ac_nir_lower_mem_access_bit_sizes.c`, the Round 9 NIR
   fixes/serializer repair, `src/egl/drivers/dri2/platform_orbis.c`, and the

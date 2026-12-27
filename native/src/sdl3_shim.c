@@ -2820,38 +2820,50 @@ static void draw_software_cursor(void) {
     if (!g_cursor_visible || g_relative_mouse) return;
     if (!cgl_load()) return;
 
+    int surf_w = 1920, surf_h = 1080;
+    current_window_size(&surf_w, &surf_h);
+    /* Keep the cursor the same on-screen size at 720p as at 1080p. */
+    float scale = (float)surf_h / 1080.0f;
+    if (scale <= 0.0f) scale = 1.0f;
+    float inv_scale = 1.0f / scale;
+
     static bool spans_ready;
-    static CursorSpan dark[160];
-    static CursorSpan light[160];
+    static float spans_scale;
+    static CursorSpan dark[256];
+    static CursorSpan light[256];
     static int ndark, nlight;
-    if (!spans_ready) {
+    if (!spans_ready || spans_scale != scale) {
         spans_ready = true;
+        spans_scale = scale;
         ndark = nlight = 0;
-        for (int y = -2; y < 32; y++) {
+        int xmin = (int)(-3.0f * scale) - 1;
+        int xmax = (int)(22.0f * scale) + 2;
+        int ymin = (int)(-2.0f * scale) - 1;
+        int ymax = (int)(32.0f * scale) + 2;
+        for (int y = ymin; y < ymax; y++) {
             bool in_dark = false, in_light = false;
             int dx0 = 0, lx0 = 0;
-            for (int x = -3; x <= 21; x++) {
-                float sd = cursor_sdf((float)x + 0.5f, (float)y + 0.5f);
+            for (int x = xmin; x <= xmax; x++) {
+                float sd = cursor_sdf(((float)x + 0.5f) * inv_scale,
+                                      ((float)y + 0.5f) * inv_scale);
                 bool d = (sd > -1.05f);
                 bool l = (sd > 1.05f);
                 if (d && !in_dark) { dx0 = x; in_dark = true; }
                 if (!d && in_dark) {
-                    if (ndark < 160) { dark[ndark].x = dx0; dark[ndark].y = y; dark[ndark].w = x - dx0; ndark++; }
+                    if (ndark < 256) { dark[ndark].x = dx0; dark[ndark].y = y; dark[ndark].w = x - dx0; ndark++; }
                     in_dark = false;
                 }
                 if (l && !in_light) { lx0 = x; in_light = true; }
                 if (!l && in_light) {
-                    if (nlight < 160) { light[nlight].x = lx0; light[nlight].y = y; light[nlight].w = x - lx0; nlight++; }
+                    if (nlight < 256) { light[nlight].x = lx0; light[nlight].y = y; light[nlight].w = x - lx0; nlight++; }
                     in_light = false;
                 }
             }
-            if (in_dark && ndark < 160) { dark[ndark].x = dx0; dark[ndark].y = y; dark[ndark].w = 22 - dx0; ndark++; }
-            if (in_light && nlight < 160) { light[nlight].x = lx0; light[nlight].y = y; light[nlight].w = 22 - lx0; nlight++; }
+            if (in_dark && ndark < 256) { dark[ndark].x = dx0; dark[ndark].y = y; dark[ndark].w = xmax + 1 - dx0; ndark++; }
+            if (in_light && nlight < 256) { light[nlight].x = lx0; light[nlight].y = y; light[nlight].w = xmax + 1 - lx0; nlight++; }
         }
     }
 
-    int surf_w = 1920, surf_h = 1080;
-    current_window_size(&surf_w, &surf_h);
     int cx = (int)(g_mouse_x + 0.5f);
     int cy = (int)(g_mouse_y + 0.5f);
 

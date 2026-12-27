@@ -19,8 +19,9 @@ assets are tracked in git.
 Current release is **v1.19** (Round 11, hardware-confirmed on PS4). Branch
 `round12` carries the unreleased **v1.20** test package (Accounts sign-in
 notice, opt-in JVM processor/GC/JIT diagnostic logging, optional USB
-keyboard/mouse input default Off): rebuilt `libSDL3.so` and
-`libglfw322.so`/`libglfw340.so`/`libglfw341.so` only; all other PRXs unchanged.
+keyboard/mouse input default Off, and resolution-scaled 720p software cursor):
+rebuilt `libSDL3.so`, `libvulkan.so.1` and
+`libglfw322.so`/`libglfw340.so`/`libglfw341.so`; all other PRXs unchanged.
 **v1.18** is the previous hardware-confirmed package. Release history by round:
 
 - **Round 3 (1.10, hardware-confirmed):** rebuilt/relinked TLS/contract/
@@ -58,11 +59,15 @@ keyboard/mouse input default Off): rebuilt `libSDL3.so` and
   returning `OrbisFontManager` so the Orbis module initializers run). The
   launcher also initializes Scene2D's frame-buffer count/index before drawing
   (launcher text fix).
-- **Round 12 (1.20, test package pending PS4 confirmation):** rebuilt
-  `libSDL3.so` and `libglfw322.so`/`libglfw340.so`/`libglfw341.so` for optional
-  USB keyboard/mouse input (public `libSceKeyboard`/`libSceMouse` sysmodules,
+- **Round 12 (1.20, test package partially confirmed):** rebuilt
+  `libSDL3.so`, `libvulkan.so.1` and
+  `libglfw322.so`/`libglfw340.so`/`libglfw341.so` for optional USB
+  keyboard/mouse input (public `libSceKeyboard`/`libSceMouse` sysmodules,
   default Off in Settings → Controls; USB key source tag in GLFW skips
-  duplicate char synthesis). All other PRXs unchanged.
+  duplicate char synthesis) and resolution-scaled 720p software cursor
+  (`wsi_orbis.c` and GL fallback scale by `height / 1080`; `libvulkan.so.1`
+  relinked from the current patched Mesa tree). All other PRXs unchanged.
+  User reported USB keyboard works on 26.1; mouse/cursor-scale still pending.
 
 Detailed per-round notes, hashes and build recipes follow below. Release
 package hashes are recorded in `HANDOFF.md` and the per-round sections.
@@ -382,8 +387,10 @@ changes.
 - `orbis_draw_software_cursor` rasterises a smooth signed-distance arrow (white
   fill, dark outline, soft drop shadow) into the CPU-mapped linear
   scan-out/swapchain image during present and flushes the cursor's bounding box
-  with `clflush` + `sfence`. The GL fallback in `sdl3_shim.c` draws the same
-  vector shape as precomputed 1px spans. The scan-out memory is cached ONION
+  with `clflush` + `sfence`. The arrow scales with `height / 1080` so 720p
+  scan-out keeps the same on-screen cursor size as 1080p. The GL fallback in
+  `sdl3_shim.c` draws the same vector shape as 1px spans regenerated for the
+  current window height scale. The scan-out memory is cached ONION
   memory; any CPU-painted overlay must flush its touched cache lines before flip
   or the display shows stale rows/stripes.
 - RADV Orbis DCB submissions in `ac_orbis_drm.c` are split at packet boundaries
@@ -590,16 +597,23 @@ with the existing pad state per source. `libSDL3.so` reads the public PS4
 `libSceKeyboard`/`libSceMouse` sysmodules lazily only when enabled and injects
 SDL key/mouse/wheel/text events; `libglfw322.so`/`libglfw340.so`/
 `libglfw341.so` skip pad-style char synthesis for USB-sourced keys so text is
-delivered once through `SDL_EVENT_TEXT_INPUT`. LWJGL2 consumes the same SDL
-events without a PRX change. All other PRXs are unchanged. Rebuilt staged
-assets for package version **1.20** are the four PRXs below; test package
-`IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256
-`38e71c09b51517b8e018cf1c96a4825a4e46bacffe252a398462f99ead449e50`
+delivered once through `SDL_EVENT_TEXT_INPUT`. The software cursor now scales
+with the scan-out height (`height / 1080`) so 720p looks the same size as
+1080p (`wsi_orbis.c` in the external Mesa tree plus the SDL3 GL fallback);
+`libvulkan.so.1` was relinked from the current patched Mesa tree. LWJGL2
+consumes the same SDL events without a PRX change. All other PRXs are
+unchanged. Rebuilt staged assets for package version **1.20** are the five
+PRXs below; test package `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256
+`2f53f13e254cec26fdef24435b3eebcdae9378b072387f87522a9de2364e1f40`
 (uploaded to `/data/pkg/` with matching FTP readback; copy
-`.work/v1.20_test.pkg`).
+`.work/v1.20_test.pkg`). The initial 1.20 test build had `libSDL3.so`
+`dafe679bd8af82b1683af1072c52d799a37b4fc054c3ab722a3f38d1b1ec2c82` before the
+720p cursor scaling fix.
 
 - `assets/libSDL3.so`: `d91d54b480ead5b42ccc5695861e269c97259845ffbbe172ed3a5414165dcd5e`
-  -> `dafe679bd8af82b1683af1072c52d799a37b4fc054c3ab722a3f38d1b1ec2c82`.
+  -> `2ca9e8457f098da3f1b0e5794385f4fb501f53fda6e7c9079e8f086bf4860be8`.
+- `assets/libvulkan.so.1`: `3400c9445d874dcf4102c9e55b23c8fb5d9f98e8fa10d9e6819b78f977626682`
+  -> `8c82201059b9a978e78f52b5ba2eda852579eb7d1e9665609a8b745c2ded3168`.
 - `assets/libglfw322.so`: `961fd71228a746287768029e7af0a2ed37cfc575bb0d223f938f266deaee7bd7`
   -> `041a385843fb630b1f4117f9474cc8497cd45057a76c4f67a63c7770e826ef1c`.
 - `assets/libglfw340.so`: `3be9f29ae26793fec91c08dc8e4ad63ef775257adbb31bef6d2887248ce3019a`

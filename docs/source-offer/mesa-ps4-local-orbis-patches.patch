@@ -2443,10 +2443,10 @@ index 687714a..9ca8e40 100644
  }
  
 diff --git a/src/vulkan/wsi/wsi_orbis.c b/src/vulkan/wsi/wsi_orbis.c
-index 82c3304..d144e15 100644
+index 82c3304..8dee5cd 100644
 --- a/src/vulkan/wsi/wsi_orbis.c
 +++ b/src/vulkan/wsi/wsi_orbis.c
-@@ -588,6 +588,192 @@ wsi_orbis_fail_this_flip(uint64_t flip)
+@@ -588,6 +588,200 @@ wsi_orbis_fail_this_flip(uint64_t flip)
     return true;
  }
  
@@ -2553,20 +2553,28 @@ index 82c3304..d144e15 100644
 +
 +   const int mx = __atomic_load_n(&orbis_cursor_x, __ATOMIC_RELAXED);
 +   const int my = __atomic_load_n(&orbis_cursor_y, __ATOMIC_RELAXED);
-+   const float hi = 1.05f;          /* half outline width in pixels */
++   /* Scale the cursor with the scan-out height so it keeps the same on-screen
++    * size at 720p as at 1080p (the 720p scan-out is 1280x720). */
++   const float scale = (float)height / 1080.0f > 0.0f ? (float)height / 1080.0f : 1.0f;
++   const float inv_scale = 1.0f / scale;
++   const float hi = 1.05f * scale;  /* half outline width in output pixels */
 +   const float out_r = 0.06f, out_g = 0.08f, out_b = 0.12f;
 +   const float fill_r = 0.985f, fill_g = 0.99f, fill_b = 1.0f;
++   const int dx_min = (int)(-4.0f * scale) - 1;
++   const int dx_max = (int)(22.0f * scale) + 2;
++   const int dy_min = (int)(-4.0f * scale) - 1;
++   const int dy_max = (int)(35.0f * scale) + 2;
 +
-+   for (int dy = -4; dy < 35; dy++) {
++   for (int dy = dy_min; dy < dy_max; dy++) {
 +      const int sy = my + dy;
 +      if (sy < 0 || sy >= (int)height)
 +         continue;
-+      for (int dx = -4; dx < 22; dx++) {
++      for (int dx = dx_min; dx < dx_max; dx++) {
 +         const int sx = mx + dx;
 +         if (sx < 0 || sx >= (int)width)
 +            continue;
-+         const float px = (float)dx + 0.5f;
-+         const float py = (float)dy + 0.5f;
++         const float px = ((float)dx + 0.5f) * inv_scale;
++         const float py = ((float)dy + 0.5f) * inv_scale;
 +
 +         /* Soft blurred drop shadow behind the arrow. */
 +         const float sds = orbis_cursor_sdf(px - 1.6f, py - 2.2f);
@@ -2577,7 +2585,7 @@ index 82c3304..d144e15 100644
 +         float lr = 0.0f, lg = 0.0f, lb = 0.0f;
 +         float la = shadow; /* premultiplied black shadow */
 +
-+         const float sd = orbis_cursor_sdf(px, py);
++         const float sd = orbis_cursor_sdf(px, py) * scale;
 +         const float oa = orbis_cursor_clamp01((hi + 0.5f) - orbis_cursor_abs(sd));
 +         if (oa > 0.0f) {
 +            lr = out_r * oa + lr * (1.0f - oa);
@@ -2615,10 +2623,10 @@ index 82c3304..d144e15 100644
 +    * controller shows stale rows (the striped cursor).  Flush just the
 +    * cursor's bounding box, then order the writebacks. */
 +   {
-+      int x0 = mx - 5;
-+      int x1 = mx + 23;
-+      int y0 = my - 5;
-+      int y1 = my + 36;
++      int x0 = mx + dx_min;
++      int x1 = mx + dx_max;
++      int y0 = my + dy_min;
++      int y1 = my + dy_max;
 +      if (x0 < 0) x0 = 0;
 +      if (y0 < 0) y0 = 0;
 +      if (x1 > (int)width) x1 = (int)width;
@@ -2639,7 +2647,7 @@ index 82c3304..d144e15 100644
  bool
  wsi_orbis_scanout_present(struct wsi_orbis_scanout *so, uint32_t index, const void *src,
                            uint32_t src_pitch, uint64_t gpu_seq)
-@@ -636,6 +822,8 @@ wsi_orbis_scanout_present(struct wsi_orbis_scanout *so, uint32_t index, const vo
+@@ -636,6 +830,8 @@ wsi_orbis_scanout_present(struct wsi_orbis_scanout *so, uint32_t index, const vo
            if (orbis_raster_ab(&nb)) { orbis_ab_live = true; orbis_ab_bucket = nb; } } }
     }
  
@@ -2648,7 +2656,7 @@ index 82c3304..d144e15 100644
     /* ⚠ THE FRAME BOUNDARY SONY'S DRIVER HAS NEVER BEEN TOLD ABOUT.
      *
      * `sceGnmSubmitDone` means, in Sony's own words as quoted in ac_orbis_drm.c, "tell the driver that all command
-@@ -656,8 +844,14 @@ wsi_orbis_scanout_present(struct wsi_orbis_scanout *so, uint32_t index, const vo
+@@ -656,8 +852,14 @@ wsi_orbis_scanout_present(struct wsi_orbis_scanout *so, uint32_t index, const vo
      * assumed - and `sceGnmAreSubmitsAllowed` is asked first, so a stall is reported instead of suffered. */
     {
        static int enabled = -1;

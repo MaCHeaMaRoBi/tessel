@@ -37,16 +37,22 @@ and optional USB keyboard/mouse input via public `libSceKeyboard`/
 Off; `Mouse sensitivity` Low/Normal/High). USB input is merged per source with
 the pad, direct typing works with a connected USB keyboard while Touchpad
 still opens the default PS4 IME, unplugging releases held inputs, and the
-Off/no-device path leaves pad/IME/cursor behavior unchanged. Launcher menus
-remain pad-driven (no mouse pointer in the Scene2D launcher). Only
-`libSDL3.so` and `libglfw322.so`/`libglfw340.so`/`libglfw341.so` were rebuilt
-(new hashes in the PRX table/round note); all other PRXs, `tessel-lwjgl2-compat.jar`,
+Off/no-device path leaves pad/IME/cursor behavior unchanged. The software
+cursor now scales with the scan-out height (`height / 1080`) so 720p renders
+the same on-screen cursor size as 1080p (both Mesa `wsi_orbis` and the GL
+fallback). Launcher menus remain pad-driven (no mouse pointer in the Scene2D
+launcher). Rebuilt `libSDL3.so`, `libvulkan.so.1` and
+`libglfw322.so`/`libglfw340.so`/`libglfw341.so` (new hashes in the PRX
+table/round note); all other PRXs, `tessel-lwjgl2-compat.jar`,
 `assets/jre-runtime.bundle` and `MC_CONFIRMED_VERSIONS` (29 IDs) are unchanged.
-Test package SHA-256 `38e71c09b51517b8e018cf1c96a4825a4e46bacffe252a398462f99ead449e50`
+User-reported partial PS4 test: **USB keyboard works on 26.1**; mouse,
+other versions and the updated 720p cursor scale still need confirmation.
+Test package SHA-256 `2f53f13e254cec26fdef24435b3eebcdae9378b072387f87522a9de2364e1f40`
 (uploaded to `/data/pkg/` with matching FTP readback; copies
-`.work/v1.20_test.pkg`/`.work/v1.20_test_readback.pkg`); **1.20 is an
-unreleased test package pending PS4 confirmation — do not merge, push, tag or
-release until the user approves.** `make test`/`make check-version` pass.
+`.work/v1.20_test.pkg`/`.work/v1.20_test_readback.pkg`; pre-cursor-scale copy
+`.work/v1.20_test_pre_cursor.pkg`); **1.20 is an unreleased test package
+pending PS4 confirmation — do not merge, push, tag or release until the user
+approves.** `make test`/`make check-version` pass.
 **v1.19** is the previous released/hardware-confirmed package; **v1.18**
 remains available for rollback (`24d01b2d...`; `.work/v1.18_release_new.pkg`);
 **v1.17** remains available for rollback (`be1c6385...`;
@@ -56,7 +62,7 @@ kit.
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.20** | 12 | `38e71c09b51517b8e018cf1c96a4825a4e46bacffe252a398462f99ead449e50` | `.work/v1.20_test.pkg`; test package on `round12` (Accounts notice, opt-in JVM diagnostic, default-off optional USB mouse/keyboard; rebuilt `libSDL3.so` + `libglfw322/340/341.so`), uploaded to `/data/pkg/` with matching readback `.work/v1.20_test_readback.pkg`; awaiting PS4 confirmation (unreleased) |
+| **v1.20** | 12 | `2f53f13e254cec26fdef24435b3eebcdae9378b072387f87522a9de2364e1f40` | `.work/v1.20_test.pkg`; test package on `round12` (Accounts notice, opt-in JVM diagnostic, default-off optional USB mouse/keyboard, 720p cursor scaling; rebuilt `libSDL3.so`, `libvulkan.so.1` + `libglfw322/340/341.so`), uploaded to `/data/pkg/` with matching readback `.work/v1.20_test_readback.pkg`; USB keyboard works on 26.1 (user-reported), rest awaiting PS4 confirmation (unreleased) |
 | **v1.19** | 11 | `918b4b09fbdc42f84d2e54f5bbeecf4ec12c1d19233f6d5a5da947d48c6844f1` | `.work/v1.19_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; exact tested console package attached to GitHub release; hardware-confirmed on PS4 (resolution changer 720p, `26.3-snapshot-1..3`, pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7`, `1.5.2`; shaders on 26.1 only) |
 | **v1.18** | issue #5 | `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` | `.work/v1.18_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; hardware-confirmed on PS4 (issue #5 Sodium + Iris + existing Fabric API verified) |
 | **v1.17** | 10 | `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543` | `.work/v1.17_release_new.pkg`; FTP readback matched; clean release contents identical to console-tested package (51 extracted files plus `PARAM_SFO`/`ICON0_PNG`); outer hash differs only from PKG metadata |
@@ -90,15 +96,15 @@ kit.
   `26.3-snapshot-1`, `26.3-snapshot-2`, `26.3-snapshot-3`). The 1.19 round
   added the 9 PS4-confirmed IDs; other pre-1.6 releases remain Experimental;
   Sodium + Iris shader rendering remains hardware-confirmed on **26.1 only**.
-- **Next steps:** PS4-test the v1.20 test package (Accounts notice, Diagnostic
-  logging JVM/GC/JIT lines, and USB keyboard/mouse with Settings → Controls →
-  Mouse and keyboard set On: FW 9.00 public `libSceKeyboard`/`libSceMouse`
-  open/read, direct typing, Escape pause, mouse look/buttons/wheel, pad+USB
-  together, hotplug without stuck inputs, Touchpad IME fallback, and no-device
-  pad parity). Inspect `sdl.log`/`launcher.log` with Diagnostic logging on if
-  USB device open fails (the mouse ABI is community-documented, checked
-  defensively, and defaults Off). Launcher menus remain pad-only (mouse
-  pointer/hit-testing in Scene2D is a separate change). Other known items:
+- **Next steps:** USB keyboard is user-confirmed working on 26.1; PS4-test the
+  updated v1.20 test package for 720p cursor size after reinstall (cursor now
+  scales by `height/1080`), USB mouse look/buttons/wheel and sensitivity,
+  pad+USB together, hotplug without stuck inputs, Escape pause, direct typing
+  and Touchpad IME fallback across the remaining families, plus Accounts notice
+  and Diagnostic logging JVM/GC/JIT lines. Inspect `sdl.log`/`launcher.log`
+  with Diagnostic logging on if USB device open fails (the mouse ABI is
+  community-documented, checked defensively, and defaults Off). Launcher menus
+  remain pad-only (mouse pointer/hit-testing in Scene2D is a separate change). Other known items:
   optionally fold `--patch-module=jdk.net=/data/tessel/jdkpatch` into
   `mc_launch.cpp`/package while clearing remote `jvm_extra.txt` to avoid
   duplicate options (keep the `--patch-module=java.base=/data/tessel/jdkpatch/base`
@@ -537,15 +543,17 @@ path no longer exists; the 1.06 transition details are in
   success is only claimed after user confirmation on PS4. Historical details of
   all confirmed runs and package hashes are in
   [`docs/history/`](docs/history/README.md).
-- **v1.20 test package (pending confirmation):** Accounts sign-in-unavailable
+- **v1.20 test package (partially confirmed):** Accounts sign-in-unavailable
   notice; Diagnostic logging of JVM processor/GC/JIT thread counts (F3 CPU 1x
   is cosmetic OSHI reporting; JVM sees 6 CPUs); optional default-off USB
   keyboard/mouse via public `libSceKeyboard`/`libSceMouse` sysmodules with
-  per-source pad merge, direct typing, sensitivity setting and hotplug cleanup.
-  Rebuilt only `libSDL3.so` and `libglfw322.so`/`libglfw340.so`/`libglfw341.so`.
-  USB mouse/keyboard hardware behavior (including FW 9.00 module open/read and
-  direct typing across families) still needs PS4 confirmation. Launcher menus
-  stay pad-driven.
+  per-source pad merge, direct typing, sensitivity setting and hotplug cleanup;
+  software cursor scales with resolution (720p same on-screen size as 1080p).
+  Rebuilt `libSDL3.so`, `libvulkan.so.1` and
+  `libglfw322.so`/`libglfw340.so`/`libglfw341.so`. **User reported USB keyboard
+  works on 26.1.** USB mouse, other version families, hotplug and the updated
+  720p cursor scale still need PS4 confirmation. Launcher menus stay
+  pad-driven.
 - **Current released feature set (v1.19):** 26.3 snapshots 1-3 and pre-1.6
   1.0-1.5.2, resolution changer, Scene2D text fix, and all prior rounds;
   previous v1.18 summary: issue #5 Sodium + Iris fixes
@@ -753,8 +761,8 @@ history files.
 
 | File | Source | SHA-256 | Purpose |
 | --- | --- | --- | --- |
-| `assets/libSDL3.so` | `native/src/sdl3_shim.c`, `sdl_stubs.c`, `realloc_safe.c`, `orbis_tls.c`, `orbis_contract.c` + patched Mesa (`~/ps4/src/mesa-ps4`) archives | `dafe679bd8af82b1683af1072c52d799a37b4fc054c3ab722a3f38d1b1ec2c82` | SDL3 core/window/EGL GL/event/pad→mouse-keyboard/IME/Vulkan loader bridge/software cursor; optional USB keyboard/mouse via public sysmodules; wraps large `realloc`; links Mesa NIR/WSI fixes |
-| `assets/libvulkan.so.1` | `native/src/vulkan_shim.c`, `orbis_tls.c`, `orbis_contract.c` + Mesa RADV (`libvulkan_radeon.a`, `ac_orbis_drm.c`, `wsi_orbis.c`) | `3400c9445d874dcf4102c9e55b23c8fb5d9f98e8fa10d9e6819b78f977626682` | Vulkan loader/ICD bridge over RADV Orbis; exports `tessel_vk_cursor_state`; diagnostics gating |
+| `assets/libSDL3.so` | `native/src/sdl3_shim.c`, `sdl_stubs.c`, `realloc_safe.c`, `orbis_tls.c`, `orbis_contract.c` + patched Mesa (`~/ps4/src/mesa-ps4`) archives | `2ca9e8457f098da3f1b0e5794385f4fb501f53fda6e7c9079e8f086bf4860be8` | SDL3 core/window/EGL GL/event/pad→mouse-keyboard/IME/Vulkan loader bridge/software cursor (resolution-scaled); optional USB keyboard/mouse via public sysmodules; wraps large `realloc`; links Mesa NIR/WSI fixes |
+| `assets/libvulkan.so.1` | `native/src/vulkan_shim.c`, `orbis_tls.c`, `orbis_contract.c` + Mesa RADV (`libvulkan_radeon.a`, `ac_orbis_drm.c`, `wsi_orbis.c`) | `8c82201059b9a978e78f52b5ba2eda852579eb7d1e9665609a8b745c2ded3168` | Vulkan loader/ICD bridge over RADV Orbis; exports `tessel_vk_cursor_state`; resolution-scaled software cursor; diagnostics gating |
 | `assets/liblwjgl.so` | LWJGL 3.4.3 source + `native/src/lwjgl_glue.c`, libffi setup | `ebbf8e247b71ed0d7dbcd9bcc54d776c2fd3549ad682ff0593b5e5cebc7f1900` | Modern LWJGL core (26.4.1/26.3) with Orbis dlopen/path registry |
 | `assets/liblwjgl_opengl.so` | LWJGL 3.4.3 native sources | `81c08dcfa2ae668a76ef8a1f8a5b569597c4e98be0067582c84c607640025f13` | Modern LWJGL OpenGL support |
 | `assets/liblwjgl_stb.so` | LWJGL 3.4.3 native sources | `318a9103221b065acdc4c175fbf109033da57c1c9739aecef37b00db056e1428` | Modern LWJGL STB image support |
@@ -795,11 +803,16 @@ history files.
 | `assets/liblwjgl2.so` | `native/src/lwjgl2_shim.c`, `lwjgl2_al.c`, `orbis_contract.c`, `orbis_tls.c` + external LWJGL `lwjgl2.9.3` generated GL/AL JNI wrappers (BSD-3) | `0f40a33e202eceaba2f638b5f96c91e8e7819bea2446270a4929fa11bc0bf20d` | Owned LWJGL 2 platform bridge for 1.6.4–1.12.2 (EGL/Mesa zink fixed-function GL, input/IME/clipboard, OpenAL via shared `libopenal.so`); mapped as `liblwjgl64.so`/`liblwjgl.so` |
 | `assets/tessel-lwjgl2-compat.jar` | owned `java/org/lwjgl/...` and `java/org/tessel/compat/...` platform/AWT providers plus `LegacyLaunch` | `b7689893f98da1e5d4bed36cd70efb7ffd7bd26eab68741e67da6f864c0a1466` | Not a PRX: owned LWJGL 2 compat/AWT/clipboard/Toolkit/pre-1.6 LegacyLaunch layer (prepended to LWJGL2 classpath; mapped as `tessel-lwjgl2-compat.jar`) |
 
-Round 12 (1.20, pending PS4 confirmation) rebuilt only four PRXs for optional
-USB keyboard/mouse input (default Off):
-- `libSDL3.so`: old `d91d54b480ead5b42ccc5695861e269c97259845ffbbe172ed3a5414165dcd5e`
-  -> new `dafe679bd8af82b1683af1072c52d799a37b4fc054c3ab722a3f38d1b1ec2c82`
-  (`-lSceMouse -lSceKeyboard` added).
+Round 12 (1.20, pending PS4 confirmation) rebuilt five PRXs for optional USB
+keyboard/mouse input (default Off) and resolution-scaled 720p cursor (initial
+1.20 test build had `libSDL3.so` `dafe679b...` before cursor scaling):
+- `libSDL3.so`: old (v1.19) `d91d54b480ead5b42ccc5695861e269c97259845ffbbe172ed3a5414165dcd5e`
+  -> new `2ca9e8457f098da3f1b0e5794385f4fb501f53fda6e7c9079e8f086bf4860be8`
+  (`-lSceMouse -lSceKeyboard` added; GL fallback cursor scaling).
+- `libvulkan.so.1`: old `3400c9445d874dcf4102c9e55b23c8fb5d9f98e8fa10d9e6819b78f977626682`
+  -> new `8c82201059b9a978e78f52b5ba2eda852579eb7d1e9665609a8b745c2ded3168`
+  (relinked from current patched Mesa with `wsi_orbis.c` cursor `height/1080`
+  scaling; previous cursor was fixed 1080p pixels).
 - `libglfw322.so`: old `961fd71228a746287768029e7af0a2ed37cfc575bb0d223f938f266deaee7bd7`
   -> new `041a385843fb630b1f4117f9474cc8497cd45057a76c4f67a63c7770e826ef1c`.
 - `libglfw340.so`: old `3be9f29ae26793fec91c08dc8e4ad63ef775257adbb31bef6d2887248ce3019a`
