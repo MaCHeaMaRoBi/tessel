@@ -18,10 +18,12 @@ assets are tracked in git.
 
 Current release is **v1.18** (issue #5 fix + deferred fixes, hardware-confirmed
 on PS4). Branch `round11` carries the unreleased **v1.19** test package
-(Experimental 26.3-snapshot-1..3 on the existing GLFW 3.4.1 set and
-Experimental pre-1.6 1.0-1.5.2 via LegacyLaunch): no native PRX or native-set
-mapping changes; the owned shared `tessel-lwjgl2-compat.jar` was rebuilt with
-LegacyLaunch (existing classes byte-identical). **v1.17** is the previous
+(hardware-confirmed 26.3-snapshot-1..3 on the existing GLFW 3.4.1 set and
+pre-1.6 1.0-1.5.2 via LegacyLaunch, with `1.0`, `1.1`, `1.2.5`, `1.3.2`,
+`1.4.7`, `1.5.2` confirmed and the other pre-1.6 releases Experimental): no
+native PRX or native-set mapping changes; the owned shared
+`tessel-lwjgl2-compat.jar` was rebuilt with LegacyLaunch (existing classes
+byte-identical). **v1.17** is the previous
 released/hardware-confirmed package. Release history by round:
 
 - **Round 3 (1.10, hardware-confirmed):** rebuilt/relinked TLS/contract/
@@ -222,7 +224,7 @@ copy; large modern/legacy PRXs remain stamp-skipped.
 | LWJGL 3.3.1 | 1.19–1.20.1 | `/data/tessel/natives-lwjgl/3.3.1/` | `liblwjgl331.so`, `liblwjgl_opengl331.so`, `liblwjgl_stb331.so`, `libglfw340.so`→`libglfw.so`, `liblwjgl_tinyfd33.so`→`liblwjgl_tinyfd.so`, existing `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` |
 | LWJGL 3.3.2 | 1.20.2–1.20.4 | `/data/tessel/natives-lwjgl/3.3.2/` | `liblwjgl332.so`, `liblwjgl_opengl332.so`, `liblwjgl_stb332.so`, `libglfw340.so`, `liblwjgl_tinyfd33.so`, existing `libfreetype.so` (Round 6 mapping fix), `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` |
 | LWJGL 3.3.3 | 1.20.5–1.21.11 and matching snapshots | `/data/tessel/natives-lwjgl/3.3.3/` | `liblwjgl333.so`, `liblwjgl_opengl333.so`, `liblwjgl_stb333.so`, `libglfw340.so`, `liblwjgl_tinyfd33.so`, existing `libfreetype.so`, `libGL.so.1`, `libopenal.so`, `libjnidispatch.so` |
-| LWJGL 2.9.x | 1.0–1.5.2 and 1.6.4–1.12.2 numeric releases (`1.6.4`, `1.7.10`, `1.12.2` confirmed; pre-1.6 and other numeric releases Experimental) | `/data/tessel/natives-lwjgl/2.9.x/` | new `assets/liblwjgl2.so`→`liblwjgl64.so` and `liblwjgl.so`, new `assets/tessel-lwjgl2-compat.jar`→same, shared `libopenal.so`, `libjnidispatch.so`; reuses confirmed `libSDL3.so` from `/data/tessel/natives/` at runtime |
+| LWJGL 2.9.x | 1.0–1.5.2 and 1.6.4–1.12.2 numeric releases (`1.6.4`, `1.7.10`, `1.12.2` plus `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7`, `1.5.2` confirmed; other pre-1.6 and other numeric releases Experimental) | `/data/tessel/natives-lwjgl/2.9.x/` | new `assets/liblwjgl2.so`→`liblwjgl64.so` and `liblwjgl.so`, new `assets/tessel-lwjgl2-compat.jar`→same, shared `libopenal.so`, `libjnidispatch.so`; reuses confirmed `libSDL3.so` from `/data/tessel/natives/` at runtime |
 | LWJGL 3.4.1 | 26.1 (OpenGL), 26.2 (Vulkan) confirmed; matching 26.1-snapshot-8+/26w14a/26.2 snapshots Experimental | `/data/tessel/natives-lwjgl/3.4.1/` | new `liblwjgl341.so`, `liblwjgl_opengl341.so`, `liblwjgl_stb341.so`, new `libglfw341.so`→`libglfw.so`, `liblwjgl_tinyfd33.so`, existing `libfreetype.so`, `libGL.so.1`, `libopenal.so`, `libjnidispatch.so`, `libvulkan.so.1`, `liblwjgl_vma.so`, `libshaderc.so`, `libspirv-cross.so`; 26.1 uses OpenGL, 26.2 uses Vulkan |
 
 The LWJGL cores/opengl/stb PRXs for 3.1.6/3.2.1/3.3.1/3.3.2/3.3.3/3.4.1 are
@@ -255,7 +257,7 @@ external `~/ps4/src/lwjgl3-3.4.1` tag checkout, not vendored).
 
 ### LWJGL 2.9.x native set (`natives-lwjgl/2.9.x/`)
 
-For numeric Minecraft `1.6.4`–`1.12.2` releases and experimental `1.0`–`1.5.2`
+For numeric Minecraft `1.6.4`–`1.12.2` releases and pre-1.6 `1.0`–`1.5.2`
 releases using `org.lwjgl.lwjgl:lwjgl` `2.9.x`, the launcher selects
 `/data/tessel/natives-lwjgl/2.9.x/` and adds
 `tessel-lwjgl2-compat.jar` to the classpath. The set contains
@@ -580,9 +582,9 @@ hardware confirmation is complete (released as v1.13).
 
 ## Round 11 (1.19 test package, pending PS4 confirmation)
 
-Round 11 adds Experimental `26.3-snapshot-1`..`3` on the existing GLFW 3.4.1/GLFWVulkan set and Experimental pre-1.6 `1.0`–`1.5.2` via owned `LegacyLaunch` + `map_to_resources` profile copies. No native PRX or native-set mapping changed; `assets/tessel-lwjgl2-compat.jar` was rebuilt only to add `LegacyLaunch`/`LegacyLaunch$Stub`/`LegacyLaunch$TesselCanvas` (existing 8 classes byte-identical, new SHA-256 `b7689893f98da1e5d4bed36cd70efb7ffd7bd26eab68741e67da6f864c0a1466`). Staged assets are reused for package version **1.19**:
+Round 11 adds `26.3-snapshot-1`..`3` on the existing GLFW 3.4.1/GLFWVulkan set and pre-1.6 `1.0`–`1.5.2` via owned `LegacyLaunch` + `map_to_resources` profile copies. Hardware-confirmed on PS4: `26.3-snapshot-1`..`3` and pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7`, `1.5.2`; other pre-1.6 releases remain Experimental. No native PRX or native-set mapping changed; `assets/tessel-lwjgl2-compat.jar` was rebuilt only to add `LegacyLaunch`/`LegacyLaunch$Stub`/`LegacyLaunch$TesselCanvas` (existing 8 classes byte-identical, new SHA-256 `b7689893f98da1e5d4bed36cd70efb7ffd7bd26eab68741e67da6f864c0a1466`). Staged assets are reused for package version **1.19**:
 - `assets/libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324` (unchanged release build).
-- Test package (unreleased): `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.19, SHA-256 `9ae34fd7837671d9325b248c3954c83fc7943ca41c705e47b90c3d1a528cc489` (uploaded to `/data/pkg/`; FTP readback matched; exact copy `.work/v1.19_test.pkg`). Changes from the earlier 1.19 test package are `assets/tessel-lwjgl2-compat.jar`/notices (pre-1.6 `TesselCanvas`), the launcher `eboot.bin` Scene2D frame-buffer state fix (`src/scene2d_ext.h`/`scene2d_dtor.cpp`), and the runtime bundle adding only `jdkpatch/desktop/sun/font/PlatformFontInfo.class` plus the pre-1.6-only `--patch-module=java.desktop=/data/tessel/jdkpatch/desktop` flag (the patch preloads the JRE `libfreetype.so` before `OrbisFontManager`); awaiting PS4 confirmation; `main` still holds released v1.18.
+- Test package (unreleased): `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.19. Local confirmed-list candidate SHA-256 `463544d0d405ce9681e0b667ed80aee42d35f95e77656aadedac8bf3307246a5` at `.work/v1.19_confirmed_local.pkg` (**not uploaded yet**, pending user approval); the previously uploaded console test package was `9ae34fd7837671d9325b248c3954c83fc7943ca41c705e47b90c3d1a528cc489` (`.work/v1.19_test.pkg`; FTP readback matched). Changes from the earlier 1.19 test package are `assets/tessel-lwjgl2-compat.jar`/notices (pre-1.6 `TesselCanvas`), the launcher `eboot.bin` Scene2D frame-buffer state fix (`src/scene2d_ext.h`/`scene2d_dtor.cpp`) and confirmed-version list update, and the runtime bundle adding only `jdkpatch/desktop/sun/font/PlatformFontInfo.class` plus the pre-1.6-only `--patch-module=java.desktop=/data/tessel/jdkpatch/desktop` flag (the patch preloads the JRE `libfreetype.so` before `OrbisFontManager`); `main` still holds released v1.18.
 
 ## Issue #5 / 1.18 (release, hardware-confirmed)
 
@@ -616,8 +618,9 @@ LWJGL `2.9.x`. `1.6.4`, `1.7.10` and `1.12.2` are hardware-confirmed on PS4
 and added to `MC_CONFIRMED_VERSIONS`; other numeric releases in the range
 remain **Experimental**. Existing confirmed PRXs/assets are unchanged;
 `1.6.1`/`1.6.2`, alpha/beta and weekly snapshots/pre-releases stay **Not
-supported yet**; pre-1.6 releases `1.0`–`1.5.2` are Experimental via the
-owned `LegacyLaunch` + `map_to_resources` support added later. The crash report page gained a QR
+supported yet**; pre-1.6 releases `1.0`–`1.5.2` use the owned `LegacyLaunch` +
+`map_to_resources` support added later (selected releases confirmed in 1.19;
+the rest remain Experimental). The crash report page gained a QR
 code (replaced in 1.17 by the centered Report a bug QR overlay for the
 prefilled GitHub issue URL).
 
@@ -696,8 +699,8 @@ Round 7 adds the guarded GLFW 3.4.1 shim/GLFWVulkan wrappers and a new optional
 LWJGL 3.4.1 native set for Minecraft `26.1` (OpenGL) and `26.2` (Vulkan), both
 hardware-confirmed on PS4 and added to `MC_CONFIRMED_VERSIONS` in the 1.14
 release. Other `3.4.1`-family entries remain Experimental.
-`26.3-snapshot-1`..3 are Experimental on the same GLFW 3.4.1/GLFWVulkan set;
-`26.3-snapshot-4+` use Modern SDL.
+`26.3-snapshot-1`..3 are hardware-confirmed on the same GLFW 3.4.1/GLFWVulkan set
+(`26.3-snapshot-4+` use Modern SDL).
 
 - **`native/src/glfw_shim.c`**: `TESSEL_GLFW_341` implies
   `TESSEL_GLFW_EXTENDED` and reports version 3.4.1. Adds the seven LWJGL 3.4.1

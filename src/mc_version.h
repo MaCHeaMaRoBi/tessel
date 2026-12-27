@@ -132,7 +132,9 @@ void mc_native_unsupported_status(const char *version_id,
 // Authoritative list of PS4 hardware-confirmed Minecraft versions.
 // Keep this list in sync with README.md: 26.4.1, 26.3, 1.16.5, 1.13.2,
 // 1.14.2, 1.20.1, 1.20.4, 1.21.11, 24w03a, 1.20.5, 1.18.2, 1.19.4,
-// 1.14 Pre-Release 3, 1.14.3-pre1, 26.1-snapshot-7, 26.1, 26.2. Versions that
+// 1.14 Pre-Release 3, 1.14.3-pre1, 26.1-snapshot-7, 26.1, 26.2, 1.12.2,
+// 1.7.10, 1.6.4, 1.5.2, 1.4.7, 1.3.2, 1.2.5, 1.1, 1.0,
+// 26.3-snapshot-1, 26.3-snapshot-2, 26.3-snapshot-3. Versions that
 // are mapped to a supported native family but are not in this list are reported
 // as Experimental, never Confirmed.
 extern const char *const MC_CONFIRMED_VERSIONS[];

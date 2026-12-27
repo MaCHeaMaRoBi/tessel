@@ -22,6 +22,8 @@ EXPECTED_CONFIRMED_VERSIONS = [
     "24w03a", "1.20.5", "1.18.2", "1.19.4",
     "1.14 Pre-Release 3", "1.14.3-pre1", "26.1-snapshot-7",
     "26.1", "26.2", "1.12.2", "1.7.10", "1.6.4",
+    "1.5.2", "1.4.7", "1.3.2", "1.2.5", "1.1", "1.0",
+    "26.3-snapshot-1", "26.3-snapshot-2", "26.3-snapshot-3",
 ]
 README_CONFIRMED_RE = re.compile(
     r"\*\*Hardware-confirmed \(matches `MC_CONFIRMED_VERSIONS`\):\*\* "

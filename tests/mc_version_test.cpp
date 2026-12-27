@@ -493,8 +493,8 @@ int main(void) {
             assert(ci.plan == MC_NATIVE_LWJGL2);
         }
         // Exact pre-1.6 release IDs (1.0-1.5.2) use the legacy LWJGL 2.9.x
-        // path as Experimental; snapshots/pre-releases/1.6.1/1.6.2 stay
-        // unsupported.
+        // path; tested releases are Confirmed and the others Experimental;
+        // snapshots/pre-releases/1.6.1/1.6.2 stay unsupported.
         static const char *const PRE_1_6[] = {
             "1.0", "1.1", "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5",
             "1.3.1", "1.3.2", "1.4.2", "1.4.4", "1.4.5", "1.4.6", "1.4.7",
@@ -512,7 +512,9 @@ int main(void) {
             assert(mc_version_id_plan_estimate(PRE_1_6[i], "release") ==
                    MC_NATIVE_LWJGL2);
             assert(mc_version_status_for_id(PRE_1_6[i], "release") ==
-                   MC_VERSION_STATUS_EXPERIMENTAL);
+                   (mc_version_is_confirmed(PRE_1_6[i])
+                        ? MC_VERSION_STATUS_CONFIRMED
+                        : MC_VERSION_STATUS_EXPERIMENTAL));
         }
         assert(!mc_version_is_pre_1_6_release("1.5"));
         assert(!mc_version_is_pre_1_6_release("1.5-snapshot"));
@@ -664,6 +666,8 @@ int main(void) {
             "24w03a", "1.20.5", "1.18.2", "1.19.4",
             "1.14 Pre-Release 3", "1.14.3-pre1", "26.1-snapshot-7",
             "26.1", "26.2", "1.12.2", "1.7.10", "1.6.4",
+            "1.5.2", "1.4.7", "1.3.2", "1.2.5", "1.1", "1.0",
+            "26.3-snapshot-1", "26.3-snapshot-2", "26.3-snapshot-3",
         };
         assert(MC_CONFIRMED_VERSION_COUNT ==
                sizeof(want_confirmed) / sizeof(want_confirmed[0]));
@@ -841,16 +845,15 @@ int main(void) {
                MC_VERSION_STATUS_CONFIRMED);
         assert(!mc_version_experimental_warning("26.2", wmsg, sizeof(wmsg)));
         assert(wmsg[0] == '\0');
-        assert(mc_version_status_for_id("26.3-snapshot-1", "snapshot") ==
-               MC_VERSION_STATUS_EXPERIMENTAL);
-        assert(mc_version_status_for_id("26.3-snapshot-2", "snapshot") ==
-               MC_VERSION_STATUS_EXPERIMENTAL);
-        assert(mc_version_status_for_id("26.3-snapshot-3", "snapshot") ==
-               MC_VERSION_STATUS_EXPERIMENTAL);
-        assert(mc_version_experimental_warning("26.3-snapshot-1", wmsg,
-                                               sizeof(wmsg)));
-        assert(strncmp(wmsg, "Experimental:", 13) == 0);
-        assert(!mc_version_is_confirmed("26.3-snapshot-1"));
+        for (const char *id : {"26.3-snapshot-1", "26.3-snapshot-2",
+                               "26.3-snapshot-3"}) {
+            strcpy(wmsg, "stale");
+            assert(mc_version_is_confirmed(id));
+            assert(mc_version_status_for_id(id, "snapshot") ==
+                   MC_VERSION_STATUS_CONFIRMED);
+            assert(!mc_version_experimental_warning(id, wmsg, sizeof(wmsg)));
+            assert(wmsg[0] == '\0');
+        }
         // 26.1/26.2 snapshots and point releases remain Experimental.
         assert(!mc_version_is_confirmed("26.1-snapshot-11"));
         assert(mc_version_status_for_id("26.1-snapshot-11", "snapshot") ==
@@ -860,12 +863,16 @@ int main(void) {
                MC_VERSION_STATUS_EXPERIMENTAL);
         // Tested LWJGL 2 releases are Confirmed; sibling releases stay
         // Experimental until individually tested.
-        for (const char *id : {"1.12.2", "1.7.10", "1.6.4"}) {
+        for (const char *id : {"1.12.2", "1.7.10", "1.6.4", "1.5.2",
+                               "1.4.7", "1.3.2", "1.2.5", "1.1", "1.0"}) {
             assert(mc_version_is_confirmed(id));
             assert(mc_version_status_for_id(id, "release") ==
                    MC_VERSION_STATUS_CONFIRMED);
             assert(!mc_version_experimental_warning(id, wmsg, sizeof(wmsg)));
         }
+        assert(!mc_version_is_confirmed("1.5.1"));
+        assert(mc_version_status_for_id("1.5.1", "release") ==
+               MC_VERSION_STATUS_EXPERIMENTAL);
         assert(!mc_version_is_confirmed("1.8.9"));
         assert(mc_version_status_for_id("1.8.9", "release") ==
                MC_VERSION_STATUS_EXPERIMENTAL);
