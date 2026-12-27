@@ -107,6 +107,8 @@ int main(void) {
     bool saw_ram_offer = false;
     bool saw_ram_never_silent = false;
     bool saw_ram_cap = false;
+    bool saw_exit_fix = false;
+    bool saw_exit_fix_clean = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -145,7 +147,15 @@ int main(void) {
             saw_ram_never_silent = true;
         if (strstr(ln.text, "1536 MB cap kept"))
             saw_ram_cap = true;
+        if (strstr(ln.text, "Open Shader Pack Folder") != NULL &&
+            strstr(ln.text, "false crash page") != NULL)
+            saw_exit_fix = true;
+        if (strstr(ln.text, "normal 1.20.1 exit") != NULL &&
+            strstr(ln.text, "cleanly") != NULL)
+            saw_exit_fix_clean = true;
     }
+    assert(saw_exit_fix);
+    assert(saw_exit_fix_clean);
     assert(saw_more_versions);
     assert(saw_experimental);
     assert(saw_1_21_5_refused);

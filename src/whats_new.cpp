@@ -59,6 +59,11 @@ static const RawNote kNotes[] = {
     {WHATS_NEW_BULLET, "Microsoft sign-in is currently unavailable; Play Offline is the way to play."},
     {WHATS_NEW_BLANK, ""},
 
+    {WHATS_NEW_HEADING, "Shader exit fix"},
+    {WHATS_NEW_BULLET, "Handled Iris 'Open Shader Pack Folder' xdg-open errors no longer open a false crash page."},
+    {WHATS_NEW_BULLET, "A normal 1.20.1 exit now returns to the launcher cleanly after using shaders."},
+    {WHATS_NEW_BLANK, ""},
+
     {WHATS_NEW_HEADING, "Notes"},
     {WHATS_NEW_BULLET, "Existing confirmed versions and behavior remain unchanged."},
     {WHATS_NEW_BULLET, "OptiFine is not supported; use Sodium and Iris."},
