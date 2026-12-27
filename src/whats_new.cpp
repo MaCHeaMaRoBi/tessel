@@ -23,6 +23,10 @@ static const RawNote kNotes[] = {
     {WHATS_NEW_BODY, "Experimental 26.3 snapshots and pre-1.6 1.0-1.5.2 support."},
     {WHATS_NEW_BLANK, ""},
 
+    {WHATS_NEW_HEADING, "Accounts"},
+    {WHATS_NEW_BULLET, "Microsoft sign-in is currently unavailable; Play Offline is the way to play."},
+    {WHATS_NEW_BLANK, ""},
+
     {WHATS_NEW_HEADING, "26.3 snapshots 1-3 (Experimental)"},
     {WHATS_NEW_BULLET, "26.3-snapshot-1, -2 and -3 run on GLFW 3.4.1 with Vulkan."},
     {WHATS_NEW_BULLET, "Existing 3.4.1 native set; no new PRX or spng module needed."},

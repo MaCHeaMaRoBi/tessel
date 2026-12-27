@@ -82,7 +82,7 @@ static const Item HOME_ITEMS[] = {
     {"Settings", A_OPEN_SETTINGS},
 };
 static const Item ACCOUNT_ITEMS[] = {
-    {"Sign in with Microsoft", A_SIGNIN},
+    {"Microsoft sign-in (unavailable)", A_SIGNIN},
     {"Rename offline account", A_RENAME_OFFLINE},
     {"Back", A_BACK},
 };
@@ -1874,7 +1874,7 @@ private:
 
         char sub[160];
         if (m.page == P_HOME) snprintf(sub, sizeof(sub), "Choose an action to get started.");
-        else if (m.page == P_ACCOUNTS) snprintf(sub, sizeof(sub), "Microsoft sign-in for online play.");
+        else if (m.page == P_ACCOUNTS) snprintf(sub, sizeof(sub), "Microsoft sign-in unavailable; use Play Offline.");
         else if (m.page == P_VERSIONS) {
             if (m.version_count > 0)
                 snprintf(sub, sizeof(sub), "%d versions from the Mojang manifest.", m.version_count);
@@ -2070,10 +2070,10 @@ private:
 
     static ActionCopy home_copy(int sel) {
         switch (sel) {
-        case 0: return {"Play", "Launch the active profile with your", "saved Microsoft account.", "Cross  Launch Minecraft"};
+        case 0: return {"Play", "Online Play is unavailable; use Play Offline.", "Play Offline launches the active profile locally.", "Cross  Launch Minecraft"};
         case 1: return {"Play Offline", "Start the active profile with a local", "offline profile. No sign-in required.", "Cross  Play offline"};
         case 2: return {"Profiles", "Choose which Minecraft version Play", "and Play Offline launch.", "Cross  Open profiles"};
-        case 3: return {"Accounts", "Sign in with Microsoft to verify your", "Minecraft: Java Edition ownership.", "Cross  Open accounts"};
+        case 3: return {"Accounts", "Microsoft sign-in is unavailable;", "Play Offline is the way to play.", "Cross  Open accounts"};
         case 4: return {"Versions", "Browse Mojang's version manifest and", "install a game version.", "Cross  Open versions"};
         default: return {"Settings", "Test the Mojang manifest connection and", "review launcher details.", "Cross  Open settings"};
         }
@@ -2099,8 +2099,8 @@ private:
 
         text("Minecraft", ix, top + 76, 72, text());
         text("Java Edition", ix, top + 138, 46, accent_hi());
-        text("Play Java Edition on your PS4 with a Microsoft account,", ix, top + 200, 22, dim());
-        text("or jump straight in with a local offline profile.", ix, top + 232, 22, dim());
+        text("Play Java Edition on your PS4 with a local offline profile.", ix, top + 200, 22, dim());
+        text("Microsoft sign-in is currently unavailable.", ix, top + 232, 22, dim());
 
         rect(ix, top + 272, 520, 1, theme_color(tessel_theme::divider));
 
@@ -2215,8 +2215,8 @@ private:
         int state = as ? (int)as->state : 0;
 
         text("Microsoft account", ix, PANEL_Y + 92, 38, text());
-        text("Sign in with Microsoft to verify Minecraft: Java Edition ownership.", ix,
-             PANEL_Y + 132, 20, dim());
+        text_fit("Microsoft sign-in is currently unavailable. Play Offline is the way to play.",
+                 ix, PANEL_Y + 132, 20, warning(), 1000);
 
         if (state == AUTH_WAITING && as) {
             // Step 1: address.
@@ -2299,8 +2299,8 @@ private:
             text("Ready to play Minecraft: Java Edition.", ix, y + 20, 22, dim());
             y += 50;
         } else {
-            text("Sign in from the menu on the left. A web address and code", ix, y + 8, 22, dim());
-            text("will appear here to finish signing in on another device.", ix, y + 40, 22, dim());
+            text("Microsoft sign-in is currently unavailable.", ix, y + 8, 22, warning());
+            text("Use Play Offline from the Home menu to play.", ix, y + 40, 22, dim());
             y += 84;
         }
 
@@ -2308,13 +2308,13 @@ private:
             int by = PANEL_Y + 556;
             text("Your Microsoft profile is stored on this console and used to", ix, by, 20, dim());
             text("verify ownership through Xbox Live when you play online.", ix, by + 32, 20, dim());
-            text("Choose Sign in with Microsoft to switch accounts.", ix, by + 74, 20, dim());
+            text("Sign-in to switch accounts is currently unavailable.", ix, by + 74, 20, dim());
         } else {
             int by = PANEL_Y + 520;
             if (by < y + 20) by = y + 20;
-            text("How sign-in works", ix, by, 22, text());
+            text("When sign-in is available", ix, by, 22, text());
             icon(IC_SIGNIN, ix, by + 22, 26, accent_hi());
-            text("Choose Sign in with Microsoft from the menu.", ix + 40, by + 42, 20, dim());
+            text("Use Microsoft sign-in when it becomes available again.", ix + 40, by + 42, 20, dim());
             fill_circle(ix + 13, by + 73, 4, accent_hi());
             text("Open the web address on your phone or PC and enter the code.",
                  ix + 40, by + 82, 20, dim());

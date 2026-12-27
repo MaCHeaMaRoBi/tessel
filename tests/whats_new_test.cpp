@@ -90,6 +90,7 @@ int main(void) {
     whats_new_build_view("1.19", &v);
     assert(strcmp(v.version, "1.19") == 0);
     assert(v.line_count > 0 && v.line_count <= WHATS_NEW_MAX_LINES);
+    bool saw_accounts_notice = false;
     bool saw_263 = false;
     bool saw_snapshots = false;
     bool saw_pre16 = false;
@@ -106,6 +107,9 @@ int main(void) {
         for (const unsigned char *p = (const unsigned char *)ln.text; *p; p++) {
             assert(*p >= 0x20 && *p <= 0x7e);
         }
+        if (ln.kind == WHATS_NEW_BULLET &&
+            strstr(ln.text, "Microsoft sign-in is currently unavailable; Play Offline is the way to play."))
+            saw_accounts_notice = true;
         if (strstr(ln.text, "26.3-snapshot-1")) saw_263 = true;
         if (strstr(ln.text, "26.3 snapshots 1-3")) saw_snapshots = true;
         if (strstr(ln.text, "Pre-1.6 1.0-1.5.2")) saw_pre16 = true;
@@ -116,6 +120,7 @@ int main(void) {
         if (strstr(ln.text, "stay Experimental")) saw_experimental = true;
         if (strstr(ln.text, "OptiFine")) saw_optifine = true;
     }
+    assert(saw_accounts_notice);
     assert(saw_263);
     assert(saw_snapshots);
     assert(saw_pre16);
