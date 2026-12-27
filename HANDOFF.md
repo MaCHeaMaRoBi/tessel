@@ -50,10 +50,9 @@ User-reported partial PS4 test: **USB keyboard works on 26.1**; mouse,
 other versions and the updated 720p cursor scale still need confirmation.
 Test package SHA-256 `5a0cbc7b6c1dec1ee868bd45da3bd083f0f5b08b5eb98c3de4c418b04072071c`
 (uploaded to `/data/pkg/` with matching FTP readback; copies
-`.work/v1.20_test.pkg`/`.work/v1.20_test_readback.pkg`; pre-cursor-scale copy
-`.work/v1.20_test_pre_cursor.pkg`); **1.20 is an unreleased test package
-pending PS4 confirmation — do not merge, push, tag or release until the user
-approves.** `make test`/`make check-version` pass.
+`.work/v1.20_test.pkg`/`.work/v1.20_test_readback.pkg`); **1.20 is an
+unreleased test package pending PS4 confirmation — do not merge, push, tag or
+release until the user approves.** `make test`/`make check-version` pass.
 **v1.19** is the previous released/hardware-confirmed package; **v1.18**
 remains available for rollback (`24d01b2d...`; `.work/v1.18_release_new.pkg`);
 **v1.17** remains available for rollback (`be1c6385...`;
