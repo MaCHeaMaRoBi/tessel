@@ -3,9 +3,14 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 static const char *const SUPPORTED[] = {
-    "26.1", "26.1.1", "26.1.2", "1.21.11", "1.20.4", "1.20.1",
+    "26.1", "26.1.1", "26.1.2",
+    "1.21.11", "1.21.10", "1.21.9", "1.21.8", "1.21.7", "1.21.6",
+    "1.21.4", "1.21.3", "1.21.2", "1.21.1", "1.21",
+    "1.20.6", "1.20.5", "1.20.4", "1.20.1",
+    "1.19.4", "1.18.2", "1.16.5",
 };
 
 static const char *const VULKAN[] = {
@@ -16,14 +21,13 @@ static const char *const VULKAN[] = {
 
 static const char *const NO_BUILD[] = {
     "1.13.2", "1.14.2", "1.14 Pre-Release 3", "1.14.3-pre1",
-    "1.16.5", "1.18.2", "1.19.4", "1.20.5", "24w03a",
-    "26.1-snapshot-7", "26w14a", "1.12.2",
+    "1.21.5", "24w03a", "26.1-snapshot-7", "26w14a", "1.12.2",
 };
 
 static void test_pin_table(void) {
-    assert(sodium_iris_pin_count() == 6);
+    assert(sodium_iris_pin_count() == 21);
     assert(sodium_iris_pin_at(-1) == NULL);
-    assert(sodium_iris_pin_at(6) == NULL);
+    assert(sodium_iris_pin_at(21) == NULL);
     const SodiumIrisPinned *p = sodium_iris_pin("26.1");
     assert(p);
     assert(strcmp(p->fabric_api_version_id, "eWibLX0f") == 0);
@@ -67,6 +71,86 @@ static void test_pin_table(void) {
     assert(strcmp(p->sodium_version_id, "OihdIimA") == 0);
     assert(strcmp(p->iris_version_id, "s5eFLITc") == 0);
 
+    p = sodium_iris_pin("1.16.5");
+    assert(p);
+    assert(strcmp(p->fabric_api_version_id, "IQ3UGSc2") == 0);
+    assert(strcmp(p->sodium_version_id, "YAGZ1cCS") == 0);
+    assert(strcmp(p->iris_version_id, "1turazSM") == 0);
+
+    p = sodium_iris_pin("1.18.2");
+    assert(p);
+    assert(strcmp(p->fabric_api_version_id, "qk28POfr") == 0);
+    assert(strcmp(p->sodium_version_id, "74Y5Z8fo") == 0);
+    assert(strcmp(p->iris_version_id, "ogIRhnAJ") == 0);
+
+    p = sodium_iris_pin("1.19.4");
+    assert(p);
+    assert(strcmp(p->fabric_api_version_id, "nyAmoHlr") == 0);
+    assert(strcmp(p->sodium_version_id, "b4hTi3mo") == 0);
+    assert(strcmp(p->iris_version_id, "wN6PuLPa") == 0);
+
+    p = sodium_iris_pin("1.20.5");
+    assert(p);
+    assert(strcmp(p->fabric_api_version_id, "GCdY4I8I") == 0);
+    assert(strcmp(p->sodium_version_id, "IZskON6d") == 0);
+    assert(strcmp(p->iris_version_id, "JjUWi3Lj") == 0);
+    assert(strcmp(p->iris_version_number, "1.7.0+1.20.5") == 0);
+
+    p = sodium_iris_pin("1.20.6");
+    assert(p);
+    assert(strcmp(p->fabric_api_version_id, "ocg4hG3t") == 0);
+    assert(strcmp(p->sodium_version_id, "OwLQelEI") == 0);
+    assert(strcmp(p->iris_version_id, "1bvcmYOc") == 0);
+
+    p = sodium_iris_pin("1.21");
+    assert(p);
+    assert(strcmp(p->fabric_api_version_id, "oGwyXeEI") == 0);
+    assert(strcmp(p->sodium_version_id, "u1OEbNKx") == 0);
+    assert(strcmp(p->iris_version_id, "zsoi0dso") == 0);
+
+    p = sodium_iris_pin("1.21.1");
+    assert(p);
+    assert(strcmp(p->fabric_api_version_id, "xAFIszFy") == 0);
+    assert(strcmp(p->sodium_version_id, "u1OEbNKx") == 0);
+    assert(strcmp(p->iris_version_id, "zsoi0dso") == 0);
+
+    p = sodium_iris_pin("1.21.2");
+    assert(p);
+    assert(strcmp(p->fabric_api_version_id, "UEjZZNue") == 0);
+    assert(strcmp(p->sodium_version_id, "SzAjFUSx") == 0);
+    assert(strcmp(p->iris_version_id, "qyGMuaY6") == 0);
+
+    p = sodium_iris_pin("1.21.3");
+    assert(p);
+    assert(strcmp(p->fabric_api_version_id, "wLq4rGsB") == 0);
+    assert(strcmp(p->sodium_version_id, "gXZfuKxx") == 0);
+    assert(strcmp(p->iris_version_id, "xQYJAYTI") == 0);
+
+    p = sodium_iris_pin("1.21.4");
+    assert(p);
+    assert(strcmp(p->fabric_api_version_id, "p96k10UR") == 0);
+    assert(strcmp(p->sodium_version_id, "c3YkZvne") == 0);
+    assert(strcmp(p->iris_version_id, "Ca054sTe") == 0);
+
+    for (const char *v : {"1.21.6", "1.21.7", "1.21.8"}) {
+        p = sodium_iris_pin(v);
+        assert(p);
+        assert(strcmp(p->sodium_version_id, "pJRT8Zxt") == 0);
+        assert(strcmp(p->iris_version_id, "Rhzf61g1") == 0);
+    }
+    assert(strcmp(sodium_iris_pin("1.21.6")->fabric_api_version_id, "F5TVHWcE") == 0);
+    assert(strcmp(sodium_iris_pin("1.21.7")->fabric_api_version_id, "JntuF9Ul") == 0);
+    assert(strcmp(sodium_iris_pin("1.21.8")->fabric_api_version_id, "g58ofrov") == 0);
+
+    for (const char *v : {"1.21.9", "1.21.10"}) {
+        p = sodium_iris_pin(v);
+        assert(p);
+        assert(strcmp(p->sodium_version_id, "sFfidWgd") == 0);
+        assert(strcmp(p->iris_version_id, "a98UkgML") == 0);
+    }
+    assert(strcmp(sodium_iris_pin("1.21.9")->fabric_api_version_id, "vczmWJBj") == 0);
+    assert(strcmp(sodium_iris_pin("1.21.10")->fabric_api_version_id, "tV4Gc0Zo") == 0);
+
     for (int i = 0; i < sodium_iris_pin_count(); i++) {
         const SodiumIrisPinned *x = sodium_iris_pin_at(i);
         assert(x);
@@ -93,6 +177,7 @@ static void test_support_gating(void) {
     }
     for (size_t i = 0; i < sizeof(VULKAN) / sizeof(VULKAN[0]); i++) {
         assert(!sodium_iris_is_supported_version(VULKAN[i]));
+        assert(sodium_iris_pin(VULKAN[i]) == NULL);
         assert(sodium_iris_is_vulkan_version(VULKAN[i]));
         assert(sodium_iris_support(VULKAN[i], true, reason,
                                    sizeof(reason)) ==

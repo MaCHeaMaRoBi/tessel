@@ -31,8 +31,24 @@ def main():
         "aBAd8A8F", "rkdTcxoT", "ka9PDlsN",
         "BPX6fK06", "4GyXKCLd", "hq98tuSS",
         "yrEIcolH", "OihdIimA", "s5eFLITc",
+        # Extended OpenGL-family pins (Stage A).
+        "IQ3UGSc2", "YAGZ1cCS", "1turazSM",
+        "qk28POfr", "74Y5Z8fo", "ogIRhnAJ",
+        "nyAmoHlr", "b4hTi3mo", "wN6PuLPa",
+        "GCdY4I8I", "IZskON6d", "JjUWi3Lj",
+        "ocg4hG3t", "OwLQelEI", "1bvcmYOc",
+        "oGwyXeEI", "u1OEbNKx", "zsoi0dso",
+        "xAFIszFy", "UEjZZNue", "SzAjFUSx", "qyGMuaY6",
+        "wLq4rGsB", "gXZfuKxx", "xQYJAYTI",
+        "p96k10UR", "c3YkZvne", "Ca054sTe",
+        "F5TVHWcE", "pJRT8Zxt", "Rhzf61g1",
+        "JntuF9Ul", "g58ofrov",
+        "vczmWJBj", "sFfidWgd", "a98UkgML",
+        "tV4Gc0Zo",
     ):
         assert f'"{version_id}"' in pure, version_id
+    assert '"1.21.5"' not in pure
+    assert "SODIUM_IRIS_RAM_TOO_LOW" in pure
     assert "mc26.1.1-0.8.9-fabric" in pure
     assert "1.10.9+26.1-fabric" in pure
     assert "mc26.1.2-0.9.2-fabric" in pure
