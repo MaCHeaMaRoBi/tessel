@@ -17,12 +17,18 @@ in `assets/`. No PRX binaries, compatibility jar, runtime bundle or staged
 assets are tracked in git.
 
 Current release is **v1.19** (Round 11, hardware-confirmed on PS4). Branch
-`round12` carries the unreleased **v1.20** test package (Accounts sign-in
-notice, opt-in JVM processor/GC/JIT diagnostic logging, optional USB
-keyboard/mouse input default Off, and resolution-scaled 720p software cursor):
-rebuilt `libSDL3.so`, `libvulkan.so.1` and
+`shaders-more` (from `round12`) carries the unreleased **v1.20** test package
+(Round 12 Accounts sign-in notice, opt-in JVM processor/GC/JIT diagnostic
+logging, optional USB keyboard/mouse input default Off and resolution-scaled
+720p software cursor; Round 13 expanded pinned Sodium + Iris versions, opt-in
+Experimental 26.4.1 OpenGL backend and explicit 1024 MB shader RAM offer).
+Round 12 rebuilt `libSDL3.so`, `libvulkan.so.1` and
 `libglfw322.so`/`libglfw340.so`/`libglfw341.so`; all other PRXs unchanged.
-**v1.18** is the previous hardware-confirmed package. Release history by round:
+Round 13 changes **no native PRX or native set** and reuses the Round 12
+staged assets; 26.4.1 OpenGL uses the existing Modern SDL set, `libSDL3.so`
+EGL/zink GL path, `liblwjgl_opengl.so` and `libspirv-cross.so`, while the
+default 26.4.1 Vulkan launch is unchanged. **v1.18** is the previous
+hardware-confirmed package. Release history by round:
 
 - **Round 3 (1.10, hardware-confirmed):** rebuilt/relinked TLS/contract/
   diagnostics and OpenAL PRXs (SDL3, Vulkan, GL, GLFW, modern/legacy LWJGL,
@@ -68,6 +74,13 @@ rebuilt `libSDL3.so`, `libvulkan.so.1` and
   (`wsi_orbis.c` and GL fallback scale by `height / 1080`; `libvulkan.so.1`
   relinked from the current patched Mesa tree). All other PRXs unchanged.
   User reported USB keyboard works on 26.1; mouse/cursor-scale still pending.
+- **Round 13 (1.20, `shaders-more`, pending PS4 confirmation):** no native PRX
+  or native-set change; reuses the Round 12 five-PRX set. Launcher adds 15
+  more Experimental pinned Fabric API + Sodium + Iris targets, opt-in
+  per-profile `26.4.1` OpenGL (existing Modern SDL `/data/tessel/natives/`
+  set; `libSDL3.so` EGL/zink + existing `liblwjgl_opengl.so`/
+  `libspirv-cross.so`; default Vulkan launch byte-identical) and the explicit
+  1024 MB shader RAM-raise confirmation offer.
 
 Detailed per-round notes, hashes and build recipes follow below. Release
 package hashes are recorded in `HANDOFF.md` and the per-round sections.
@@ -588,6 +601,20 @@ hardware-confirmed on PS4 in the 1.14 release.
 `26.3` snapshots adding `lwjgl-tinyfd`/`lwjgl-spng` have no staged modules and
 remain a known native-set gap (do not claim them as confirmed). Round 6
 hardware confirmation is complete (released as v1.13).
+
+## Round 13 (1.20, shaders-more test package)
+
+Round 13 changes **no native PRX, staged asset or native-set mapping**; the
+five Round 12 staged PRXs below are reused unchanged for the final 1.20 test
+package (`IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256
+`3d6b7a96fb7483044f0daadf306434c8c5106895a47310cdb1f18ad6664100f6`, uploaded
+to `/data/pkg/` with matching FTP readback; copy
+`.work/v1.20_test_shaders_more.pkg`). Launcher-side only: expanded pinned Fabric
+API + Sodium + Iris versions (new shader versions stay Experimental), opt-in
+per-profile `26.4.1` OpenGL backend on the existing Modern SDL set/EGL-zink GL
+shim (`--graphicsBackend opengl` + `preferredGraphicsBackend:"opengl"`, default
+Vulkan unchanged), and explicit 1024 MB RAM-raise confirmation offer. `26.2`,
+`26.3` and other `26.4.x` remain Vulkan-only for shaders.
 
 ## Round 12 (1.20, optional USB mouse/keyboard)
 
