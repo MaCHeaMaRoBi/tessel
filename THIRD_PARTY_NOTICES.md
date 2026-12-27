@@ -77,8 +77,8 @@ reserved name for modified versions).
 - `assets/tessel-lwjgl2-compat.jar` contains only the project-owned classes
   compiled from `java/org/lwjgl/**` and `java/org/tessel/**`; it contains no
   LWJGL classes or official LWJGL jars (the 1.19 rebuild adds the owned
-  `LegacyLaunch` pre-1.6 applet launcher; the previous 8 class entries remain
-  byte-identical).
+  `LegacyLaunch` pre-1.6 applet launcher with its `Stub` and displayable
+  `TesselCanvas` helper; the previous 8 class entries remain byte-identical).
 - `java/sun/net/dns/ResolverConfigurationImpl.java` is the project-owned
   resolver patch source. The bundled
   `jdkpatch/jdk/net/BsdSocketOptions.class` source is published at
@@ -120,7 +120,7 @@ included there are covered by the written source offer in `LEGAL.md`.
 | `assets/libglfw322.so`, `libglfw340.so`, `libglfw341.so` | Project-owned `native/src/glfw_shim.c` GLFW ABI shim over `libSDL3.so` (no upstream GLFW library linked); compiled against GLFW 3.5 header `.work/glfwbuild/include/GLFW/glfw3.h` (and GLFW 3.4.1 API additions) plus host SDL3 headers | Project GPL-3.0-only; GLFW zlib attribution (header copyright); SDL3 zlib attribution |
 | `assets/liblwjgl_tinyfd322.so`, `liblwjgl_tinyfd33.so` | Project-owned `native/src/tinyfd_shim.c` minimal TinyFileDialogs JNI ABI stubs; no TinyFD library/source linked | Project GPL-3.0-only; TinyFileDialogs name/API attribution only (its zlib license applies if TinyFD itself is used/distributed) |
 | `assets/liblwjgl2.so` | Generated LWJGL 2.9.3 JNI wrappers (157 GL + 3 AL classes; `extgl` helpers carry Mesa MIT and Lev Povalahev BSD-3 notices) compiled with project-owned `native/src/lwjgl2_shim.c`, `lwjgl2_al.c`, `orbis_contract.c`, `orbis_tls.c`; no official LWJGL 2 jars bundled | LWJGL 2 BSD-3-Clause notice; Mesa MIT notice; Lev Povalahev BSD-3 notice; project GPL-3.0-only |
-| `assets/tessel-lwjgl2-compat.jar` | Project-owned Java classes from `java/org/lwjgl/**` and `java/org/tessel/**` (verified jar listing: only those 10 classes + manifest, including `LegacyLaunch`/`LegacyLaunch$Stub`) | Project GPL-3.0-only; no LWJGL classes bundled |
+| `assets/tessel-lwjgl2-compat.jar` | Project-owned Java classes from `java/org/lwjgl/**` and `java/org/tessel/**` (verified jar listing: only those 11 classes + manifest, including `LegacyLaunch`/`LegacyLaunch$Stub`/`LegacyLaunch$TesselCanvas`) | Project GPL-3.0-only; no LWJGL classes bundled |
 | `assets/jre-runtime.bundle` | Orbis OpenJDK 25 runtime (release 25.0.4; provenance recorded in `jre/25/build-provenance.json`; runtime `legal/` notices included) plus project-owned patch classes `jdkpatch/jdk/net/BsdSocketOptions.class` and `jdkpatch/base/sun/net/dns/ResolverConfigurationImpl.class` | OpenJDK GPLv2+CE; bundled `legal/` notices (FreeType/Mesa/zlib/etc.); `ResolverConfigurationImpl` source is `java/sun/net/dns/ResolverConfigurationImpl.java`; `BsdSocketOptions.class` source is `docs/source-offer/jdkpatch/jdk/net/BsdSocketOptions.java`; complete exact JDK source tree is covered by the written source offer in `LEGAL.md` |
 
 ## External build/runtime components (not vendored in this repository)

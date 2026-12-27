@@ -93,6 +93,9 @@ JAVA_FILES = {
         "invoke(applet, \"a\");",
         "field.getType() == Thread.class",
         "new URL(\"http://www.minecraft.net/game/\")",
+        "private static final class TesselCanvas extends Canvas",
+        "public boolean isDisplayable()",
+        "replaceCanvas(applet, minecraft, width, height);",
     ],
 }
 
@@ -311,21 +314,33 @@ def optional_host_compile():
         pkg.mkdir(parents=True)
         (pkg / "Minecraft.java").write_text(
             "package net.minecraft.client;\n"
+            "import java.awt.Canvas;\n"
             "import java.io.File;\n"
             "public class Minecraft implements Runnable {\n"
             "  private static File gameDir;\n"
+            "  public Canvas m;\n"
             "  public static File gameDirectory() { return gameDir; }\n"
             "  public void run() {\n"
             "    System.out.println(\"FAKE_RUN \" + (gameDir == null ? \"null\" : gameDir.getPath()));\n"
+            "  }\n"
+            "  public String canvasState() {\n"
+            "    return (m != null) + \" \" + (m != null && m.isDisplayable()) + \" \" +\n"
+            "        (m == null ? 0 : m.getWidth()) + \"x\" + (m == null ? 0 : m.getHeight());\n"
             "  }\n"
             "}\n",
             encoding="utf-8")
         (pkg / "MinecraftApplet.java").write_text(
             "package net.minecraft.client;\n"
             "import java.applet.Applet;\n"
+            "import java.awt.Canvas;\n"
             "public class MinecraftApplet extends Applet {\n"
+            "  private Canvas a;\n"
+            "  private Minecraft b;\n"
             "  private Thread c;\n"
             "  public void init() {\n"
+            "    a = new Canvas();\n"
+            "    b = new Minecraft();\n"
+            "    b.m = a;\n"
             "    System.out.println(\"FAKE_INIT \" + getParameter(\"username\") + \" \" +\n"
             "        getParameter(\"sessionid\") + \" \" +\n"
             "        Minecraft.gameDirectory().getPath() + \" \" + getWidth() + \"x\" + getHeight());\n"
@@ -333,6 +348,8 @@ def optional_host_compile():
             "  public void start() { System.out.println(\"FAKE_START\"); }\n"
             "  public void a() {\n"
             "    System.out.println(\"FAKE_A\");\n"
+            "    System.out.println(\"FAKE_CANVAS \" + b.canvasState() + \" \" +\n"
+            "        (a == b.m) + \" \" + a.isDisplayable());\n"
             "    c = new Thread(new Runnable() { public void run() {\n"
             "      try { Thread.sleep(30); } catch (Exception e) {}\n"
             "      System.out.println(\"FAKE_THREAD_DONE\");\n"
@@ -360,6 +377,7 @@ def optional_host_compile():
         assert r.returncode == 0, out
         assert "FAKE_INIT TestUser -TestSession " + fake_game + " 1280x720" in out, out
         assert "FAKE_START" in out and "FAKE_A" in out, out
+        assert "FAKE_CANVAS true true 1280x720 true true" in out, out
         assert "FAKE_THREAD_DONE" in out and "FAKE_STOP" in out and "FAKE_DESTROY" in out, out
 
 

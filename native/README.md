@@ -570,9 +570,9 @@ hardware confirmation is complete (released as v1.13).
 
 ## Round 11 (1.19 test package, pending PS4 confirmation)
 
-Round 11 adds Experimental `26.3-snapshot-1`..`3` on the existing GLFW 3.4.1/GLFWVulkan set and Experimental pre-1.6 `1.0`–`1.5.2` via owned `LegacyLaunch` + `map_to_resources` profile copies. No native PRX or native-set mapping changed; `assets/tessel-lwjgl2-compat.jar` was rebuilt only to add `LegacyLaunch`/`LegacyLaunch$Stub` (existing 8 classes byte-identical, new SHA-256 `8bb78da8466da9a307d259736d2153e417ea29e6aeec2dc6d58d01e058c95666`). Staged assets are reused for package version **1.19**:
+Round 11 adds Experimental `26.3-snapshot-1`..`3` on the existing GLFW 3.4.1/GLFWVulkan set and Experimental pre-1.6 `1.0`–`1.5.2` via owned `LegacyLaunch` + `map_to_resources` profile copies. No native PRX or native-set mapping changed; `assets/tessel-lwjgl2-compat.jar` was rebuilt only to add `LegacyLaunch`/`LegacyLaunch$Stub`/`LegacyLaunch$TesselCanvas` (existing 8 classes byte-identical, new SHA-256 `b7689893f98da1e5d4bed36cd70efb7ffd7bd26eab68741e67da6f864c0a1466`). Staged assets are reused for package version **1.19**:
 - `assets/libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324` (unchanged release build).
-- Test package (unreleased): `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.19, SHA-256 `67acc203bb3e5fe7cb4e827be1df662784fccaa447bb615c0ec65a716c2abf52` (uploaded to `/data/pkg/`; FTP readback matched; exact copy `.work/v1.19_test.pkg`); awaiting PS4 confirmation; `main` still holds released v1.18.
+- Test package (unreleased): `IV0000-TESS00001_00-TESSEL0000000000.pkg` version 1.19, SHA-256 `8d04364378b9d23de9a8803149c726691468cc4bb82bf5e729506593c8304e53` (uploaded to `/data/pkg/`; FTP readback matched; exact copy `.work/v1.19_test.pkg`); awaiting PS4 confirmation; `main` still holds released v1.18.
 
 ## Issue #5 / 1.18 (release, hardware-confirmed)
 
@@ -619,7 +619,7 @@ prefilled GitHub issue URL).
   `liblwjgl2.so` =
   `0f40a33e202eceaba2f638b5f96c91e8e7819bea2446270a4929fa11bc0bf20d`,
   `tessel-lwjgl2-compat.jar` =
-  `8bb78da8466da9a307d259736d2153e417ea29e6aeec2dc6d58d01e058c95666`
+  `b7689893f98da1e5d4bed36cd70efb7ffd7bd26eab68741e67da6f864c0a1466`
   (rebuilt with `LegacyLaunch` for pre-1.6; existing classes byte-identical).
 - **Owned Java platform layer (`java/`):** `org/lwjgl/opengl/TesselBridge.java`
   native declarations; `LinuxDisplay.java`/`LinuxContextImplementation.java`/

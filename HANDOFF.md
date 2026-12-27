@@ -29,7 +29,7 @@ Experimental pre-1.6 `1.0`–`1.5.2` through owned `LegacyLaunch` plus
 `map_to_resources` profile `resources/` copies. No existing native PRX changed;
 the owned shared `tessel-lwjgl2-compat.jar` gained `LegacyLaunch` and its
 existing class entries are byte-identical. The candidate package SHA-256 is
-`67acc203bb3e5fe7cb4e827be1df662784fccaa447bb615c0ec65a716c2abf52` (uploaded to `/data/pkg/` with matching FTP readback; exact copy
+`8d04364378b9d23de9a8803149c726691468cc4bb82bf5e729506593c8304e53` (uploaded to `/data/pkg/` with matching FTP readback; exact copy
 `.work/v1.19_test.pkg`, readback `.work/v1.19_test_readback.pkg`); **1.19 is an
 unreleased test package pending PS4 confirmation — do not merge, push, tag or
 release until the user approves.** `make test`/`make check-version` pass; no new
@@ -42,7 +42,7 @@ updates; **v1.17** remains available for rollback (Round 10; SHA-256
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.19** | 11 | `67acc203bb3e5fe7cb4e827be1df662784fccaa447bb615c0ec65a716c2abf52` | `.work/v1.19_test.pkg`; test package on `round11` (Experimental 26.3-snapshot-1..3 + pre-1.6 1.0–1.5.2), uploaded to `/data/pkg/` with matching readback `.work/v1.19_test_readback.pkg`; awaiting PS4 confirmation (unreleased) |
+| **v1.19** | 11 | `8d04364378b9d23de9a8803149c726691468cc4bb82bf5e729506593c8304e53` | `.work/v1.19_test.pkg`; test package on `round11` (Experimental 26.3-snapshot-1..3 + pre-1.6 1.0–1.5.2), uploaded to `/data/pkg/` with matching readback `.work/v1.19_test_readback.pkg`; awaiting PS4 confirmation (unreleased) |
 | **v1.18** | issue #5 | `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` | `.work/v1.18_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; hardware-confirmed on PS4 (issue #5 Sodium + Iris + existing Fabric API verified) |
 | **v1.17** | 10 | `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543` | `.work/v1.17_release_new.pkg`; FTP readback matched; clean release contents identical to console-tested package (51 extracted files plus `PARAM_SFO`/`ICON0_PNG`); outer hash differs only from PKG metadata |
 | **v1.16** | 9 | `e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce` | `.work/v1.16_release_new.pkg`; hardware-confirmed on PS4 with BSL/ComplementaryReimagined shader rendering on Minecraft **26.1 only** |
@@ -739,7 +739,7 @@ history files.
 | `assets/libglfw341.so` | `native/src/glfw_shim.c` with `-DTESSEL_GLFW_341` | `1c0ed9ac7e939d670b8ca827f0f08f2a4dfd36352c98cd713b3a9a3eeccaf4bd` | GLFW 3.4.1 shim: mandatory IME/preedit ABI + real GLFWVulkan wrappers over SDL3 Vulkan/headless-WSI bridge |
 | `assets/libopenal341.so` | `native/src/openal_fake.c` (LWJGL 3.4.1 capability additions) | `da6153ec9a6353308358c72bffa1b25bb77db319294222f1b07cb2ef36765425` | 3.4.1-only `libopenal.so`: `alcEventIsSupportedSOFT` (returns unsupported → polling), event/reopen entries, optional AL stubs, advertises `ALC_SOFT_system_events` + `ALC_SOFT_HRTF` |
 | `assets/liblwjgl2.so` | `native/src/lwjgl2_shim.c`, `lwjgl2_al.c`, `orbis_contract.c`, `orbis_tls.c` + external LWJGL `lwjgl2.9.3` generated GL/AL JNI wrappers (BSD-3) | `0f40a33e202eceaba2f638b5f96c91e8e7819bea2446270a4929fa11bc0bf20d` | Owned LWJGL 2 platform bridge for 1.6.4–1.12.2 (EGL/Mesa zink fixed-function GL, input/IME/clipboard, OpenAL via shared `libopenal.so`); mapped as `liblwjgl64.so`/`liblwjgl.so` |
-| `assets/tessel-lwjgl2-compat.jar` | owned `java/org/lwjgl/...` and `java/org/tessel/compat/...` platform/AWT providers plus `LegacyLaunch` | `8bb78da8466da9a307d259736d2153e417ea29e6aeec2dc6d58d01e058c95666` | Not a PRX: owned LWJGL 2 compat/AWT/clipboard/Toolkit/pre-1.6 LegacyLaunch layer (prepended to LWJGL2 classpath; mapped as `tessel-lwjgl2-compat.jar`) |
+| `assets/tessel-lwjgl2-compat.jar` | owned `java/org/lwjgl/...` and `java/org/tessel/compat/...` platform/AWT providers plus `LegacyLaunch` | `b7689893f98da1e5d4bed36cd70efb7ffd7bd26eab68741e67da6f864c0a1466` | Not a PRX: owned LWJGL 2 compat/AWT/clipboard/Toolkit/pre-1.6 LegacyLaunch layer (prepended to LWJGL2 classpath; mapped as `tessel-lwjgl2-compat.jar`) |
 
 Other staged assets include `assets/jre-runtime.bundle` (Orbis OpenJDK 25 +
 jdkpatch), `assets/font.ttf` (Gontserrat Regular, SIL OFL), `assets/icon0.png`
