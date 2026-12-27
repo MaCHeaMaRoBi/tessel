@@ -22,7 +22,7 @@
 Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or game streaming. It pairs an owned C/C++ controller-friendly launcher with a custom PS4 native stack: Orbis OpenJDK 25, Mesa RADV Vulkan, SDL3/GLFW shims, OpenAL audio, and a verified downloader/installer.
 
 > [!IMPORTANT]
-> Tessel does not include Minecraft game files, mods, or account credentials. Online Play requires your own Microsoft account that owns **Minecraft: Java Edition**; game files are downloaded only from Mojang's official servers.
+> Tessel does not include Minecraft game files, mods, or account credentials. Microsoft sign-in doesn't work at the moment, so Play Offline is the way to play. When online Play is available it requires your own Microsoft account that owns **Minecraft: Java Edition**; game files are downloaded only from Mojang's official servers.
 
 ## ✨ Features
 
@@ -148,7 +148,7 @@ Tessel labels every Minecraft version so you know what to expect:
 
 - PS4 with **GoldHEN** active (target: PS4 Slim, firmware 9.00, GoldHEN 2.4b18.14).
 - FTP access to the console (anonymous FTP on port 2121 is used in the examples below).
-- For online Play: your own Microsoft account owning Minecraft: Java Edition.
+- Microsoft sign-in doesn't work at the moment, so Play Offline is the way to play. Online Play, when it works again, will require your own Microsoft account owning Minecraft: Java Edition.
 - Internet access on the PS4 for official game and Fabric downloads.
 
 ### Install Tessel on your PS4
@@ -288,6 +288,9 @@ Temporary directories under `/data/tessel/tmp/` are tightened to mode `0700`; do
 
 ## 🔐 Microsoft sign-in setup
 
+> [!IMPORTANT]
+> Microsoft sign-in doesn't work at the moment, so Play Offline is the way to play. The setup instructions below are kept for when sign-in works again.
+
 Online Play uses Microsoft's device-code flow. The console shows a web address and code (plus a scannable QR code on the waiting screen); open the address on your phone or PC and enter the code to approve sign-in. To sign in, create a public-client app registration in Microsoft Entra ID:
 
 1. Open <https://portal.azure.com> → **Microsoft Entra ID → App registrations → New registration**.
@@ -302,7 +305,7 @@ Online Play uses Microsoft's device-code flow. The console shows a web address a
    ```
 
 > [!IMPORTANT]
-> Keep `client_id` on the console and out of this repository. Online Play may require Microsoft's approval for your app registration; if Minecraft Services returns `403 Invalid app registration`, visit <https://aka.ms/mce-reviewappid>.
+> Keep `client_id` on the console and out of this repository. Microsoft sign-in doesn't work at the moment; these steps are kept for when it works again.
 
 Tessel refreshes saved Microsoft tokens automatically on a monotonic deadline, keeps the account through temporary network failures, and clears it only when Microsoft rejects the refresh (`invalid_grant`).
 
@@ -364,7 +367,7 @@ The input is the official Mojang runtime library `lwjgl-2.9.4-nightly-20150209.j
 
 | Symptom | What to check |
 | :--- | :--- |
-| Online Play reports `403 Invalid app registration` | Microsoft has not approved your Entra app yet — see the approval link in the sign-in section, and check `/data/tessel/settings.cfg`. |
+| Online Play does not sign in | Microsoft sign-in doesn't work at the moment; Play Offline is the way to play. The sign-in setup steps are kept for when it works again. |
 | No notice when a new version is available | Keep **Settings → Quiet startup check** on, or run **Settings → Check for updates** manually. |
 | A version shows `Experimental` | It is not on the hardware-confirmed list; it runs with an experimental warning. |
 | A version is refused as `Not supported yet` | It needs an unsupported native family or windowing stack. See [Supported versions](#-supported-versions). |
@@ -375,7 +378,7 @@ The input is the official Mojang runtime library `lwjgl-2.9.4-nightly-20150209.j
 **Known limitations**
 
 - Minecraft Java has no native gamepad input API; Tessel's SDL shim exposes the pad as mouse/keyboard input rather than a native gamepad.
-- Online Play requires a Mojang-approved Entra client ID.
+- Microsoft sign-in doesn't work at the moment; Play Offline is the way to play.
 - `26.1`/`26.2` are hardware-confirmed on the GLFW 3.4.1 set (26.1 OpenGL, 26.2 Vulkan); 26.2 launches pass `--graphicsBackend vulkan`; `26.3-snapshot-1`–`3` are hardware-confirmed on the same set with Vulkan, and `26.3-snapshot-4+` use Modern SDL. Pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7` and `1.5.2` are hardware-confirmed on the LWJGL 2.9.x set; other pre-1.6 releases remain Experimental.
 - If relaunch is rejected, Tessel falls back to clean `"exit"` and finally `_exit(0)` rather than idling.
 - **v1.19** is the current test package on `round11` (awaiting PS4 confirmation); **v1.18**, **v1.17**, **v1.16**, **v1.15**, **v1.14**, **v1.13** and **v1.12** remain available for rollback.
@@ -392,7 +395,7 @@ Tessel is an independent community project and is not affiliated with, endorsed 
 - This repository does not contain Minecraft game files, account credentials, or Sony proprietary SDK binaries.
 - Release packages bundle the owned native PRX shims and the Orbis OpenJDK 25 runtime; see [`LEGAL.md`](LEGAL.md), [`docs/source-offer/README.md`](docs/source-offer/README.md) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 - The project's own source is licensed under **GPL-3.0-only**; see [`LICENSE`](LICENSE).
-- Online Play uses your own legitimate Microsoft account owning Minecraft: Java Edition and downloads game files only from Mojang's official servers. Do not use Tessel to bypass ownership or licensing requirements.
+- Online Play is unavailable at the moment; when it is available it will use your own legitimate Microsoft account owning Minecraft: Java Edition and download game files only from Mojang's official servers. Do not use Tessel to bypass ownership or licensing requirements.
 
 ## 🗂️ Branches & further reading
 

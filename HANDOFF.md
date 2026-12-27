@@ -94,9 +94,9 @@ updates; **v1.17** remains available for rollback (Round 10; SHA-256
   `--patch-module=jdk.net=/data/tessel/jdkpatch` into
   `mc_launch.cpp`/package while clearing remote `jvm_extra.txt` to avoid
   duplicate options (keep the `--patch-module=java.base=/data/tessel/jdkpatch/base`
-  and `jdk.net` patches); online Play may require Mojang approval of the Entra
-  client ID; launcher layout/readability can still be refined in future
-  releases; controller mapping can be tuned only if requested.
+  and `jdk.net` patches); Microsoft sign-in doesn't work at the moment, so Play
+  Offline is the way to play; launcher layout/readability can still be refined
+  in future releases; controller mapping can be tuned only if requested.
 
 **Critical invariants (do not regress):**
 
@@ -669,8 +669,9 @@ path no longer exists; the 1.06 transition details are in
   new-issue page / QR. Auth device-code → Xbox Live/XSTS → Minecraft; refresh
   uses monotonic deadlines, exponential backoff 1–60 s max 5 attempts,
   `slow_down` +5 s, preserves account on transient failure, wipes
-  `account.json` on `invalid_grant`; `account.json` 0600 atomic. Online Play
-  requires Mojang-approved Entra client ID.
+  `account.json` on `invalid_grant`; `account.json` 0600 atomic. Microsoft
+  sign-in doesn't work at the moment, so Play Offline is the way to play; the
+  sign-in setup remains documented for when it works again.
 - **Launcher UI/text:** OpenOrbis Scene2D + FreeType, controller navigation,
   logging, network test, version list, verified downloads/install; alpha-blended
   `src/text_render.cpp` (`tessel_draw_text_blended`) reads the active
@@ -786,13 +787,14 @@ preserved in [Round 3](docs/history/round-3.md),
 - **Never claim hardware success until the user confirms it on PS4;** current
   features listed above are hardware-confirmed through v1.18 except the
   explicit limits below. New Experimental versions remain unconfirmed.
-- **Online Play:** requires a legitimate Microsoft account owning Minecraft:
-  Java Edition and a Mojang-approved Entra public client ID; `403 Invalid app
-  registration` is resolved via <https://aka.ms/mce-reviewappid>. `client_id`
-  must stay in `/data/tessel/settings.cfg` on console, never in the repo; keep
-  tokens/client secrets out of logs and source. Automatic token refresh is
-  hardware-confirmed in 1.09. If relaunch is rejected, Tessel falls back to
-  clean `"exit"` and finally `_exit(0)` rather than idling indefinitely.
+- **Online Play:** Microsoft sign-in doesn't work at the moment, so Play Offline
+  is the way to play. The sign-in setup remains documented for when it works
+  again; when online Play is available it requires a legitimate Microsoft
+  account owning Minecraft: Java Edition. `client_id` must stay in
+  `/data/tessel/settings.cfg` on console, never in the repo; keep tokens/client
+  secrets out of logs and source. Automatic token refresh is hardware-confirmed
+  in 1.09. If relaunch is rejected, Tessel falls back to clean `"exit"` and
+  finally `_exit(0)` rather than idling indefinitely.
 - **Controller:** Java Minecraft has no native gamepad API. The SDL shim reads
   the PS4 pad and translates it to SDL mouse/keyboard events; controls are
   controller-like but not exposed to Minecraft as a native gamepad. User
@@ -911,11 +913,11 @@ versions (26.2, 26.3, 26.4.1) do not support shaders; OptiFine is not supported.
 - For Minecraft crashes use **Settings → Crash report** (redacted viewer;
   Cross/QR opens prefilled GitHub issue; never reads `account.json`,
   `settings.cfg`, `launcher.log`, `java.log`).
-- For online Play `403 Invalid app registration`: check
-  `/data/tessel/settings.cfg` and Microsoft approval link; no new version notice:
-  keep Quiet startup check on or run Check for updates manually; Experimental
-  warning: version not on hardware-confirmed list; `Not supported yet`: see
-  version limits.
+- Microsoft sign-in doesn't work at the moment, so Play Offline is the way to
+  play; the sign-in setup remains documented for when it works again. No new
+  version notice: keep Quiet startup check on or run Check for updates manually;
+  Experimental warning: version not on hardware-confirmed list; `Not supported yet`:
+  see version limits.
 - Startup timing baseline: launcher logs show roughly 40 s from Play Offline to
   game display on PS4 Slim (down from ~50 s after disabling verbose Orbis JDK
   native tracing): JVM create/lookup to `Main` ~6.5 s, `Main` to
