@@ -10,10 +10,10 @@
 
 **A native PS4 launcher and runtime for Minecraft: Java Edition.**
 
-[![Latest release](https://img.shields.io/badge/latest_release-v1.19-brightgreen?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases)
-[![Previous release](https://img.shields.io/badge/previous_release-v1.18-blue?style=flat-square)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.18)
-[![Platform](https://img.shields.io/badge/platform-PS4_Orbis-blue?style=flat-square)](#requirements)
-[![License](https://img.shields.io/badge/license-GPL--3.0--only-blue?style=flat-square)](LICENSE)
+[![Latest release](assets/badges/latest_release-v1.19.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases)
+[![Previous release](assets/badges/previous_release-v1.18.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.18)
+[![Platform](assets/badges/platform-PS4_Orbis.svg)](#requirements)
+[![License](assets/badges/license-GPL-3.0-only.svg)](LICENSE)
 
 [Features](#-features) · [Install](#-quick-start) · [Controls](#-controls) · [Versions](#-supported-versions) · [Sign-in](#-microsoft-sign-in-setup) · [Build](#-build-from-source) · [Help](#-troubleshooting--logs)
 
