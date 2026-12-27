@@ -1,4 +1,5 @@
 #include "sodium_iris.h"
+#include "profiles.h"
 
 #include <cassert>
 #include <cstdio>
@@ -245,6 +246,19 @@ static void test_ram_advice(void) {
     assert(sodium_iris_ram_advice(1024) == SODIUM_IRIS_RAM_OK);
     assert(sodium_iris_ram_advice(1280) == SODIUM_IRIS_RAM_TOO_HIGH);
     assert(sodium_iris_ram_advice(1536) == SODIUM_IRIS_RAM_TOO_HIGH);
+
+    // Stage C: only offer raising RAM when profile RAM is below the audited
+    // 1024 MB minimum; target must stay inside the existing 512..1536 cap.
+    assert(SODIUM_IRIS_RAM_MINIMUM >= PROFILE_RAM_MIN);
+    assert(SODIUM_IRIS_RAM_MINIMUM <= PROFILE_RAM_MAX);
+    assert(!sodium_iris_should_offer_ram_raise(0));
+    assert(!sodium_iris_should_offer_ram_raise(-1));
+    assert(sodium_iris_should_offer_ram_raise(PROFILE_RAM_MIN));
+    assert(sodium_iris_should_offer_ram_raise(768));
+    assert(sodium_iris_should_offer_ram_raise(1023));
+    assert(!sodium_iris_should_offer_ram_raise(1024));
+    assert(!sodium_iris_should_offer_ram_raise(1280));
+    assert(!sodium_iris_should_offer_ram_raise(1536));
 }
 
 static void test_jar_conflicts(void) {

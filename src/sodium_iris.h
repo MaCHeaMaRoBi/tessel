@@ -76,6 +76,10 @@ SodiumIrisSupport sodium_iris_support(const char *mc_version, bool is_fabric,
 // Profile RAM suggestion: 1024 MB recommended (safer with Mesa shader
 // compilation + Vulkan arena); 512/768 MB are too low and 1280+ MB risks OOM.
 SodiumIrisRamAdvice sodium_iris_ram_advice(int ram_mb);
+// True when the install confirmation page should explicitly offer raising
+// the profile RAM to SODIUM_IRIS_RAM_MINIMUM (1024 MB). Never applied
+// silently; the user chooses on the confirmation page.
+bool sodium_iris_should_offer_ram_raise(int ram_mb);
 
 // Filename-based conflict classification for existing user mods. Recognizes
 // official Fabric API, Sodium and Iris jar names without touching disk.

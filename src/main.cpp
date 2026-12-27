@@ -562,9 +562,20 @@ static const char *item_label(Page page, int i, int profile_index, char *buf,
         bool supported = sodium_iris_profile_state(p, NULL, 0) ==
                          SODIUM_IRIS_SUPPORTED;
         if (supported) {
-            if (i == 0) snprintf(buf, sz, "Install Sodium + Iris");
-            else if (i == 1) snprintf(buf, sz, "Cancel");
-            else snprintf(buf, sz, "-");
+            bool offer_ram = p &&
+                sodium_iris_should_offer_ram_raise(p->ram_mb);
+            if (offer_ram) {
+                if (i == 0)
+                    snprintf(buf, sz, "Raise RAM to %d MB + install",
+                             SODIUM_IRIS_RAM_MINIMUM);
+                else if (i == 1) snprintf(buf, sz, "Install without changing RAM");
+                else if (i == 2) snprintf(buf, sz, "Cancel");
+                else snprintf(buf, sz, "-");
+            } else {
+                if (i == 0) snprintf(buf, sz, "Install Sodium + Iris");
+                else if (i == 1) snprintf(buf, sz, "Cancel");
+                else snprintf(buf, sz, "-");
+            }
         } else {
             if (i == 0) snprintf(buf, sz, "Back");
             else snprintf(buf, sz, "-");
@@ -2581,8 +2592,12 @@ int main(void) {
             const LaunchProfile *sp =
                 (detail_idx >= 0 && detail_idx < g_profiles.count)
                     ? &g_profiles.items[detail_idx] : NULL;
-            count = (sodium_iris_profile_state(sp, NULL, 0) ==
-                     SODIUM_IRIS_SUPPORTED) ? 2 : 1;
+            if (sodium_iris_profile_state(sp, NULL, 0) ==
+                SODIUM_IRIS_SUPPORTED)
+                count = (sp && sodium_iris_should_offer_ram_raise(sp->ram_mb))
+                            ? 3 : 2;
+            else
+                count = 1;
         }
         if (page == P_MODRINTH) {
             if (count < 1) count = 1;
@@ -2950,27 +2965,56 @@ int main(void) {
                     }
                     goto drawn;
                 }
-                if (sel == 0) {
+                bool offer_ram =
+                    sodium_iris_should_offer_ram_raise(pp.ram_mb);
+                bool do_install = (sel == 0) || (offer_ram && sel == 1);
+                bool raise_ram = offer_ram && sel == 0;
+                if (do_install) {
                     if (modrinth_busy()) {
                         snprintf(status, sizeof(status),
                                  "Sodium + Iris install in progress - Circle cancels");
                         goto drawn;
                     }
-                    if (sodium_iris_requires_opengl_backend(pp.version) &&
-                        pp.graphics_backend != PROFILE_GRAPHICS_OPENGL) {
+                    bool switch_opengl =
+                        sodium_iris_requires_opengl_backend(pp.version) &&
+                        pp.graphics_backend != PROFILE_GRAPHICS_OPENGL;
+                    if (raise_ram || switch_opengl) {
                         ProfileStore next = g_profiles;
-                        if (!profiles_set_graphics_backend(
-                                &next, detail_idx, PROFILE_GRAPHICS_OPENGL) ||
-                            !profiles_save(PROFILE_CFG, &next)) {
+                        if (raise_ram &&
+                            (SODIUM_IRIS_RAM_MINIMUM < PROFILE_RAM_MIN ||
+                             SODIUM_IRIS_RAM_MINIMUM > PROFILE_RAM_MAX ||
+                             !profiles_set_ram(&next, detail_idx,
+                                               SODIUM_IRIS_RAM_MINIMUM))) {
                             snprintf(status, sizeof(status),
-                                     "Sodium + Iris: could not save OpenGL backend setting");
-                            logf("sodium+iris: failed to save OpenGL backend for %s",
+                                     "Sodium + Iris: cannot raise profile memory");
+                            logf("sodium+iris: RAM raise refused for %s",
+                                 pp.name);
+                            goto drawn;
+                        }
+                        if (switch_opengl &&
+                            !profiles_set_graphics_backend(
+                                &next, detail_idx, PROFILE_GRAPHICS_OPENGL)) {
+                            snprintf(status, sizeof(status),
+                                     "Sodium + Iris: could not set OpenGL backend");
+                            logf("sodium+iris: could not set OpenGL backend for %s",
+                                 pp.name);
+                            goto drawn;
+                        }
+                        if (!profiles_save(PROFILE_CFG, &next)) {
+                            snprintf(status, sizeof(status),
+                                     "Sodium + Iris: could not save profile settings");
+                            logf("sodium+iris: failed to save profile settings for %s",
                                  pp.name);
                             goto drawn;
                         }
                         g_profiles = next;
-                        logf("profile graphics backend: %s -> opengl (sodium+iris confirm)",
-                             g_profiles.items[detail_idx].name);
+                        if (raise_ram)
+                            logf("profile ram: %s -> %d MB (sodium+iris confirm)",
+                                 g_profiles.items[detail_idx].name,
+                                 SODIUM_IRIS_RAM_MINIMUM);
+                        if (switch_opengl)
+                            logf("profile graphics backend: %s -> opengl (sodium+iris confirm)",
+                                 g_profiles.items[detail_idx].name);
                     }
                     char aerr[220] = "";
                     if (modrinth_sodium_iris_begin(

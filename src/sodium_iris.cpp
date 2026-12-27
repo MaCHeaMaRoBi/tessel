@@ -247,6 +247,12 @@ SodiumIrisRamAdvice sodium_iris_ram_advice(int ram_mb) {
     return SODIUM_IRIS_RAM_OK;
 }
 
+bool sodium_iris_should_offer_ram_raise(int ram_mb) {
+    // Profile RAM is always valid (512..1536), but guard 0/negative so the
+    // helper is safe for unvalidated input too.
+    return ram_mb > 0 && ram_mb < SODIUM_IRIS_RAM_MINIMUM;
+}
+
 static bool starts_ci(const char *s, const char *prefix) {
     if (!s || !prefix) return false;
     while (*prefix) {

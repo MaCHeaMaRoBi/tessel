@@ -3459,12 +3459,32 @@ private:
                                    0) == SODIUM_IRIS_SUPPORTED;
     }
 
+    static bool sodium_iris_page_offer_ram(const UiModel &m) {
+        const LaunchProfile *p = sodium_iris_profile(m);
+        return sodium_iris_page_supported(m) && p &&
+               sodium_iris_should_offer_ram_raise(p->ram_mb);
+    }
+
     void draw_sodium_iris_left(const UiModel &m) {
         if (sodium_iris_page_supported(m)) {
-            draw_menu_row(LEFT_X, 292, LEFT_W, 76, "Install Sodium + Iris",
-                          IC_LAYERS, m.sel == 0);
-            draw_menu_row(LEFT_X, 292 + 86, LEFT_W, 76, "Cancel", IC_BACK,
-                          m.sel == 1);
+            if (sodium_iris_page_offer_ram(m)) {
+                char raise_lbl[80];
+                snprintf(raise_lbl, sizeof(raise_lbl),
+                         "Raise RAM to %d MB + install",
+                         SODIUM_IRIS_RAM_MINIMUM);
+                draw_menu_row(LEFT_X, 292, LEFT_W, 76, raise_lbl,
+                              IC_LAYERS, m.sel == 0);
+                draw_menu_row(LEFT_X, 292 + 86, LEFT_W, 76,
+                              "Install without changing RAM", IC_LAYERS,
+                              m.sel == 1);
+                draw_menu_row(LEFT_X, 292 + 172, LEFT_W, 76, "Cancel",
+                              IC_BACK, m.sel == 2);
+            } else {
+                draw_menu_row(LEFT_X, 292, LEFT_W, 76, "Install Sodium + Iris",
+                              IC_LAYERS, m.sel == 0);
+                draw_menu_row(LEFT_X, 292 + 86, LEFT_W, 76, "Cancel", IC_BACK,
+                              m.sel == 1);
+            }
         } else {
             draw_menu_row(LEFT_X, 292, LEFT_W, 76, "Back", IC_BACK,
                           m.sel == 0);
@@ -3618,10 +3638,19 @@ private:
                          sn->files_total, theme_color(tessel_theme::progress_fill),
                          theme_color(tessel_theme::progress_track));
 
+        char hintbuf[180];
         const char *hint = "Cross  Select option";
+        bool offer_ram = sodium_iris_should_offer_ram_raise(p->ram_mb);
         if (m.modrinth_busy)
             hint = "Circle  Cancel installation";
-        else if (m.sel == 0)
+        else if (offer_ram && m.sel == 0) {
+            snprintf(hintbuf, sizeof(hintbuf),
+                     "Cross  Raise RAM to %d MB and install",
+                     SODIUM_IRIS_RAM_MINIMUM);
+            hint = hintbuf;
+        } else if (offer_ram && m.sel == 1)
+            hint = "Cross  Install mods without changing RAM";
+        else if (!offer_ram && m.sel == 0)
             hint = "Cross  Confirm install of Fabric API + Sodium + Iris";
         else
             hint = "Cross  Cancel";

@@ -148,6 +148,26 @@ def main():
     assert "sodium_iris_ram_advice" in ui
     assert "Suggested %d MB" in ui or "suggested %d MB" in ui
     assert "512/768 too low; 1280+ risks OOM" in ui
+    # Stage C: explicit RAM raise offer on the Sodium + Iris confirmation page.
+    assert "sodium_iris_should_offer_ram_raise" in hdr and pure
+    assert "sodium_iris_should_offer_ram_raise" in ui and main
+    assert "Raise RAM to %d MB + install" in ui
+    assert "Raise RAM to %d MB + install" in main
+    assert "Install without changing RAM" in ui and main
+    assert "sodium_iris_page_offer_ram" in ui
+    assert "profiles_set_ram(&next, detail_idx" in main
+    # The offer never applies silently: only the confirmed install action
+    # raises RAM, together with an atomic profile save; Cancel leaves it.
+    sodium_block = main[main.rindex("if (page == P_PROFILE_SODIUM_IRIS) {"):]
+    sodium_block = between(sodium_block,
+                           "if (page == P_PROFILE_SODIUM_IRIS) {",
+                           "if (page == P_CRASH_REPORT) {")
+    assert "bool raise_ram = offer_ram && sel == 0" in sodium_block
+    assert "bool do_install" in sodium_block
+    assert "if (raise_ram || switch_opengl)" in sodium_block
+    assert "profiles_set_ram(&next, detail_idx" in sodium_block
+    assert "profiles_save(PROFILE_CFG, &next)" in sodium_block
+    assert "SODIUM_IRIS_RAM_MINIMUM > PROFILE_RAM_MAX" in sodium_block
     assert "Shaderpacks are not downloaded" in ui
     assert "never overwritten" in ui
     assert "Pinned Modrinth versions (exact IDs, SHA-512 verified before install)" in ui
@@ -177,7 +197,7 @@ def main():
     cross = between(main, "} else if (in.cross) {", "drawn:")
     assert "page == P_PROFILE_SODIUM_IRIS" in cross
     assert "sst != SODIUM_IRIS_SUPPORTED" in cross
-    assert "if (sel == 0)" in cross
+    assert "sel == 0" in cross
     assert "modrinth_sodium_iris_begin(" in cross
     assert "Circle cancels" in cross
     # Profile detail action at index 11 opens page, index 12 falls through to Back.
