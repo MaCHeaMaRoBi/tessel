@@ -17,48 +17,39 @@ diaries and historical release notes.
 
 ## Current state
 
-`main` holds the released, hardware-confirmed **v1.18** package (issue #5;
-`fix-issue-5` fast-forward merged into `main`, tagged `v1.18`, released and
+`main` holds the released, hardware-confirmed **v1.19** package (Round 11;
+`round11` fast-forward merged into `main`, tagged `v1.19`, released and
 deleted; SHA-256
-`24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4`;
-uploaded to `/data/pkg/` with matching FTP readback; exact copy preserved at
-`.work/v1.18_release_new.pkg`). The current launcher/package version is **1.19**
-— the Round 11 test package on branch `round11` adding hardware-confirmed
+`918b4b09fbdc42f84d2e54f5bbeecf4ec12c1d19233f6d5a5da947d48c6844f1`;
+uploaded to `/data/pkg/` with matching FTP readback; exact tested copy
+preserved at `.work/v1.19_release_new.pkg` and attached to the GitHub release
+`https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.19`). The current launcher/package version is **1.19**. It adds hardware-confirmed
 `26.3-snapshot-1`..`3` on the existing GLFW 3.4.1/GLFWVulkan native set and
-pre-1.6 `1.0`–`1.5.2` through owned `LegacyLaunch` plus
-`map_to_resources` profile `resources/` copies. Hardware-confirmed in 1.19:
-`26.3-snapshot-1`..`3`, `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7`, `1.5.2`;
-other pre-1.6 releases remain Experimental. No existing native PRX changed;
-the owned shared `tessel-lwjgl2-compat.jar` gained `LegacyLaunch` and its
-existing class entries are byte-identical. The launcher now initializes
-Scene2D's normally-uninitialized `frameBufferCount`/`activeFrameBufferIdx`
+pre-1.6 `1.0`–`1.5.2` through owned `LegacyLaunch` plus `map_to_resources`
+profile `resources/` copies (confirmed `1.0`, `1.1`, `1.2.5`, `1.3.2`,
+`1.4.7`, `1.5.2`; other pre-1.6 releases remain Experimental). It also adds
+the per-profile 1080p/720p resolution changer (default 1920x1080;
+hardware-tested at 720p on 26.4.1 with Display and Window both 1280x720 and
+aligned cursor). Rebuilt native PRXs: `libSDL3.so` (`d91d54...`),
+`libglfw322.so` (`961fd7...`), `libglfw340.so` (`3be9f2...`), `libglfw341.so`
+(`442b8d...`); rebuilt owned `tessel-lwjgl2-compat.jar` gained `LegacyLaunch`
+and its existing class entries are byte-identical (`b76898...`); updated
+`assets/jre-runtime.bundle` adds only `jdkpatch/desktop/sun/font/PlatformFontInfo.class`
+(`eeac80...`). The launcher initializes Scene2D's frame-buffer count/index
 through owned `src/scene2d_ext.h`/`scene2d_dtor.cpp` (fixes launcher text
-disappearing when stale heap content made the old bounds check reject every
-draw; host contract check `tests/scene2d_state_test.py`). Pre-1.6 launches also
-load the project-owned `java.desktop` `sun.font.PlatformFontInfo` patch from
-`java/sun/font/PlatformFontInfo.java` in the updated runtime bundle
-(`assets/jre-runtime.bundle` adds only that class; existing runtime entries are
-byte-identical). The patch preloads `/data/tessel/jre/25/lib/libfreetype.so`
-through the JVM native loader so its Orbis initializers run, then returns
-`OrbisFontManager`, restoring AWT font rendering needed by legacy Minecraft's
-missing-texture placeholder without changing confirmed-version launches. The
-confirmed-list candidate package SHA-256 is `463544d0d405ce9681e0b667ed80aee42d35f95e77656aadedac8bf3307246a5`
-(built locally at `.work/v1.19_confirmed_local.pkg`; **not uploaded yet**,
-pending user approval); the previously uploaded console test package is
-`9ae34fd7837671d9325b248c3954c83fc7943ca41c705e47b90c3d1a528cc489` (`.work/v1.19_test.pkg`, readback
-`.work/v1.19_test_readback.pkg`). **1.19 is an unreleased test package pending
-user approval — do not upload, merge, push, tag or release until the user
-approves.** `make test`/`make check-version` pass; the 9 new IDs are Confirmed
-(`MC_CONFIRMED_VERSIONS` now has 29 IDs). The v1.18 release was the issue #5 Sodium + Iris
-environment-parser fix plus deferred notices/What's New/build/diagnostics
-updates; **v1.17** remains available for rollback (Round 10; SHA-256
-`be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543`; exact copy
-`.work/v1.17_release_new.pkg`). The theme palette lives in the single theme file
-`src/tessel_theme.h`, sampled from `assets/icon0.png` and the Tessel brand kit.
+disappearing after a crash/restart, issue #7), and `PlatformFontInfo` preloads
+`/data/tessel/jre/25/lib/libfreetype.so` so pre-1.6 AWT font rendering works.
+`MC_CONFIRMED_VERSIONS` has 29 IDs. The extracted contents of the released
+package matched the console-tested `/data/pkg/` package exactly;
+`make test`/`make check-version` pass. **v1.18** remains available for
+rollback (`24d01b2d...`; exact copy `.work/v1.18_release_new.pkg`); **v1.17**
+remains available for rollback (`be1c6385...`; `.work/v1.17_release_new.pkg`).
+The theme palette lives in the single theme file `src/tessel_theme.h`, sampled
+from `assets/icon0.png` and the Tessel brand kit.
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.19** | 11 | `463544d0d405ce9681e0b667ed80aee42d35f95e77656aadedac8bf3307246a5` | `.work/v1.19_confirmed_local.pkg`; local confirmed-list rebuild on `round11` (Confirmed `26.3-snapshot-1..3` + pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7`, `1.5.2`; other pre-1.6 Experimental; pre-1.6 displayable canvas + `PlatformFontInfo` AWT font patch preloading JRE FreeType; Scene2D frame-buffer state initialized before draw), **not uploaded yet**; prior uploaded console test package was `9ae34fd7837671d9325b248c3954c83fc7943ca41c705e47b90c3d1a528cc489` (`.work/v1.19_test.pkg`); awaiting user approval (unreleased) |
+| **v1.19** | 11 | `918b4b09fbdc42f84d2e54f5bbeecf4ec12c1d19233f6d5a5da947d48c6844f1` | `.work/v1.19_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; exact tested console package attached to GitHub release; hardware-confirmed on PS4 (resolution changer 720p, `26.3-snapshot-1..3`, pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7`, `1.5.2`; shaders on 26.1 only) |
 | **v1.18** | issue #5 | `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` | `.work/v1.18_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; hardware-confirmed on PS4 (issue #5 Sodium + Iris + existing Fabric API verified) |
 | **v1.17** | 10 | `be1c6385e36958b03aa49f8eb5525dfad8604c876441f9827df4d18f9649f543` | `.work/v1.17_release_new.pkg`; FTP readback matched; clean release contents identical to console-tested package (51 extracted files plus `PARAM_SFO`/`ICON0_PNG`); outer hash differs only from PKG metadata |
 | **v1.16** | 9 | `e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce` | `.work/v1.16_release_new.pkg`; hardware-confirmed on PS4 with BSL/ComplementaryReimagined shader rendering on Minecraft **26.1 only** |
@@ -70,17 +61,18 @@ updates; **v1.17** remains available for rollback (Round 10; SHA-256
 | **v1.10** | 3 | `1c7a013dab73ffc0dd580fcf0d63df5cb748091c4329966a82feaa84e37877b6` | `round3` merged/deleted; rollback available |
 | **v1.09** | 2 | `abd3bf2916b6a82387f9bae8dccda4f2a9f515c7302d100255c065d9a4a034ba` | rollback available; bundles rebuilt/restaged native PRXs, runtime and 1.16.5 shutdown-hook relaunch |
 
-- **v1.17** is the previous released/hardware-confirmed package (Round 10);
+- **v1.18** is the previous released/hardware-confirmed package (issue #5);
+  **v1.17** is the previous released/hardware-confirmed package (Round 10);
   **v1.16** is the previous released/hardware-confirmed package (Round 9);
   **v1.15** is the previous released/hardware-confirmed package (Round 8);
   **v1.14** is the previous released/hardware-confirmed package (Round 7);
   **v1.13** is the previous released/hardware-confirmed package (Round 6);
   **v1.12** is the previous released/hardware-confirmed package (Round 5).
 - **v1.11** (Round 4), **v1.10** (`round3` merged/deleted) and **v1.09** remain
-  available for rollback. `round6`, `round7`, `round8`, `round9`, `round10` and
-  `fix-issue-5` were fast-forward merged into `main`, released and deleted;
-  `fabric-support` was left untouched. Tags `v1.00`–`v1.18` exist in the
-  repository; early release notes are in
+  available for rollback. `round6`, `round7`, `round8`, `round9`, `round10`,
+  `round11` and `fix-issue-5` were fast-forward merged into `main`, released
+  and deleted; `fabric-support` was left untouched. Tags `v1.00`–`v1.19` exist
+  in the repository; early release notes are in
   [Round 1 history](docs/history/round-1.md).
 - **Confirmed versions:** `MC_CONFIRMED_VERSIONS` has **29 IDs** (`26.4.1`,
   `26.3`, `1.16.5`, `1.13.2`, `1.14.2`, `1.20.1`, `1.20.4`, `1.21.11`,
@@ -95,13 +87,10 @@ updates; **v1.17** remains available for rollback (Round 10; SHA-256
   `mc_launch.cpp`/package while clearing remote `jvm_extra.txt` to avoid
   duplicate options (keep the `--patch-module=java.base=/data/tessel/jdkpatch/base`
   and `jdk.net` patches); Microsoft sign-in doesn't work at the moment, so Play
-  Offline is the way to play; profile resolution (1920x1080/1280x720) is a
-  Round 11 source change for LWJGL 3 profiles (including 26.1/26.4.1) and was
-  hardware-tested on PS4 at 720p (both Display and Window 1280x720, cursor
-  aligned); higher resolutions use more GPU memory and may crash the Vulkan
-  versions (see issues #3 and #6), so keep 1080p as the default; launcher
-  layout/readability can still be refined in future releases; controller
-  mapping can be tuned only if requested.
+  Offline is the way to play; higher resolutions use more GPU memory and may
+  crash the Vulkan versions (see issues #3 and #6) - keep 1920x1080 as the
+  default; launcher layout/readability can still be refined in future
+  releases; controller mapping can be tuned only if requested.
 
 **Critical invariants (do not regress):**
 
@@ -797,7 +786,7 @@ preserved in [Round 3](docs/history/round-3.md),
 ## Known limits
 
 - **Never claim hardware success until the user confirms it on PS4;** current
-  features listed above are hardware-confirmed through v1.18 except the
+  features listed above are hardware-confirmed through v1.19 except the
   explicit limits below. New Experimental versions remain unconfirmed.
 - **Online Play:** Microsoft sign-in doesn't work at the moment, so Play Offline
   is the way to play. The sign-in setup remains documented for when it works
