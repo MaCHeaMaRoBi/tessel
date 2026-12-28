@@ -100,6 +100,16 @@ remains available for rollback (`24d01b2d...`; `.work/v1.18_release_new.pkg`);
 file `src/tessel_theme.h`, sampled from `assets/icon0.png` and the Tessel brand
 kit.
 
+**Post-1.20 control change (unreleased, not in the v1.20 package):** menu/
+inventory Shift quick-move moved from D-pad Left to **L2**; D-pad Left moves
+the cursor left again, and gameplay sneak remains on Circle (D-pad Left is
+unbound in gameplay). `native/src/sdl3_shim.c` and
+`tests/native_ime_trigger_test.py` updated; staged `assets/libSDL3.so` rebuilt
+with `.work/link_sdl.sh`, SHA-256
+`f58898f2c0a5728bfe6c4fd06687f35915aefff2dce845133d5dec9419369b8d` (previous
+released v1.20 asset `2ca9e845...` saved at `.work/libSDL3_v1.20_release.so`).
+No package built/uploaded yet; PS4 confirmation still required.
+
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
 | **v1.20** | 13 | `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd` | `.work/v1.20_test_shaders_more.pkg` (exact tested copy, attached to GitHub release); released from `main` (Round 12 features + expanded Sodium + Iris pins, 26.4.1 opt-in Experimental OpenGL backend, explicit 1024 MB RAM-raise offer, clean 1.20.1 shader-exit false crash-page fix, relinked `libspirv-cross.so` with Orbis TLS for 26.4.1 OpenGL; six PRXs changed since v1.19: Round 12 five + Round 13 `libspirv-cross.so`), uploaded to `/data/pkg/` with matching readback `.work/v1.20_test_shaders_more_readback.pkg`. Tested scope: shaders on 26.1, 1.20.1, 1.21.1 and 26.4.1 (OpenGL opt-in); USB keyboard on 26.1 only; USB mouse and USB on other versions untested. Diff vs earlier `38e71c09...` extracted build: `eboot.bin`, `assets/libSDL3.so`, `assets/libvulkan.so.1`, `assets/libspirv-cross.so` (the middle two carry Round 12's already-staged 720p cursor-scale rebuilds; `libspirv-cross.so` is new). Prior Round 13 builds `6e1d74ce...` preserved at `.work/v1.20_test_shaders_more_6e1d74ce.pkg` and `3d6b7a96...` at `.work/v1.20_test_shaders_more_3d6b7a96.pkg`; prior Round 12 build `5a0cbc7b...` preserved at `.work/v1.20_test.pkg`. |
@@ -792,8 +802,9 @@ path no longer exists; the 1.06 transition details are in
   Sodium/Iris builds refused), per-profile `graphics=<profile>|opengl` storage
   and `profile.graphics` backup allowlist, Opt-in Fabric API
   installer (`maven.fabricmc.net` metadata/jar/.sha1, exact `+<mc>` suffix,
-  independent of Fabric Loader install), D-pad Left = Shift quick-move/sneak
-  (Round 9; source assertions in `tests/native_ime_trigger_test.py`), LWJGL 2
+  independent of Fabric Loader install), L2 = Shift quick-move in menus/inventory
+  and Circle = sneak in gameplay (D-pad Left moves the cursor left again; source
+  assertions in `tests/native_ime_trigger_test.py`), LWJGL 2
   launch handling (metadata `mainClass`/`minecraftArguments` expansion;
   `${auth_session}` online `token:<accessToken>:<uuid>` / offline `"0"`,
   `${user_properties}` `"{}"`, `${user_type}` `legacy`, `${version_type}`

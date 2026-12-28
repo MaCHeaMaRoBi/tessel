@@ -1134,13 +1134,13 @@ static bool g_sprint_toggle_on;
  * so a held button cannot stay latched or miss a key press across mode/IME
  * transitions). */
 static bool p_cross, p_circle, p_square, p_triangle, p_options;
-static bool p_up, p_down, p_left, p_right, p_l1, p_r1;
+static bool p_up, p_down, p_left, p_right, p_l1, p_r1, p_l2;
 static bool p_l3, p_r3, p_touch, p_menu_cross;
 static Uint64 l1_repeat_ns, r1_repeat_ns;
 
 static void reset_pad_edges(void) {
     p_cross = p_circle = p_square = p_triangle = p_options = false;
-    p_up = p_down = p_left = p_right = p_l1 = p_r1 = false;
+    p_up = p_down = p_left = p_right = p_l1 = p_r1 = p_l2 = false;
     p_l3 = p_r3 = p_touch = p_menu_cross = false;
     l1_repeat_ns = r1_repeat_ns = 0;
     g_menu_probe_due_ns = 0;
@@ -2388,11 +2388,12 @@ static void pump_pad(void) {
 
     if (!g_relative_mouse) {
         /* Menu / inventory cursor mode: 12 px per 60 Hz frame at full stick.
-         * D-pad Left is held as Shift (quick-move: Shift + Cross/click) and
-         * no longer moves the cursor; the left stick still moves left. */
+         * L2 is held as Shift (quick-move: Shift + Cross/click); D-pad Left
+         * moves the cursor left again. */
         bool chat_confirm = g_ctl.ime_chat_confirm && g_chat_confirm_active;
         float dx = stick_curve(lx, dz) * (12.0f * 60.0f * dt);
         float dy = stick_curve(ly, dz) * (12.0f * 60.0f * dt);
+        if (left) dx -= 8.0f * 60.0f * dt;
         if (right) dx += 8.0f * 60.0f * dt;
         if (up && !chat_confirm) dy -= 8.0f * 60.0f * dt;
         if (down && !chat_confirm) dy += 8.0f * 60.0f * dt;
@@ -2470,8 +2471,9 @@ static void pump_pad(void) {
         }
         if (up != p_up) p_up = up;
         if (down != p_down) p_down = down;
-        if (left != p_left) { p_left = left; set_key(SDL_SCANCODE_LSHIFT, left); }
+        if (left != p_left) p_left = left;
         if (right != p_right) p_right = right;
+        if (l2 != p_l2) { p_l2 = l2; set_key(SDL_SCANCODE_LSHIFT, l2); }
     } else {
         /* In-world gameplay: PS4 console-style layout. */
         bool w = ly < -dz, s = ly > dz, a = lx < -dz, d = lx > dz;
@@ -2491,13 +2493,9 @@ static void pump_pad(void) {
         set_mouse_button(1, attack_btn);
         set_mouse_button(3, use_btn);
         if (cross != p_cross) { p_cross = cross; set_key(SDL_SCANCODE_SPACE, cross); }
-        /* Circle = sneak and D-pad Left = Shift (sneak/quick-move), combined
-         * so releasing one while the other is held keeps Shift down. */
-        if (circle != p_circle || left != p_left) {
-            p_circle = circle;
-            p_left = left;
-            set_key(SDL_SCANCODE_LSHIFT, circle || left);
-        }
+        if (circle != p_circle) { p_circle = circle; set_key(SDL_SCANCODE_LSHIFT, circle); }
+        if (left != p_left) p_left = left; /* D-pad left: no Java emote equivalent */
+        p_l2 = l2;
         if (inv_btn != p_triangle) { p_triangle = inv_btn; set_key(SDL_SCANCODE_E, inv_btn); }
         if (off_btn != p_square) { p_square = off_btn; set_key(SDL_SCANCODE_F, off_btn); }
         if (options != p_options) { p_options = options; set_key(SDL_SCANCODE_ESCAPE, options); }

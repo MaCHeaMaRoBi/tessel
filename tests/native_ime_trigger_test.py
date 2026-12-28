@@ -120,19 +120,16 @@ def main() -> int:
     assert "set_key(SDL_SCANCODE_TAB, touch)" in inworld_block
     assert "SDL_StartTextInput" not in inworld_block
 
-    # D-pad Left doubles as Shift: in cursor mode it quick-moves items with
-    # Cross/click (Shift+click) and no longer moves the cursor left; the left
-    # stick keeps moving left.  In gameplay it combines with Circle for sneak.
-    assert "if (left) dx -= 8.0f * 60.0f * dt;" not in menu_block
+    # L2 is held as Shift in cursor/inventory mode for quick-move (Shift+click);
+    # D-pad Left moves the cursor left again. In gameplay Circle remains sneak.
+    assert "if (left) dx -= 8.0f * 60.0f * dt;" in menu_block
     assert "if (right) dx += 8.0f * 60.0f * dt;" in menu_block
-    assert ("if (left != p_left) { p_left = left; "
-            "set_key(SDL_SCANCODE_LSHIFT, left); }") in menu_block
-    assert "if (circle != p_circle || left != p_left)" in inworld_block
-    assert "p_circle = circle;" in inworld_block
-    assert "p_left = left;" in inworld_block
-    assert "set_key(SDL_SCANCODE_LSHIFT, circle || left);" in inworld_block
-    assert "set_key(SDL_SCANCODE_LSHIFT, circle);" not in inworld_block
-    assert "D-pad left: no Java emote equivalent" not in sdl_src
+    assert "set_key(SDL_SCANCODE_LSHIFT, left)" not in menu_block
+    assert ("if (l2 != p_l2) { p_l2 = l2; "
+            "set_key(SDL_SCANCODE_LSHIFT, l2); }") in menu_block
+    assert "if (circle != p_circle) { p_circle = circle; set_key(SDL_SCANCODE_LSHIFT, circle); }" in inworld_block
+    assert "set_key(SDL_SCANCODE_LSHIFT, circle || left)" not in inworld_block
+    assert "D-pad left: no Java emote equivalent" in sdl_src
     # Shift state participates in modifier tracking and is released with all
     # keys. Modifier state is recomputed from the merged pad/USB key sources.
     assert "if (g_keys[SDL_SCANCODE_LSHIFT] || g_keys[SDL_SCANCODE_RSHIFT])" in sdl
@@ -144,7 +141,7 @@ def main() -> int:
     assert "g_usb_keys[i] = false;" in ra_block
     assert "push_key((SDL_Scancode)i, false, 0);" in ra_block
     assert "static void reset_pad_edges" in sdl
-    assert "p_up = p_down = p_left = p_right = p_l1 = p_r1 = false;" in sdl
+    assert "p_up = p_down = p_left = p_right = p_l1 = p_r1 = p_l2 = false;" in sdl
 
     # Menu trigger logs and calls the existing deferred IME open helper.
     assert '[sdl] menu touchpad -> StartTextInput' in sdl_src

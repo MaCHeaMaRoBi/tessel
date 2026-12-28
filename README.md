@@ -205,8 +205,8 @@ Launcher text fields (for example **Rename offline account**, **Extra JVM option
 | Control | Action |
 | :--- | :--- |
 | Left stick | Move the cursor |
-| D-pad Up / Down / Right | Move the cursor up / down / right |
-| D-pad Left (hold) | Shift — quick-move items with Cross (click) |
+| D-pad Up / Down / Left / Right | Move the cursor up / down / left / right |
+| L2 (hold) | Shift — quick-move items with Cross (click) |
 | Cross | Select / click |
 | Circle | Right-click |
 | Touchpad | Open the PS4 keyboard for the focused text field (fallback) |
@@ -222,12 +222,11 @@ Because Minecraft Java has no native PS4 gamepad API, Tessel's SDL shim translat
 | Left stick | Move (`WASD`) |
 | Right stick | Camera look |
 | R2 / L2 | Attack / destroy · Use / place |
-| Cross / Circle / D-pad Left | Jump / fly up · Sneak / fly down (`Shift`) |
-| Cross + D-pad Left | Quick-move items between inventory/chest slots |
+| Cross / Circle | Jump / fly up · Sneak / fly down (`Shift`) |
 | Triangle / Square | Inventory (`E`) · Swap off-hand (`F`) |
 | L1 / R1 | Previous / next hotbar slot |
 | D-pad up / down | Toggle perspective (`F5`) · Drop item (`Q`) |
-| D-pad right / left | Open chat (`T`) · Sneak / quick-move (`Shift`) |
+| D-pad right / left | Open chat (`T`) · Unbound (no Java emote equivalent) |
 | L3 / R3 | Sprint (hold or toggle) · Debug overlay (`F3`) |
 | Touchpad / Options | Player list (`Tab`) · Pause (`Esc`) |
 
