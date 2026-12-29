@@ -65,13 +65,35 @@ Create this exact layout at the root of the USB stick:
 - If a copy finishes or fails, the action changes to **Rescan USB** so the
   preview/conflicts are refreshed before another copy.
 
+## Diagnostics and PS4 sandbox
+
+Every scan probes `/mnt` and each mount `/mnt/usb0`–`/mnt/usb7` plus its
+`tessel/` folder, and writes one line per check to
+`/data/tessel/launcher.log` with the result and `errno`, for example:
+
+```text
+usb: sandbox probe /mnt exists=0 is_dir=0 errno=2(ENOENT)
+usb: probe mount=/mnt/usb0 mount_exists=0 ... mount_errno=2(ENOENT) tessel=/mnt/usb0/tessel tessel_exists=0 ... tessel_errno=2(ENOENT)
+```
+
+The on-screen not-found message names the exact paths checked
+(`/mnt/usb0..7/tessel`) and the `errno` results, and says when `/mnt` is not
+visible to the app. On PS4, the app sandbox may hide `/mnt` and the USB
+mounts completely (`ENOENT`); if the log shows `/mnt` missing and every
+`/mnt/usbN` check returning `ENOENT`, no launcher-only change can read the
+USB stick. Import from USB then requires a platform access path beyond the
+app sandbox (not added by default). The safe fallback is to transfer files
+over FTP into `/data/tessel/...` on the PS4.
+
 ## PS4 test checklist
 
 1. Create the `tessel/` layout above on a USB stick (include a mod zip/jar, a
    resource pack, a shader pack and a world folder) and insert it into the PS4.
 2. Open Profiles → a profile → **Import from USB**; confirm the USB path shows
    `/mnt/usbN/tessel`, every item is listed with size, and skipped/invalid
-   entries show why they were skipped.
+   entries show why they were skipped. If nothing is found, check
+   `/data/tessel/launcher.log` for the `/mnt` and `/mnt/usb0..7` probe lines
+   with `errno`.
 3. Try an item whose destination already exists; confirm the overwrite screen
    appears and Cancel leaves the old item untouched.
 4. Run a copy; confirm the progress screen updates, Circle cancels cleanly,

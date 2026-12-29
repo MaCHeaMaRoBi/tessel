@@ -77,10 +77,31 @@ void run_scan(AsyncJob &job, uint64_t gen, const std::string &game_dir) {
     char root[USB_IMPORT_PATH_MAX] = "";
     char err[USB_IMPORT_ERROR_MAX] = "";
     bool ok = false;
-    if (!usb_import_find_usb(root, sizeof(root))) {
-        snprintf(err, sizeof(err),
-                 "No USB stick with a tessel folder was found.");
+    UsbDiscovery disc;
+    memset(&disc, 0, sizeof(disc));
+    bool found = usb_import_find_usb_ex(&disc);
+    logf("usb: sandbox probe /mnt exists=%d is_dir=%d errno=%d(%s)",
+         disc.mnt_exists ? 1 : 0, disc.mnt_is_dir ? 1 : 0,
+         disc.mnt_errno,
+         disc.mnt_errno >= 0 ? usb_import_errno_name(disc.mnt_errno)
+                             : "unprobed");
+    for (int i = 0; i < disc.check_count; i++) {
+        const UsbMountCheck &c = disc.checks[i];
+        logf("usb: probe mount=%s mount_exists=%d is_dir=%d symlink=%d "
+             "mount_errno=%d(%s) tessel=%s tessel_exists=%d is_dir=%d "
+             "symlink=%d tessel_errno=%d(%s)",
+             c.mount, c.mount_exists ? 1 : 0, c.mount_is_dir ? 1 : 0,
+             c.mount_is_symlink ? 1 : 0, c.mount_errno,
+             usb_import_errno_name(c.mount_errno), c.tessel,
+             c.tessel_exists ? 1 : 0, c.tessel_is_dir ? 1 : 0,
+             c.tessel_is_symlink ? 1 : 0, c.tessel_errno,
+             usb_import_errno_name(c.tessel_errno));
+    }
+    if (!found) {
+        usb_import_format_not_found(&disc, err, sizeof(err));
+        logf("usb: not found: %s", err);
     } else {
+        snprintf(root, sizeof(root), "%s", disc.root);
         WorkerCtx ctx = {&job, gen};
         ok = usb_import_scan(root, game_dir.c_str(), plan, err, sizeof(err),
                              worker_progress, &ctx, worker_cancelled, &ctx);

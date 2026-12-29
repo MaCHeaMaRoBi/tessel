@@ -24,6 +24,7 @@
 #define USB_IMPORT_MAX_DEPTH 32
 #define USB_IMPORT_MAX_ZIP_ENTRIES 20000
 #define USB_IMPORT_MAX_ZIP_CD_BYTES (32u * 1024u * 1024u)
+#define USB_IMPORT_MAX_MOUNTS 8
 
 enum UsbImportKind {
     USB_IMPORT_KIND_MOD = 0,
@@ -61,6 +62,31 @@ struct UsbImportPlan {
     UsbImportItem items[USB_IMPORT_MAX_ITEMS];
 };
 
+// Per-mount discovery diagnostics. Each probe records whether the mount and
+// <mount>/tessel exist and the errno from inspecting each path (0 on success).
+struct UsbMountCheck {
+    char mount[USB_IMPORT_PATH_MAX];
+    char tessel[USB_IMPORT_PATH_MAX];
+    bool mount_exists;
+    bool mount_is_dir;
+    bool mount_is_symlink;
+    int mount_errno;
+    bool tessel_exists;
+    bool tessel_is_dir;
+    bool tessel_is_symlink;
+    int tessel_errno;
+};
+
+struct UsbDiscovery {
+    char root[USB_IMPORT_PATH_MAX];
+    bool found;
+    bool mnt_exists;
+    bool mnt_is_dir;
+    int mnt_errno; // -1 when /mnt was not probed
+    int check_count;
+    UsbMountCheck checks[USB_IMPORT_MAX_MOUNTS];
+};
+
 struct UsbImportProgress {
     long long done_bytes;
     long long total_bytes;
@@ -83,10 +109,23 @@ const char *usb_import_kind_dir(int kind);
 // control chars, leading dot, "." or "..".
 bool usb_import_valid_name(const char *name);
 
-// Discovers the first mount containing a real, non-symlink tessel/ folder.
+// Human-readable errno symbol (for launcher.log and the not-found message).
+const char *usb_import_errno_name(int err);
+
+// Discovers the first mount containing a real, non-symlink tessel/ folder and
+// records every mount/tessel probe result with its errno.
+bool usb_import_discover_ex(const char *const *mounts, int mount_count,
+                            UsbDiscovery *out);
 bool usb_import_discover(const char *const *mounts, int mount_count,
                          char *out, size_t out_sz);
+// Also probes /mnt itself so the log/status show whether the app sandbox can
+// see /mnt at all.
+bool usb_import_find_usb_ex(UsbDiscovery *out);
 bool usb_import_find_usb(char *out, size_t out_sz);
+
+// Formats a bounded not-found message naming the paths checked and results.
+void usb_import_format_not_found(const UsbDiscovery *disc, char *out,
+                                 size_t out_sz);
 
 // Validates a zip/jar structure (EOCD + central directory + local headers)
 // without extracting or writing anything. Rejects truncated/encrypted/zip64,

@@ -1,6 +1,7 @@
 #include "usb_import_manager.h"
 
 #include <cassert>
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -9,7 +10,17 @@
 #include <unistd.h>
 #include <vector>
 
-void logf(const char *fmt, ...) { (void)fmt; }
+static std::string g_log;
+
+void logf(const char *fmt, ...) {
+    char buf[768];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    g_log += buf;
+    g_log += "\n";
+}
 
 static void mkdir_p(const char *p) {
     char buf[1024];
@@ -69,6 +80,32 @@ int main() {
     assert(f);
     assert(fwrite(zip.data(), 1, zip.size(), f) == zip.size());
     fclose(f);
+    // A scan of the fixed /mnt/usb0..7 mounts logs each probe with errno and
+    // reports what was checked when nothing is found.
+    assert(usb_import_manager_scan_begin(game.c_str()) == 0);
+    int t = 0;
+    int spins = 0;
+    while (spins++ < 5000) {
+        t = usb_import_manager_tick();
+        if (t == 2) break;
+        usleep(1000);
+    }
+    assert(t == 2);
+    UsbImportStatus scan_st;
+    usb_import_manager_snapshot(&scan_st);
+    assert(g_log.find("usb: sandbox probe /mnt") != std::string::npos);
+    for (int i = 0; i < 8; i++) {
+        char needle[64];
+        snprintf(needle, sizeof(needle), "usb: probe mount=/mnt/usb%d ", i);
+        assert(g_log.find(needle) != std::string::npos);
+    }
+    assert(g_log.find("tessel=/mnt/usb0/tessel") != std::string::npos);
+    assert(g_log.find("tessel_errno=") != std::string::npos);
+    if (scan_st.phase == USB_IMPORT_PHASE_ERROR) {
+        assert(strstr(scan_st.message, "Checked /mnt/usb0..7/tessel") != NULL);
+    }
+    usb_import_manager_stop();
+
     UsbImportPlan plan;
     char err[256] = "";
     assert(usb_import_scan(tessel.c_str(), game.c_str(), &plan, err,
@@ -76,8 +113,8 @@ int main() {
     assert(plan.valid_count == 1);
     assert(usb_import_manager_copy_begin(&plan, false) == 0);
     assert(usb_import_manager_busy());
-    int t = 0;
-    int spins = 0;
+    t = 0;
+    spins = 0;
     while (spins++ < 5000) {
         t = usb_import_manager_tick();
         if (t == 2) break;

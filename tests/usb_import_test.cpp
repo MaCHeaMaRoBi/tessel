@@ -126,6 +126,77 @@ int main() {
     const char *onlybad[] = {badmount.c_str()};
     assert(!usb_import_discover(onlybad, 1, found, sizeof(found)));
 
+    // Per-mount discovery diagnostics record existence, type and errno for
+    // both the mount and its tessel/ folder without requiring console paths.
+    std::string missing_mount = base + "/missing_mount";
+    const char *probe_mounts[] = {
+        missing_mount.c_str(), mount.c_str(), badmount.c_str(),
+    };
+    UsbDiscovery disc;
+    memset(&disc, 0x5a, sizeof(disc));
+    assert(usb_import_discover_ex(probe_mounts, 3, &disc));
+    assert(disc.found && strcmp(disc.root, usb.c_str()) == 0);
+    assert(disc.check_count == 3);
+    assert(strcmp(disc.checks[0].mount, missing_mount.c_str()) == 0);
+    assert(strcmp(disc.checks[0].tessel, (missing_mount + "/tessel").c_str()) == 0);
+    assert(!disc.checks[0].mount_exists && disc.checks[0].mount_errno == ENOENT);
+    assert(!disc.checks[0].tessel_exists && disc.checks[0].tessel_errno == ENOENT);
+    assert(disc.checks[1].mount_exists && disc.checks[1].mount_is_dir);
+    assert(disc.checks[1].mount_errno == 0 && !disc.checks[1].mount_is_symlink);
+    assert(disc.checks[1].tessel_exists && disc.checks[1].tessel_is_dir);
+    assert(disc.checks[1].tessel_errno == 0 && !disc.checks[1].tessel_is_symlink);
+    assert(disc.checks[2].mount_exists && disc.checks[2].mount_is_dir);
+    assert(disc.checks[2].tessel_exists && disc.checks[2].tessel_is_symlink);
+    assert(!disc.checks[2].tessel_is_dir && disc.checks[2].tessel_errno == 0);
+
+    // The fixed mount list and /mnt probe fill all eight entries.
+    UsbDiscovery sys_disc;
+    memset(&sys_disc, 0, sizeof(sys_disc));
+    (void)usb_import_find_usb_ex(&sys_disc);
+    assert(sys_disc.check_count == USB_IMPORT_MAX_MOUNTS);
+    assert(strcmp(sys_disc.checks[0].mount, "/mnt/usb0") == 0);
+    assert(strcmp(sys_disc.checks[7].mount, "/mnt/usb7") == 0);
+    assert(sys_disc.mnt_errno >= 0);
+
+    // The not-found message names the exact paths checked and errno results.
+    UsbDiscovery notfound;
+    memset(&notfound, 0, sizeof(notfound));
+    notfound.mnt_errno = -1;
+    notfound.check_count = USB_IMPORT_MAX_MOUNTS;
+    for (int i = 0; i < USB_IMPORT_MAX_MOUNTS; i++) {
+        UsbMountCheck &mc = notfound.checks[i];
+        snprintf(mc.mount, sizeof(mc.mount), "/mnt/usb%d", i);
+        snprintf(mc.tessel, sizeof(mc.tessel), "/mnt/usb%d/tessel", i);
+        mc.mount_errno = ENOENT;
+        mc.tessel_errno = ENOENT;
+    }
+    notfound.mnt_errno = ENOENT;
+    char nfmsg[USB_IMPORT_ERROR_MAX];
+    usb_import_format_not_found(&notfound, nfmsg, sizeof(nfmsg));
+    assert(strstr(nfmsg, "Checked /mnt/usb0..7/tessel") != NULL);
+    assert(strstr(nfmsg, "/mnt=ENOENT(") != NULL);
+    assert(strstr(nfmsg, "all tessel/ checks=ENOENT(") != NULL);
+    assert(strstr(nfmsg, "not visible to the app sandbox") != NULL);
+
+    UsbDiscovery one_missing;
+    memset(&one_missing, 0, sizeof(one_missing));
+    one_missing.mnt_errno = 0;
+    one_missing.mnt_exists = true;
+    one_missing.check_count = 1;
+    snprintf(one_missing.checks[0].mount, sizeof(one_missing.checks[0].mount),
+             "%s", missing_mount.c_str());
+    snprintf(one_missing.checks[0].tessel, sizeof(one_missing.checks[0].tessel),
+             "%s", (missing_mount + "/tessel").c_str());
+    one_missing.checks[0].mount_errno = ENOENT;
+    one_missing.checks[0].tessel_errno = ENOENT;
+    usb_import_format_not_found(&one_missing, nfmsg, sizeof(nfmsg));
+    assert(strstr(nfmsg, (missing_mount + "/tessel").c_str()) != NULL);
+    assert(strstr(nfmsg, "/mnt=visible") != NULL);
+    assert(strstr(nfmsg, "ENOENT(") != NULL);
+    assert(strstr(nfmsg, "not visible") == NULL);
+    usb_import_format_not_found(NULL, nfmsg, sizeof(nfmsg));
+    assert(strstr(nfmsg, "no paths checked") != NULL);
+
     // Build a valid USB tessel layout plus bad/unsafe entries.
     std::string goodjar = usb + mods + "/good.jar";
     write_bytes(goodjar.c_str(), make_zip("fabric.mod.json", "{}"));

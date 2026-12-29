@@ -36,6 +36,38 @@ bool real_dir(const char *path) {
     return lstat_mode(path, &mode) && S_ISDIR((mode_t)mode);
 }
 
+struct PathProbe {
+    bool exists;
+    unsigned short mode;
+    int err;
+};
+
+PathProbe probe_path(const char *path) {
+    PathProbe p = {false, 0, 0};
+    if (!path || !path[0]) {
+        p.err = EINVAL;
+        return p;
+    }
+    errno = 0;
+    unsigned short mode = 0;
+    bool ok = lstat_mode(path, &mode);
+    p.exists = ok;
+    p.mode = mode;
+    if (!ok) p.err = errno ? errno : EIO;
+    return p;
+}
+
+void append_text(char *out, size_t out_sz, size_t *len, const char *text) {
+    if (!out || out_sz == 0 || !len || !text || *len >= out_sz) return;
+    size_t avail = out_sz - *len;
+    int n = snprintf(out + *len, avail, "%s", text);
+    if (n < 0) return;
+    if ((size_t)n >= avail)
+        *len = out_sz - 1;
+    else
+        *len += (size_t)n;
+}
+
 bool join2(char *out, size_t out_sz, const char *a, const char *b) {
     if (!out || out_sz == 0 || !a || !b) return false;
     int n = snprintf(out, out_sz, "%s/%s", a, b);
@@ -755,33 +787,238 @@ bool usb_import_valid_name(const char *name) {
     return true;
 }
 
-bool usb_import_discover(const char *const *mounts, int mount_count,
-                         char *out, size_t out_sz) {
-    if (!mounts || mount_count <= 0 || !out || out_sz == 0) return false;
-    out[0] = '\0';
-    for (int i = 0; i < mount_count; i++) {
-        const char *mount = mounts[i];
-        if (!mount || !mount[0]) continue;
-        char root[USB_IMPORT_PATH_MAX];
-        if (!join2(root, sizeof(root), mount, "tessel")) continue;
-        if (!real_dir(root)) continue;
-        if (snprintf(out, out_sz, "%s", root) >= (int)out_sz) {
-            out[0] = '\0';
-            return false;
-        }
-        return true;
+const char *usb_import_errno_name(int err) {
+    switch (err) {
+    case 0: return "OK";
+    case ENOENT: return "ENOENT";
+    case EACCES: return "EACCES";
+    case EPERM: return "EPERM";
+    case ENOTDIR: return "ENOTDIR";
+    case EINVAL: return "EINVAL";
+    case EIO: return "EIO";
+    case EBUSY: return "EBUSY";
+#ifdef ELOOP
+    case ELOOP: return "ELOOP";
+#endif
+#ifdef ENAMETOOLONG
+    case ENAMETOOLONG: return "ENAMETOOLONG";
+#endif
+#ifdef ENODEV
+    case ENODEV: return "ENODEV";
+#endif
+#ifdef ENXIO
+    case ENXIO: return "ENXIO";
+#endif
+#ifdef EMFILE
+    case EMFILE: return "EMFILE";
+#endif
+#ifdef ENFILE
+    case ENFILE: return "ENFILE";
+#endif
+    default: return "ERR";
     }
-    return false;
 }
 
-bool usb_import_find_usb(char *out, size_t out_sz) {
-    static const char *const mounts[] = {
+bool usb_import_discover_ex(const char *const *mounts, int mount_count,
+                            UsbDiscovery *out) {
+    if (!out) return false;
+    memset(out, 0, sizeof(*out));
+    out->mnt_errno = -1;
+    if (!mounts || mount_count <= 0) return false;
+    int n = mount_count;
+    if (n > USB_IMPORT_MAX_MOUNTS) n = USB_IMPORT_MAX_MOUNTS;
+    for (int i = 0; i < n; i++) {
+        UsbMountCheck &c = out->checks[i];
+        out->check_count = i + 1;
+        const char *mount = mounts[i];
+        if (!mount || !mount[0]) {
+            c.mount_errno = EINVAL;
+            c.tessel_errno = EINVAL;
+            continue;
+        }
+        if (snprintf(c.mount, sizeof(c.mount), "%s", mount) >=
+                (int)sizeof(c.mount) ||
+            !join2(c.tessel, sizeof(c.tessel), mount, "tessel")) {
+            c.mount_errno = EINVAL;
+            c.tessel_errno = EINVAL;
+            continue;
+        }
+        PathProbe mp = probe_path(c.mount);
+        c.mount_exists = mp.exists;
+        c.mount_errno = mp.err;
+        if (mp.exists) {
+            c.mount_is_dir = S_ISDIR((mode_t)mp.mode) != 0;
+            c.mount_is_symlink = S_ISLNK((mode_t)mp.mode) != 0;
+        }
+        PathProbe tp = probe_path(c.tessel);
+        c.tessel_exists = tp.exists;
+        c.tessel_errno = tp.err;
+        if (tp.exists) {
+            c.tessel_is_dir = S_ISDIR((mode_t)tp.mode) != 0;
+            c.tessel_is_symlink = S_ISLNK((mode_t)tp.mode) != 0;
+        }
+        if (!out->found && c.tessel_exists && c.tessel_is_dir &&
+            !c.tessel_is_symlink) {
+            if (snprintf(out->root, sizeof(out->root), "%s", c.tessel) <
+                (int)sizeof(out->root)) {
+                out->found = true;
+            } else {
+                out->root[0] = '\0';
+            }
+        }
+    }
+    return out->found;
+}
+
+bool usb_import_discover(const char *const *mounts, int mount_count,
+                         char *out, size_t out_sz) {
+    if (!out || out_sz == 0) return false;
+    out[0] = '\0';
+    UsbDiscovery disc;
+    if (!usb_import_discover_ex(mounts, mount_count, &disc) || !disc.found)
+        return false;
+    if (snprintf(out, out_sz, "%s", disc.root) >= (int)out_sz) {
+        out[0] = '\0';
+        return false;
+    }
+    return true;
+}
+
+bool usb_import_find_usb_ex(UsbDiscovery *out) {
+    static const char *const mounts[USB_IMPORT_MAX_MOUNTS] = {
         "/mnt/usb0", "/mnt/usb1", "/mnt/usb2", "/mnt/usb3",
         "/mnt/usb4", "/mnt/usb5", "/mnt/usb6", "/mnt/usb7",
     };
-    return usb_import_discover(mounts,
-                               (int)(sizeof(mounts) / sizeof(mounts[0])),
-                               out, out_sz);
+    if (!out) return false;
+    bool found = usb_import_discover_ex(
+        mounts, (int)(sizeof(mounts) / sizeof(mounts[0])), out);
+    PathProbe mp = probe_path("/mnt");
+    out->mnt_exists = mp.exists;
+    out->mnt_errno = mp.err;
+    out->mnt_is_dir = mp.exists && S_ISDIR((mode_t)mp.mode) != 0;
+    return found;
+}
+
+bool usb_import_find_usb(char *out, size_t out_sz) {
+    if (!out || out_sz == 0) return false;
+    out[0] = '\0';
+    UsbDiscovery disc;
+    if (!usb_import_find_usb_ex(&disc) || !disc.found) return false;
+    if (snprintf(out, out_sz, "%s", disc.root) >= (int)out_sz) {
+        out[0] = '\0';
+        return false;
+    }
+    return true;
+}
+
+void usb_import_format_not_found(const UsbDiscovery *disc, char *out,
+                                 size_t out_sz) {
+    if (!out || out_sz == 0) return;
+    out[0] = '\0';
+    if (!disc) {
+        snprintf(out, out_sz,
+                 "No USB stick with a tessel/ folder was found (no paths checked).");
+        return;
+    }
+    size_t len = 0;
+    append_text(out, out_sz, &len,
+                "No USB stick with a tessel/ folder was found. Checked ");
+    bool fixed_range = disc->check_count == USB_IMPORT_MAX_MOUNTS &&
+                       strcmp(disc->checks[0].mount, "/mnt/usb0") == 0 &&
+                       strcmp(disc->checks[7].mount, "/mnt/usb7") == 0;
+    if (fixed_range) {
+        append_text(out, out_sz, &len, "/mnt/usb0..7/tessel");
+    } else if (disc->check_count == 1 && disc->checks[0].tessel[0]) {
+        append_text(out, out_sz, &len, disc->checks[0].tessel);
+    } else if (disc->check_count > 1) {
+        char range[320];
+        snprintf(range, sizeof(range), "%s/tessel .. %s/tessel",
+                 disc->checks[0].mount,
+                 disc->checks[disc->check_count - 1].mount);
+        append_text(out, out_sz, &len, range);
+    } else {
+        append_text(out, out_sz, &len, "(no mount paths)");
+    }
+    append_text(out, out_sz, &len, "; ");
+    char tmp[128];
+    if (disc->mnt_errno >= 0) {
+        if (disc->mnt_exists)
+            append_text(out, out_sz, &len, "/mnt=visible, ");
+        else {
+            snprintf(tmp, sizeof(tmp), "/mnt=%s(%d), ",
+                     usb_import_errno_name(disc->mnt_errno), disc->mnt_errno);
+            append_text(out, out_sz, &len, tmp);
+        }
+    }
+    if (disc->check_count <= 0) {
+        append_text(out, out_sz, &len, "no mounts checked.");
+        return;
+    }
+    bool all_same = true;
+    const UsbMountCheck &first = disc->checks[0];
+    for (int i = 1; i < disc->check_count; i++) {
+        const UsbMountCheck &c = disc->checks[i];
+        if (c.tessel_exists != first.tessel_exists ||
+            c.tessel_errno != first.tessel_errno ||
+            c.tessel_is_dir != first.tessel_is_dir ||
+            c.tessel_is_symlink != first.tessel_is_symlink ||
+            c.mount_exists != first.mount_exists ||
+            c.mount_errno != first.mount_errno) {
+            all_same = false;
+            break;
+        }
+    }
+    if (all_same && !first.tessel_exists) {
+        snprintf(tmp, sizeof(tmp), "all tessel/ checks=%s(%d).",
+                 usb_import_errno_name(first.tessel_errno),
+                 first.tessel_errno);
+        append_text(out, out_sz, &len, tmp);
+    } else if (all_same && first.tessel_is_symlink) {
+        append_text(out, out_sz, &len, "all tessel/ paths are symlinks.");
+    } else if (all_same && first.tessel_exists && !first.tessel_is_dir) {
+        append_text(out, out_sz, &len, "all tessel/ paths are not folders.");
+    } else if (all_same && first.tessel_is_dir) {
+        append_text(out, out_sz, &len, "found.");
+    } else {
+        for (int i = 0; i < disc->check_count; i++) {
+            const UsbMountCheck &c = disc->checks[i];
+            const char *base = strrchr(c.mount, '/');
+            base = base ? base + 1 : c.mount;
+            if (i > 0) append_text(out, out_sz, &len, ", ");
+            if (c.tessel_exists) {
+                if (c.tessel_is_symlink)
+                    snprintf(tmp, sizeof(tmp), "%s/tessel=symlink", base);
+                else if (!c.tessel_is_dir)
+                    snprintf(tmp, sizeof(tmp), "%s/tessel=not-folder", base);
+                else
+                    snprintf(tmp, sizeof(tmp), "%s/tessel=dir", base);
+            } else if (c.mount_exists) {
+                snprintf(tmp, sizeof(tmp), "%s/tessel=%s(%d)", base,
+                         usb_import_errno_name(c.tessel_errno),
+                         c.tessel_errno);
+            } else {
+                snprintf(tmp, sizeof(tmp), "%s=%s(%d)/tessel=%s(%d)", base,
+                         usb_import_errno_name(c.mount_errno),
+                         c.mount_errno,
+                         usb_import_errno_name(c.tessel_errno),
+                         c.tessel_errno);
+            }
+            append_text(out, out_sz, &len, tmp);
+        }
+        append_text(out, out_sz, &len, ".");
+    }
+    if (disc->mnt_errno >= 0 && !disc->mnt_exists && !first.mount_exists) {
+        bool no_mounts = true;
+        for (int i = 0; i < disc->check_count; i++) {
+            if (disc->checks[i].mount_exists) {
+                no_mounts = false;
+                break;
+            }
+        }
+        if (no_mounts)
+            append_text(out, out_sz, &len,
+                        " /mnt is not visible to the app sandbox.");
+    }
 }
 
 bool usb_import_validate_zip(const char *path, long long size, char *err,

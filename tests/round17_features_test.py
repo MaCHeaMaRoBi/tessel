@@ -55,8 +55,17 @@ def main():
     assert "usb_import_copy" in usb
     assert "usb_import_validate_zip" in usb
     assert "usb_import_find_usb" in usb
+    assert "usb_import_discover_ex" in usb
+    assert "usb_import_format_not_found" in usb
+    assert "usb_import_errno_name" in usb
     assert "usb_import_valid_name" in usb
     assert "/mnt/usb0" in usb and "/mnt/usb7" in usb
+    assert "usb: sandbox probe /mnt" in mgr
+    assert "usb: probe mount=%s" in mgr
+    assert "tessel_errno=%d" in mgr
+    assert "usb_import_find_usb_ex" in mgr
+    assert "usb_import_format_not_found" in mgr
+    assert "not visible to the app sandbox" in usb
     assert "USB_IMPORT_RESERVE_BYTES" in usb
     assert "profile_perms_ensure_dir_under" in usb
     assert "usb_import_manager_scan_begin" in main

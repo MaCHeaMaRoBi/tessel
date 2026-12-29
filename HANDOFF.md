@@ -160,10 +160,16 @@ and worlds into the chosen profile: preview lists items/sizes/conflicts/free
 space, conflicts require confirmation, copy runs in background with cancel,
 source is opened read-only with no-follow checks, bad zips/unsafe names/bad
 entries are skipped, and hidden staging + atomic rename prevents half-copied
-files/worlds; USB is never written or deleted. Details in
-[`docs/USB_IMPORT.md`](docs/USB_IMPORT.md). `make test` and
+files/worlds; USB is never written or deleted. USB discovery was updated after
+a PS4 not-found report: every scan logs `/mnt` and each `/mnt/usb0..7` plus
+`tessel/` probe result with errno to `launcher.log`, and the not-found message
+names the paths checked. Investigation evidence (FTP root shows `/mnt/usb0`
+contents but the app sandbox `/mnt/sandbox/TESS00001_000` has no `mnt` entry;
+public reports say app processes get `ENOENT` for `/mnt/usb*`) indicates the
+app sandbox hides USB mounts; no kernel work, sandbox escape or GoldHEN call
+was added. Details in [`docs/USB_IMPORT.md`](docs/USB_IMPORT.md). `make test` and
 `make check-version` pass. Built test package SHA-256
-`00b23009bc8fe504885a242de159d2a7eeabeabd9e784dbb800bbd945d688c60`; uploaded to `/data/pkg/` with matching FTP readback;
+`eaacf9c7e0315d2523a0719265da08d9c2169552fb4097ebf1d67181dfff993e`; uploaded to `/data/pkg/` with matching FTP readback;
 copies `.work/v1.24_test_package.pkg` and `.work/v1.24_test_readback.pkg`.
 Awaiting PS4 confirmation.
 
@@ -214,7 +220,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.24** | 17 | `00b23009bc8fe504885a242de159d2a7eeabeabd9e784dbb800bbd945d688c60` | `.work/v1.24_test_package.pkg` / `.work/v1.24_test_readback.pkg`; unreleased test package from `round17` (performance presets + USB import; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; awaits PS4 confirmation. |
+| **v1.24** | 17 | `eaacf9c7e0315d2523a0719265da08d9c2169552fb4097ebf1d67181dfff993e` | `.work/v1.24_test_package.pkg` / `.work/v1.24_test_readback.pkg`; unreleased test package from `round17` (performance presets + USB import; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; awaits PS4 confirmation. |
 | **v1.23** | 16 | `c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1` | `.work/release-v1.23/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.23_test_package.pkg` / `.work/v1.23_test_readback.pkg`; released from `main` (Round 16: D-pad Left in-game pick block, high-memory warning, screenshot viewer race fix, shorter README/docs), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.23`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical. Only `assets/libSDL3.so` rebuilt natively (`8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1`). |
 | **v1.22** | 15 | `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf` | `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.22_test_package.pkg` / `.work/v1.22_test_readback.pkg`; released from `main` (Round 15 data-safety fixes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.22`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical. Launcher-only, no native PRX changed. |
 | **v1.21** | 14 | `4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54` | `.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.21_test_package.pkg` / `.work/v1.21_test_readback.pkg`; released from `main` (Round 14: launcher support/robustness, 26.3 forced-Vulkan crash-loop fix, OpenGL-fallback crash hint, L2 Shift `libSDL3.so`), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.21`; user-confirmed package passed and 26.3 works on PS4. Fresh rebuild extracted contents identical. Diff vs v1.20: `eboot.bin`, `assets/libSDL3.so`, `THIRD_PARTY_NOTICES.md`, `param.sfo` version fields/`PUBTOOLINFO c_date`. |
