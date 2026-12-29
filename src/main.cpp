@@ -154,16 +154,6 @@ static int g_check_native_state = 0;
 static char g_check_native_status[160] = "";
 static char g_check_native_detail[256] = "";
 
-// Pending Play/Install Fabric request waiting for a startup background file
-// check to finish before the normal install check/marker path may launch.
-static bool g_verify_play_pending = false;
-static char g_verify_play_version[64] = "";
-static char g_verify_play_profile[64] = "";
-static char g_verify_play_loader[64] = "";
-static bool g_verify_play_offline = false;
-static bool g_verify_play_is_fabric = false;
-static bool g_verify_play_for_fabric_install = false;
-
 // Pending Fabric install state (settings action or auto-install for Play on a
 // Fabric profile whose base version or Fabric files are missing).
 static bool g_fabric_after_install = false;
@@ -1454,10 +1444,6 @@ static void stop_all_background_jobs(void) {
     g_manifest_active = false;
     g_download_active = false;
     g_check_active = false;
-    g_verify_play_pending = false;
-    g_verify_play_version[0] = '\0';
-    g_verify_play_profile[0] = '\0';
-    g_verify_play_loader[0] = '\0';
     g_net_active = false;
     g_pending_manifest_play = false;
     install_stop();
@@ -2040,122 +2026,6 @@ static bool start_install_check(const char *version, const char *profile,
     return true;
 }
 
-static void remember_pending_play_check(const char *version,
-                                        const char *profile, bool is_fabric,
-                                        const char *loader, bool offline,
-                                        bool for_fabric_install) {
-    g_verify_play_pending = true;
-    snprintf(g_verify_play_version, sizeof(g_verify_play_version), "%s",
-             version ? version : "");
-    snprintf(g_verify_play_profile, sizeof(g_verify_play_profile), "%s",
-             profile ? profile : "");
-    snprintf(g_verify_play_loader, sizeof(g_verify_play_loader), "%s",
-             loader ? loader : "");
-    g_verify_play_offline = offline;
-    g_verify_play_is_fabric = is_fabric;
-    g_verify_play_for_fabric_install = for_fabric_install;
-}
-
-// Play / Install Fabric entry: if the background full file check for this
-// version is still running, wait for it instead of launching past it. A check
-// running for another version is stopped and restarted for the selected one.
-static bool request_play_file_check(const char *version, const char *profile,
-                                    bool is_fabric, const char *loader,
-                                    bool offline, bool for_fabric_install,
-                                    char *status, size_t status_sz) {
-    if (!version || !version[0]) return false;
-    if (g_verify_play_pending) {
-        snprintf(status, status_sz, "Checking Minecraft %s files...",
-                 g_verify_play_version);
-        return true;
-    }
-    if (g_check_active || g_check_job.active()) {
-        snprintf(status, status_sz, "Checking Minecraft %s files...", version);
-        return true;
-    }
-    if (mc_install_verify_running_for(version)) {
-        remember_pending_play_check(version, profile, is_fabric, loader, offline,
-                                    for_fabric_install);
-        snprintf(status, status_sz, "Checking Minecraft %s files...", version);
-        logf("play: waiting for background file check of %s", version);
-        return true;
-    }
-    if (mc_install_verify_running()) {
-        InstallVerifyStatus vst;
-        mc_install_verify_snapshot(&vst);
-        logf("play: stopping background check of %s for selected %s",
-             vst.version_id, version);
-        mc_install_verify_stop();
-        if (mc_install_marker_check("/data/tessel", version) ==
-                MC_INSTALL_MARKER_VALID &&
-            mc_install_verify_start("/data/tessel", version) == 0) {
-            remember_pending_play_check(version, profile, is_fabric, loader,
-                                        offline, for_fabric_install);
-            snprintf(status, status_sz, "Checking Minecraft %s files...",
-                     version);
-            return true;
-        }
-    }
-    if (start_install_check(version, profile, is_fabric, loader, offline,
-                            for_fabric_install)) {
-        snprintf(status, status_sz, "Checking Minecraft %s files...", version);
-        return true;
-    }
-    snprintf(status, status_sz, "Play: please wait...");
-    return false;
-}
-
-// Continue a waiting Play request once the selected version's background check
-// has finished. Cancelled checks are restarted while the marker is valid; a
-// failed check proceeds to the normal install/repair path.
-static void poll_pending_play_check(char *status, size_t status_sz) {
-    if (!g_verify_play_pending) return;
-    const char *ver = g_verify_play_version;
-    InstallVerifyStatus vst;
-    mc_install_verify_snapshot(&vst);
-    if (mc_install_verify_running_for(ver)) {
-        if (vst.total > 0)
-            snprintf(status, status_sz,
-                     "Checking Minecraft %s files... (%d/%d)", ver, vst.done,
-                     vst.total);
-        else
-            snprintf(status, status_sz, "Checking Minecraft %s files...", ver);
-        return;
-    }
-    if (mc_install_verify_running()) {
-        if (vst.total > 0)
-            snprintf(status, status_sz,
-                     "Checking Minecraft %s files... (%d/%d)", ver, vst.done,
-                     vst.total);
-        else
-            snprintf(status, status_sz, "Checking Minecraft %s files...", ver);
-        return;
-    }
-    if (strcmp(vst.version_id, ver) == 0 &&
-        vst.phase == INSTALL_VERIFY_CANCELLED &&
-        mc_install_marker_check("/data/tessel", ver) ==
-            MC_INSTALL_MARKER_VALID &&
-        mc_install_verify_start("/data/tessel", ver) == 0) {
-        logf("play: restarted file check for %s", ver);
-        snprintf(status, status_sz, "Checking Minecraft %s files...", ver);
-        return;
-    }
-    char version[64], profile[64], loader[64];
-    bool offline = g_verify_play_offline;
-    bool is_fabric = g_verify_play_is_fabric;
-    bool for_fabric_install = g_verify_play_for_fabric_install;
-    snprintf(version, sizeof(version), "%s", g_verify_play_version);
-    snprintf(profile, sizeof(profile), "%s", g_verify_play_profile);
-    snprintf(loader, sizeof(loader), "%s", g_verify_play_loader);
-    g_verify_play_pending = false;
-    if (start_install_check(version, profile, is_fabric, loader, offline,
-                            for_fabric_install)) {
-        snprintf(status, status_sz, "Checking Minecraft %s files...", version);
-    } else {
-        snprintf(status, status_sz, "Play: please wait...");
-    }
-}
-
 static bool begin_fabric_job(const char *version, const char *profile_name,
                              bool then_launch, bool offline, char *err,
                              size_t err_sz) {
@@ -2603,7 +2473,6 @@ int main(void) {
                 }
             }
         }
-        poll_pending_play_check(status, sizeof(status));
         poll_installed_check(&in, &face, &scene, &ui, status, sizeof(status));
         poll_screenshot_job();
         poll_world_job(status, sizeof(status), &page, &sel);
@@ -3843,13 +3712,18 @@ int main(void) {
                 }
                 const LaunchProfile *ap = profiles_active(&g_profiles);
                 if (ap) {
-                    // Wait for a running background file check of this
-                    // version, then check the install marker/layout and Fabric
-                    // files on a worker before launching or installing.
-                    request_play_file_check(ap->version, ap->name,
+                    // Check the install marker/layout and Fabric files on a
+                    // worker; the result launches directly, installs Fabric,
+                    // or enters the vanilla auto-install path.
+                    if (start_install_check(ap->version, ap->name,
                                             profiles_is_fabric(ap),
                                             ap->fabric_loader, a == A_OFFLINE,
-                                            false, status, sizeof(status));
+                                            false)) {
+                        snprintf(status, sizeof(status), "Preparing Minecraft %s...",
+                                 ap->version);
+                    } else {
+                        snprintf(status, sizeof(status), "Play: please wait...");
+                    }
                 } else {
                     launch_profile_now(a == A_OFFLINE, &in, &face, &scene, &ui,
                                        status, sizeof(status));
@@ -4046,9 +3920,9 @@ int main(void) {
                         snprintf(fprof, sizeof(fprof), "%s", ap->name);
                     else
                         snprintf(fprof, sizeof(fprof), "Fabric %s", fver);
-                    if (request_play_file_check(fver, fprof, false, "", false,
-                                                true, status, sizeof(status))) {
-                        logf("fabric: checking Minecraft %s before install", fver);
+                    if (start_install_check(fver, fprof, false, "", false, true)) {
+                        snprintf(status, sizeof(status),
+                                 "Checking Minecraft %s for Fabric...", fver);
                     } else {
                         snprintf(status, sizeof(status), "Fabric: could not start check");
                     }

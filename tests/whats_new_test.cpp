@@ -93,8 +93,6 @@ int main(void) {
     bool saw_world = false;
     bool saw_world_cancel = false;
     bool saw_restore = false;
-    bool saw_play = false;
-    bool saw_play_status = false;
     bool saw_downloads = false;
     bool saw_final_step = false;
     bool saw_fabric_stage = false;
@@ -114,10 +112,6 @@ int main(void) {
             saw_world_cancel = true;
         if (strstr(ln.text, "interrupted swaps restore the original world") != NULL)
             saw_restore = true;
-        if (strstr(ln.text, "Play waits for the startup file check") != NULL)
-            saw_play = true;
-        if (strstr(ln.text, "Checking Minecraft <version> files") != NULL)
-            saw_play_status = true;
         if (strstr(ln.text, "Cancel removes partial or staged files") != NULL)
             saw_downloads = true;
         if (strstr(ln.text, "final verified install step") != NULL &&
@@ -135,8 +129,6 @@ int main(void) {
     assert(saw_world);
     assert(saw_world_cancel);
     assert(saw_restore);
-    assert(saw_play);
-    assert(saw_play_status);
     assert(saw_downloads);
     assert(saw_final_step);
     assert(saw_fabric_stage);

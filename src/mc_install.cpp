@@ -860,14 +860,6 @@ bool mc_install_verify_running(void) {
     return g_verify_job.running() || g_verify_job.active();
 }
 
-bool mc_install_verify_running_for(const char *version_id) {
-    if (!version_id || !version_id[0]) return false;
-    if (!mc_install_verify_running()) return false;
-    std::lock_guard<std::mutex> lk(g_vst_mu);
-    return g_pub_vst.phase == INSTALL_VERIFY_RUNNING &&
-           strcmp(g_pub_vst.version_id, version_id) == 0;
-}
-
 static bool file_sha1_ok(const char *path, const char *hex, long long size) {
     FILE *f = fopen(path, "rb");
     if (!f) return false;

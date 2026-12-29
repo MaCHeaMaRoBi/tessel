@@ -407,7 +407,6 @@ test:
 	python3 tests/lwjgl2_compat_test.py
 	python3 tests/round14_ui_test.py
 	python3 tests/round14_docs_test.py
-	python3 tests/round15_play_source_test.py
 	python3 tests/round15_cancel_source_test.py
 	python3 tests/scene2d_state_test.py
 	python3 tests/musl_libc_abi.py

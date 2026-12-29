@@ -138,8 +138,7 @@ generated `PUBTOOLINFO c_date` rollover); all other 51 extracted files and
 **Round 15 (v1.22 test package, unreleased):**
 branch `round15` from `main`. Launcher-only data-safety fixes: world delete
 commits with one rename and ignores cancel afterwards; restore swap recovery and
-startup cleanup of hidden world staging folders; Play waits for the running
-startup file check of the selected version and shows checking status;
+startup cleanup of hidden world staging folders;
 Modrinth/Fabric/Fabric API cancel removes partial/staged files and installs
 nothing, with final install steps non-cancelable and hidden in the UI; cancelled
 sign-in/refresh never saves `account.json` and saves are atomic with the cancel
