@@ -816,6 +816,37 @@ static void test_overrides(void) {
     assert(rmdir(root) == 0);
 }
 
+static void test_vulkan_hint(void) {
+    char root[] = "/tmp/tessel_crash_vkhint_XXXXXX";
+    assert(mkdtemp(root) != NULL);
+    char p[512];
+    snprintf(p, sizeof(p), "%s/logs/latest.log", root);
+    write_file(p, "[12:00:00] [Render thread/ERROR]: vkAllocateMemory failed: "
+                  "VK_ERROR_OUT_OF_DEVICE_MEMORY\n");
+    CrashReportView v;
+    assert(crash_report_load(root, "p", "26.4.1", NULL, NULL, NULL, 0, &v));
+    assert(v.vulkan_oom_hint == 1);
+    unlink(p);
+
+    snprintf(p, sizeof(p), "%s/crash-reports/crash-2026.txt", root);
+    write_file(p, "---- Minecraft Crash Report ----\n"
+                  "java.lang.RuntimeException: Failed to allocate descriptor pool\n");
+    assert(crash_report_load(root, "p", "26.4.1", NULL, NULL, NULL, 0, &v));
+    assert(v.vulkan_oom_hint == 1);
+    unlink(p);
+
+    snprintf(p, sizeof(p), "%s/logs/latest.log", root);
+    write_file(p, "[12:00:00] [Render thread/INFO]: normal log\n");
+    assert(crash_report_load(root, "p", "26.4.1", NULL, NULL, NULL, 0, &v));
+    assert(v.vulkan_oom_hint == 0);
+    unlink(p);
+    snprintf(p, sizeof(p), "%s/logs", root);
+    rmdir(p);
+    snprintf(p, sizeof(p), "%s/crash-reports", root);
+    rmdir(p);
+    rmdir(root);
+}
+
 static void test_scroll_clamp(void) {
     assert(crash_scroll_clamp(0, 10, 0) == 0);
     assert(crash_scroll_clamp(5, 10, 3) == 0);
@@ -838,6 +869,7 @@ int main(void) {
     test_marker(root);
     test_issue_url();
     test_overrides();
+    test_vulkan_hint();
     test_scroll_clamp();
     char cmd[600];
     snprintf(cmd, sizeof(cmd), "rm -rf %s", root);

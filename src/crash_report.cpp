@@ -963,6 +963,9 @@ bool crash_report_load(const char *game_dir, const char *profile,
         bool trunc = false;
         if (read_regular_text(rep_path, CRASH_REPORT_MAX_BYTES, false, &data,
                               &trunc)) {
+            if (data.find("VK_ERROR_OUT_OF_DEVICE_MEMORY") != std::string::npos ||
+                data.find("Failed to allocate descriptor pool") != std::string::npos)
+                out->vulkan_oom_hint = 1;
             ExtractedSection sec;
             extract_crash_report(data, trunc, &sec);
             char head[220];
@@ -998,6 +1001,9 @@ bool crash_report_load(const char *game_dir, const char *profile,
         bool trunc = false;
         if (read_regular_text(out->latest_log_path, CRASH_LATEST_MAX_BYTES, true,
                               &data, &trunc)) {
+            if (data.find("VK_ERROR_OUT_OF_DEVICE_MEMORY") != std::string::npos ||
+                data.find("Failed to allocate descriptor pool") != std::string::npos)
+                out->vulkan_oom_hint = 1;
             ExtractedSection sec;
             extract_latest_log(data, trunc, &sec);
             latest_strong = sec.strong;

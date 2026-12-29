@@ -2795,6 +2795,10 @@ private:
         } else {
             snprintf(info, sizeof(info), "No lines");
         }
+        if (cr && cr->vulkan_oom_hint) {
+            text_fit("Vulkan out of memory: try 720p, render distance 6, and keep memory at 768 MB.",
+                     ix, PANEL_Y + PANEL_H - 48, 19, warning(), 1000);
+        }
         text(info, ix, PANEL_Y + PANEL_H - 22, 18, dim());
         if (cr && cr->truncated)
             text_right("Report truncated (see full log files)", ix + 1000,

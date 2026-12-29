@@ -55,6 +55,10 @@ def main():
     assert "const char *overrides_summary = NULL" in crash_h
     assert "Advanced overrides active:" in crash_cpp
     assert "overrides_active" in crash_h
+    assert "VK_ERROR_OUT_OF_DEVICE_MEMORY" in crash_cpp
+    assert "Failed to allocate descriptor pool" in crash_cpp
+    assert "vulkan_oom_hint" in crash_h
+    assert "try 720p, render distance 6, and keep memory at 768 MB." in ui
     print("round14_ui_test OK")
 
 
