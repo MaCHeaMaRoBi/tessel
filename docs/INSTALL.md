@@ -6,7 +6,7 @@
 
 - PS4 with **GoldHEN** active (target: PS4 Slim, firmware 9.00, GoldHEN 2.4b18.14).
 - FTP access to the console (anonymous FTP on port 2121 is used in the examples below).
-- Microsoft sign-in doesn't work at the moment, so Play Offline is the way to play. Online Play, when it works again, will require your own Microsoft account owning Minecraft: Java Edition.
+- Microsoft sign-in doesn't work at the moment, so **Play** uses the local offline profile unless a saved Microsoft account is present. Online Play, when it works again, requires your own Microsoft account owning Minecraft: Java Edition.
 - Internet access on the PS4 for official game and Fabric downloads.
 
 ### Install Tessel on your PS4

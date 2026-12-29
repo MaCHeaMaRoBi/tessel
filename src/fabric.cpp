@@ -431,7 +431,7 @@ bool fabric_profile_ready(const char *mc_version, const char *loader,
                           char *err, size_t err_sz) {
     // This runs on an AsyncJob worker. PS4 worker threads have 64 KiB
     // stacks by default, while FabricProfile is ~57 KiB (64 library slots);
-    // keeping it on the stack overflowed the worker during Play Offline checks.
+    // keeping it on the stack overflowed the worker during offline Play checks.
     FabricProfile *profile =
         (FabricProfile *)calloc(1, sizeof(FabricProfile));
     if (!profile) {

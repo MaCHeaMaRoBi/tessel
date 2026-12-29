@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Round 17 source/doc checks: performance presets only (USB import dropped)."""
+"""Round 17 source/doc checks: Play merge and performance presets."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -15,6 +15,7 @@ def main():
     launch = read("src/mc_launch.cpp")
     profiles = read("src/profiles.cpp")
     whats_new = read("src/whats_new.cpp")
+    play_mode = read("src/play_mode.h")
     makefile = read("Makefile")
 
     # Performance preset UI + persistence + options patch.
@@ -38,6 +39,42 @@ def main():
     assert 'if (perf == PROFILE_PERF_LOW) return "3";' in launch
     assert 'if (perf == PROFILE_PERF_FAR) return "8";' in launch
     assert "perf_key_is_distance" in launch
+
+    # Single Home Play button: one fewer row, online/offline choice shown under
+    # Play, and explicit offline confirmation after sign-in/refresh failure.
+    home_items = ui[ui.index("static const Item HOME_ITEMS[] = {"):
+                    ui.index("};", ui.index("static const Item HOME_ITEMS[] = {"))]
+    assert home_items.count('{"') == 5
+    assert '{"Play", A_PLAY}' in home_items
+    assert "Play Offline" not in ui
+    assert "A_OFFLINE" not in ui
+    assert "A_OFFLINE" not in main
+    assert "static const int PAGE_NITEMS[P_COUNT] = {5," in ui
+    assert "P_PLAY_OFFLINE_CONFIRM" in ui and "P_PLAY_OFFLINE_CONFIRM" in main
+    assert "A_PLAY_OFFLINE_CONFIRM" in ui and "A_PLAY_OFFLINE_CONFIRM" in main
+    assert "Couldn't sign in. Play offline?" in ui
+    assert "Couldn't sign in. Play offline?" in main
+    assert "Offline as %s" in play_mode
+    assert "Online as %s" in play_mode
+    assert "play_mode_text" in ui
+    assert "play_launch_decision" in main
+    assert "start_play_flow" in main
+    assert "PLAY_DECISION_OFFLINE" in play_mode
+    assert "PLAY_DECISION_ONLINE" in play_mode
+    assert "PLAY_DECISION_WAIT_REFRESH" in play_mode
+    assert "PLAY_DECISION_ASK_OFFLINE" in play_mode
+    assert "play_mode_test" in makefile
+    assert "tests/play_mode_test.cpp" in makefile
+    assert "Play Offline" not in whats_new
+    assert "Play Offline" not in read("README.md")
+    assert "Play Offline" not in read("docs/INSTALL.md")
+    assert "Play Offline" not in read("docs/SIGNIN.md")
+    assert "Play Offline" not in read("docs/TROUBLESHOOTING.md")
+    assert "Play Offline" not in read(".github/ISSUE_TEMPLATE/bug_report.yml")
+    assert "Play (offline)" in read(".github/ISSUE_TEMPLATE/bug_report.yml")
+    assert "Play (online)" in read(".github/ISSUE_TEMPLATE/bug_report.yml")
+    assert "Play offline" in read("docs/RELEASES.md")
+    assert "Performance presets" in read("README.md")
 
     # USB import was dropped: no UI/menu/code/tests/docs or What's New entry.
     assert "Import from USB" not in ui

@@ -19,6 +19,7 @@
 #include "mc_version.h"
 #include "overrides.h"
 #include "auth.h"
+#include "play_mode.h"
 #include "mc_install.h"
 #include "controls.h"
 #include "profiles.h"
@@ -50,11 +51,12 @@ enum Page {
     P_SETTINGS, P_CONTROLS, P_SETTINGS_BACKUP, P_SETTINGS_IMPORT_CONFIRM,
     P_RESOURCE_PACKS, P_CRASH_REPORT, P_WORLDS, P_WORLD_DETAIL,
     P_WORLD_BACKUPS, P_WORLD_RESTORE, P_WORLD_DELETE, P_MODRINTH, P_WHATS_NEW,
-    P_PROFILE_SODIUM_IRIS, P_DISABLE_OVERRIDES_CONFIRM, P_COUNT
+    P_PROFILE_SODIUM_IRIS, P_DISABLE_OVERRIDES_CONFIRM,
+    P_PLAY_OFFLINE_CONFIRM, P_COUNT
 };
 
 enum Action {
-    A_PLAY, A_OFFLINE, A_OPEN_PROFILES, A_OPEN_ACCOUNTS, A_OPEN_VERSIONS,
+    A_PLAY, A_OPEN_PROFILES, A_OPEN_ACCOUNTS, A_OPEN_VERSIONS,
     A_OPEN_SETTINGS, A_OPEN_CONTROLS, A_BACK, A_SIGNIN, A_NETTEST, A_CONTROL_CYCLE,
     A_RENAME_OFFLINE, A_DIAG_CYCLE, A_REPORT_BUG, A_INSTALL_FABRIC,
     A_PROFILE_SET_ACTIVE, A_PROFILE_RAM_CYCLE, A_PROFILE_JVM_EDIT,
@@ -69,7 +71,7 @@ enum Action {
     A_PROFILE_INSTALL_SODIUM_IRIS, A_SODIUM_IRIS_CONFIRM,
     A_PROFILE_RESOLUTION_CYCLE, A_PROFILE_GRAPHICS_CYCLE,
     A_DISABLE_OVERRIDES, A_DISABLE_OVERRIDES_CONFIRM,
-    A_PROFILE_PERFORMANCE_CYCLE
+    A_PROFILE_PERFORMANCE_CYCLE, A_PLAY_OFFLINE_CONFIRM
 };
 
 static const char BUG_REPORT_URL[] = CRASH_ISSUE_URL;
@@ -78,7 +80,6 @@ struct Item { const char *label; Action action; };
 
 static const Item HOME_ITEMS[] = {
     {"Play", A_PLAY},
-    {"Play Offline", A_OFFLINE},
     {"Profiles", A_OPEN_PROFILES},
     {"Accounts", A_OPEN_ACCOUNTS},
     {"Versions", A_OPEN_VERSIONS},
@@ -236,6 +237,10 @@ static const Item MODRINTH_ITEMS[] = {
 static const Item WHATS_NEW_ITEMS[] = {
     {"Back", A_BACK},
 };
+static const Item PLAY_OFFLINE_CONFIRM_ITEMS[] = {
+    {"Play offline", A_PLAY_OFFLINE_CONFIRM},
+    {"Cancel", A_BACK},
+};
 
 static const Item *PAGE_ITEMS[P_COUNT] = {
     HOME_ITEMS, ACCOUNT_ITEMS, VERSION_ITEMS, PROFILE_ITEMS,
@@ -244,15 +249,17 @@ static const Item *PAGE_ITEMS[P_COUNT] = {
     SETTINGS_BACKUP_ITEMS, SETTINGS_IMPORT_CONFIRM_ITEMS, RESOURCE_PACK_ITEMS,
     CRASH_ITEMS, WORLD_LIST_ITEMS, WORLD_DETAIL_ITEMS, WORLD_LIST_ITEMS,
     WORLD_RESTORE_ITEMS, WORLD_DELETE_ITEMS, MODRINTH_ITEMS, WHATS_NEW_ITEMS,
-    PROFILE_SODIUM_IRIS_ITEMS, OVERRIDE_DISABLE_ITEMS
+    PROFILE_SODIUM_IRIS_ITEMS, OVERRIDE_DISABLE_ITEMS,
+    PLAY_OFFLINE_CONFIRM_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 16, 2, 2, 1, 1, 12, 10, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2, 2};
+static const int PAGE_NITEMS[P_COUNT] = {5, 3, 1, 1, 16, 2, 2, 1, 1, 12, 10, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2, 2, 2};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
     "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls",
     "Back up settings", "Import settings", "Resource packs", "Crash report",
     "Worlds", "World", "Backups", "Restore world", "Delete world",
-    "Browse Modrinth", "What's new", "Sodium + Iris", "Disable overrides"
+    "Browse Modrinth", "What's new", "Sodium + Iris", "Disable overrides",
+    "Play offline?"
 };
 
 struct UiModel {
@@ -1002,7 +1009,7 @@ private:
     static IconId icon_for_action(Action a) {
         switch (a) {
         case A_PLAY: return IC_PLAY;
-        case A_OFFLINE: return IC_GAMEPAD;
+        case A_PLAY_OFFLINE_CONFIRM: return IC_PLAY;
         case A_SIGNIN: return IC_SIGNIN;
         case A_OPEN_PROFILES: return IC_LAYERS;
         case A_OPEN_ACCOUNTS: return IC_USER;
@@ -1189,7 +1196,7 @@ private:
     }
 
     void draw_menu_row(int x, int y, int w, int h, const char *label,
-                       IconId ic, bool selected) {
+                       IconId ic, bool selected, const char *sub = NULL) {
         row_surface(x, y, w, h, selected);
         int cy = y + h / 2;
         Color ic_col = selected ? text() : theme_color(tessel_theme::icon_dim);
@@ -1197,7 +1204,13 @@ private:
         icon(ic, x + 26, cy - 14, 28, ic_col);
         int tx = x + 26 + 28 + 22;
         int maxw = w - (tx - x) - (selected ? 60 : 28);
-        text_fit_vc(label, tx, cy, 25, tx_col, maxw);
+        if (sub && sub[0]) {
+            text_fit_vc(label, tx, cy - 12, 25, tx_col, maxw);
+            text_fit_vc(sub, tx, cy + 15, 15,
+                        selected ? text_soft() : dim(), maxw);
+        } else {
+            text_fit_vc(label, tx, cy, 25, tx_col, maxw);
+        }
         if (selected) {
             // Chevron pointing at the detail panel.
             int ax = x + w - 34;
@@ -1958,7 +1971,7 @@ private:
 
         char sub[160];
         if (m.page == P_HOME) snprintf(sub, sizeof(sub), "Choose an action to get started.");
-        else if (m.page == P_ACCOUNTS) snprintf(sub, sizeof(sub), "Microsoft sign-in unavailable; use Play Offline.");
+        else if (m.page == P_ACCOUNTS) snprintf(sub, sizeof(sub), "Microsoft sign-in unavailable; Play uses the local profile when needed.");
         else if (m.page == P_VERSIONS) {
             if (m.version_count > 0)
                 snprintf(sub, sizeof(sub), "%d versions from the Mojang manifest.", m.version_count);
@@ -2003,6 +2016,8 @@ private:
             snprintf(sub, sizeof(sub), "Confirm settings import.");
         } else if (m.page == P_DISABLE_OVERRIDES_CONFIRM) {
             snprintf(sub, sizeof(sub), "Confirm runtime_env.cfg rename.");
+        } else if (m.page == P_PLAY_OFFLINE_CONFIRM) {
+            snprintf(sub, sizeof(sub), "Microsoft sign-in did not complete.");
         } else if (m.page == P_RESOURCE_PACKS) {
             snprintf(sub, sizeof(sub), "Enable or disable local resource packs.");
         } else if (m.page == P_CRASH_REPORT) {
@@ -2103,8 +2118,14 @@ private:
                        m.fabric_api && m.fabric_api->phase == FAB_API_INSTALLING) {
                 lbl = "Back";
             }
+            char play_sub[96];
+            const char *subline = NULL;
+            if (m.page == P_HOME && i == 0) {
+                play_mode_text(m.auth, play_sub, sizeof(play_sub));
+                subline = play_sub;
+            }
             draw_menu_row(LEFT_X, y0 + i * (rh + gap), LEFT_W, rh, lbl,
-                          icon_for_action(it.action), i == m.sel);
+                          icon_for_action(it.action), i == m.sel, subline);
         }
     }
 
@@ -2160,11 +2181,10 @@ private:
 
     static ActionCopy home_copy(int sel) {
         switch (sel) {
-        case 0: return {"Play", "Online Play is unavailable; use Play Offline.", "Play Offline launches the active profile locally.", "Cross  Launch Minecraft"};
-        case 1: return {"Play Offline", "Start the active profile with a local", "offline profile. No sign-in required.", "Cross  Play offline"};
-        case 2: return {"Profiles", "Choose which Minecraft version Play", "and Play Offline launch.", "Cross  Open profiles"};
-        case 3: return {"Accounts", "Microsoft sign-in is unavailable;", "Play Offline is the way to play.", "Cross  Open accounts"};
-        case 4: return {"Versions", "Browse Mojang's version manifest and", "install a game version.", "Cross  Open versions"};
+        case 0: return {"Play", "Starts online with a saved Microsoft account,", "or offline with the local offline profile.", "Cross  Launch Minecraft"};
+        case 1: return {"Profiles", "Choose which Minecraft version Play", "launches.", "Cross  Open profiles"};
+        case 2: return {"Accounts", "Microsoft sign-in is unavailable;", "Play starts offline when no account is saved.", "Cross  Open accounts"};
+        case 3: return {"Versions", "Browse Mojang's version manifest and", "install a game version.", "Cross  Open versions"};
         default: return {"Settings", "Test the Mojang manifest connection and", "review launcher details.", "Cross  Open settings"};
         }
     }
@@ -2214,10 +2234,20 @@ private:
         ActionCopy cp = home_copy(m.sel);
         rect(ix, top + 398, 520, 1, theme_color(tessel_theme::divider));
         text(cp.title, ix, top + 446, 30, text());
-        text_fit(cp.l1, ix, top + 486, 21, dim(), 520);
-        text_fit(cp.l2, ix, top + 516, 21, dim(), 520);
-        glyph_cross(ix + 15, top + 556, 15, accent_hi());
-        text_vc(cp.hint, ix + 42, top + 556, 21, accent_hi());
+        if (m.sel == 0) {
+            char mode[96];
+            play_mode_text(m.auth, mode, sizeof(mode));
+            text_fit(mode, ix, top + 480, 19, accent_hi(), 520);
+            text_fit(cp.l1, ix, top + 508, 21, dim(), 520);
+            text_fit(cp.l2, ix, top + 534, 21, dim(), 520);
+            glyph_cross(ix + 15, top + 578, 15, accent_hi());
+            text_vc(cp.hint, ix + 42, top + 578, 21, accent_hi());
+        } else {
+            text_fit(cp.l1, ix, top + 486, 21, dim(), 520);
+            text_fit(cp.l2, ix, top + 516, 21, dim(), 520);
+            glyph_cross(ix + 15, top + 556, 15, accent_hi());
+            text_vc(cp.hint, ix + 42, top + 556, 21, accent_hi());
+        }
 
         // Launch warning.
         McVersionStatus active_status = mc_version_status_for_id(ap_ver, NULL);
@@ -2268,7 +2298,7 @@ private:
         const char *name = (m.auth && m.auth->offline_name[0])
             ? m.auth->offline_name : "OfflinePlayer";
         text("Offline account", ix, PANEL_Y + 92, 38, text());
-        text("Local player name used by Play Offline. No Microsoft sign-in.", ix,
+        text("Local player name used when Play starts offline. No Microsoft sign-in.", ix,
              PANEL_Y + 132, 20, dim());
 
         int av_cx = ix + 60;
@@ -2284,7 +2314,7 @@ private:
         text("Player name", c1, PANEL_Y + 408, 18, dim());
         text_fit(name, c1, PANEL_Y + 450, 28, text(), 330);
         text("Used by", c2, PANEL_Y + 408, 18, dim());
-        text("Play Offline", c2, PANEL_Y + 450, 28, text());
+        text("Play (offline)", c2, PANEL_Y + 450, 28, text());
         text("Profile file", c3, PANEL_Y + 408, 18, dim());
         text_fit("/data/tessel/profiles/default_offline.json", c3, PANEL_Y + 448, 20, text(), 280);
 
@@ -2305,7 +2335,7 @@ private:
         int state = as ? (int)as->state : 0;
 
         text("Microsoft account", ix, PANEL_Y + 92, 38, text());
-        text_fit("Microsoft sign-in is currently unavailable. Play Offline is the way to play.",
+        text_fit("Microsoft sign-in is currently unavailable; Play starts offline when needed.",
                  ix, PANEL_Y + 132, 20, warning(), 1000);
 
         if (state == AUTH_WAITING && as) {
@@ -2390,7 +2420,7 @@ private:
             y += 50;
         } else {
             text("Microsoft sign-in is currently unavailable.", ix, y + 8, 22, warning());
-            text("Use Play Offline from the Home menu to play.", ix, y + 40, 22, dim());
+            text("Use Play from the Home menu to play with the local profile.", ix, y + 40, 22, dim());
             y += 84;
         }
 
@@ -3399,7 +3429,7 @@ private:
             if (is_active) {
                 panel(ix, PANEL_Y + 456, 1000, 92, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border), 1);
                 fill_circle(ix + 30, PANEL_Y + 502, 5, success());
-                text_fit("Play and Play Offline launch this profile.",
+                text_fit("Play launches this profile.",
                          ix + 52, PANEL_Y + 511, 21, text_soft(), 920);
             } else {
                 panel(ix, PANEL_Y + 456, 1000, 92, 18, theme_color(tessel_theme::card_wait_fill), accent(), 2);
@@ -3427,7 +3457,7 @@ private:
             }
             text("Choose a profile on the left and press Cross to open its options.", ix,
                  PANEL_Y + 328, 22, dim());
-            text("Play and Play Offline launch the active profile's version.", ix,
+            text("Play launches the active profile's version.", ix,
                  PANEL_Y + 360, 22, dim());
             text("A profile is added automatically for each version installed from", ix,
                  PANEL_Y + 424, 20, dim());
@@ -4335,6 +4365,31 @@ private:
         }
     }
 
+    void draw_play_offline_confirm(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        text("Couldn't sign in. Play offline?", ix, PANEL_Y + 96, 42, text());
+        panel(ix, PANEL_Y + 150, 1000, 148, 18,
+              theme_color(tessel_theme::warning_bg),
+              theme_color(tessel_theme::warning_border), 1);
+        fill_circle(ix + 30, PANEL_Y + 194, 6, warning());
+        const char *reason = (m.auth && m.auth->message[0])
+                                 ? m.auth->message
+                                 : "Microsoft sign-in did not complete.";
+        text_fit(reason, ix + 54, PANEL_Y + 192, 24, warning(), 900);
+        text_fit("Offline play uses only the local profile and never deletes account files.",
+                 ix + 54, PANEL_Y + 232, 20, text_soft(), 900);
+        text_fit("Play offline uses the local profile instead.",
+                 ix + 54, PANEL_Y + 262, 20, dim(), 900);
+        text("Play offline starts the active profile with the local player name.",
+             ix, PANEL_Y + 336, 22, dim());
+        text("Cancel returns to Home without launching the game.",
+             ix, PANEL_Y + 368, 22, dim());
+        const char *hint = m.sel == 0 ? "Cross  Play offline"
+                                      : "Cross  Cancel";
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 21, accent_hi());
+    }
+
     // ---- footer ----------------------------------------------------------
     void draw_footer(const UiModel &m) {
         panel(LEFT_X, FOOTER_Y, FOOTER_W, FOOTER_H, 24, surface_lo(), border(), 1);
@@ -4428,6 +4483,7 @@ private:
         case P_SETTINGS_BACKUP: draw_settings_backup(m); break;
         case P_SETTINGS_IMPORT_CONFIRM: draw_settings_import_confirm(m); break;
         case P_DISABLE_OVERRIDES_CONFIRM: draw_override_disable_confirm(m); break;
+        case P_PLAY_OFFLINE_CONFIRM: draw_play_offline_confirm(m); break;
         case P_MODRINTH: draw_modrinth(m); break;
         case P_WHATS_NEW: draw_whats_new(m); break;
         default: break;
@@ -4487,7 +4543,7 @@ inline void LauncherUI::draw_loading(const char *profile, const char *version,
     snprintf(sub, sizeof(sub), "Profile %s  -  Minecraft %s  -  %s",
              (profile && profile[0]) ? profile : MC_VERSION_ID,
              (version && version[0]) ? version : MC_VERSION_ID,
-             offline ? "Play Offline" : "Microsoft account");
+             offline ? "Offline profile" : "Microsoft account");
     fit_text(sub, 26, 1180, shown, sizeof(shown));
     text_center(shown, cx, 610, 26, text_soft());
 

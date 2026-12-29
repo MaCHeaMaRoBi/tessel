@@ -64,8 +64,8 @@ body:
     attributes:
       label: Play mode
       options:
-        - Play Offline
-        - Online Play
+        - Play (offline)
+        - Play (online)
         - Launcher only (before launching the game)
         - Server / multiplayer
         - Other

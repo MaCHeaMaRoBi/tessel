@@ -4,7 +4,7 @@
 
 | Symptom | What to check |
 | :--- | :--- |
-| Online Play does not sign in | Microsoft sign-in doesn't work at the moment; Play Offline is the way to play. The sign-in setup steps are kept for when it works again. |
+| Online Play does not sign in | Microsoft sign-in doesn't work at the moment. **Play** uses a saved Microsoft account online when available; if sign-in or refresh fails it asks **Couldn't sign in. Play offline?** The sign-in setup steps are kept for when it works again. |
 | No notice when a new version is available | Keep **Settings → Quiet startup check** on, or run **Settings → Check for updates** manually. |
 | A version shows `Experimental` | It is not on the hardware-confirmed list; it runs with an experimental warning. |
 | A version is refused as `Not supported yet` | It needs an unsupported native family or windowing stack. See [Supported versions](VERSIONS.md). |
@@ -16,7 +16,7 @@
 **Known limitations**
 
 - Minecraft Java has no native gamepad input API; Tessel's SDL shim exposes the pad as mouse/keyboard input rather than a native gamepad.
-- Microsoft sign-in doesn't work at the moment; Play Offline is the way to play.
+- Microsoft sign-in doesn't work at the moment; without a saved account **Play** starts offline with the local profile.
 - `26.1`/`26.2` are hardware-confirmed on the GLFW 3.4.1 set (26.1 OpenGL, 26.2 Vulkan); 26.2 launches pass `--graphicsBackend vulkan`; `26.3-snapshot-1`–`3` are hardware-confirmed on the same set with Vulkan, and `26.3-snapshot-4+` use Modern SDL. `26.4.1` launches Vulkan by default (unchanged); its opt-in OpenGL backend uses the existing Modern SDL set and is Experimental. Pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7` and `1.5.2` are hardware-confirmed on the LWJGL 2.9.x set; other pre-1.6 releases remain Experimental.
 - If relaunch is rejected, Tessel falls back to clean `"exit"` and finally `_exit(0)` rather than idling.
 - **v1.24** is the unreleased test package on `round17` awaiting PS4 confirmation; **v1.23** is the current release on `main` (tag `v1.23`), **v1.22** is the previous release, and **v1.21**, **v1.20**, **v1.19**, **v1.18**, **v1.17**, **v1.16**, **v1.15**, **v1.14**, **v1.13** and **v1.12** remain available for rollback.

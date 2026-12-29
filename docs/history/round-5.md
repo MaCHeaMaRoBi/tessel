@@ -33,7 +33,7 @@ verified byte-identical to the released package across all 44 files).
   3.3.6 outlier (`25w43a`), LWJGL 3.4.1 GLFW (`26.1`, `26.2`,
   `26.3-snapshot-1`..`3`) and unknown/ambiguous families. `main.cpp` verifies
   the classified native set is present (`natives_set_ready`) and refuses
-  Play/Play Offline, auto-install, Fabric-install checks and Versions installs
+  Play (online/offline), auto-install, Fabric-install checks and Versions installs
   with `Minecraft <id> is not supported yet (...)` or `... native files are
   missing - reinstall package`; planned refusals do not write launch markers,
   open the crash report, or increment `play_count`. `mc_download.cpp` refuses

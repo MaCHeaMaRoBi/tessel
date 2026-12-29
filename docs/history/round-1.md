@@ -62,7 +62,7 @@ GLFW/OpenGL/STB/TinyFD relinks). The affected PRXs are staged in `assets/`
 New in 1.07 (released as v1.07): loading screen
 during JVM/Minecraft startup (`src/loading_screen.{cpp,h}`,
 `tessel_copy_active_framebuffer` in `src/text_render.cpp`, shown after pressing
-Play / Play Offline), the merged version-compat
+Play (online/offline)), the merged version-compat
 LWJGL 3.2.2 legacy support above, `-Dminecraft.launcher.version=1.07`, and the
 `.tessel-installed` completion marker with legacy-layout size-check migration
 (a version only counts as installed after all required files verify and the
@@ -73,10 +73,10 @@ New in 1.06: package also bundles the Orbis OpenJDK 25 runtime + jdkpatch as
 the deployed runtime/jdkpatch; staged locally, gitignored). `src/runtime_sync.cpp`
 extracts it to `/data/tessel/jre/25` and `/data/tessel/jdkpatch` on first launch
 or version change, and creates `/data/tessel/jvm_extra.txt` if missing. Pressing
-Play / Play Offline with an uninstalled active version now auto-downloads
+Play (online/offline) with an uninstalled active version now auto-downloads
 `client.jar`, runs the normal verified install job, then launches automatically;
 finishing any install also makes that version's profile active. Fresh install
-`.pkg` -> launch -> press Play Offline downloads MC 26.4.1 from Mojang and starts
+`.pkg` -> launch -> press Play (offline) downloads MC 26.4.1 from Mojang and starts
 it without manual runtime/PRX setup (online Play still requires account/sign-in).
 
 New in 1.05: the package now bundles the owned native PRX shims (`assets/lib*.so*`)
@@ -107,8 +107,8 @@ clean cursor and all 1.02 features: clean exit via
 idling/JVM `System.exit(-8)`, controller mapping aligned with the PS4 console
 layout (see README), Settings -> Controls persisted in `/data/tessel/controls.cfg`,
 faster time-based D-pad hold repeat, 26.4.1 target, launcher Profiles page
-(`/data/tessel/launch_profiles.cfg`) selecting the version used by Play / Play
-Offline, version-aware classpath selection from each version JSON, Accounts ->
+(`/data/tessel/launch_profiles.cfg`) selecting the version used by Play
+(online/offline), version-aware classpath selection from each version JSON, Accounts ->
 Rename offline account using the PS4 system IME dialog, and a smooth anti-aliased
 software cursor (white arrow, dark outline, soft shadow).
 Profiles are auto-added for installed versions under `/data/tessel/versions/`;
@@ -127,7 +127,7 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
 - Orbis OpenJDK 25 runtime at `/data/tessel/jre/25/`; `src/jvm_runner.cpp` loads
   `lib/server/libjvm.prx` and invokes `net.minecraft.client.main.Main` with JVM
   options/game args built by `src/mc_launch.cpp`.
-- Full Play Offline and Play launch path works on hardware with the native PS4 PRX
+- Full offline and online Play launch path works on hardware with the native PS4 PRX
   stack. `-Dos.name=FreeBSD` is required for LWJGL platform detection; the Orbis
   JDK's `jdk.net.ExtendedSocketOptions` checks for `"Orbis"`, so multiplayer/LAN
   discovery requires a minimal `jdk.net.BsdSocketOptions` patch class loaded via
@@ -155,7 +155,7 @@ fixes and bundled 1.08 legacy set hardware-confirmed).
 
 ## Loading screen (from old HANDOFF Active / known issues)
 
-- **Loading screen**: implemented for Play / Play Offline (`src/launcher_ui.h`
+- **Loading screen**: implemented for Play (online/offline) (`src/launcher_ui.h`
   `draw_loading`, `src/loading_screen.{cpp,h}`, `tessel_copy_active_framebuffer`
   in `src/text_render.cpp`): paints "tessel / Starting Minecraft..." into
   Scene2D, copies the 1080p frame into a single 8 MiB GARLIC scan-out buffer,

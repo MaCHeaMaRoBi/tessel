@@ -30,6 +30,7 @@
 #include "async_job.h"
 #include "http.h"
 #include "auth.h"
+#include "play_mode.h"
 #include "mc_version.h"
 #include "mc_download.h"
 #include "mc_install.h"
@@ -2137,6 +2138,28 @@ static void poll_installed_check(Input *in, FT_Face *face, Scene2D **scene_ptr,
     }
 }
 
+static void start_play_flow(bool offline, Input *in, FT_Face *face,
+                            Scene2D **scene_ptr, LauncherUI *ui,
+                            char *status, size_t status_sz) {
+    const LaunchProfile *ap = profiles_active(&g_profiles);
+    if (ap) {
+        // Check the install marker/layout and Fabric files on a worker; the
+        // result launches directly, installs Fabric, or enters the vanilla
+        // auto-install path.
+        if (start_install_check(ap->version, ap->name,
+                                profiles_is_fabric(ap), ap->fabric_loader,
+                                offline, false)) {
+            snprintf(status, status_sz, "Preparing Minecraft %s...",
+                     ap->version);
+        } else {
+            snprintf(status, status_sz, "Play: please wait...");
+        }
+    } else {
+        launch_profile_now(offline, in, face, scene_ptr, ui, status, status_sz);
+    }
+    logf("play: start selected=%s", offline ? "offline" : "online");
+}
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     log_init();
@@ -2168,6 +2191,9 @@ int main(void) {
     }
     configure_ps4_dns();
     auth_init();
+    AuthStatus auth_start;
+    auth_snapshot(&auth_start);
+    bool had_saved_account_at_start = auth_start.profile_name[0] != '\0';
     ControlSettings controls;
     controls_load("/data/tessel/controls.cfg", &controls);
     logf("controls: look=%d invert=%d sprint_toggle=%d swap_triggers=%d swap_face=%d deadzone=%d ime_chat_confirm=%d",
@@ -2353,6 +2379,7 @@ int main(void) {
                  TESSEL_VERSION);
     bool auto_launch_pending = false;
     bool auto_launch_offline = false;
+    bool play_waiting_refresh = false;
     AuthStatus auth_view;
     InstallStatus install_view;
     FabricStatus fabric_view;
@@ -2364,6 +2391,27 @@ int main(void) {
     for (;;) {
         if (frameID < 3) logf("frame %d start", frameID);
         auth_tick();
+        if (play_waiting_refresh) {
+            if (page != P_HOME) {
+                play_waiting_refresh = false;
+            } else if (!auth_refresh_waiting()) {
+                play_waiting_refresh = false;
+                AuthStatus pa;
+                auth_snapshot(&pa);
+                int pdec = play_launch_decision(
+                    &pa, false, had_saved_account_at_start);
+                if (pdec == PLAY_DECISION_ASK_OFFLINE) {
+                    page = P_PLAY_OFFLINE_CONFIRM;
+                    sel = 0;
+                    snprintf(status, sizeof(status),
+                             "Couldn't sign in. Play offline?");
+                    logf("play: sign-in/refresh failed; asking to play offline");
+                } else if (pdec == PLAY_DECISION_ONLINE) {
+                    start_play_flow(false, &in, &face, &scene, &ui, status,
+                                    sizeof(status));
+                }
+            }
+        }
         poll_update_check(status, sizeof(status));
         poll_modrinth(status, sizeof(status));
         poll_net_test(status, sizeof(status));
@@ -2851,6 +2899,11 @@ int main(void) {
                 page = P_SETTINGS;
                 sel = 10;
                 logf("overrides disable cancelled");
+            } else if (page == P_PLAY_OFFLINE_CONFIRM) {
+                page = P_HOME;
+                sel = 0;
+                snprintf(status, sizeof(status), "Play cancelled.");
+                logf("play: offline prompt cancelled");
             } else if (page == P_MODRINTH) {
                 if (modrinth_busy() &&
                     modrinth_phase_cancellable(g_modrinth_view.phase)) {
@@ -3753,31 +3806,41 @@ int main(void) {
                             ? PAGE_ITEMS[page][action_item].action : A_BACK;
             logf("activate %s", item_label(page, sel, detail_idx, label,
                                            sizeof(label)));
-            if (a == A_PLAY || a == A_OFFLINE) {
-                if (a == A_PLAY && auth_refresh_waiting()) {
-                    snprintf(status, sizeof(status), "Play: refreshing sign-in, please wait...");
+            if (a == A_PLAY) {
+                AuthStatus pa;
+                auth_snapshot(&pa);
+                int pdec = play_launch_decision(&pa, auth_refresh_waiting(),
+                                                had_saved_account_at_start);
+                if (pdec == PLAY_DECISION_WAIT_REFRESH) {
+                    play_waiting_refresh = true;
+                    snprintf(status, sizeof(status),
+                             "Play: refreshing sign-in, please wait...");
+                    logf("play: waiting for sign-in refresh before online launch");
                     goto drawn;
                 }
-                const LaunchProfile *ap = profiles_active(&g_profiles);
-                if (ap) {
-                    // Check the install marker/layout and Fabric files on a
-                    // worker; the result launches directly, installs Fabric,
-                    // or enters the vanilla auto-install path.
-                    if (start_install_check(ap->version, ap->name,
-                                            profiles_is_fabric(ap),
-                                            ap->fabric_loader, a == A_OFFLINE,
-                                            false)) {
-                        snprintf(status, sizeof(status), "Preparing Minecraft %s...",
-                                 ap->version);
-                    } else {
-                        snprintf(status, sizeof(status), "Play: please wait...");
-                    }
-                } else {
-                    launch_profile_now(a == A_OFFLINE, &in, &face, &scene, &ui,
-                                       status, sizeof(status));
+                if (pdec == PLAY_DECISION_ASK_OFFLINE) {
+                    page = P_PLAY_OFFLINE_CONFIRM;
+                    sel = 0;
+                    snprintf(status, sizeof(status),
+                             "Couldn't sign in. Play offline?");
+                    logf("play: sign-in/refresh failed; asking to play offline");
+                    goto drawn;
                 }
+                play_waiting_refresh = false;
+                bool offline = (pdec == PLAY_DECISION_OFFLINE);
+                logf("play: Home Play mode=%s", offline ? "offline" : "online");
+                start_play_flow(offline, &in, &face, &scene, &ui, status,
+                                sizeof(status));
                 goto drawn;
             } else switch (a) {
+                case A_PLAY_OFFLINE_CONFIRM:
+                    play_waiting_refresh = false;
+                    page = P_HOME;
+                    sel = 0;
+                    logf("play: sign-in failed; user chose offline");
+                    start_play_flow(true, &in, &face, &scene, &ui, status,
+                                    sizeof(status));
+                    break;
                 case A_RENAME_OFFLINE: {
                     uint32_t prev_buttons = input_stop_for_ime(&in);
                     auth_snapshot(&auth_view);
@@ -4030,6 +4093,11 @@ int main(void) {
                     else if (page == P_SETTINGS_BACKUP) { page = P_SETTINGS; sel = 6; }
                     else if (page == P_SETTINGS_IMPORT_CONFIRM) { page = P_SETTINGS_BACKUP; sel = 1; }
                     else if (page == P_DISABLE_OVERRIDES_CONFIRM) { page = P_SETTINGS; sel = 10; }
+                    else if (page == P_PLAY_OFFLINE_CONFIRM) {
+                        page = P_HOME; sel = 0;
+                        snprintf(status, sizeof(status), "Play cancelled.");
+                        logf("play: offline prompt cancelled");
+                    }
                     else { page = P_HOME; sel = 0; }
                     break;
                 default: break;

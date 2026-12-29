@@ -5,7 +5,7 @@
 #include "profile_jvm.h"
 
 // Launch profiles: each profile is a name tied to one Minecraft version.
-// Persisted to /data/tessel/launch_profiles.cfg and used by Play / Play Offline.
+// Persisted to /data/tessel/launch_profiles.cfg and used by Home Play.
 #define MAX_LAUNCH_PROFILES 32
 #define PROFILE_NAME_MAX 64
 #define PROFILE_VERSION_MAX 64

@@ -292,7 +292,7 @@ byte-identical to the released package across all 44 files).
   `Minecraft <version> is not supported yet (<reason>)` message instead of
   falling back to the modern set. `src/mc_download.cpp` refuses before
   downloading `client.jar` (version JSON may still be cached);
-  `src/main.cpp` refuses on Play/Play Offline, auto-install, Fabric install
+  `src/main.cpp` refuses on Play (online/offline), auto-install, Fabric install
   checks and Versions-page installs, and does not write a launch marker or
   increase `play_count`. Missing native files report
   `Minecraft <version> native files are missing - reinstall package`.
@@ -694,7 +694,7 @@ Known limitations:
 
 ### Launcher and Java/runtime glue (`src/`)
 
-- `src/main.cpp` — launcher main loop, input, Play/Play Offline, async job polling,
+- `src/main.cpp` — launcher main loop, input, Play (online/offline), async job polling,
   auth/install/download workers and post-game relaunch handoff
 - `src/launcher_ui.h` — PS-style launcher renderer built on Scene2D rects +
   FreeType; Round 6 adds Confirmed/Experimental/Not supported version labels,

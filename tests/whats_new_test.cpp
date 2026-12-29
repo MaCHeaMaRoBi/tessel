@@ -92,7 +92,7 @@ int main(void) {
     assert(v.line_count > 0 && v.line_count <= WHATS_NEW_MAX_LINES);
     bool saw_brief = false, saw_low = false, saw_balanced = false;
     bool saw_far = false, saw_keep = false;
-    bool saw_native = false, saw_signin = false;
+    bool saw_native = false, saw_signin = false, saw_play = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -100,10 +100,17 @@ int main(void) {
         for (const unsigned char *p = (const unsigned char *)ln.text; *p; p++) {
             assert(*p >= 0x20 && *p <= 0x7e);
         }
-        if (strstr(ln.text, "Per-profile performance presets for Minecraft on PS4.") != NULL)
+        if (strstr(ln.text, "One Play button, online/offline choice, and performance presets.") != NULL)
             saw_brief = true;
         assert(strstr(ln.text, "USB import") == NULL);
         assert(strstr(ln.text, "Import from USB") == NULL);
+        assert(strstr(ln.text, "Play Offline") == NULL);
+        if (strstr(ln.text, "Home has one Play button: online with a saved Microsoft account,") != NULL)
+            saw_play = true;
+        if (strstr(ln.text, "otherwise offline with the local profile, shown under Play.") != NULL)
+            saw_play = true;
+        if (strstr(ln.text, "ask before playing offline.") != NULL)
+            saw_play = true;
         if (strstr(ln.text, "Low, Balanced (default), Far, or Keep my own") != NULL)
             saw_low = true;
         if (strstr(ln.text, "6 render / 5 simulation distance") != NULL)
@@ -114,11 +121,11 @@ int main(void) {
             saw_keep = true;
         if (strstr(ln.text, "Launcher-only: no native PRX changes") != NULL)
             saw_native = true;
-        if (strstr(ln.text, "Microsoft sign-in is still unavailable") != NULL)
+        if (strstr(ln.text, "Microsoft sign-in is unavailable") != NULL)
             saw_signin = true;
     }
     assert(saw_brief && saw_low && saw_balanced && saw_far && saw_keep);
-    assert(saw_native && saw_signin);
+    assert(saw_native && saw_signin && saw_play);
     WhatsNewView v2;
     whats_new_build_view(NULL, &v2);
     assert(v2.line_count > 0);

@@ -25,8 +25,8 @@ preserved at `.work/release-v1.23/IV0000-TESS00001_00-TESSEL0000000000.pkg` /
 `.work/v1.23_test_package.pkg` and attached to the GitHub release). A fresh
 rebuild has the same 51 extracted files plus `param.sfo`/`icon0.png` (53 total)
 and differs only in outer PKG metadata hash. The current launcher/package version is **1.24** (unreleased Round 17 test
-package on `round17`; per-profile performance presets; launcher-only, no
-native PRX changes). The previous released **v1.23**
+package on `round17`; single Home Play button with online/offline choice and
+per-profile performance presets; launcher-only, no native PRX changes). The previous released **v1.23**
 package (`v1.23` tag; SHA-256
 `c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1`;
 `.work/release-v1.23/IV0000-TESS00001_00-TESSEL0000000000.pkg`) remains
@@ -40,7 +40,7 @@ available for rollback; **v1.22** (`v1.22` tag; SHA-256
 `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`;
 `.work/v1.20_test_shaders_more.pkg`) are also available for rollback.
 Round 12 adds: an Accounts screen notice that Microsoft sign-in is currently
-unavailable and Play Offline is the way to play (sign-in code kept); opt-in
+unavailable (sign-in code kept); Play uses offline when no account is saved; opt-in
 Diagnostic logging of the JVM processor count and GC/JIT thread counts
 (`Runtime.availableProcessors`, OS bean, `ParallelGCThreads`, `ConcGCThreads`,
 `CICompilerCount`, `ActiveProcessorCount`; F3 `CPU: 1x` was traced to cosmetic
@@ -149,12 +149,19 @@ generated `PUBTOOLINFO c_date` rollover); all other 51 extracted files and
 
 **Round 17 (v1.24 test package, unreleased):**
 branch `round17` from `main`, launcher-only (no native PRX changes; staged
-assets unchanged from v1.23). Per-profile Performance presets Low / Balanced
-(default, renderDistance 6 + simulationDistance 5, exactly the existing
-patch) / Far (renderDistance 10 + simulationDistance 8; UI warns it can crash,
-especially on Vulkan versions) / Keep my own (leaves the game's distance
-settings alone, including `viewDistance` for pre-1.6). Invalid saved values
-fall back to Balanced and old version option keys keep working.
+assets unchanged from v1.23). Home has a single **Play** button (one fewer row;
+navigation/clamping updated): a saved Microsoft account starts online, otherwise
+Play starts offline with the local profile, and a small line under Play shows
+**Online as <name>** or **Offline as <name>**. If sign-in or token refresh
+fails, the launcher shows a confirmation page titled **Couldn't sign in. Play
+offline?** with **Play offline** / **Cancel** without switching silently;
+auth, ownership and launch logic are unchanged and saved accounts are not
+deleted. Per-profile Performance presets Low / Balanced (default,
+renderDistance 6 + simulationDistance 5, exactly the existing patch) / Far
+(renderDistance 10 + simulationDistance 8; UI warns it can crash, especially
+on Vulkan versions) / Keep my own (leaves the game's distance settings alone,
+including `viewDistance` for pre-1.6). Invalid saved values fall back to
+Balanced and old version option keys keep working.
 
 USB import was dropped from Round 17 because the PS4 app sandbox hides `/mnt`
 and `/mnt/usb0..7` (the app sandbox has no `mnt` entry and app processes get
@@ -162,8 +169,9 @@ and `/mnt/usb0..7` (the app sandbox has no `mnt` entry and app processes get
 `sceUsbStorage` mapping, sandbox escape or jailbreak call was added. Its code,
 menu row, tests, docs and What's New line were removed.
 
-`make test` and `make check-version` pass. Built test package SHA-256
-`dccd4ce077e5d62786f93c157f5f67f91dc45ac23248e3e084a44c19411a1527`; uploaded to `/data/pkg/` with matching FTP readback;
+`make test` and `make check-version` pass (including `play_mode_test` for the
+Home Play decision/confirmation contract). Built test package SHA-256
+`e49b5ddb4f84394d1295ec4a68cfba03608eafd1deb5db43557dced4229066aa`; uploaded to `/data/pkg/` with matching FTP readback;
 copies `.work/v1.24_test_package.pkg` and `.work/v1.24_test_readback.pkg`.
 Awaiting PS4 confirmation.
 
@@ -214,7 +222,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.24** | 17 | `dccd4ce077e5d62786f93c157f5f67f91dc45ac23248e3e084a44c19411a1527` | `.work/v1.24_test_package.pkg` / `.work/v1.24_test_readback.pkg`; unreleased test package from `round17` (performance presets only; USB import dropped because the app sandbox hides `/mnt`; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; awaits PS4 confirmation. |
+| **v1.24** | 17 | `e49b5ddb4f84394d1295ec4a68cfba03608eafd1deb5db43557dced4229066aa` | `.work/v1.24_test_package.pkg` / `.work/v1.24_test_readback.pkg`; unreleased test package from `round17` (single Play button + performance presets; USB import dropped because the app sandbox hides `/mnt`; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; awaits PS4 confirmation. |
 | **v1.23** | 16 | `c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1` | `.work/release-v1.23/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.23_test_package.pkg` / `.work/v1.23_test_readback.pkg`; released from `main` (Round 16: D-pad Left in-game pick block, high-memory warning, screenshot viewer race fix, shorter README/docs), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.23`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical. Only `assets/libSDL3.so` rebuilt natively (`8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1`). |
 | **v1.22** | 15 | `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf` | `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.22_test_package.pkg` / `.work/v1.22_test_readback.pkg`; released from `main` (Round 15 data-safety fixes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.22`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical. Launcher-only, no native PRX changed. |
 | **v1.21** | 14 | `4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54` | `.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.21_test_package.pkg` / `.work/v1.21_test_readback.pkg`; released from `main` (Round 14: launcher support/robustness, 26.3 forced-Vulkan crash-loop fix, OpenGL-fallback crash hint, L2 Shift `libSDL3.so`), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.21`; user-confirmed package passed and 26.3 works on PS4. Fresh rebuild extracted contents identical. Diff vs v1.20: `eboot.bin`, `assets/libSDL3.so`, `THIRD_PARTY_NOTICES.md`, `param.sfo` version fields/`PUBTOOLINFO c_date`. |
@@ -868,8 +876,9 @@ path no longer exists; the 1.06 transition details are in
   uses monotonic deadlines, exponential backoff 1–60 s max 5 attempts,
   `slow_down` +5 s, preserves account on transient failure, wipes
   `account.json` on `invalid_grant`; `account.json` 0600 atomic. Microsoft
-  sign-in doesn't work at the moment, so Play Offline is the way to play; the
-  sign-in setup remains documented for when it works again.
+  sign-in doesn't work at the moment; Play uses a saved account online if present,
+  otherwise starts offline with the local profile; the sign-in setup remains
+  documented for when it works again.
 - **Launcher UI/text:** OpenOrbis Scene2D + FreeType, controller navigation,
   logging, network test, version list, verified downloads/install; alpha-blended
   `src/text_render.cpp` (`tessel_draw_text_blended`) reads the active
@@ -1031,8 +1040,9 @@ preserved in [Round 3](docs/history/round-3.md),
   has never been tested and USB input was not tested on other versions. All
   other shader versions and newly supported Experimental versions remain
   unconfirmed. Explicit limits are below.
-- **Online Play:** Microsoft sign-in doesn't work at the moment, so Play Offline
-  is the way to play. The sign-in setup remains documented for when it works
+- **Online Play:** Microsoft sign-in doesn't work at the moment; Play starts
+  online only with a saved account, otherwise offline with the local profile and
+  asks before using offline after a sign-in/refresh failure. The sign-in setup remains documented for when it works
   again; when online Play is available it requires a legitimate Microsoft
   account owning Minecraft: Java Edition. `client_id` must stay in
   `/data/tessel/settings.cfg` on console, never in the repo; keep tokens/client
@@ -1216,8 +1226,9 @@ not supported.
 - For Minecraft crashes use **Settings → Crash report** (redacted viewer;
   Cross/QR opens prefilled GitHub issue; never reads `account.json`,
   `settings.cfg`, `launcher.log`, `java.log`).
-- Microsoft sign-in doesn't work at the moment, so Play Offline is the way to
-  play; the sign-in setup remains documented for when it works again. No new
+- Microsoft sign-in doesn't work at the moment; Play uses offline when no saved
+  account is available or the user confirms offline; the sign-in setup remains
+  documented for when it works again. No new
   version notice: keep Quiet startup check on or run Check for updates manually;
   Experimental warning: version not on hardware-confirmed list; `Not supported yet`:
   see version limits.
@@ -1231,7 +1242,7 @@ not supported.
   while F3 `CPU: 1x` comes from OSHI sysctl/FFM failure; no launch flag was
   added. No `-Xlog:os=info` (mapping hitch) — existing `gc.log` has the same
   `CPUs: 6 total, 6 available` line.
-- Startup timing baseline: launcher logs show roughly 40 s from Play Offline to
+- Startup timing baseline: launcher logs show roughly 40 s from offline Play to
   game display on PS4 Slim (down from ~50 s after disabling verbose Orbis JDK
   native tracing): JVM create/lookup to `Main` ~6.5 s, `Main` to
   `CrashReport.preload` ~9 s, Datafixer + `Bootstrap.bootStrap`/client

@@ -20,7 +20,7 @@
 </div>
 
 > [!IMPORTANT]
-> **Tessel is an unofficial community project.** You need your own legitimate copy of **Minecraft: Java Edition**; Tessel does not include game files, mods or account credentials, and downloads game files only from Mojang's official servers. **Microsoft sign-in doesn't work right now, so Play Offline is the way to play.**
+> **Tessel is an unofficial community project.** You need your own legitimate copy of **Minecraft: Java Edition**; Tessel does not include game files, mods or account credentials, and downloads game files only from Mojang's official servers. **Microsoft sign-in doesn't work right now, so Play uses the local offline profile unless a saved Microsoft account is available.**
 
 Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game streaming. It pairs a controller-first C/C++ launcher with a custom PS4 stack — Orbis OpenJDK 25, Mesa RADV Vulkan, SDL3/GLFW shims, OpenAL audio and a verified downloader — plus profiles, Fabric and Modrinth browsing, world backups, a screenshot viewer and crash reports.
 
@@ -44,7 +44,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
    curl -T IV0000-TESS00001_00-TESSEL0000000000.pkg ftp://<PS4_IP>:2121/data/pkg/
    ```
 
-4. **Install and launch:** open **Debug Settings → Game → Package Installer → Package Source `hdd:/data/pkg/`**, install the package, then open **TESSEL** and choose **Play Offline**.
+4. **Install and launch:** open **Debug Settings → Game → Package Installer → Package Source `hdd:/data/pkg/`**, install the package, then open **TESSEL** and choose **Play**.
 
 > [!NOTE]
 > Packages bundle the owned native PRX shims and Orbis OpenJDK 25 runtime; game files download from Mojang's official servers when needed. Full steps and package notes: [Install guide](docs/INSTALL.md). Microsoft sign-in setup is kept in [Sign-in setup](docs/SIGNIN.md) for when it works again.
@@ -60,6 +60,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 
 ### 🆕 What's new in 1.24
 
+- **Single Play button:** Home now has one **Play** button. A saved Microsoft account starts online; otherwise Play starts offline with the local profile. A small line under Play shows **Online as …** or **Offline as …**. If sign-in or token refresh fails, Tessel asks **Couldn't sign in. Play offline?** instead of switching silently.
 - **Performance presets:** each profile can choose Low, Balanced (default, still render 6 / simulation 5), Far (warns it can crash, especially on Vulkan) or Keep my own (leaves game distance settings alone). Invalid saved values fall back to Balanced and pre-1.6 options keep working.
 - **Scope:** launcher-only; no native PRX changes, and existing confirmed versions/paths/launch arguments are unchanged.
 

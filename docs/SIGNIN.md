@@ -3,7 +3,7 @@
 ## 🔐 Microsoft sign-in setup
 
 > [!IMPORTANT]
-> Microsoft sign-in doesn't work at the moment, so Play Offline is the way to play. The setup instructions below are kept for when sign-in works again.
+> Microsoft sign-in doesn't work at the moment. **Play** starts online when a saved Microsoft account is present; otherwise it uses the local offline profile. The setup instructions below are kept for when sign-in works again.
 
 Online Play uses Microsoft's device-code flow. The console shows a web address and code (plus a scannable QR code on the waiting screen); open the address on your phone or PC and enter the code to approve sign-in. To sign in, create a public-client app registration in Microsoft Entra ID:
 

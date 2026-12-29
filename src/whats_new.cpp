@@ -20,7 +20,12 @@ struct RawNote {
 // runtime via the {VERSION} placeholder (never hard-coded here).
 static const RawNote kNotes[] = {
     {WHATS_NEW_HEADING, "What's new in Tessel {VERSION}"},
-    {WHATS_NEW_BODY, "Per-profile performance presets for Minecraft on PS4."},
+    {WHATS_NEW_BODY, "One Play button, online/offline choice, and performance presets."},
+    {WHATS_NEW_BLANK, ""},
+    {WHATS_NEW_HEADING, "Single Play button"},
+    {WHATS_NEW_BULLET, "Home has one Play button: online with a saved Microsoft account,"},
+    {WHATS_NEW_BULLET, "otherwise offline with the local profile, shown under Play."},
+    {WHATS_NEW_BULLET, "If sign-in or refresh fails, ask before playing offline."},
     {WHATS_NEW_BLANK, ""},
     {WHATS_NEW_HEADING, "Performance preset"},
     {WHATS_NEW_BULLET, "Profiles can choose Low, Balanced (default), Far, or Keep my own."},
@@ -30,7 +35,7 @@ static const RawNote kNotes[] = {
     {WHATS_NEW_BLANK, ""},
     {WHATS_NEW_HEADING, "Notes"},
     {WHATS_NEW_BULLET, "Launcher-only: no native PRX changes; paths, launch args and versions unchanged."},
-    {WHATS_NEW_BULLET, "Microsoft sign-in is still unavailable; Play Offline remains the way to play."},
+    {WHATS_NEW_BULLET, "Microsoft sign-in is unavailable; Play uses offline when no account is saved."},
 };
 
 static bool parse_version(const char *s, unsigned long *major,
