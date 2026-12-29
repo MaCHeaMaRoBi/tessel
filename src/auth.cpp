@@ -18,8 +18,18 @@
 #include <time.h>
 #include <unistd.h>
 
-#define SETTINGS_PATH "/data/tessel/settings.cfg"
-#define ACCOUNT_PATH "/data/tessel/account.json"
+#ifndef TESSEL_AUTH_SETTINGS_PATH
+#define TESSEL_AUTH_SETTINGS_PATH "/data/tessel/settings.cfg"
+#endif
+#ifndef TESSEL_AUTH_ACCOUNT_PATH
+#define TESSEL_AUTH_ACCOUNT_PATH "/data/tessel/account.json"
+#endif
+#define SETTINGS_PATH TESSEL_AUTH_SETTINGS_PATH
+#define ACCOUNT_PATH TESSEL_AUTH_ACCOUNT_PATH
+
+#ifdef TESSEL_HOST_TEST
+extern "C" void auth_host_test_before_save(void);
+#endif
 
 static const char *URL_DEVICECODE = "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode";
 static const char *URL_TOKEN = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
@@ -546,20 +556,30 @@ static void finish_signin(uint64_t auth_gen, AsyncJob *job, uint64_t job_gen,
         zero_secrets();
         return;
     }
-    // 6. Persist tokens (0600, unique temp+fsync+rename) and finish.
-    if (!save_account(name, id, g_mc_access, g_ms_refresh,
-                      ms_expires_at, ms_expires_in)) {
-        publish_auth_error(auth_gen, job, job_gen,
-                           "Signed in, but could not save /data/tessel/account.json.");
-        zero_secrets();
-        return;
-    }
-    logf("account saved for %s", name);
+#ifdef TESSEL_HOST_TEST
+    auth_host_test_before_save();
+#endif
+    // 6. Persist tokens (0600, unique temp+fsync+rename) and finish. The
+    // generation/cancel check and the save+state commit run under g_st_mu so
+    // auth_cancel()/auth_begin()/auth_shutdown() cannot interleave: a
+    // cancelled sign-in never writes account.json and a completed save is
+    // published atomically before any cancel can be accepted.
+    bool aborted_now = false;
+    bool save_failed = false;
     bool current = false;
     {
         std::lock_guard<std::mutex> lk(g_st_mu);
-        if (auth_gen_current_locked(auth_gen) &&
-            !(job && (job->cancelled() || !job->current(job_gen)))) {
+        if (!auth_gen_current_locked(auth_gen) ||
+            (job && (job->cancelled() || !job->current(job_gen)))) {
+            aborted_now = true;
+        } else if (!save_account(name, id, g_mc_access, g_ms_refresh,
+                                 ms_expires_at, ms_expires_in)) {
+            save_failed = true;
+            g_st.state = AUTH_ERROR;
+            snprintf(g_st.message, sizeof(g_st.message),
+                     "Signed in, but could not save /data/tessel/account.json.");
+            clear_code_display_locked();
+        } else {
             snprintf(g_st.profile_name, sizeof(g_st.profile_name), "%s", name);
             snprintf(g_st.profile_id, sizeof(g_st.profile_id), "%s", id);
             g_ms_expires_at = ms_expires_at;
@@ -573,6 +593,16 @@ static void finish_signin(uint64_t auth_gen, AsyncJob *job, uint64_t job_gen,
             current = true;
         }
     }
+    if (aborted_now) {
+        zero_secrets();
+        return;
+    }
+    if (save_failed) {
+        logf("auth error: Signed in, but could not save /data/tessel/account.json.");
+        zero_secrets();
+        return;
+    }
+    logf("account saved for %s", name);
     if (!current) {
         zero_secrets();
         return;
@@ -589,7 +619,10 @@ void auth_init(void) {
     g_ms_expires_at = 0;
     g_ms_expires_in = 0;
     g_st.state = AUTH_IDLE;
-    g_auth_gen = 0;
+    // Generation 0 is reserved as "never current"; start at 1 so a saved
+    // account's startup refresh can pass the generation gates before any
+    // interactive sign-in call increments it.
+    g_auth_gen = 1;
     g_signin_pending = false;
     g_signin_pending_gen = 0;
     zero_secrets();
@@ -1041,17 +1074,23 @@ static bool refresh_after_claim(uint64_t auth_gen, AsyncJob *job, uint64_t job_g
             zero_secrets();
             return false;
         }
-        if (!save_account(name, id, g_mc_access, g_ms_refresh, exp_at, exp_s)) {
-            logf("token refresh save failed");
-            zero_transient_secrets();
-            on_refresh_failure_gated(auth_gen, job, job_gen, AUTH_FAIL_RETRY);
-            return false;
-        }
+#ifdef TESSEL_HOST_TEST
+        auth_host_test_before_save();
+#endif
+        // Same atomic generation check + save + status commit as sign-in: a
+        // cancelled or superseded refresh must never persist new tokens.
+        bool aborted_now = false;
+        bool save_failed = false;
         bool current = false;
         {
             std::lock_guard<std::mutex> lk(g_st_mu);
-            if (auth_gen_current_locked(auth_gen) &&
-                !(job && (job->cancelled() || !job->current(job_gen)))) {
+            if (!auth_gen_current_locked(auth_gen) ||
+                (job && (job->cancelled() || !job->current(job_gen)))) {
+                aborted_now = true;
+            } else if (!save_account(name, id, g_mc_access, g_ms_refresh,
+                                     exp_at, exp_s)) {
+                save_failed = true;
+            } else {
                 snprintf(g_st.profile_name, sizeof(g_st.profile_name), "%s", name);
                 snprintf(g_st.profile_id, sizeof(g_st.profile_id), "%s", id);
                 g_ms_expires_at = exp_at;
@@ -1063,6 +1102,16 @@ static bool refresh_after_claim(uint64_t auth_gen, AsyncJob *job, uint64_t job_g
                                         (uint64_t)exp_s, cfg);
                 current = true;
             }
+        }
+        if (aborted_now) {
+            zero_secrets();
+            return false;
+        }
+        if (save_failed) {
+            logf("token refresh save failed");
+            zero_transient_secrets();
+            on_refresh_failure_gated(auth_gen, job, job_gen, AUTH_FAIL_RETRY);
+            return false;
         }
         if (!current) {
             zero_secrets();

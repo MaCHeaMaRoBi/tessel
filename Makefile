@@ -263,6 +263,9 @@ test:
 	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_auth_refresh \
 		tests/auth_refresh_test.cpp src/auth_refresh.cpp
 	./$(INTDIR)/test_auth_refresh
+	clang++ $(HOST_CXXFLAGS) -DTESSEL_HOST_TEST -DTESSEL_AUTH_SETTINGS_PATH=\"/tmp/tessel_auth_commit_test/settings.cfg\" -DTESSEL_AUTH_ACCOUNT_PATH=\"/tmp/tessel_auth_commit_test/account.json\" -Isrc -Ithird_party -pthread -o $(INTDIR)/test_auth_commit \
+		tests/auth_commit_test.cpp src/auth.cpp src/auth_codec.cpp src/auth_refresh.cpp src/async_job.cpp $(INTDIR)/cJSON_host.o
+	./$(INTDIR)/test_auth_commit
 	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -o $(INTDIR)/test_mc_version \
 		tests/mc_version_test.cpp src/mc_version.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_mc_version
