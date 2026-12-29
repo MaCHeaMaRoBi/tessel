@@ -41,6 +41,16 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 | 🧱 **Modrinth browser** | Browse Mods, Shaders and Resource packs from a profile, search with the PS4 keyboard, verify SHA-512/SHA-1 and remove only Tessel-installed files. |
 | 🎨 **Optional Sodium + Iris** | One-tap pinned install for 22 Fabric versions from `1.16.5` to `26.4.1` (`26.4.1` uses the opt-in Experimental OpenGL backend), with an explicit 1024 MB RAM-raise offer and clear refusal on `1.21.5` and Vulkan-only targets. |
 
+## 📸 Screenshots
+
+| Home | Profile detail |
+| :---: | :---: |
+| <img src="docs/screenshots/home.png" alt="Tessel Home screen" width="440"> | <img src="docs/screenshots/profile-detail.png" alt="Tessel profile detail with high-memory warning" width="440"> |
+| **Browse Modrinth** | **Controls** |
+| <img src="docs/screenshots/modrinth.png" alt="Tessel Browse Modrinth screen" width="440"> | <img src="docs/screenshots/controls.png" alt="Tessel Controls screen" width="440"> |
+
+*Rendered from the same launcher UI code used on PS4 with example data. No player names or server addresses are shown.*
+
 ## 📊 Current status
 
 | Channel | Version | Branch | Status |
@@ -443,6 +453,14 @@ The input is the official Mojang runtime library `lwjgl-2.9.4-nightly-20150209.j
 - Sodium + Iris shader rendering has been hardware-tested on **26.1, 1.20.1, 1.21.1 and 26.4.1 (OpenGL opt-in)**; all other shader versions remain Experimental and untested (version labels and `MC_CONFIRMED_VERSIONS` are unchanged). `1.21.5` is not supported (Sodium beta-only); Vulkan-only `26.2`, `26.3` and other `26.4.x` are not supported for shaders; OptiFine is not supported.
 - Higher resolutions use more GPU memory and may crash the Vulkan versions (see issues #3 and #6); if a Vulkan profile crashes, switch its profile Resolution back to 1920×1080 (the default).
 ## ❓ FAQ
+
+**Which memory setting should I use?** Use the default **768 MB** for normal play, and **1024 MB** if you use Sodium + Iris shaders. Tessel warns above 1024 MB because more memory can cause crashes on PS4.
+
+**How do I add mods over FTP?** Install **Fabric** for the profile (Settings → Install Fabric), then upload your `.jar` mod files to that profile's `mods/` folder over anonymous FTP on port 2121 — for example `/data/tessel/games/<profile>/mods/` (the default profile uses `/data/tessel/game/mods/`). Tessel makes profile folders writable (`0777`), and only Fabric profiles load mods from that folder.
+
+**Which versions support shaders?** The one-tap **Sodium + Iris** installer supports Fabric profiles on `1.16.5`, `1.18.2`, `1.19.4`, `1.20.1`, `1.20.4`–`1.20.6`, `1.21`–`1.21.4`, `1.21.6`–`1.21.11`, `26.1`–`26.1.2`, and `26.4.1` (which switches the profile to the Experimental OpenGL backend). Shader rendering has been hardware-tested on 26.1, 1.20.1, 1.21.1 and 26.4.1 (OpenGL), while every other supported shader version is Experimental. `1.21.5` and Vulkan-only `26.2`, `26.3` and other `26.4.x` versions are not supported for shaders.
+
+**Where are the logs?** The main launcher logs are `/data/tessel/launcher.log` and `/data/tessel/java.log`, while Minecraft's own log is `<game_dir>/logs/latest.log` and crash reports are in `<game_dir>/crash-reports/` (`/data/tessel/game` for the default profile; `/data/tessel/games/<sanitized profile>/` for other profiles). Extra native logs such as `sdl.log`, `mesa.log`, `vk_shim.log`, and `gl.log` are only written after you turn on **Settings → Diagnostic logging** and relaunch. You can fetch the files over FTP from `ftp://<PS4_IP>:2121/data/tessel/`; the full list is under **Logs & console files** above.
 
 **Does Tessel support OptiFine?** No. OptiFine is closed-source and its files are not redistributable, so Tessel does not implement, bundle, download or automate OptiFine. If you use OptiFine, obtain it yourself from OptiFine's official download pages and follow its terms. For performance and shaders, use **Sodium** and **Iris** from their official Modrinth pages instead (via the optional installer when available, or as local mods placed in the profile's `mods/` folder).
 
