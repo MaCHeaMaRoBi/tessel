@@ -116,10 +116,18 @@ with `.work/link_sdl.sh`, SHA-256
 `f58898f2c0a5728bfe6c4fd06687f35915aefff2dce845133d5dec9419369b8d` (previous
 released v1.20 asset `2ca9e845...` saved at `.work/libSDL3_v1.20_release.so`).
 `make test` and `make check-version` pass; PS4 confirmation still required.
-Package SHA-256 and readback copy are recorded here after build/upload.
+Built package SHA-256 `fb2288d339955714785ef3ea732e9908025c18ede6372a56e6a1ddca6f8e970a`;
+uploaded to `/data/pkg/` with matching FTP readback; copies
+`.work/v1.21_test_package.pkg` and `.work/v1.21_test_readback.pkg`.
+Extracted diff vs v1.20 differs only in `eboot.bin`, `assets/libSDL3.so` (L2
+commit `2ca9e845...` -> `f58898f2...`), `THIRD_PARTY_NOTICES.md`, and
+`param.sfo` version fields (`APP_VER`/`VERSION=1.21`, `ATTRIBUTE=2`, plus the
+generated `PUBTOOLINFO c_date` rollover); all other 51 extracted files and
+`icon0.png` are identical.
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
+| **v1.21** | 14 | `fb2288d339955714785ef3ea732e9908025c18ede6372a56e6a1ddca6f8e970a` | `.work/v1.21_test_package.pkg` / `.work/v1.21_test_readback.pkg`; unreleased test package on `round14` (launcher support/robustness + L2 Shift `libSDL3.so`), uploaded to `/data/pkg/` with matching readback; awaits PS4 confirmation. Diff vs v1.20: `eboot.bin`, `assets/libSDL3.so`, `THIRD_PARTY_NOTICES.md`, `param.sfo` version fields/`PUBTOOLINFO c_date`. |
 | **v1.20** | 13 | `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd` | `.work/v1.20_test_shaders_more.pkg` (exact tested copy, attached to GitHub release); released from `main` (Round 12 features + expanded Sodium + Iris pins, 26.4.1 opt-in Experimental OpenGL backend, explicit 1024 MB RAM-raise offer, clean 1.20.1 shader-exit false crash-page fix, relinked `libspirv-cross.so` with Orbis TLS for 26.4.1 OpenGL; six PRXs changed since v1.19: Round 12 five + Round 13 `libspirv-cross.so`), uploaded to `/data/pkg/` with matching readback `.work/v1.20_test_shaders_more_readback.pkg`. Tested scope: shaders on 26.1, 1.20.1, 1.21.1 and 26.4.1 (OpenGL opt-in); USB keyboard on 26.1 only; USB mouse and USB on other versions untested. Diff vs earlier `38e71c09...` extracted build: `eboot.bin`, `assets/libSDL3.so`, `assets/libvulkan.so.1`, `assets/libspirv-cross.so` (the middle two carry Round 12's already-staged 720p cursor-scale rebuilds; `libspirv-cross.so` is new). Prior Round 13 builds `6e1d74ce...` preserved at `.work/v1.20_test_shaders_more_6e1d74ce.pkg` and `3d6b7a96...` at `.work/v1.20_test_shaders_more_3d6b7a96.pkg`; prior Round 12 build `5a0cbc7b...` preserved at `.work/v1.20_test.pkg`. |
 | **v1.19** | 11 | `918b4b09fbdc42f84d2e54f5bbeecf4ec12c1d19233f6d5a5da947d48c6844f1` | `.work/v1.19_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; exact tested console package attached to GitHub release; hardware-confirmed on PS4 (resolution changer 720p, `26.3-snapshot-1..3`, pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7`, `1.5.2`; shaders on 26.1 only) |
 | **v1.18** | issue #5 | `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` | `.work/v1.18_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; hardware-confirmed on PS4 (issue #5 Sodium + Iris + existing Fabric API verified) |
