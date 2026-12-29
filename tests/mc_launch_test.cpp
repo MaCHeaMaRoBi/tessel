@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "mc_launch.h"
+#include "profiles.h"
 #include "fs_util.h"
 
 static const char *BASE = "/tmp/tessel_launch_test";
@@ -270,7 +271,7 @@ int main(void) {
     assert(has_opt(spec.jvm_opts, "--enable-native-access=ALL-UNNAMED"));
     assert(has_opt(spec.jvm_opts, "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"));
     assert(has_opt(spec.jvm_opts, "-Dminecraft.launcher.brand=tessel"));
-    assert(has_opt(spec.jvm_opts, "-Dminecraft.launcher.version=1.23"));
+    assert(has_opt(spec.jvm_opts, "-Dminecraft.launcher.version=1.24"));
 
     assert(spec.game_args.size() % 2 == 0);
     assert(strcmp(arg_val(spec.game_args, "--username"), "Steve") == 0);
@@ -785,7 +786,7 @@ int main(void) {
             "-Dorbis.awt.graphicsenv=org.tessel.compat.TesselGraphicsEnvironment"));
         assert(!has_opt(l2.jvm_opts, "-Djava.awt.headless=true"));
         assert(has_opt(l2.jvm_opts, "-Dminecraft.launcher.brand=tessel"));
-        assert(has_opt(l2.jvm_opts, "-Dminecraft.launcher.version=1.23"));
+        assert(has_opt(l2.jvm_opts, "-Dminecraft.launcher.version=1.24"));
         assert(strcmp(arg_val(l2.game_args, "--username"), "L2Player") == 0);
         assert(strcmp(arg_val(l2.game_args, "--session"),
                       "token:SECRET-L2:uuid-l2") == 0);
@@ -979,6 +980,91 @@ int main(void) {
         assert(!mc_options_apply_perf(big.c_str(), e, sizeof(e)));
         assert(strstr(e, "too large") != NULL);
         unlink(big.c_str());
+    }
+
+    // Per-profile performance presets: Balanced keeps today's exact values,
+    // Low/Far adjust distances, Keep leaves the game's distance lines alone,
+    // invalid values fall back to Balanced, and legacy keys keep working.
+    {
+        std::string p = std::string(BASE) + "/options_perf_presets.txt";
+        char e[128] = "";
+        auto apply_opts = [&](const char *seed, int preset, const char *ver) {
+            write_file(p.c_str(), seed);
+            assert(mc_options_apply_perf(p.c_str(), e, sizeof(e),
+                                         MC_NATIVE_MODERN_SDL, ver, 0,
+                                         preset));
+            return read_file(p.c_str());
+        };
+        std::string t = apply_opts(
+            "graphicsPreset:\"fancy\"\nrenderDistance:16\nsimulationDistance:12\n",
+            PROFILE_PERF_BALANCED, "26.4.1");
+        assert(t.find("renderDistance:6\n") != std::string::npos);
+        assert(t.find("simulationDistance:5\n") != std::string::npos);
+        assert(t.find("graphicsPreset:\"custom\"\n") != std::string::npos);
+        t = apply_opts(
+            "graphicsPreset:\"fancy\"\nrenderDistance:16\nsimulationDistance:12\n",
+            PROFILE_PERF_LOW, "26.4.1");
+        assert(t.find("renderDistance:4\n") != std::string::npos);
+        assert(t.find("simulationDistance:3\n") != std::string::npos);
+        assert(t.find("graphicsPreset:\"custom\"\n") != std::string::npos);
+        t = apply_opts(
+            "graphicsPreset:\"fancy\"\nrenderDistance:6\nsimulationDistance:5\n",
+            PROFILE_PERF_FAR, "26.4.1");
+        assert(t.find("renderDistance:10\n") != std::string::npos);
+        assert(t.find("simulationDistance:8\n") != std::string::npos);
+        // Keep my own: preserve existing lines and duplicates, never append
+        // missing distance keys, but keep other console-friendly options.
+        t = apply_opts(
+            "graphicsPreset:\"fancy\"\nrenderDistance:16\nrenderDistance:12\nsimulationDistance:11\n",
+            PROFILE_PERF_KEEP, "26.4.1");
+        assert(t.find("renderDistance:16\n") != std::string::npos);
+        assert(t.find("renderDistance:12\n") != std::string::npos);
+        assert(t.find("simulationDistance:11\n") != std::string::npos);
+        assert(t.find("simulationDistance:5") == std::string::npos);
+        assert(t.find("maxFps:60\n") != std::string::npos);
+        assert(t.find("graphicsPreset:\"custom\"\n") != std::string::npos);
+        t = apply_opts("ao:false\n", PROFILE_PERF_KEEP, "26.4.1");
+        assert(t.find("renderDistance:") == std::string::npos);
+        assert(t.find("simulationDistance:") == std::string::npos);
+        // Invalid preset behaves exactly like Balanced.
+        t = apply_opts("renderDistance:32\nsimulationDistance:32\n", 999,
+                       "26.4.1");
+        assert(t.find("renderDistance:6\n") != std::string::npos);
+        assert(t.find("simulationDistance:5\n") != std::string::npos);
+        // Legacy pre-1.6 keys still work and follow the same presets.
+        t = apply_opts("viewDistance:0\nfpsLimit:120\n",
+                       PROFILE_PERF_BALANCED, "1.5.2");
+        assert(t.find("viewDistance:2\n") != std::string::npos);
+        assert(t.find("fpsLimit:60\n") != std::string::npos);
+        assert(t.find("renderDistance:6\n") != std::string::npos);
+        t = apply_opts("viewDistance:0\n", PROFILE_PERF_LOW, "1.5.2");
+        assert(t.find("viewDistance:2\n") != std::string::npos);
+        assert(t.find("renderDistance:4\n") != std::string::npos);
+        assert(t.find("simulationDistance:3\n") != std::string::npos);
+        t = apply_opts("viewDistance:0\n", PROFILE_PERF_FAR, "1.5.2");
+        assert(t.find("viewDistance:1\n") != std::string::npos);
+        assert(t.find("renderDistance:10\n") != std::string::npos);
+        assert(t.find("simulationDistance:8\n") != std::string::npos);
+        t = apply_opts("viewDistance:0\nrenderDistance:19\nsimulationDistance:14\n",
+                       PROFILE_PERF_KEEP, "1.5.2");
+        assert(t.find("viewDistance:0\n") != std::string::npos);
+        assert(t.find("renderDistance:19\n") != std::string::npos);
+        assert(t.find("simulationDistance:14\n") != std::string::npos);
+        assert(t.find("fpsLimit:60\n") != std::string::npos);
+        McOptionsPerfWritten written;
+        assert(mc_options_perf_written("26.4.1", &written, PROFILE_PERF_LOW));
+        assert(strcmp(written.render_value, "4") == 0);
+        assert(strcmp(written.sim_value, "3") == 0);
+        assert(mc_options_perf_written("26.4.1", &written, PROFILE_PERF_FAR));
+        assert(strcmp(written.render_value, "10") == 0);
+        assert(strcmp(written.sim_value, "8") == 0);
+        assert(mc_options_perf_written("26.4.1", &written, PROFILE_PERF_KEEP));
+        assert(strcmp(written.render_value, "kept") == 0);
+        assert(strcmp(written.sim_value, "kept") == 0);
+        assert(mc_options_perf_written("1.5.2", &written, 999));
+        assert(strcmp(written.render_value, "6") == 0);
+        assert(strcmp(written.sim_value, "5") == 0);
+        unlink(p.c_str());
     }
 
     // Existing high renderDistance values are reduced, duplicate lines are

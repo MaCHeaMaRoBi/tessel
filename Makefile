@@ -2,7 +2,7 @@
 # Requires OO_PS4_TOOLCHAIN pointing at the OpenOrbis v0.5.4 tree.
 
 TITLE      := TESSEL
-VERSION    := 1.23
+VERSION    := 1.24
 TITLE_ID   := TESS00001
 CONTENT_ID := IV0000-TESS00001_00-TESSEL0000000000
 
@@ -68,6 +68,7 @@ OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/http_p
               $(INTDIR)/resource_packs.o \
               $(INTDIR)/disk_space.o $(INTDIR)/world_level.o $(INTDIR)/worlds.o \
               $(INTDIR)/world_manager.o \
+              $(INTDIR)/usb_import.o $(INTDIR)/usb_import_manager.o \
               $(INTDIR)/jvm_runner.o $(INTDIR)/mc_launch.o \
               $(INTDIR)/loading_screen.o $(INTDIR)/scene2d_dtor.o $(INTDIR)/relaunch.o \
               $(INTDIR)/crash_report.o $(INTDIR)/qr_code.o $(INTDIR)/whats_new.o $(INTDIR)/update_checker.o \
@@ -173,6 +174,12 @@ $(INTDIR)/worlds.o: src/worlds.cpp src/worlds.h src/world_level.h src/fs_util.h 
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/world_manager.o: src/world_manager.cpp src/world_manager.h src/worlds.h src/world_level.h src/async_job.h src/disk_space.h src/log.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/usb_import.o: src/usb_import.cpp src/usb_import.h src/disk_space.h src/fs_util.h src/profile_perms.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/usb_import_manager.o: src/usb_import_manager.cpp src/usb_import_manager.h src/usb_import.h src/async_job.h src/log.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/diagnostics.o: src/diagnostics.cpp src/diagnostics.h Makefile | prepare
@@ -305,6 +312,13 @@ test:
 	clang++ $(HOST_CXXFLAGS) -DTESSEL_HOST_TEST -Isrc -o $(INTDIR)/test_worlds \
 		tests/worlds_test.cpp src/worlds.cpp src/world_level.cpp src/disk_space.cpp src/profile_perms.cpp src/sha1.cpp
 	./$(INTDIR)/test_worlds
+	clang++ $(HOST_CXXFLAGS) -DTESSEL_HOST_TEST -Isrc -o $(INTDIR)/test_usb_import \
+		tests/usb_import_test.cpp src/usb_import.cpp src/disk_space.cpp src/profile_perms.cpp
+	./$(INTDIR)/test_usb_import
+	clang++ $(HOST_CXXFLAGS) -DTESSEL_HOST_TEST -Isrc -pthread -o $(INTDIR)/test_usb_import_manager \
+		tests/usb_import_manager_test.cpp src/usb_import_manager.cpp src/usb_import.cpp \
+		src/disk_space.cpp src/profile_perms.cpp src/async_job.cpp
+	./$(INTDIR)/test_usb_import_manager
 	clang++ $(HOST_CXXFLAGS) -DTESSEL_HOST_TEST -Isrc -pthread -o $(INTDIR)/test_world_manager \
 		tests/world_manager_test.cpp src/world_manager.cpp src/worlds.cpp src/world_level.cpp \
 		src/disk_space.cpp src/profile_perms.cpp src/async_job.cpp src/sha1.cpp
@@ -410,6 +424,7 @@ test:
 	python3 tests/round15_cancel_source_test.py
 	python3 tests/round16_pickblock_test.py
 	python3 tests/round16_fixes_test.py
+	python3 tests/round17_features_test.py
 	python3 tests/scene2d_state_test.py
 	python3 tests/musl_libc_abi.py
 	python3 tests/version_check_test.py

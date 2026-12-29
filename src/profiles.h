@@ -38,6 +38,16 @@ enum ProfileGraphicsBackend {
     PROFILE_GRAPHICS_OPENGL = 1  // opt-in Experimental (OpenGL-viable versions)
 };
 
+// Per-profile render/simulation distance preset. Balanced is the default
+// (and matches the existing patch: renderDistance 6, simulationDistance 5).
+// Keep leaves the game's distance settings untouched.
+enum ProfilePerformance {
+    PROFILE_PERF_BALANCED = 0, // default
+    PROFILE_PERF_LOW = 1,
+    PROFILE_PERF_FAR = 2,      // can crash, especially on Vulkan versions
+    PROFILE_PERF_KEEP = 3,     // leave the game's distance settings alone
+};
+
 struct LaunchProfile {
     char name[PROFILE_NAME_MAX];
     char version[PROFILE_VERSION_MAX];
@@ -50,6 +60,7 @@ struct LaunchProfile {
     unsigned int play_count;                       // saturating launch counter
     unsigned char color;                           // ProfileColorId, default blue
     unsigned char graphics_backend;                // ProfileGraphicsBackend, default Vulkan
+    unsigned char performance;                     // ProfilePerformance, default Balanced
 };
 
 struct ProfileStore {
@@ -124,6 +135,15 @@ const char *profiles_graphics_backend_label(int backend); // "Vulkan"/"OpenGL (E
 int profiles_graphics_backend_from_name(const char *name); // -1 invalid
 int profiles_next_graphics_backend(int current);
 bool profiles_set_graphics_backend(ProfileStore *s, int index, int backend);
+
+// Per-profile performance preset persisted as performance=<name>|<preset>
+// (non-default only; old configs and invalid saved values default to Balanced).
+bool profiles_valid_performance(int performance);
+const char *profiles_performance_name(int performance);  // low/balanced/far/keep
+const char *profiles_performance_label(int performance); // Low/Balanced/Far/Keep my own
+int profiles_performance_from_name(const char *name);    // -1 if invalid
+int profiles_next_performance(int current);              // cycle Low/Balanced/Far/Keep
+bool profiles_set_performance(ProfileStore *s, int index, int performance);
 
 // Rename/delete profile metadata. Renaming does not touch disk folders by
 // itself; callers validate/mutate a copy then use profiles_move_game_dir()

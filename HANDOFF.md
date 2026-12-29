@@ -24,13 +24,16 @@ uploaded to `/data/pkg/` with matching FTP readback; exact tested copy
 preserved at `.work/release-v1.23/IV0000-TESS00001_00-TESSEL0000000000.pkg` /
 `.work/v1.23_test_package.pkg` and attached to the GitHub release). A fresh
 rebuild has the same 51 extracted files plus `param.sfo`/`icon0.png` (53 total)
-and differs only in outer PKG metadata hash. The current launcher/package version is **1.23** (D-pad Left = in-game pick
-block; profile high-memory warning and screenshot viewer race fix; only
-`libSDL3.so` rebuilt natively). The previous released **v1.22**
-package (`v1.22` tag; SHA-256
+and differs only in outer PKG metadata hash. The current launcher/package version is **1.24** (unreleased Round 17 test
+package on `round17`; per-profile performance presets and USB import;
+launcher-only, no native PRX changes). The previous released **v1.23**
+package (`v1.23` tag; SHA-256
+`c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1`;
+`.work/release-v1.23/IV0000-TESS00001_00-TESSEL0000000000.pkg`) remains
+available for rollback; **v1.22** (`v1.22` tag; SHA-256
 `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf`;
-`.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg`) remains
-available for rollback; **v1.21** (`v1.21` tag; SHA-256
+`.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg`), **v1.21**
+(`v1.21` tag; SHA-256
 `4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54`;
 `.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg`) and **v1.20**
 (`v1.20` tag; SHA-256
@@ -144,6 +147,26 @@ commit `2ca9e845...` -> `f58898f2...`), `THIRD_PARTY_NOTICES.md`, and
 generated `PUBTOOLINFO c_date` rollover); all other 51 extracted files and
 `icon0.png` are identical.
 
+**Round 17 (v1.24 test package, unreleased):**
+branch `round17` from `main`, launcher-only (no native PRX changes; staged
+assets unchanged from v1.23). Per-profile Performance presets Low / Balanced
+(default, renderDistance 6 + simulationDistance 5, exactly the existing
+patch) / Far (renderDistance 10 + simulationDistance 8; UI warns it can crash,
+especially on Vulkan versions) / Keep my own (leaves the game's distance
+settings alone, including `viewDistance` for pre-1.6). Invalid saved values
+fall back to Balanced and old version option keys keep working. Import from
+USB finds `/mnt/usb0..7/tessel/` and copies mods, resource packs, shader packs
+and worlds into the chosen profile: preview lists items/sizes/conflicts/free
+space, conflicts require confirmation, copy runs in background with cancel,
+source is opened read-only with no-follow checks, bad zips/unsafe names/bad
+entries are skipped, and hidden staging + atomic rename prevents half-copied
+files/worlds; USB is never written or deleted. Details in
+[`docs/USB_IMPORT.md`](docs/USB_IMPORT.md). `make test` and
+`make check-version` pass. Built test package SHA-256
+`00b23009bc8fe504885a242de159d2a7eeabeabd9e784dbb800bbd945d688c60`; uploaded to `/data/pkg/` with matching FTP readback;
+copies `.work/v1.24_test_package.pkg` and `.work/v1.24_test_readback.pkg`.
+Awaiting PS4 confirmation.
+
 **Round 16 (v1.23, released and PS4-tested):**
 `round16` from `main`, fast-forward merged into `main`, tagged `v1.23`,
 released and deleted. User tested package `c5a18618...` on PS4: it passed.
@@ -191,6 +214,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
+| **v1.24** | 17 | `00b23009bc8fe504885a242de159d2a7eeabeabd9e784dbb800bbd945d688c60` | `.work/v1.24_test_package.pkg` / `.work/v1.24_test_readback.pkg`; unreleased test package from `round17` (performance presets + USB import; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; awaits PS4 confirmation. |
 | **v1.23** | 16 | `c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1` | `.work/release-v1.23/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.23_test_package.pkg` / `.work/v1.23_test_readback.pkg`; released from `main` (Round 16: D-pad Left in-game pick block, high-memory warning, screenshot viewer race fix, shorter README/docs), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.23`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical. Only `assets/libSDL3.so` rebuilt natively (`8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1`). |
 | **v1.22** | 15 | `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf` | `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.22_test_package.pkg` / `.work/v1.22_test_readback.pkg`; released from `main` (Round 15 data-safety fixes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.22`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical. Launcher-only, no native PRX changed. |
 | **v1.21** | 14 | `4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54` | `.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.21_test_package.pkg` / `.work/v1.21_test_readback.pkg`; released from `main` (Round 14: launcher support/robustness, 26.3 forced-Vulkan crash-loop fix, OpenGL-fallback crash hint, L2 Shift `libSDL3.so`), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.21`; user-confirmed package passed and 26.3 works on PS4. Fresh rebuild extracted contents identical. Diff vs v1.20: `eboot.bin`, `assets/libSDL3.so`, `THIRD_PARTY_NOTICES.md`, `param.sfo` version fields/`PUBTOOLINFO c_date`. |

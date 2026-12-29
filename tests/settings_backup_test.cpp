@@ -95,6 +95,7 @@ static TesselSettingsBackup make_bundle(void) {
     assert(profiles_set_ram(&ps, 1, 1280));
     assert(profiles_set_resolution(&ps, 2, 720));
     assert(profiles_set_graphics_backend(&ps, 0, PROFILE_GRAPHICS_OPENGL));
+    assert(profiles_set_performance(&ps, 1, PROFILE_PERF_FAR));
     assert(profiles_set_color(&ps, 1, PROFILE_COLOR_TEAL));
     assert(profiles_set_color(&ps, 2, PROFILE_COLOR_AMBER));
     char rerr[160] = "";
@@ -130,7 +131,7 @@ int main(void) {
         "diagnostics.verbose_logs", "profiles.active", "profile",
         "profile.ram", "profile.resolution", "profile.jvm_args",
         "profile.play_count", "profile.last_played", "profile.color",
-        "profile.graphics", "noauto"
+        "profile.graphics", "profile.performance", "noauto"
     };
     std::vector<std::string> keys = keys_of(text);
     assert(!keys.empty());
@@ -161,6 +162,9 @@ int main(void) {
     assert(contains(encoded, "profile.graphics=Main|opengl\n"));
     assert(!contains(encoded, "profile.graphics=Fabric Pack|"));
     assert(!contains(encoded, "profile.graphics=Legacy|"));
+    assert(contains(encoded, "profile.performance=Fabric Pack|far\n"));
+    assert(!contains(encoded, "profile.performance=Main|"));
+    assert(!contains(encoded, "profile.performance=Legacy|"));
     assert(contains(encoded, "noauto=1.18.2\n"));
     static const char *forbidden[] = {
         "client_id", "refresh_token", "accessToken", "mc_access_token",
@@ -201,6 +205,9 @@ int main(void) {
     assert(r.profiles.items[0].graphics_backend == PROFILE_GRAPHICS_OPENGL);
     assert(r.profiles.items[1].graphics_backend == PROFILE_GRAPHICS_VULKAN);
     assert(r.profiles.items[2].graphics_backend == PROFILE_GRAPHICS_VULKAN);
+    assert(r.profiles.items[0].performance == PROFILE_PERF_BALANCED);
+    assert(r.profiles.items[1].performance == PROFILE_PERF_FAR);
+    assert(r.profiles.items[2].performance == PROFILE_PERF_BALANCED);
     assert(r.profiles.items[2].play_count == PROFILE_PLAY_COUNT_MAX &&
            r.profiles.items[2].last_played == PROFILE_LAST_PLAYED_MAX);
     assert(r.profiles.tombstone_count == 1 &&
@@ -227,6 +234,9 @@ int main(void) {
         TesselSettingsBackup bad5 = b;
         bad5.profiles.items[0].resolution_h = 900;
         assert(!settings_backup_encode(&bad5, text, SETTINGS_BACKUP_MAX_TEXT, err, sizeof(err)));
+        TesselSettingsBackup bad6 = b;
+        bad6.profiles.items[0].performance = 99;
+        assert(!settings_backup_encode(&bad6, text, SETTINGS_BACKUP_MAX_TEXT, err, sizeof(err)));
         // Restore canonical encoded text for later tests.
         assert(settings_backup_encode(&b, text, sizeof(text), err, sizeof(err)));
     }
@@ -307,6 +317,10 @@ int main(void) {
             "tessel_settings=1\nprofile=One|1.20.1\nprofile.graphics=One\n",
             "tessel_settings=1\nprofile=One|1.20.1\nprofile.graphics=Missing|opengl\n",
             "tessel_settings=1\nprofile=One|1.20.1\nprofile.graphics=Bad/Name|opengl\n",
+            "tessel_settings=1\nprofile=One|1.20.1\nprofile.performance=One|ultra\n",
+            "tessel_settings=1\nprofile=One|1.20.1\nprofile.performance=One\n",
+            "tessel_settings=1\nprofile=One|1.20.1\nprofile.performance=Missing|far\n",
+            "tessel_settings=1\nprofile=One|1.20.1\nprofile.performance=Bad/Name|low\n",
             "tessel_settings=1\nprofile=One|1.20.1\nprofile.ram=Missing|512\n",
             "tessel_settings=1\nprofile=One|1.20.1\nprofile.ram=One\n",
             "tessel_settings=1\nprofile=One|1.20.1\nprofile.ram=Bad/Name|512\n",

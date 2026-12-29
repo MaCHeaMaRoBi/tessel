@@ -174,6 +174,10 @@ bool settings_backup_encode(const TesselSettingsBackup *b, char *out,
             set_error(err, err_sz, "invalid profile graphics backend");
             return false;
         }
+        if (!profiles_valid_performance((int)p.performance)) {
+            set_error(err, err_sz, "invalid profile performance preset");
+            return false;
+        }
         if (p.ram_mb != PROFILE_RAM_DEFAULT)
             appendf(s, "profile.ram=%s|%d\n", p.name, p.ram_mb);
         if (p.resolution_h != PROFILE_RESOLUTION_DEFAULT)
@@ -182,6 +186,9 @@ bool settings_backup_encode(const TesselSettingsBackup *b, char *out,
         if (p.graphics_backend != PROFILE_GRAPHICS_VULKAN)
             appendf(s, "profile.graphics=%s|%s\n", p.name,
                     profiles_graphics_backend_name((int)p.graphics_backend));
+        if (p.performance != PROFILE_PERF_BALANCED)
+            appendf(s, "profile.performance=%s|%s\n", p.name,
+                    profiles_performance_name((int)p.performance));
         if (p.jvm_args[0]) {
             if (!profiles_valid_jvm_args(p.jvm_args)) {
                 set_error(err, err_sz, "invalid profile JVM options");
@@ -245,7 +252,7 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
         int line;
     };
     std::vector<Keyed> ram_lines, resolution_lines, jvm_lines, play_lines,
-        last_lines, color_lines, graphics_lines;
+        last_lines, color_lines, graphics_lines, performance_lines;
     std::string active_name;
     bool saw_header = false;
     bool saw_any = false;
@@ -402,12 +409,14 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
             p.resolution_h = PROFILE_RESOLUTION_DEFAULT;
             p.color = PROFILE_COLOR_BLUE;
             p.graphics_backend = PROFILE_GRAPHICS_VULKAN;
+            p.performance = PROFILE_PERF_BALANCED;
         } else if (key == "profile.ram" || key == "profile.resolution" ||
                    key == "profile.jvm_args" ||
                    key == "profile.play_count" ||
                    key == "profile.last_played" ||
                    key == "profile.color" ||
-                   key == "profile.graphics") {
+                   key == "profile.graphics" ||
+                   key == "profile.performance") {
             size_t bar = val.find('|');
             if (bar == std::string::npos)
                 return line_error("malformed profile setting");
@@ -426,7 +435,8 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
             else if (key == "profile.play_count") play_lines.push_back(k);
             else if (key == "profile.last_played") last_lines.push_back(k);
             else if (key == "profile.color") color_lines.push_back(k);
-            else graphics_lines.push_back(k);
+            else if (key == "profile.graphics") graphics_lines.push_back(k);
+            else performance_lines.push_back(k);
         } else if (key == "noauto") {
             if (!profiles_valid_version(val.c_str()))
                 return line_error("invalid noauto version");
@@ -559,6 +569,22 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
             continue;
         }
         parsed.profiles.items[pi].graphics_backend = (unsigned char)backend;
+    }
+    for (size_t i = 0; i < performance_lines.size(); i++) {
+        const Keyed &k = performance_lines[i];
+        int pi = profiles_find_name(&parsed.profiles, k.name.c_str());
+        if (pi < 0) {
+            if (!apply_keyed_error(k, "performance setting for unknown profile"))
+                return false;
+            continue;
+        }
+        int perf = profiles_performance_from_name(k.value.c_str());
+        if (!profiles_valid_performance(perf)) {
+            if (!apply_keyed_error(k, "invalid profile performance preset"))
+                return false;
+            continue;
+        }
+        parsed.profiles.items[pi].performance = (unsigned char)perf;
     }
     parsed.profiles.active = 0;
     if (!active_name.empty()) {

@@ -18,7 +18,7 @@
 #include <unistd.h>
 
 #ifndef TESSEL_VERSION
-#define TESSEL_VERSION "1.23"
+#define TESSEL_VERSION "1.24"
 #endif
 
 static bool version_id_is_262(const char *version_id);
@@ -1119,13 +1119,43 @@ static const char *perf_option_key(int i, bool legacy) {
     return "";
 }
 
+static int perf_clamp_preset(int performance_preset) {
+    if (performance_preset < PROFILE_PERF_BALANCED ||
+        performance_preset > PROFILE_PERF_KEEP)
+        return PROFILE_PERF_BALANCED;
+    return performance_preset;
+}
+
+static bool perf_key_is_distance(const char *key) {
+    return key && (strcmp(key, "renderDistance") == 0 ||
+                   strcmp(key, "simulationDistance") == 0 ||
+                   strcmp(key, "viewDistance") == 0);
+}
+
 static const char *perf_option_value(int i, McNativePlan plan,
                                      const char *version_id, bool legacy,
-                                     int graphics_backend) {
+                                     int graphics_backend,
+                                     int performance_preset) {
     int base = (int)(sizeof(PERF_OPTIONS) / sizeof(PERF_OPTIONS[0]));
-    if (legacy && i >= base)
+    int perf = perf_clamp_preset(performance_preset);
+    if (legacy && i >= base) {
+        const char *key = LEGACY_PERF_OPTIONS[i - base][0];
+        if (strcmp(key, "viewDistance") == 0)
+            return perf == PROFILE_PERF_FAR ? "1" : "2";
         return LEGACY_PERF_OPTIONS[i - base][1];
-    if (strcmp(PERF_OPTIONS[i][0], "preferredGraphicsBackend") == 0) {
+    }
+    const char *key = PERF_OPTIONS[i][0];
+    if (strcmp(key, "renderDistance") == 0) {
+        if (perf == PROFILE_PERF_LOW) return "4";
+        if (perf == PROFILE_PERF_FAR) return "10";
+        return "6";
+    }
+    if (strcmp(key, "simulationDistance") == 0) {
+        if (perf == PROFILE_PERF_LOW) return "3";
+        if (perf == PROFILE_PERF_FAR) return "8";
+        return "5";
+    }
+    if (strcmp(key, "preferredGraphicsBackend") == 0) {
         if (graphics_backend == PROFILE_GRAPHICS_OPENGL &&
             mc_version_id_opengl_backend_viable(version_id))
             return "\"opengl\"";
@@ -1136,15 +1166,24 @@ static const char *perf_option_value(int i, McNativePlan plan,
 }
 
 bool mc_options_perf_written(const char *version_id,
-                             McOptionsPerfWritten *out) {
+                             McOptionsPerfWritten *out,
+                             int performance_preset) {
     if (!out) return false;
     memset(out, 0, sizeof(*out));
+    int perf = perf_clamp_preset(performance_preset);
+    if (perf == PROFILE_PERF_KEEP) {
+        out->render_key = "renderDistance";
+        out->render_value = "kept";
+        out->sim_key = "simulationDistance";
+        out->sim_value = "kept";
+        return true;
+    }
     const bool legacy = mc_version_is_pre_1_6_release(version_id);
     const int nopts = perf_option_count(legacy);
     for (int i = 0; i < nopts; i++) {
         const char *key = perf_option_key(i, legacy);
         const char *val = perf_option_value(i, MC_NATIVE_MODERN_SDL,
-                                            version_id, legacy, 0);
+                                            version_id, legacy, 0, perf);
         if (strcmp(key, "renderDistance") == 0) {
             out->render_key = key;
             out->render_value = val;
@@ -1159,7 +1198,9 @@ bool mc_options_perf_written(const char *version_id,
 
 bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
                            McNativePlan plan, const char *version_id,
-                           int graphics_backend) {
+                           int graphics_backend,
+                           int performance_preset) {
+    const int perf = perf_clamp_preset(performance_preset);
     if (!path || !path[0]) {
         set_err(err, err_sz, "options path missing");
         return false;
@@ -1294,11 +1335,18 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
                 std::string key = line.substr(0, colon);
                 for (int i = 0; i < nopts; i++) {
                     if (key == perf_option_key(i, legacy_options)) {
+                        if (perf == PROFILE_PERF_KEEP &&
+                            perf_key_is_distance(key.c_str())) {
+                            // Keep my own: preserve the user's distance lines
+                            // (and any duplicates) and don't add missing ones.
+                            seen[(size_t)i] = true;
+                            break;
+                        }
                         line = key;
                         line.push_back(':');
                         line += perf_option_value(i, plan, version_id,
                                                   legacy_options,
-                                                  graphics_backend);
+                                                  graphics_backend, perf);
                         seen[(size_t)i] = true;
                         break;
                     }
@@ -1309,10 +1357,14 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
         }
         for (int i = 0; i < nopts; i++) {
             if (!seen[(size_t)i]) {
-                out += perf_option_key(i, legacy_options);
+                const char *key = perf_option_key(i, legacy_options);
+                if (perf == PROFILE_PERF_KEEP && perf_key_is_distance(key)) {
+                    continue;
+                }
+                out += key;
                 out.push_back(':');
                 out += perf_option_value(i, plan, version_id, legacy_options,
-                                         graphics_backend);
+                                         graphics_backend, perf);
                 out.push_back('\n');
             }
         }

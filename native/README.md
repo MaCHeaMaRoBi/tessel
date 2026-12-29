@@ -21,13 +21,14 @@ package SHA-256
 `c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1`;
 exact tested copy `.work/release-v1.23/IV0000-TESS00001_00-TESSEL0000000000.pkg`
 attached to the GitHub release; user-confirmed package passed on PS4). Round 16
-rebuilds only `libSDL3.so` (SHA-256
+rebuilt only `libSDL3.so` (SHA-256
 `8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1`) to make
 D-pad Left send a middle click (pick block) in-world while menus keep D-pad
-Left cursor movement and L2 (hold) Shift quick-move; staged assets for package version **1.23**
-replace only that SDL3 shim, and all other PRXs are unchanged.
-The previous release is **v1.22** (Round 15, released from `main`/tag `v1.22`,
-package SHA-256
+Left cursor movement and L2 (hold) Shift quick-move.
+The unreleased **v1.24** test package (Round 17, branch `round17`) is
+launcher-only: no native PRX changed, and staged assets for package version **1.24**
+are the same set used by v1.23. The previous release is **v1.22** (Round 15,
+released from `main`/tag `v1.22`, package SHA-256
 `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf`;
 launcher-only, no native PRX changed). Earlier release **v1.21** (`v1.21` tag,
 package SHA-256
@@ -101,6 +102,8 @@ not marked hardware-confirmed). Release history by round:
   relinked from the current patched Mesa tree). All other PRXs unchanged.
   USB keyboard was tested on 26.1 only; USB mouse has not been tested and USB
   input was not tested on other versions.
+- **Round 17 (1.24, unreleased test package):** launcher-only; no native PRX
+  or staged asset changed (staged assets are the same set used by v1.23).
 - **Round 16 (1.23, released):** rebuilt only
   `assets/libSDL3.so` (SHA-256
   `8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1`) for D-pad Left in-game middle click

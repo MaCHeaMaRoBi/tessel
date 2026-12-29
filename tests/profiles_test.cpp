@@ -472,6 +472,86 @@ int main(void) {
             "graphics=one|metal\n");
         assert(profiles_load(gcfg, &gi));
         assert(gi.items[0].graphics_backend == PROFILE_GRAPHICS_VULKAN);
+        // Per-profile performance presets persist only non-default presets.
+        assert(strcmp(profiles_performance_name(PROFILE_PERF_BALANCED),
+                      "balanced") == 0);
+        assert(strcmp(profiles_performance_name(PROFILE_PERF_LOW), "low") == 0);
+        assert(strcmp(profiles_performance_name(PROFILE_PERF_FAR), "far") == 0);
+        assert(strcmp(profiles_performance_name(PROFILE_PERF_KEEP), "keep") == 0);
+        assert(strcmp(profiles_performance_label(PROFILE_PERF_BALANCED),
+                      "Balanced") == 0);
+        assert(strcmp(profiles_performance_label(PROFILE_PERF_LOW), "Low") == 0);
+        assert(strcmp(profiles_performance_label(PROFILE_PERF_FAR), "Far") == 0);
+        assert(strcmp(profiles_performance_label(PROFILE_PERF_KEEP),
+                      "Keep my own") == 0);
+        assert(profiles_performance_from_name("low") == PROFILE_PERF_LOW);
+        assert(profiles_performance_from_name("balanced") ==
+               PROFILE_PERF_BALANCED);
+        assert(profiles_performance_from_name("far") == PROFILE_PERF_FAR);
+        assert(profiles_performance_from_name("keep") == PROFILE_PERF_KEEP);
+        assert(profiles_performance_from_name("high") == -1);
+        assert(profiles_performance_from_name(NULL) == -1);
+        assert(profiles_valid_performance(PROFILE_PERF_KEEP));
+        assert(!profiles_valid_performance(-1));
+        assert(!profiles_valid_performance(4));
+        assert(profiles_performance_label(99) != NULL &&
+               strcmp(profiles_performance_label(99), "Balanced") == 0);
+        assert(profiles_next_performance(PROFILE_PERF_LOW) ==
+               PROFILE_PERF_BALANCED);
+        assert(profiles_next_performance(PROFILE_PERF_BALANCED) ==
+               PROFILE_PERF_FAR);
+        assert(profiles_next_performance(PROFILE_PERF_FAR) ==
+               PROFILE_PERF_KEEP);
+        assert(profiles_next_performance(PROFILE_PERF_KEEP) ==
+               PROFILE_PERF_LOW);
+        assert(profiles_next_performance(99) == PROFILE_PERF_BALANCED);
+        ProfileStore pf;
+        profiles_defaults(&pf);
+        assert(pf.items[0].performance == PROFILE_PERF_BALANCED);
+        assert(profiles_set_performance(&pf, 0, PROFILE_PERF_FAR));
+        assert(!profiles_set_performance(&pf, 0, 5));
+        assert(profiles_add(&pf, "Perf", "1.20.1"));
+        assert(pf.items[1].performance == PROFILE_PERF_BALANCED);
+        assert(profiles_set_performance(&pf, 1, PROFILE_PERF_KEEP));
+        char pfcfg[256];
+        snprintf(pfcfg, sizeof(pfcfg), "%s/perf_profiles.cfg", ROOT);
+        assert(profiles_save(pfcfg, &pf));
+        char pfbuf[4096];
+        FILE *pff = fopen(pfcfg, "rb");
+        assert(pff);
+        size_t pfn = fread(pfbuf, 1, sizeof(pfbuf) - 1, pff);
+        fclose(pff);
+        pfbuf[pfn] = '\0';
+        assert(strstr(pfbuf, "performance=26.4.1|far\n") != NULL);
+        assert(strstr(pfbuf, "performance=Perf|keep\n") != NULL);
+        ProfileStore pfr;
+        assert(profiles_load(pfcfg, &pfr));
+        assert(pfr.items[0].performance == PROFILE_PERF_FAR);
+        assert(pfr.items[1].performance == PROFILE_PERF_KEEP);
+        // Invalid/old saved values never crash and fall back to Balanced.
+        write_file(pfcfg,
+            "profile=old|1.20.1\n"
+            "profile=bad|1.20.1\n"
+            "performance=old|balanced\n"
+            "performance=bad|ultra\n"
+            "performance=missing|far\n");
+        assert(profiles_load(pfcfg, &pfr));
+        assert(pfr.items[0].performance == PROFILE_PERF_BALANCED);
+        assert(pfr.items[1].performance == PROFILE_PERF_BALANCED);
+        assert(profiles_save(pfcfg, &pfr));
+        pff = fopen(pfcfg, "rb");
+        assert(pff);
+        pfn = fread(pfbuf, 1, sizeof(pfbuf) - 1, pff);
+        fclose(pff);
+        pfbuf[pfn] = '\0';
+        assert(strstr(pfbuf, "performance=") == NULL);
+        // Upsert preserves valid preset and repairs invalid in-memory values.
+        pfr.items[0].performance = PROFILE_PERF_LOW;
+        assert(profiles_upsert_ex(&pfr, "old", "1.20.1", "fabric", "0.20.1", NULL));
+        assert(pfr.items[0].performance == PROFILE_PERF_LOW);
+        pfr.items[0].performance = 99;
+        assert(profiles_upsert_ex(&pfr, "old", "1.20.1", "vanilla", "", NULL));
+        assert(pfr.items[0].performance == PROFILE_PERF_BALANCED);
         assert(profiles_is_fabric(&tr.items[3]) &&
                strcmp(tr.items[3].fabric_loader, "0.20.2") == 0);
         assert(strcmp(tr.items[3].jvm_args, "-XX:+UseSerialGC") == 0);

@@ -10,8 +10,8 @@
 
 **A native PS4 launcher and runtime for Minecraft: Java Edition.**
 
-[![Latest release](assets/badges/latest_release-v1.23.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases)
-[![Previous release](assets/badges/previous_release-v1.22.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.22)
+[![Latest release](assets/badges/latest_release-v1.24.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases)
+[![Previous release](assets/badges/previous_release-v1.23.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.23)
 [![Platform](assets/badges/platform-PS4_Orbis.svg)](#-install)
 [![License](assets/badges/license-GPL-3.0-only.svg)](LICENSE)
 
@@ -37,7 +37,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 ## 🚀 Install
 
 1. **Prepare the PS4:** GoldHEN active (target: PS4 Slim, firmware 9.00, GoldHEN 2.4b18.14), FTP access on port 2121, and internet access.
-2. **Get the package:** use the latest stable **v1.23** release, `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
+2. **Get the package:** use the latest stable **v1.24** release, `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
 3. **Upload it to the console** (replace `<PS4_IP>`):
 
    ```sh
@@ -49,7 +49,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 > [!NOTE]
 > Packages bundle the owned native PRX shims and Orbis OpenJDK 25 runtime; game files download from Mojang's official servers when needed. Full steps and package notes: [Install guide](docs/INSTALL.md). Microsoft sign-in setup is kept in [Sign-in setup](docs/SIGNIN.md) for when it works again.
 
-**Current status:** **v1.23** is released and PS4-tested (tag `v1.23`); **v1.22** remains available for rollback. Full history and hashes: [Status & release notes](docs/RELEASES.md).
+**Current status:** `round17` is the unreleased **v1.24** test package awaiting PS4 confirmation; **v1.23** is the latest released package. Full history and hashes: [Status & release notes](docs/RELEASES.md).
 
 ### 🆕 What's new in 1.23
 
@@ -57,6 +57,12 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 - **Memory warning:** profiles above 1024 MB show a short warning; existing settings are unchanged.
 - **Screenshot viewer:** leaving or switching while an image loads discards stale decodes; only `libSDL3.so` was rebuilt natively.
 - **Documentation:** shorter README with rendered screenshots, a plain-language FAQ and detailed guides under `docs/`.
+
+### 🆕 What's new in 1.24
+
+- **Performance presets:** each profile can choose Low, Balanced (default, still render 6 / simulation 5), Far (warns it can crash, especially on Vulkan) or Keep my own (leaves game distance settings alone). Invalid saved values fall back to Balanced and pre-1.6 options keep working.
+- **Import from USB:** copy mods, resource packs, shader packs and worlds from a USB stick's `tessel/` folder into a profile. Preview lists everything, checks free space, asks before overwriting, runs in the background with cancel, skips symlinks/bad zips and never writes to the USB stick.
+- **Scope:** launcher-only; no native PRX changes, and existing confirmed versions/paths/launch arguments are unchanged. See [USB import layout](docs/USB_IMPORT.md).
 
 ## 🎮 Basic controls
 
@@ -107,5 +113,5 @@ Tessel is an independent, unofficial community project and is not affiliated wit
 ## 📚 Documentation
 
 - [Install guide](docs/INSTALL.md) · [Controls & input](docs/CONTROLS.md) · [Features & settings](docs/FEATURES.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
-- [Logs & console files](docs/LOGS.md) · [Supported versions](docs/VERSIONS.md) · [Sign-in setup](docs/SIGNIN.md) · [Build from source](docs/BUILDING.md)
+- [Logs & console files](docs/LOGS.md) · [Supported versions](docs/VERSIONS.md) · [USB import](docs/USB_IMPORT.md) · [Sign-in setup](docs/SIGNIN.md) · [Build from source](docs/BUILDING.md)
 - [Status & release notes](docs/RELEASES.md) · [Docs index](docs/README.md) · [Development notes](docs/DEVELOPMENT.md) · [History](docs/history/README.md) · [Native stack](native/README.md)

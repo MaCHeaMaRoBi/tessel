@@ -234,6 +234,57 @@ bool profiles_set_graphics_backend(ProfileStore *s, int index, int backend) {
     return true;
 }
 
+static const char *const PROFILE_PERF_NAMES[4] = {
+    "balanced", "low", "far", "keep"
+};
+static const char *const PROFILE_PERF_LABELS[4] = {
+    "Balanced", "Low", "Far", "Keep my own"
+};
+
+bool profiles_valid_performance(int performance) {
+    return performance >= PROFILE_PERF_BALANCED &&
+           performance <= PROFILE_PERF_KEEP;
+}
+
+const char *profiles_performance_name(int performance) {
+    return profiles_valid_performance(performance)
+               ? PROFILE_PERF_NAMES[performance] : PROFILE_PERF_NAMES[0];
+}
+
+const char *profiles_performance_label(int performance) {
+    return profiles_valid_performance(performance)
+               ? PROFILE_PERF_LABELS[performance] : PROFILE_PERF_LABELS[0];
+}
+
+int profiles_performance_from_name(const char *name) {
+    if (!name || !name[0]) return -1;
+    for (int i = 0; i < 4; i++) {
+        if (strcmp(name, PROFILE_PERF_NAMES[i]) == 0) return i;
+    }
+    return -1;
+}
+
+int profiles_next_performance(int current) {
+    if (!profiles_valid_performance(current))
+        return PROFILE_PERF_BALANCED;
+    // Presentation order: Low, Balanced, Far, Keep my own.
+    switch (current) {
+    case PROFILE_PERF_LOW: return PROFILE_PERF_BALANCED;
+    case PROFILE_PERF_BALANCED: return PROFILE_PERF_FAR;
+    case PROFILE_PERF_FAR: return PROFILE_PERF_KEEP;
+    case PROFILE_PERF_KEEP: return PROFILE_PERF_LOW;
+    default: return PROFILE_PERF_BALANCED;
+    }
+}
+
+bool profiles_set_performance(ProfileStore *s, int index, int performance) {
+    if (!s || index < 0 || index >= s->count ||
+        !profiles_valid_performance(performance))
+        return false;
+    s->items[index].performance = (unsigned char)performance;
+    return true;
+}
+
 void profiles_defaults(ProfileStore *s) {
     if (!s) return;
     memset(s, 0, sizeof(*s));
@@ -244,6 +295,7 @@ void profiles_defaults(ProfileStore *s) {
     s->items[0].resolution_h = PROFILE_RESOLUTION_DEFAULT;
     s->items[0].color = PROFILE_COLOR_BLUE;
     s->items[0].graphics_backend = PROFILE_GRAPHICS_VULKAN;
+    s->items[0].performance = PROFILE_PERF_BALANCED;
     s->count = 1;
     s->active = 0;
 }
@@ -283,6 +335,7 @@ bool profiles_add_ex(ProfileStore *s, const char *name, const char *version,
     p.resolution_h = PROFILE_RESOLUTION_DEFAULT;
     p.color = PROFILE_COLOR_BLUE;
     p.graphics_backend = PROFILE_GRAPHICS_VULKAN;
+    p.performance = PROFILE_PERF_BALANCED;
     s->count++;
     if (s->active < 0 || s->active >= s->count) s->active = 0;
     profiles_clear_tombstone(s, version);
@@ -318,6 +371,8 @@ bool profiles_upsert_ex(ProfileStore *s, const char *name, const char *version,
     if (!profiles_valid_color((int)p.color)) p.color = PROFILE_COLOR_BLUE;
     if (!profiles_valid_graphics_backend((int)p.graphics_backend))
         p.graphics_backend = PROFILE_GRAPHICS_VULKAN;
+    if (!profiles_valid_performance((int)p.performance))
+        p.performance = PROFILE_PERF_BALANCED;
     profiles_clear_tombstone(s, version);
     return true;
 }
@@ -367,6 +422,7 @@ bool profiles_load(const char *path, ProfileStore *s) {
     std::vector<Setting> last_played_lines;
     std::vector<Setting> color_lines;
     std::vector<Setting> graphics_lines;
+    std::vector<Setting> performance_lines;
     while (fgets(line, sizeof(line), f)) {
         char *nl = strpbrk(line, "\r\n");
         if (nl) *nl = '\0';
@@ -415,6 +471,7 @@ bool profiles_load(const char *path, ProfileStore *s) {
             p.resolution_h = PROFILE_RESOLUTION_DEFAULT;
             p.color = PROFILE_COLOR_BLUE;
             p.graphics_backend = PROFILE_GRAPHICS_VULKAN;
+            p.performance = PROFILE_PERF_BALANCED;
             saw_profile = true;
         } else if (strcmp(key, "noauto") == 0) {
             if (profiles_valid_version(val)) {
@@ -430,7 +487,8 @@ bool profiles_load(const char *path, ProfileStore *s) {
                    strcmp(key, "play_count") == 0 ||
                    strcmp(key, "last_played") == 0 ||
                    strcmp(key, "color") == 0 ||
-                   strcmp(key, "graphics") == 0) {
+                   strcmp(key, "graphics") == 0 ||
+                   strcmp(key, "performance") == 0) {
             char *bar = strchr(val, '|');
             if (!bar) continue;
             *bar = '\0';
@@ -448,7 +506,8 @@ bool profiles_load(const char *path, ProfileStore *s) {
             else if (strcmp(key, "play_count") == 0) play_count_lines.push_back(st);
             else if (strcmp(key, "last_played") == 0) last_played_lines.push_back(st);
             else if (strcmp(key, "color") == 0) color_lines.push_back(st);
-            else graphics_lines.push_back(st);
+            else if (strcmp(key, "graphics") == 0) graphics_lines.push_back(st);
+            else performance_lines.push_back(st);
         }
     }
     fclose(f);
@@ -511,6 +570,14 @@ bool profiles_load(const char *path, ProfileStore *s) {
         if (profiles_valid_graphics_backend(backend))
             parsed.items[pi].graphics_backend = (unsigned char)backend;
     }
+    for (size_t i = 0; i < performance_lines.size(); i++) {
+        int pi = profiles_find_name(&parsed, performance_lines[i].name);
+        if (pi < 0) continue;
+        int perf = profiles_performance_from_name(performance_lines[i].value);
+        // Invalid saved values are ignored and leave the default Balanced.
+        if (profiles_valid_performance(perf))
+            parsed.items[pi].performance = (unsigned char)perf;
+    }
     parsed.active = 0;
     if (active_name[0]) {
         int ai = profiles_find_name(&parsed, active_name);
@@ -553,6 +620,10 @@ bool profiles_save(const char *path, const ProfileStore *s) {
             p.graphics_backend != PROFILE_GRAPHICS_VULKAN)
             ok = fprintf(f, "graphics=%s|%s\n", p.name,
                          profiles_graphics_backend_name((int)p.graphics_backend)) > 0;
+        if (ok && profiles_valid_performance((int)p.performance) &&
+            p.performance != PROFILE_PERF_BALANCED)
+            ok = fprintf(f, "performance=%s|%s\n", p.name,
+                         profiles_performance_name((int)p.performance)) > 0;
         if (ok && p.jvm_args[0] && profiles_valid_jvm_args(p.jvm_args))
             ok = fprintf(f, "jvm_args=%s|%s\n", p.name, p.jvm_args) > 0;
         if (ok && profiles_valid_color((int)p.color) &&

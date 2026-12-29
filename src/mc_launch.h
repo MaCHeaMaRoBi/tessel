@@ -103,10 +103,16 @@ bool mc_launch_apply_resolution(McLaunchSpec *out, int width, int height);
 // while 26.1 stays on OpenGL; NULL defaults to OpenGL. graphics_backend=1
 // (per-profile opt-in) selects opengl only for OpenGL-viable 26.4.1;
 // default 0 leaves every existing behavior byte-identical.
+// performance_preset matches ProfilePerformance: 0 Balanced (render 6 /
+// simulation 5, the default), 1 Low (render 4 / simulation 3), 2 Far (render
+// 10 / simulation 8; can crash on PS4, especially Vulkan), 3 Keep my own
+// (leave renderDistance/simulationDistance and legacy viewDistance untouched).
+// Invalid values are treated as Balanced.
 bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
                            McNativePlan plan = MC_NATIVE_MODERN_SDL,
                            const char *version_id = NULL,
-                           int graphics_backend = 0);
+                           int graphics_backend = 0,
+                           int performance_preset = 0);
 
 // Values written by mc_options_apply_perf for the two distance keys the
 // launcher logs on success (pre-1.6 also receives these modern keys).
@@ -118,4 +124,5 @@ struct McOptionsPerfWritten {
 };
 
 bool mc_options_perf_written(const char *version_id,
-                             McOptionsPerfWritten *out);
+                             McOptionsPerfWritten *out,
+                             int performance_preset = 0);
