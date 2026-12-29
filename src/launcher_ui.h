@@ -2090,6 +2090,9 @@ private:
                 snprintf(dyn, sizeof(dyn), "Quiet startup check: %s",
                          m.update_quiet_check ? "On" : "Off");
                 lbl = dyn;
+            } else if (m.page == P_PROFILE_FABRIC_API && i == 1 &&
+                       m.fabric_api && m.fabric_api->phase == FAB_API_INSTALLING) {
+                lbl = "Back";
             }
             draw_menu_row(LEFT_X, y0 + i * (rh + gap), LEFT_W, rh, lbl,
                           icon_for_action(it.action), i == m.sel);
@@ -3547,8 +3550,17 @@ private:
             text_fit(as->message, ix, PANEL_Y + 534, 21,
                      result_color(as->message), 1000);
         }
-        const char *hint = m.sel == 0 ? "Cross  Install Fabric API"
-                                      : "Cross  Cancel";
+        bool api_busy = as && (as->phase == FAB_API_METADATA ||
+                               as->phase == FAB_API_CHECKSUM ||
+                               as->phase == FAB_API_DOWNLOAD ||
+                               as->phase == FAB_API_INSTALLING);
+        bool api_cancellable = api_busy &&
+            fabric_api_phase_cancellable(as->phase);
+        const char *hint = m.sel == 0
+                               ? (api_busy ? "Cross  Fabric API install in progress"
+                                           : "Cross  Install Fabric API")
+                               : (api_busy && api_cancellable ? "Cross  Cancel"
+                                 : (api_busy ? "Cross  Back" : "Cross  Cancel"));
         glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
         text_vc(hint, ix + 42, PANEL_Y + 656, 21, accent_hi());
     }
@@ -3575,6 +3587,9 @@ private:
 
     void draw_sodium_iris_left(const UiModel &m) {
         if (sodium_iris_page_supported(m)) {
+            bool finalizing = m.modrinth_busy && m.modrinth &&
+                !modrinth_phase_cancellable(m.modrinth->phase);
+            const char *cancel_lbl = finalizing ? "Back" : "Cancel";
             if (sodium_iris_page_offer_ram(m)) {
                 char raise_lbl[80];
                 snprintf(raise_lbl, sizeof(raise_lbl),
@@ -3585,12 +3600,12 @@ private:
                 draw_menu_row(LEFT_X, 292 + 86, LEFT_W, 76,
                               "Install without changing RAM", IC_LAYERS,
                               m.sel == 1);
-                draw_menu_row(LEFT_X, 292 + 172, LEFT_W, 76, "Cancel",
+                draw_menu_row(LEFT_X, 292 + 172, LEFT_W, 76, cancel_lbl,
                               IC_BACK, m.sel == 2);
             } else {
                 draw_menu_row(LEFT_X, 292, LEFT_W, 76, "Install Sodium + Iris",
                               IC_LAYERS, m.sel == 0);
-                draw_menu_row(LEFT_X, 292 + 86, LEFT_W, 76, "Cancel", IC_BACK,
+                draw_menu_row(LEFT_X, 292 + 86, LEFT_W, 76, cancel_lbl, IC_BACK,
                               m.sel == 1);
             }
         } else {
@@ -3749,8 +3764,12 @@ private:
         char hintbuf[180];
         const char *hint = "Cross  Select option";
         bool offer_ram = sodium_iris_should_offer_ram_raise(p->ram_mb);
+        bool modrinth_can_cancel = m.modrinth_busy && sn &&
+            modrinth_phase_cancellable(sn->phase);
         if (m.modrinth_busy)
-            hint = "Circle  Cancel installation";
+            hint = modrinth_can_cancel
+                       ? "Circle  Cancel installation"
+                       : "Installing verified files - please wait";
         else if (offer_ram && m.sel == 0) {
             snprintf(hintbuf, sizeof(hintbuf),
                      "Cross  Raise RAM to %d MB and install",
@@ -4303,9 +4322,15 @@ private:
                         : (m.page == P_SCREENSHOT_VIEW) ? "List" : "Select";
         hints[nh].kind = 1; nh++;
         if (m.page != P_HOME) {
-            hints[nh].label = ((m.page == P_MODRINTH ||
-                                m.page == P_PROFILE_SODIUM_IRIS) &&
-                               m.modrinth_busy)
+            bool modrinth_cancel =
+                (m.page == P_MODRINTH || m.page == P_PROFILE_SODIUM_IRIS) &&
+                m.modrinth_busy && m.modrinth &&
+                modrinth_phase_cancellable(m.modrinth->phase);
+            bool fabric_api_cancel = m.page == P_PROFILE_FABRIC_API &&
+                                     m.fabric_api &&
+                                     fabric_api_phase_cancellable(
+                                         m.fabric_api->phase);
+            hints[nh].label = (modrinth_cancel || fabric_api_cancel)
                                   ? "Cancel" : "Back";
             hints[nh].kind = 2; nh++;
         }

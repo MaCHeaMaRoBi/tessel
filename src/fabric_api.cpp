@@ -26,6 +26,9 @@ static std::mutex g_st_mu;            // protects g_pub_st and g_event_pending
 static FabricApiStatus g_pub_st;      // snapshot for the UI thread
 static bool g_api_event_pending = false;
 static AsyncJob g_fabric_api_job;
+#ifdef TESSEL_HOST_TEST
+extern "C" void fabric_api_host_test_after_commit_begin(void);
+#endif
 
 static void set_err(char *err, size_t sz, const char *msg) {
     if (err && sz) snprintf(err, sz, "%s", msg);
@@ -201,10 +204,12 @@ static void fabric_api_worker(AsyncJob &job, uint64_t gen) {
     publish_status();
     if (api_cancelled(job, gen)) goto cancelled;
     if (!fetch_text(FABRIC_API_METADATA_URL, true, &body, err, sizeof(err))) {
+        if (api_cancelled(job, gen)) goto cancelled;
         failf("Could not fetch Fabric API version list: %s",
               err[0] ? err : "network error");
         goto finished;
     }
+    if (api_cancelled(job, gen)) goto cancelled;
     if (!fabric_api_version_pick(body, g_st.mc_version, version,
                                  sizeof(version))) {
         free(body);
@@ -230,10 +235,12 @@ static void fabric_api_worker(AsyncJob &job, uint64_t gen) {
     publish_status();
     if (api_cancelled(job, gen)) goto cancelled;
     if (!fetch_text(sha_url, false, &body, err, sizeof(err))) {
+        if (api_cancelled(job, gen)) goto cancelled;
         failf("Fabric API checksum unavailable: %s",
               err[0] ? err : "network error");
         goto finished;
     }
+    if (api_cancelled(job, gen)) goto cancelled;
     if (!fabric_sha1_from_sidecar(body, expected, sizeof(expected))) {
         free(body);
         body = NULL;
@@ -319,10 +326,11 @@ static void fabric_api_worker(AsyncJob &job, uint64_t gen) {
         size_t bytes = 0;
         int rc = http_get_mode(jar_url, part, PROFILE_GAME_FILE_MODE, &st,
                                &bytes, &neterr);
+        if (api_cancelled(job, gen)) goto cancelled;
         if (rc != 0) {
             logf("fabric api download failed http=%d err=0x%08x url=%s", st,
                  (unsigned)neterr, jar_url);
-            if (!http_failure_keeps_part(st, neterr)) unlink(part);
+            unlink(part);
             failf("Fabric API download failed: %s",
                   st ? "Fabric API server HTTP error" : "Network error");
             goto finished;
@@ -341,11 +349,29 @@ static void fabric_api_worker(AsyncJob &job, uint64_t gen) {
         fail("Fabric API download SHA-1 mismatch");
         goto finished;
     }
-    if (api_cancelled(job, gen)) goto cancelled;
-    if (rename(part, dest) != 0) {
-        unlink(part);
-        fail("Could not finalize Fabric API jar");
-        goto finished;
+    {
+        // Atomic cancel/install gate: cancel wins before the final install
+        // step (and the .part file is removed); otherwise INSTALLING is
+        // published and cancellation is no longer offered or accepted.
+        bool commit_ok = false;
+        {
+            std::lock_guard<std::mutex> lk(g_st_mu);
+            if (!api_cancelled(job, gen)) {
+                g_st.phase = FAB_API_INSTALLING;
+                set_msgf("Installing Fabric API %s...", version);
+                g_pub_st = g_st;
+                commit_ok = true;
+            }
+        }
+        if (!commit_ok) goto cancelled;
+#ifdef TESSEL_HOST_TEST
+        fabric_api_host_test_after_commit_begin();
+#endif
+        if (rename(part, dest) != 0) {
+            unlink(part);
+            fail("Could not finalize Fabric API jar");
+            goto finished;
+        }
     }
     fsync_parent_dir(dest);
     g_st.phase = FAB_API_DONE;
@@ -357,10 +383,12 @@ static void fabric_api_worker(AsyncJob &job, uint64_t gen) {
 
 cancelled:
     free(body);
+    body = NULL;
+    if (part[0]) unlink(part);
     g_st.phase = FAB_API_IDLE;
     set_msg("Fabric API install cancelled.");
     logf("fabric api cancelled %s", g_st.mc_version);
-    publish_status();
+    publish_final_event();
     return;
 
 finished:
@@ -431,14 +459,25 @@ int fabric_api_tick(void) {
     return 0;
 }
 
-void fabric_api_cancel(void) { g_fabric_api_job.cancel(); }
-void fabric_api_stop(void) { g_fabric_api_job.stop(); }
+void fabric_api_cancel(void) {
+    std::lock_guard<std::mutex> lk(g_st_mu);
+    if (!fabric_api_phase_cancellable(g_pub_st.phase)) return;
+    g_fabric_api_job.cancel();
+}
+
+void fabric_api_stop(void) {
+    g_fabric_api_job.stop();
+    std::lock_guard<std::mutex> lk(g_st_mu);
+    g_api_event_pending = false;
+    g_pub_st.phase = FAB_API_IDLE;
+}
 
 bool fabric_api_busy(void) {
     std::lock_guard<std::mutex> lk(g_st_mu);
     return g_pub_st.phase == FAB_API_METADATA ||
            g_pub_st.phase == FAB_API_CHECKSUM ||
-           g_pub_st.phase == FAB_API_DOWNLOAD;
+           g_pub_st.phase == FAB_API_DOWNLOAD ||
+           g_pub_st.phase == FAB_API_INSTALLING;
 }
 
 void fabric_api_snapshot(FabricApiStatus *out) {

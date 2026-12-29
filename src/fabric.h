@@ -12,9 +12,17 @@ enum FabricPhase {
     FAB_LOADER,
     FAB_PROFILE,
     FAB_LIBS,
+    FAB_INSTALLING,
     FAB_DONE,
     FAB_ERROR,
 };
+
+// Only the download/setup phases may be cancelled. Once FAB_INSTALLING starts
+// (moving verified staged files into place), cancellation is not offered or
+// accepted and the install completes.
+static inline bool fabric_phase_cancellable(FabricPhase phase) {
+    return phase == FAB_LOADER || phase == FAB_PROFILE || phase == FAB_LIBS;
+}
 
 struct FabricStatus {
     FabricPhase phase;

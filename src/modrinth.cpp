@@ -70,6 +70,10 @@ static ModrinthSnapshot g_pub;
 static bool g_event_pending = false;
 static AsyncJob g_job;
 
+#ifdef TESSEL_HOST_TEST
+extern "C" void modrinth_host_test_after_commit_begin(void);
+#endif
+
 static bool cancelled(AsyncJob &job, uint64_t gen) {
     return job.cancelled() || !job.current(gen);
 }
@@ -808,6 +812,7 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
     unsigned long long total_bytes = 0;
     int downloaded_count = 0;
     int committed = 0;
+    bool commit_cancelled = false;
     time_t now = 0;
     long long installed_utc = 0;
     FetchCtx fc;
@@ -1230,14 +1235,27 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
             g_work.bytes_done += (unsigned long long)it.file.size;
         publish_progress();
     }
-    if (cancelled(job, gen)) {
+    // Atomic cancel/commit gate: either cancel wins while still downloading
+    // (all .part files are removed), or the COMMITTING phase is published and
+    // cancellation is no longer offered/accepted for the rest of the commit.
+    {
+        std::lock_guard<std::mutex> lk(g_mu);
+        if (cancelled(job, gen)) {
+            commit_cancelled = true;
+        } else {
+            g_work.phase = MODRINTH_PHASE_COMMITTING;
+            set_work_message("Installing verified files...");
+            g_pub = g_work;
+        }
+    }
+    if (commit_cancelled) {
         result = WR_CANCELLED;
         set_err(err, err_sz, "Cancelled");
         goto cleanup_parts;
     }
-    g_work.phase = MODRINTH_PHASE_COMMITTING;
-    set_work_message("Installing verified files...");
-    publish_progress();
+#ifdef TESSEL_HOST_TEST
+    modrinth_host_test_after_commit_begin();
+#endif
 
     for (int i = 0; i < plan_count; i++) {
         InstallPlanItem &it = plan[i];
@@ -1767,7 +1785,16 @@ void modrinth_snapshot(ModrinthSnapshot *out) {
     *out = g_pub;
 }
 
-void modrinth_cancel(void) { g_job.cancel(); }
+bool modrinth_phase_cancellable(ModrinthPhase phase) {
+    return phase != MODRINTH_PHASE_COMMITTING;
+}
+
+bool modrinth_cancel(void) {
+    std::lock_guard<std::mutex> lk(g_mu);
+    if (!modrinth_phase_cancellable(g_pub.phase)) return false;
+    g_job.cancel();
+    return true;
+}
 
 void modrinth_stop(void) {
     g_job.stop();

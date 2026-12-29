@@ -123,10 +123,17 @@ int modrinth_remove_begin(const char *profile_name, const char *mc_version,
 int modrinth_sodium_iris_begin(const char *profile_name, const char *mc_version,
                                bool is_fabric, char *err, size_t err_sz);
 
+// True while the current phase may still be cancelled. Once the final
+// verified-file install (COMMITTING) starts, cancellation is not offered or
+// accepted; the commit completes atomically with respect to cancel.
+bool modrinth_phase_cancellable(ModrinthPhase phase);
+
 // Non-blocking poll: 0 idle, 1 busy, 2 once on terminal transition.
 int modrinth_tick(void);
 bool modrinth_busy(void);
 void modrinth_snapshot(ModrinthSnapshot *out);
-void modrinth_cancel(void);
+// Requests cancellation only during a cancellable phase. Returns true when the
+// request was accepted.
+bool modrinth_cancel(void);
 // Cancels and joins the worker. Call on the UI thread before launch/teardown.
 void modrinth_stop(void);

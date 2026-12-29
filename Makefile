@@ -331,6 +331,10 @@ test:
 	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -o $(INTDIR)/test_fabric_api \
 		tests/fabric_api_test.cpp src/fabric_codec.cpp src/http_policy.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_fabric_api
+	clang++ $(HOST_CXXFLAGS) -DTESSEL_HOST_TEST -DTESSEL_FABRIC_ROOT=\"/tmp/tessel_fabric_cancel_test/fabric\" -Isrc -Ithird_party -pthread -o $(INTDIR)/test_fabric_cancel \
+		tests/fabric_cancel_test.cpp src/fabric.cpp src/fabric_api.cpp src/fabric_codec.cpp \
+		src/async_job.cpp src/http_policy.cpp src/sha1.cpp src/mc_version.cpp $(INTDIR)/cJSON_host.o
+	./$(INTDIR)/test_fabric_cancel
 	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_diagnostics \
 		tests/diagnostics_test.cpp src/diagnostics.cpp
 	./$(INTDIR)/test_diagnostics
@@ -378,6 +382,11 @@ test:
 		tests/modrinth_manifest_test.cpp src/modrinth_manifest.cpp src/modrinth_codec.cpp \
 		src/http_policy.cpp src/sha512.cpp src/sha1.cpp src/profile_perms.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_modrinth_manifest
+	clang++ $(HOST_CXXFLAGS) -DTESSEL_HOST_TEST -Isrc -Ithird_party -pthread -o $(INTDIR)/test_modrinth_cancel \
+		tests/modrinth_cancel_test.cpp src/modrinth.cpp src/modrinth_manifest.cpp \
+		src/modrinth_codec.cpp src/sodium_iris.cpp src/http_policy.cpp src/sha512.cpp \
+		src/sha1.cpp src/async_job.cpp src/mc_version.cpp $(INTDIR)/cJSON_host.o
+	./$(INTDIR)/test_modrinth_cancel
 	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -o $(INTDIR)/test_sodium_iris \
 		tests/sodium_iris_test.cpp src/sodium_iris.cpp src/mc_version.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_sodium_iris
@@ -396,6 +405,7 @@ test:
 	python3 tests/round14_ui_test.py
 	python3 tests/round14_docs_test.py
 	python3 tests/round15_play_source_test.py
+	python3 tests/round15_cancel_source_test.py
 	python3 tests/scene2d_state_test.py
 	python3 tests/musl_libc_abi.py
 	python3 tests/version_check_test.py

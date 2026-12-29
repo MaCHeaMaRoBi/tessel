@@ -2870,18 +2870,42 @@ int main(void) {
                 sel = 4;
                 logf("delete cancelled");
             } else if (page == P_PROFILE_FABRIC_API) {
-                page = P_PROFILE_DETAIL;
-                sel = 7;
-                if (!fabric_api_busy()) {
-                    snprintf(status, sizeof(status), "Fabric API install cancelled.");
-                    logf("fabric api cancelled");
+                if (fabric_api_busy() &&
+                    fabric_api_phase_cancellable(g_fabric_api_view.phase)) {
+                    fabric_api_cancel();
+                    snprintf(status, sizeof(status),
+                             "Cancelling Fabric API install...");
+                    logf("fabric api: cancel requested");
+                } else {
+                    page = P_PROFILE_DETAIL;
+                    sel = 7;
+                    if (fabric_api_busy()) {
+                        snprintf(status, sizeof(status),
+                                 "Fabric API installation continues...");
+                        logf("fabric api: back during final install");
+                    } else {
+                        snprintf(status, sizeof(status),
+                                 "Fabric API install cancelled.");
+                        logf("fabric api cancelled");
+                    }
                 }
             } else if (page == P_PROFILE_SODIUM_IRIS) {
-                if (modrinth_busy()) {
-                    modrinth_cancel();
+                if (modrinth_busy() &&
+                    modrinth_phase_cancellable(g_modrinth_view.phase)) {
+                    if (modrinth_cancel()) {
+                        snprintf(status, sizeof(status),
+                                 "Cancelling Sodium + Iris install...");
+                        logf("sodium+iris: cancel requested");
+                    } else {
+                        snprintf(status, sizeof(status),
+                                 "Installing verified files - please wait...");
+                    }
+                } else if (modrinth_busy()) {
+                    page = P_PROFILE_DETAIL;
+                    sel = 11;
                     snprintf(status, sizeof(status),
-                             "Cancelling Sodium + Iris install...");
-                    logf("sodium+iris: cancel requested");
+                             "Sodium + Iris installation continues...");
+                    logf("sodium+iris: back during final install");
                 } else {
                     page = P_PROFILE_DETAIL;
                     sel = 11;
@@ -2935,16 +2959,25 @@ int main(void) {
                 sel = 10;
                 logf("overrides disable cancelled");
             } else if (page == P_MODRINTH) {
-                if (modrinth_busy()) {
-                    modrinth_cancel();
-                    snprintf(status, sizeof(status), "Cancelling Modrinth...");
-                    logf("modrinth: cancel requested");
+                if (modrinth_busy() &&
+                    modrinth_phase_cancellable(g_modrinth_view.phase)) {
+                    if (modrinth_cancel()) {
+                        snprintf(status, sizeof(status),
+                                 "Cancelling Modrinth...");
+                        logf("modrinth: cancel requested");
+                    } else {
+                        snprintf(status, sizeof(status),
+                                 "Installing verified files - please wait...");
+                    }
                 } else {
                     modrinth_confirm_version[0] = '\0';
                     modrinth_confirm_path[0] = '\0';
                     page = P_PROFILE_DETAIL;
                     sel = 10;
-                    logf("modrinth: back to profile");
+                    if (modrinth_busy())
+                        logf("modrinth: back during final install");
+                    else
+                        logf("modrinth: back to profile");
                 }
             } else {
                 page = P_HOME;
@@ -2955,7 +2988,9 @@ int main(void) {
             if (page == P_MODRINTH) {
                 if (modrinth_busy()) {
                     snprintf(status, sizeof(status),
-                             "Modrinth operation in progress - Circle cancels");
+                             modrinth_phase_cancellable(g_modrinth_view.phase)
+                                 ? "Modrinth operation in progress - Circle cancels"
+                                 : "Installing verified files - please wait...");
                     goto drawn;
                 }
                 if (modrinth_profile_idx < 0 ||
@@ -3178,7 +3213,9 @@ int main(void) {
                 if (do_install) {
                     if (modrinth_busy()) {
                         snprintf(status, sizeof(status),
-                                 "Sodium + Iris install in progress - Circle cancels");
+                                 modrinth_phase_cancellable(g_modrinth_view.phase)
+                                     ? "Sodium + Iris install in progress - Circle cancels"
+                                     : "Installing verified files - please wait...");
                         goto drawn;
                     }
                     bool switch_opengl =
@@ -3239,11 +3276,22 @@ int main(void) {
                              pp.version);
                     }
                 } else {
-                    if (modrinth_busy()) {
-                        modrinth_cancel();
+                    if (modrinth_busy() &&
+                        modrinth_phase_cancellable(g_modrinth_view.phase)) {
+                        if (modrinth_cancel()) {
+                            snprintf(status, sizeof(status),
+                                     "Cancelling Sodium + Iris install...");
+                            logf("sodium+iris: cancel requested");
+                        } else {
+                            snprintf(status, sizeof(status),
+                                     "Installing verified files - please wait...");
+                        }
+                    } else if (modrinth_busy()) {
+                        page = P_PROFILE_DETAIL;
+                        sel = 11;
                         snprintf(status, sizeof(status),
-                                 "Cancelling Sodium + Iris install...");
-                        logf("sodium+iris: cancel requested");
+                                 "Sodium + Iris installation continues...");
+                        logf("sodium+iris: back during final install");
                     } else {
                         page = P_PROFILE_DETAIL;
                         sel = 11;
@@ -3251,6 +3299,29 @@ int main(void) {
                                  "Sodium + Iris install cancelled.");
                         logf("sodium+iris: cancelled");
                     }
+                }
+                goto drawn;
+            }
+            if (page == P_PROFILE_FABRIC_API && fabric_api_busy()) {
+                if (fabric_api_phase_cancellable(g_fabric_api_view.phase)) {
+                    if (sel == 0) {
+                        snprintf(status, sizeof(status),
+                                 "Fabric API install in progress - Circle cancels");
+                    } else {
+                        fabric_api_cancel();
+                        snprintf(status, sizeof(status),
+                                 "Cancelling Fabric API install...");
+                        logf("fabric api: cancel requested");
+                    }
+                } else if (sel == 0) {
+                    snprintf(status, sizeof(status),
+                             "Installing Fabric API - please wait...");
+                } else {
+                    page = P_PROFILE_DETAIL;
+                    sel = 7;
+                    snprintf(status, sizeof(status),
+                             "Fabric API installation continues...");
+                    logf("fabric api: back during final install");
                 }
                 goto drawn;
             }
@@ -3524,7 +3595,7 @@ int main(void) {
                 } else {
                     page = P_PROFILE_DETAIL;
                     sel = 7;
-                    logf("fabric api cancelled");
+                    logf("fabric api: back to profile");
                     snprintf(status, sizeof(status), "Fabric API install cancelled.");
                 }
                 goto drawn;

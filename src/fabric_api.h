@@ -14,9 +14,17 @@ enum FabricApiPhase {
     FAB_API_METADATA,
     FAB_API_CHECKSUM,
     FAB_API_DOWNLOAD,
+    FAB_API_INSTALLING,
     FAB_API_DONE,
     FAB_API_ERROR,
 };
+
+// True while the download/setup phases may be cancelled. Once the final jar
+// install (FAB_API_INSTALLING) starts, cancellation is not offered or accepted.
+static inline bool fabric_api_phase_cancellable(FabricApiPhase phase) {
+    return phase == FAB_API_METADATA || phase == FAB_API_CHECKSUM ||
+           phase == FAB_API_DOWNLOAD;
+}
 
 struct FabricApiStatus {
     FabricApiPhase phase;
