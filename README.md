@@ -61,8 +61,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 ### 🆕 What's new in 1.24
 
 - **Performance presets:** each profile can choose Low, Balanced (default, still render 6 / simulation 5), Far (warns it can crash, especially on Vulkan) or Keep my own (leaves game distance settings alone). Invalid saved values fall back to Balanced and pre-1.6 options keep working.
-- **Import from USB:** copy mods, resource packs, shader packs and worlds from a USB stick's `tessel/` folder into a profile. Preview lists everything, checks free space, asks before overwriting, runs in the background with cancel, skips symlinks/bad zips and never writes to the USB stick.
-- **Scope:** launcher-only; no native PRX changes, and existing confirmed versions/paths/launch arguments are unchanged. See [USB import layout](docs/USB_IMPORT.md).
+- **Scope:** launcher-only; no native PRX changes, and existing confirmed versions/paths/launch arguments are unchanged.
 
 ## 🎮 Basic controls
 
@@ -113,5 +112,5 @@ Tessel is an independent, unofficial community project and is not affiliated wit
 ## 📚 Documentation
 
 - [Install guide](docs/INSTALL.md) · [Controls & input](docs/CONTROLS.md) · [Features & settings](docs/FEATURES.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
-- [Logs & console files](docs/LOGS.md) · [Supported versions](docs/VERSIONS.md) · [USB import](docs/USB_IMPORT.md) · [Sign-in setup](docs/SIGNIN.md) · [Build from source](docs/BUILDING.md)
+- [Logs & console files](docs/LOGS.md) · [Supported versions](docs/VERSIONS.md) · [Sign-in setup](docs/SIGNIN.md) · [Build from source](docs/BUILDING.md)
 - [Status & release notes](docs/RELEASES.md) · [Docs index](docs/README.md) · [Development notes](docs/DEVELOPMENT.md) · [History](docs/history/README.md) · [Native stack](native/README.md)

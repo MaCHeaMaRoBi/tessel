@@ -57,8 +57,6 @@
 #include "update_checker.h"
 #include "modrinth.h"
 #include "sodium_iris.h"
-#include "usb_import.h"
-#include "usb_import_manager.h"
 #include "fs_util.h"
 
 extern "C" int32_t tessel_launch_web_browser(const char *uri, void *param)
@@ -296,14 +294,6 @@ static char g_world_selected_folder[WORLD_FOLDER_MAX] = "";
 static char g_world_selected_backup[WORLD_BACKUP_ID_MAX] = "";
 static bool g_world_job_active = false;
 static WorldJobStatus g_world_view;
-
-// USB import state (owned by main.cpp / usb_import_manager.cpp).
-static UsbImportPlan g_usb_plan;
-static UsbImportStatus g_usb_view;
-static bool g_usb_job_active = false;
-static bool g_usb_plan_stale = false;
-static char g_usb_game_dir[256] = "";
-static char g_usb_profile_name[PROFILE_NAME_MAX] = "";
 
 static const int RAM_PRESETS[] = {512, 768, 1024, 1280, 1536};
 static const int RAM_PRESET_COUNT = (int)(sizeof(RAM_PRESETS) / sizeof(RAM_PRESETS[0]));
@@ -555,122 +545,6 @@ static void poll_world_job(char *status, size_t status_sz, Page *page, int *sel)
     }
 }
 
-static int usb_import_row_count(void) {
-    return g_usb_plan.count + 2; // action + items + Back
-}
-
-static bool usb_import_prepare_profile(const LaunchProfile *p, int *sel_out,
-                                       char *err, size_t err_sz) {
-    if (err && err_sz) err[0] = '\0';
-    char gd[256] = "/data/tessel/game";
-    if (!p || !profiles_game_dir(p, gd, sizeof(gd))) {
-        if (err && err_sz) snprintf(err, err_sz, "profile folder invalid");
-        return false;
-    }
-    char perr[160] = "";
-    if (!profile_perms_ensure_dir("/data/tessel", gd, NULL, perr,
-                                  sizeof(perr))) {
-        if (err && err_sz)
-            snprintf(err, err_sz, "profile folder: %s",
-                     perr[0] ? perr : "unsafe path");
-        return false;
-    }
-    static const char *const dirs[] = {
-        "mods", "resourcepacks", "shaderpacks", "saves",
-    };
-    for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
-        if (!profile_perms_ensure_dir("/data/tessel", gd, dirs[i], perr,
-                                      sizeof(perr))) {
-            if (err && err_sz)
-                snprintf(err, err_sz, "profile %s folder: %s", dirs[i],
-                         perr[0] ? perr : "unsafe path");
-            return false;
-        }
-    }
-    snprintf(g_usb_game_dir, sizeof(g_usb_game_dir), "%s", gd);
-    snprintf(g_usb_profile_name, sizeof(g_usb_profile_name), "%s",
-             p->name);
-    memset(&g_usb_plan, 0, sizeof(g_usb_plan));
-    g_usb_plan_stale = false;
-    if (sel_out) *sel_out = 0;
-    return true;
-}
-
-static bool usb_import_start_scan(char *status, size_t status_sz) {
-    if (usb_import_manager_scan_begin(g_usb_game_dir) != 0) {
-        g_usb_job_active = false;
-        snprintf(status, status_sz, "Could not start USB scan");
-        return false;
-    }
-    g_usb_job_active = true;
-    usb_import_manager_snapshot(&g_usb_view);
-    snprintf(status, status_sz, "Scanning USB stick...");
-    logf("usb: scan start profile=%s dir=%s", g_usb_profile_name,
-         g_usb_game_dir);
-    return true;
-}
-
-static void poll_usb_job(char *status, size_t status_sz, Page *page, int *sel) {
-    if (!g_usb_job_active) return;
-    int t = usb_import_manager_tick();
-    usb_import_manager_snapshot(&g_usb_view);
-    if (t == 0) return;
-    if (t == 1) {
-        if (g_usb_view.message[0])
-            snprintf(status, status_sz, "%s", g_usb_view.message);
-        return;
-    }
-    g_usb_job_active = false;
-    usb_import_manager_snapshot(&g_usb_view);
-    int op = g_usb_view.op;
-    int phase = g_usb_view.phase;
-    logf("usb: op=%d phase=%d msg=%s", op, phase, g_usb_view.message);
-    if (op == USB_IMPORT_OP_SCAN) {
-        if (phase == USB_IMPORT_PHASE_DONE) {
-            UsbImportPlan plan;
-            if (usb_import_manager_result_plan(&plan)) {
-                g_usb_plan = plan;
-                g_usb_plan_stale = false;
-            }
-            if (g_usb_view.message[0])
-                snprintf(status, status_sz, "%s", g_usb_view.message);
-            if (*page == P_USB_IMPORT) {
-                int n = usb_import_row_count();
-                if (*sel < 0 || *sel >= n) *sel = 0;
-            }
-        } else {
-            if (g_usb_view.message[0])
-                snprintf(status, status_sz, "%s", g_usb_view.message);
-            else
-                snprintf(status, status_sz, "USB scan failed");
-            memset(&g_usb_plan, 0, sizeof(g_usb_plan));
-            g_usb_plan_stale = true;
-            if (*page == P_USB_IMPORT) *sel = 0;
-        }
-    } else if (op == USB_IMPORT_OP_COPY) {
-        if (g_usb_view.message[0])
-            snprintf(status, status_sz, "%s", g_usb_view.message);
-        else
-            snprintf(status, status_sz,
-                     phase == USB_IMPORT_PHASE_DONE ? "USB import complete"
-                     : phase == USB_IMPORT_PHASE_CANCELLED ? "USB import cancelled"
-                                                           : "USB import failed");
-        if (phase == USB_IMPORT_PHASE_DONE) {
-            g_usb_plan_stale = true;
-            if (*page == P_USB_IMPORT_CONFIRM) {
-                *page = P_USB_IMPORT;
-                *sel = 0;
-            }
-        } else if (phase == USB_IMPORT_PHASE_ERROR) {
-            g_usb_plan_stale = true;
-            if (*page == P_USB_IMPORT_CONFIRM) {
-                *page = P_USB_IMPORT;
-                *sel = 0;
-            }
-        }
-    }
-}
-
 static ModrinthSnapshot g_modrinth_view;
 
 static int modrinth_row_count(const ModrinthSnapshot *sn,
@@ -792,20 +666,6 @@ static const char *item_label(Page page, int i, int profile_index, char *buf,
             snprintf(buf, sz, "%s", g_world_backups.items[i].id);
         else
             snprintf(buf, sz, "Back");
-        return buf;
-    }
-    if (page == P_USB_IMPORT) {
-        if (i == 0) {
-            snprintf(buf, sz, "%s", g_usb_plan_stale ? "Rescan USB"
-                                : g_usb_plan.valid_count > 0 ? "Copy all"
-                                                             : "Scan USB");
-        } else if (i > 0 && i <= g_usb_plan.count) {
-            snprintf(buf, sz, "%s: %s", usb_import_kind_label(
-                         g_usb_plan.items[i - 1].kind),
-                     g_usb_plan.items[i - 1].name);
-        } else {
-            snprintf(buf, sz, "Back");
-        }
         return buf;
     }
     if (page == P_PROFILE_DETAIL) {
@@ -1624,9 +1484,6 @@ static void stop_all_background_jobs(void) {
     world_manager_stop();
     g_world_job_active = false;
     world_manager_snapshot(&g_world_view);
-    usb_import_manager_stop();
-    g_usb_job_active = false;
-    usb_import_manager_snapshot(&g_usb_view);
     auth_shutdown();
 }
 
@@ -2648,11 +2505,6 @@ int main(void) {
             sel = g_worlds.count > 0 ? g_worlds.count - 1 : 0;
         if (page == P_WORLD_BACKUPS && (sel < 0 || sel > g_world_backups.count))
             sel = g_world_backups.count > 0 ? g_world_backups.count - 1 : 0;
-        poll_usb_job(status, sizeof(status), &page, &sel);
-        if (page == P_USB_IMPORT) {
-            int uc = usb_import_row_count();
-            if (sel < 0 || sel >= uc) sel = 0;
-        }
         bool ime_busy = ime.active();
         if (ime_busy) {
             if (ime.tick()) {
@@ -2805,13 +2657,6 @@ int main(void) {
             }
             goto drawn;
         }
-        if (g_usb_job_active) {
-            if (in.circle) {
-                usb_import_manager_cancel();
-                snprintf(status, sizeof(status), "Cancelling USB operation...");
-            }
-            goto drawn;
-        }
 
         {
         int count = PAGE_NITEMS[page];
@@ -2848,15 +2693,13 @@ int main(void) {
                             ? 3 : 2;
             else
                 count = 1;
-        } else if (page == P_USB_IMPORT) {
-            count = usb_import_row_count();
         }
         if (page == P_MODRINTH) {
             if (count < 1) count = 1;
             if (sel < 0) sel = 0;
             if (sel >= count) sel = count - 1;
         }
-        if (page == P_PROFILE_SODIUM_IRIS || page == P_USB_IMPORT) {
+        if (page == P_PROFILE_SODIUM_IRIS) {
             if (sel < 0 || sel >= count) sel = 0;
         }
         char label[128];
@@ -2992,14 +2835,6 @@ int main(void) {
                 page = P_PROFILE_DETAIL;
                 sel = 8;
                 logf("back to profile");
-            } else if (page == P_USB_IMPORT) {
-                page = P_PROFILE_DETAIL;
-                sel = 15;
-                logf("back to profile");
-            } else if (page == P_USB_IMPORT_CONFIRM) {
-                page = P_USB_IMPORT;
-                sel = 0;
-                logf("usb overwrite cancelled");
             } else if (page == P_SCREENSHOT_VIEW) {
                 shot_list_sel = sel;
                 page = P_SCREENSHOTS;
@@ -3043,65 +2878,6 @@ int main(void) {
                 logf("back to home");
             }
         } else if (in.cross) {
-            if (page == P_USB_IMPORT) {
-                int count = usb_import_row_count();
-                if (sel == count - 1) {
-                    page = P_PROFILE_DETAIL;
-                    sel = 15;
-                    logf("usb: back to profile");
-                    goto drawn;
-                }
-                if (sel == 0) {
-                    if (g_usb_plan_stale || !g_usb_plan.usb_root[0]) {
-                        usb_import_start_scan(status, sizeof(status));
-                    } else if (g_usb_plan.valid_count <= 0) {
-                        snprintf(status, sizeof(status),
-                                 "No valid USB items to copy");
-                    } else if (!g_usb_plan.space_ok) {
-                        snprintf(status, sizeof(status),
-                                 "Not enough free space on PS4 for this USB import");
-                    } else if (g_usb_plan.conflict_count > 0) {
-                        page = P_USB_IMPORT_CONFIRM;
-                        sel = 0;
-                        snprintf(status, sizeof(status),
-                                 "Confirm overwriting existing profile items");
-                        logf("usb: overwrite confirm items=%d",
-                             g_usb_plan.conflict_count);
-                    } else if (usb_import_manager_copy_begin(
-                                   &g_usb_plan, false) == 0) {
-                        g_usb_job_active = true;
-                        usb_import_manager_snapshot(&g_usb_view);
-                        snprintf(status, sizeof(status), "Copying from USB...");
-                        logf("usb: copy start profile=%s items=%d overwrite=0",
-                             g_usb_profile_name, g_usb_plan.valid_count);
-                    } else {
-                        snprintf(status, sizeof(status),
-                                 "Could not start USB copy");
-                    }
-                }
-                goto drawn;
-            }
-            if (page == P_USB_IMPORT_CONFIRM) {
-                if (sel == 0) {
-                    if (usb_import_manager_copy_begin(&g_usb_plan, true) == 0) {
-                        g_usb_job_active = true;
-                        usb_import_manager_snapshot(&g_usb_view);
-                        snprintf(status, sizeof(status),
-                                 "Copying from USB and replacing existing items...");
-                        logf("usb: copy start profile=%s items=%d overwrite=1",
-                             g_usb_profile_name, g_usb_plan.valid_count);
-                    } else {
-                        snprintf(status, sizeof(status),
-                                 "Could not start USB copy");
-                    }
-                } else {
-                    page = P_USB_IMPORT;
-                    sel = 0;
-                    snprintf(status, sizeof(status), "USB overwrite cancelled");
-                    logf("usb: overwrite cancelled");
-                }
-                goto drawn;
-            }
             if (page == P_MODRINTH) {
                 if (modrinth_busy()) {
                     snprintf(status, sizeof(status),
@@ -3520,24 +3296,6 @@ int main(void) {
                                  "Failed to save profile performance setting");
                     }
                 } else if (detail_item == 15) {
-                    if (install_busy() || fabric_busy() || fabric_api_busy() ||
-                        modrinth_busy() || g_world_job_active) {
-                        snprintf(status, sizeof(status),
-                                 "USB import: wait for the current job to finish");
-                        goto drawn;
-                    }
-                    char uerr[160] = "";
-                    if (!usb_import_prepare_profile(&pp, &sel, uerr,
-                                                    sizeof(uerr))) {
-                        snprintf(status, sizeof(status), "USB import: %s", uerr);
-                        logf("usb: prepare profile failed: %s", uerr);
-                    } else {
-                        page = P_USB_IMPORT;
-                        sel = 0;
-                        if (!usb_import_start_scan(status, sizeof(status)))
-                            logf("usb: could not start scan");
-                    }
-                } else if (detail_item == 16) {
                     page = P_PROFILES;
                     sel = detail_idx;
                 } else if (sel == 0) {
@@ -4353,12 +4111,6 @@ drawn:
         model.backup_id = g_world_selected_backup;
         model.world_job = &g_world_view;
         model.world_busy = g_world_job_active || world_manager_busy();
-        model.usb_plan = &g_usb_plan;
-        model.usb_status = &g_usb_view;
-        model.usb_profile_name = g_usb_profile_name;
-        model.usb_game_dir = g_usb_game_dir;
-        model.usb_busy = g_usb_job_active || usb_import_manager_busy();
-        model.usb_plan_stale = g_usb_plan_stale;
         model.whats_new = &g_whats_new_view;
         model.whats_new_scroll = whats_new_scroll;
         model.update_check = &g_update_ui.result;

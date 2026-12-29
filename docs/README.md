@@ -12,7 +12,6 @@ disclaimer. The detailed material lives here.
 | [LOGS.md](LOGS.md) | Log files, FTP fetch commands and key `/data/tessel` console paths |
 | [SIGNIN.md](SIGNIN.md) | Microsoft device-code sign-in setup (kept for when sign-in works again) |
 | [VERSIONS.md](VERSIONS.md) | Full confirmed, Experimental and unsupported version lists and native families |
-| [USB_IMPORT.md](USB_IMPORT.md) | USB stick `tessel/` layout, import safety rules and PS4 test checklist |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Common problems and known limitations |
 | [BUILDING.md](BUILDING.md) | Host checks, toolchain requirements and the LWJGL 2 compatibility jar |
 | [RELEASES.md](RELEASES.md) | Current status, historical release notes and all What's New entries |
@@ -35,7 +34,7 @@ Tessel is an independent community project and is not affiliated with, endorsed 
 ## 🗂️ Branches & further reading
 
 - `main` — released **v1.23** (Round 16: D-pad Left in-game pick block, high-memory warning, screenshot viewer race fix, shorter README/docs); `round16` was merged and deleted.
-- `round17` — unreleased **v1.24** test package (performance presets and USB import; launcher-only, no native PRX changes).
+- `round17` — unreleased **v1.24** test package (performance presets; launcher-only, no native PRX changes).
 - `v1.22` / `v1.21` / `v1.20` / `v1.19` / `v1.18` / `v1.17` / `v1.16` / `v1.15` / `v1.14` / `v1.13` / `v1.12` tags — releases, available for rollback (`v1.21`/`v1.20` tested scope is noted in [RELEASES.md](RELEASES.md)).
 - [`HANDOFF.md`](../HANDOFF.md) — current hardware test state, environment, known issues and next steps.
 - [`native/README.md`](../native/README.md) — native PRX stack, ABI notes and PRX build/link recipes.

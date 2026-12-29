@@ -35,8 +35,6 @@
 #include "update_checker.h"
 #include "modrinth.h"
 #include "sodium_iris.h"
-#include "usb_import.h"
-#include "usb_import_manager.h"
 
 #ifndef TESSEL_VERSION
 #define TESSEL_VERSION "1.24"
@@ -52,8 +50,7 @@ enum Page {
     P_SETTINGS, P_CONTROLS, P_SETTINGS_BACKUP, P_SETTINGS_IMPORT_CONFIRM,
     P_RESOURCE_PACKS, P_CRASH_REPORT, P_WORLDS, P_WORLD_DETAIL,
     P_WORLD_BACKUPS, P_WORLD_RESTORE, P_WORLD_DELETE, P_MODRINTH, P_WHATS_NEW,
-    P_PROFILE_SODIUM_IRIS, P_DISABLE_OVERRIDES_CONFIRM, P_USB_IMPORT,
-    P_USB_IMPORT_CONFIRM, P_COUNT
+    P_PROFILE_SODIUM_IRIS, P_DISABLE_OVERRIDES_CONFIRM, P_COUNT
 };
 
 enum Action {
@@ -72,8 +69,7 @@ enum Action {
     A_PROFILE_INSTALL_SODIUM_IRIS, A_SODIUM_IRIS_CONFIRM,
     A_PROFILE_RESOLUTION_CYCLE, A_PROFILE_GRAPHICS_CYCLE,
     A_DISABLE_OVERRIDES, A_DISABLE_OVERRIDES_CONFIRM,
-    A_PROFILE_PERFORMANCE_CYCLE, A_PROFILE_USB_IMPORT,
-    A_USB_IMPORT_START, A_USB_IMPORT_CONFIRM
+    A_PROFILE_PERFORMANCE_CYCLE
 };
 
 static const char BUG_REPORT_URL[] = CRASH_ISSUE_URL;
@@ -115,7 +111,6 @@ static const Item PROFILE_DETAIL_ITEMS[] = {
     {"Resolution", A_PROFILE_RESOLUTION_CYCLE},
     {"Graphics backend", A_PROFILE_GRAPHICS_CYCLE},
     {"Performance", A_PROFILE_PERFORMANCE_CYCLE},
-    {"Import from USB", A_PROFILE_USB_IMPORT},
     {"Back", A_BACK},
 };
 
@@ -241,14 +236,6 @@ static const Item MODRINTH_ITEMS[] = {
 static const Item WHATS_NEW_ITEMS[] = {
     {"Back", A_BACK},
 };
-static const Item USB_IMPORT_ITEMS[] = {
-    {"Copy all", A_USB_IMPORT_START},
-    {"Back", A_BACK},
-};
-static const Item USB_IMPORT_CONFIRM_ITEMS[] = {
-    {"Overwrite and copy", A_USB_IMPORT_CONFIRM},
-    {"Cancel", A_BACK},
-};
 
 static const Item *PAGE_ITEMS[P_COUNT] = {
     HOME_ITEMS, ACCOUNT_ITEMS, VERSION_ITEMS, PROFILE_ITEMS,
@@ -257,17 +244,15 @@ static const Item *PAGE_ITEMS[P_COUNT] = {
     SETTINGS_BACKUP_ITEMS, SETTINGS_IMPORT_CONFIRM_ITEMS, RESOURCE_PACK_ITEMS,
     CRASH_ITEMS, WORLD_LIST_ITEMS, WORLD_DETAIL_ITEMS, WORLD_LIST_ITEMS,
     WORLD_RESTORE_ITEMS, WORLD_DELETE_ITEMS, MODRINTH_ITEMS, WHATS_NEW_ITEMS,
-    PROFILE_SODIUM_IRIS_ITEMS, OVERRIDE_DISABLE_ITEMS, USB_IMPORT_ITEMS,
-    USB_IMPORT_CONFIRM_ITEMS
+    PROFILE_SODIUM_IRIS_ITEMS, OVERRIDE_DISABLE_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 17, 2, 2, 1, 1, 12, 10, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2, 2, 2, 2};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 16, 2, 2, 1, 1, 12, 10, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2, 2};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
     "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls",
     "Back up settings", "Import settings", "Resource packs", "Crash report",
     "Worlds", "World", "Backups", "Restore world", "Delete world",
-    "Browse Modrinth", "What's new", "Sodium + Iris", "Disable overrides",
-    "Import from USB", "Overwrite items"
+    "Browse Modrinth", "What's new", "Sodium + Iris", "Disable overrides"
 };
 
 struct UiModel {
@@ -326,13 +311,6 @@ struct UiModel {
     ModrinthProjectType modrinth_filter;
     int modrinth_mode; // 0 results, 1 versions, 2 installed
     bool modrinth_busy;
-    // USB import page state (owned by main.cpp / usb_import_manager.cpp).
-    const UsbImportPlan *usb_plan;
-    const UsbImportStatus *usb_status;
-    const char *usb_profile_name;
-    const char *usb_game_dir;
-    bool usb_busy;
-    bool usb_plan_stale;
 };
 
 // ---------------------------------------------------------------------------
@@ -2053,10 +2031,6 @@ private:
                                           sizeof(sr));
                 snprintf(sub, sizeof(sub), "%s", sr);
             }
-        } else if (m.page == P_USB_IMPORT) {
-            snprintf(sub, sizeof(sub), "Copy from a USB stick's tessel folder.");
-        } else if (m.page == P_USB_IMPORT_CONFIRM) {
-            snprintf(sub, sizeof(sub), "Confirm replacing existing profile items.");
         } else snprintf(sub, sizeof(sub), "Network and launcher information.");
         text_fit(sub, LEFT_X, 252, 20, dim(), LEFT_W);
 
@@ -2070,10 +2044,6 @@ private:
         }
         if (m.page == P_PROFILE_DETAIL) {
             draw_profile_detail_list(m);
-            return;
-        }
-        if (m.page == P_USB_IMPORT) {
-            draw_usb_import_list(m);
             return;
         }
         if (m.page == P_WORLDS) {
@@ -3567,8 +3537,7 @@ private:
         else if (item == 13 && profile_graphics_backend_available(&p))
             hint = "Cross  Cycle graphics backend (Vulkan/OpenGL)";
         else if (item == 14) hint = "Cross  Cycle performance (Low/Balanced/Far/Keep)";
-        else if (item == 15) hint = "Cross  Import mods/packs/worlds from USB";
-        else if (item == 16) hint = "Cross  Back to profiles";
+        else if (item == 15) hint = "Cross  Back to profiles";
         glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
         text_vc(hint, ix + 42, PANEL_Y + 656, 21, accent_hi());
     }
@@ -4366,254 +4335,6 @@ private:
         }
     }
 
-    // ---- USB import pages ------------------------------------------------
-    void draw_usb_import_list(const UiModel &m) {
-        const UsbImportPlan *p = m.usb_plan;
-        int items = p ? p->count : 0;
-        int count = items + 2;
-        int visible = visible_version_rows();
-        int first = 0;
-        if (count > visible) {
-            first = m.sel - visible / 2;
-            if (first < 0) first = 0;
-            if (first > count - visible) first = count - visible;
-        }
-        int y0 = 292, rh = 76, gap = 10;
-        bool scanning = m.usb_busy && m.usb_status &&
-                        m.usb_status->op == USB_IMPORT_OP_SCAN;
-        bool copying = m.usb_busy && m.usb_status &&
-                       m.usb_status->op == USB_IMPORT_OP_COPY;
-        for (int r = 0; r < visible && first + r < count; r++) {
-            int i = first + r;
-            int y = y0 + r * (rh + gap);
-            bool selected = (i == m.sel);
-            int cy = y + rh / 2;
-            char lbl[220];
-            IconId ic = IC_LAYERS;
-            if (i == 0) {
-                if (scanning) snprintf(lbl, sizeof(lbl), "Scanning USB...");
-                else if (copying) snprintf(lbl, sizeof(lbl), "Copying from USB...");
-                else if (m.usb_plan_stale) snprintf(lbl, sizeof(lbl), "Rescan USB");
-                else if (p && p->valid_count > 0)
-                    snprintf(lbl, sizeof(lbl), "Copy all (%d item%s)",
-                             p->valid_count, p->valid_count == 1 ? "" : "s");
-                else snprintf(lbl, sizeof(lbl), "Scan USB");
-                ic = scanning || copying ? IC_SIGNAL : IC_LAYERS;
-            } else if (i <= items) {
-                const UsbImportItem &it = p->items[i - 1];
-                if (it.valid)
-                    snprintf(lbl, sizeof(lbl), "%s: %s%s",
-                             usb_import_kind_label(it.kind), it.name,
-                             it.conflict ? " (exists)" : "");
-                else
-                    snprintf(lbl, sizeof(lbl), "Skipped: %s - %s", it.name,
-                             it.error[0] ? it.error : "invalid");
-                ic = it.valid ? IC_LAYERS : IC_BACK;
-            } else {
-                snprintf(lbl, sizeof(lbl), "Back");
-                ic = IC_BACK;
-            }
-            draw_menu_row(LEFT_X, y, LEFT_W, rh, lbl, ic, selected);
-            (void)cy;
-        }
-        if (count > visible) {
-            int track_x = LEFT_X + LEFT_W + 12;
-            int track_y = y0;
-            int track_h = visible * rh + (visible - 1) * gap;
-            round_rect(track_x, track_y, 6, track_h, 3,
-                       theme_color(tessel_theme::scroll_track));
-            int thumb_h = track_h * visible / count;
-            if (thumb_h < 52) thumb_h = 52;
-            int range = count - visible;
-            int thumb_y = track_y +
-                          (range > 0 ? (track_h - thumb_h) * first / range : 0);
-            round_rect(track_x, thumb_y, 6, thumb_h, 3,
-                       theme_color(tessel_theme::scroll_thumb));
-        }
-        char info[160];
-        if (p) {
-            snprintf(info, sizeof(info), "%d valid, %d skipped, %d existing",
-                     p->valid_count, p->invalid_count, p->conflict_count);
-        } else {
-            snprintf(info, sizeof(info), "%s", scanning ? "Scanning USB..." :
-                     "No scan results");
-        }
-        text_fit(info, LEFT_X + 4, 906, 18, dim(), LIST_W);
-    }
-
-    void draw_usb_import(const UiModel &m) {
-        int ix = RIGHT_X + 56;
-        text("Import from USB", ix, PANEL_Y + 96, 42, text());
-        text_fit(m.usb_profile_name ? m.usb_profile_name : "Profile", ix,
-                 PANEL_Y + 142, 26, text(), 1000);
-        const UsbImportPlan *p = m.usb_plan;
-        bool have_plan = p && p->usb_root[0];
-        const UsbImportStatus *st = m.usb_status;
-        char line[384];
-        const char *gd = (p && p->game_dir[0]) ? p->game_dir
-                        : (m.usb_game_dir ? m.usb_game_dir : "-");
-        snprintf(line, sizeof(line), "Into %s", gd);
-        text_fit(line, ix, PANEL_Y + 172, 19, dim(), 1000);
-        rect(ix, PANEL_Y + 194, 1000, 1, theme_color(tessel_theme::divider));
-
-        panel(ix, PANEL_Y + 212, 1000, 176, 18,
-              theme_color(tessel_theme::card_fill),
-              theme_color(tessel_theme::card_border), 1);
-        text("USB tessel folder", ix + 26, PANEL_Y + 246, 17, dim());
-        text_fit(have_plan ? p->usb_root :
-                     (m.usb_busy ? "Searching /mnt/usb0..7..." :
-                      "No USB stick scanned yet"),
-                 ix + 26, PANEL_Y + 272, 21, text(), 944);
-        text("Found", ix + 26, PANEL_Y + 304, 17, dim());
-        if (have_plan) {
-            char sum[160];
-            snprintf(sum, sizeof(sum), "%d valid, %d skipped, %d existing",
-                     p->valid_count, p->invalid_count, p->conflict_count);
-            text_fit(sum, ix + 26, PANEL_Y + 330, 21, text_soft(), 944);
-            char sz[96], fsz[48];
-            format_size(p->total_bytes, sz, sizeof(sz));
-            snprintf(fsz, sizeof(fsz), "%lld file%s", p->total_files,
-                     p->total_files == 1 ? "" : "s");
-            snprintf(sum, sizeof(sum), "%s  -  %s", sz, fsz);
-            text_fit(sum, ix + 26, PANEL_Y + 358, 19, dim(), 944);
-        } else {
-            text_fit(m.usb_busy ? "Scanning the USB stick..." : "No scan results",
-                     ix + 26, PANEL_Y + 330, 21, dim(), 944);
-        }
-        text("Free space", ix + 26, PANEL_Y + 392, 17, dim());
-        if (have_plan && p->free_known) {
-            char fsz[64], msg[160];
-            format_size(p->free_bytes, fsz, sizeof(fsz));
-            if (p->space_ok)
-                snprintf(msg, sizeof(msg), "%s free", fsz);
-            else
-                snprintf(msg, sizeof(msg), "%s free - not enough space", fsz);
-            text_fit(msg, ix + 26, PANEL_Y + 418, 19,
-                     p->space_ok ? text_soft() : warning(), 944);
-        } else if (have_plan) {
-            text_fit("Unknown (copy still checks free space while writing)",
-                     ix + 26, PANEL_Y + 418, 19, dim(), 944);
-        } else {
-            text_fit("-", ix + 26, PANEL_Y + 418, 19, dim(), 944);
-        }
-        rect(ix, PANEL_Y + 442, 1000, 1, theme_color(tessel_theme::divider));
-
-        int y = PANEL_Y + 470;
-        if (st && st->message[0]) {
-            bool busy = st->phase == USB_IMPORT_PHASE_RUNNING;
-            text_fit(st->message, ix, y, 21,
-                     (st->phase == USB_IMPORT_PHASE_ERROR) ? error()
-                     : (st->phase == USB_IMPORT_PHASE_DONE) ? success()
-                     : accent_hi(), 1000);
-            y += 28;
-            if (busy && st->op == USB_IMPORT_OP_COPY && st->total_bytes > 0) {
-                progress_bar(ix, y, 700, 10, (int)(st->done_bytes / 1024),
-                             (int)(st->total_bytes / 1024),
-                             theme_color(tessel_theme::progress_fill),
-                             theme_color(tessel_theme::progress_track));
-                char pb[160], b1[48], b2[48];
-                format_size(st->done_bytes, b1, sizeof(b1));
-                format_size(st->total_bytes, b2, sizeof(b2));
-                snprintf(pb, sizeof(pb), "%s / %s  -  %lld / %lld files", b1,
-                         b2, st->done_files, st->total_files);
-                text_fit(pb, ix, y + 24, 18, dim(), 1000);
-                y += 50;
-            } else if (busy && st->op == USB_IMPORT_OP_SCAN && st->done_items > 0) {
-                char pb[160];
-                snprintf(pb, sizeof(pb), "Scanned %d item%s...", st->done_items,
-                         st->done_items == 1 ? "" : "s");
-                text_fit(pb, ix, y, 18, dim(), 1000);
-                y += 24;
-            }
-        }
-        if (p && p->warning[0]) {
-            text_fit(p->warning, ix, y, 18, warning(), 1000);
-            y += 24;
-        }
-        if (m.usb_plan_stale) {
-            text_fit("The last import changed this profile - rescan before copying again.",
-                     ix, y, 18, warning(), 1000);
-            y += 24;
-        }
-        if (p && p->conflict_count > 0) {
-            char cw[128];
-            snprintf(cw, sizeof(cw), "%d existing item%s need overwrite confirmation.",
-                     p->conflict_count, p->conflict_count == 1 ? "" : "s");
-            text_fit(cw, ix, y, 18, warning(), 1000);
-            y += 24;
-        }
-        if (p && m.sel >= 1 && m.sel <= p->count) {
-            const UsbImportItem &it = p->items[m.sel - 1];
-            char detail[384];
-            if (!it.valid) {
-                snprintf(detail, sizeof(detail), "Skipped %s: %s", it.name,
-                         it.error[0] ? it.error : "invalid item");
-                text_fit(detail, ix, y, 18, error(), 1000);
-            } else {
-                char sz[64];
-                format_size(it.size_bytes, sz, sizeof(sz));
-                snprintf(detail, sizeof(detail), "%s  -  %s, %lld file%s%s",
-                         usb_import_kind_label(it.kind), sz, it.file_count,
-                         it.file_count == 1 ? "" : "s",
-                         it.conflict ? "  -  exists in profile" : "");
-                text_fit(detail, ix, y, 18, it.conflict ? warning() : dim(), 1000);
-            }
-        }
-        const char *hint;
-        if (m.usb_busy) hint = "Circle  Cancel USB operation";
-        else if (m.usb_plan_stale) hint = "Cross  Rescan USB stick";
-        else if (m.sel == 0) hint = "Cross  Review and copy from USB";
-        else hint = "Cross  Select option";
-        glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
-        text_vc(hint, ix + 42, PANEL_Y + 656, 21, accent_hi());
-    }
-
-    void draw_usb_import_confirm(const UiModel &m) {
-        int ix = RIGHT_X + 56;
-        text("Overwrite existing items?", ix, PANEL_Y + 96, 42, text());
-        const UsbImportPlan *p = m.usb_plan;
-        int conflicts = p ? p->conflict_count : 0;
-        panel(ix, PANEL_Y + 150, 1000, 128, 18,
-              theme_color(tessel_theme::warning_bg),
-              theme_color(tessel_theme::warning_border), 1);
-        fill_circle(ix + 30, PANEL_Y + 194, 6, warning());
-        char head[180];
-        snprintf(head, sizeof(head), "%d existing item%s in this profile will be replaced.",
-                 conflicts, conflicts == 1 ? "" : "s");
-        text_fit(head, ix + 54, PANEL_Y + 192, 26, warning(), 900);
-        text_fit("Nothing on the USB stick is changed. Other files are kept.",
-                 ix + 54, PANEL_Y + 230, 20, text_soft(), 900);
-        int y = PANEL_Y + 306;
-        if (p) {
-            int shown = 0;
-            for (int i = 0; i < p->count && shown < 6; i++) {
-                if (!p->items[i].valid || !p->items[i].conflict) continue;
-                char line[220];
-                snprintf(line, sizeof(line), "%s: %s",
-                         usb_import_kind_label(p->items[i].kind),
-                         p->items[i].name);
-                text_fit(line, ix, y, 20, text_soft(), 1000);
-                y += 26;
-                shown++;
-            }
-            if (conflicts > shown) {
-                char more[80];
-                snprintf(more, sizeof(more), "+%d more", conflicts - shown);
-                text_fit(more, ix, y, 18, dim(), 1000);
-                y += 24;
-            }
-        }
-        const UsbImportStatus *st = m.usb_status;
-        if (st && st->message[0]) {
-            text_fit(st->message, ix, PANEL_Y + 516, 20,
-                     st->phase == USB_IMPORT_PHASE_ERROR ? error() : dim(),
-                     1000);
-        }
-        text("Cross  Overwrite and copy selected items", ix + 42,
-             PANEL_Y + 656, 21, accent_hi());
-        glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
-    }
-
     // ---- footer ----------------------------------------------------------
     void draw_footer(const UiModel &m) {
         panel(LEFT_X, FOOTER_Y, FOOTER_W, FOOTER_H, 24, surface_lo(), border(), 1);
@@ -4638,10 +4359,7 @@ private:
                                      m.fabric_api &&
                                      fabric_api_phase_cancellable(
                                          m.fabric_api->phase);
-            bool usb_cancel = (m.page == P_USB_IMPORT ||
-                               m.page == P_USB_IMPORT_CONFIRM) &&
-                              m.usb_busy;
-            hints[nh].label = (modrinth_cancel || fabric_api_cancel || usb_cancel)
+            hints[nh].label = (modrinth_cancel || fabric_api_cancel)
                                   ? "Cancel" : "Back";
             hints[nh].kind = 2; nh++;
         }
@@ -4712,8 +4430,6 @@ private:
         case P_DISABLE_OVERRIDES_CONFIRM: draw_override_disable_confirm(m); break;
         case P_MODRINTH: draw_modrinth(m); break;
         case P_WHATS_NEW: draw_whats_new(m); break;
-        case P_USB_IMPORT: draw_usb_import(m); break;
-        case P_USB_IMPORT_CONFIRM: draw_usb_import_confirm(m); break;
         default: break;
         }
         if (m.page == P_SETTINGS && m.overrides && m.overrides->any())
