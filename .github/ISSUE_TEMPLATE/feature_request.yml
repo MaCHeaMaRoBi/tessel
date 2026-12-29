@@ -3,6 +3,11 @@ description: Suggest an improvement or new capability for Tessel
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement. Please describe the problem and keep PS4/project constraints in mind.
+        Never include Microsoft tokens, client IDs, `account.json` or private server addresses.
   - type: textarea
     id: problem
     attributes:
@@ -32,12 +37,19 @@ body:
         Features requiring kernel work, DRM/ownership bypasses, or bundled game files are out of scope.
     validations:
       required: true
+  - type: textarea
+    id: testing
+    attributes:
+      label: How should this be tested?
+      description: Optional steps, versions or hardware details that would verify the change.
   - type: checkboxes
     id: checks
     attributes:
       label: Checks
       options:
         - label: This request respects the project license and does not rely on unlicensed third-party code or binaries.
+          required: true
+        - label: This request does not include tokens, client IDs, account.json or private server addresses.
           required: true
         - label: I searched existing issues to avoid duplicates.
           required: true

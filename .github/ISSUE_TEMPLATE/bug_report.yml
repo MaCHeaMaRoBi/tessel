@@ -7,28 +7,56 @@ body:
     attributes:
       value: |
         Thanks for helping improve Tessel. Please fill in as much detail as you can.
-        **Before posting logs, remove Microsoft tokens, client IDs, account names and private server addresses.**
-  - type: input
-    id: ps4-firmware
-    attributes:
-      label: PS4 model, firmware and GoldHEN
-      placeholder: "e.g. PS4 Slim, FW 9.00, GoldHEN 2.4b18.14"
-    validations:
-      required: true
+        **Never paste Microsoft tokens, client IDs, account details, `account.json` or private server addresses.**
+        Redact logs before posting, and remember that the launcher never asks for your account file.
   - type: input
     id: tessel-version
     attributes:
       label: Tessel version
-      description: Shown in the launcher UI / package name.
-      placeholder: "e.g. 1.04"
+      description: Shown in the launcher footer/About info or the package version.
+      placeholder: "e.g. 1.21"
     validations:
       required: true
   - type: input
     id: minecraft-version
     attributes:
-      label: Minecraft version / profile
-      description: Version and launcher profile used (Play or Play Offline).
-      placeholder: "e.g. 26.4.1, default profile"
+      label: Minecraft version
+      description: The Minecraft version used by the profile.
+      placeholder: "e.g. 26.4.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: profile-type
+    attributes:
+      label: Profile type
+      description: What kind of profile was selected?
+      options:
+        - Vanilla
+        - Fabric
+        - Fabric + Sodium/Iris
+        - Legacy LWJGL 2 / pre-1.6
+        - Other / not sure
+    validations:
+      required: true
+  - type: input
+    id: console-model
+    attributes:
+      label: Console model
+      placeholder: "e.g. PS4 Slim, PS4 Pro, PS4"
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware version
+      placeholder: "e.g. 9.00"
+    validations:
+      required: true
+  - type: input
+    id: goldhen
+    attributes:
+      label: GoldHEN version
+      placeholder: "e.g. GoldHEN 2.4b18.14"
     validations:
       required: true
   - type: dropdown
@@ -41,16 +69,6 @@ body:
         - Launcher only (before launching the game)
         - Server / multiplayer
         - Other
-    validations:
-      required: true
-  - type: dropdown
-    id: reinstalled
-    attributes:
-      label: Did reinstalling the package or updating native PRXs change anything?
-      options:
-        - "No — not tried / not applicable"
-        - "Yes — problem persists after reinstall"
-        - "Yes — problem is fixed after reinstall"
     validations:
       required: true
   - type: textarea
@@ -72,10 +90,10 @@ body:
     validations:
       required: true
   - type: textarea
-    id: actual
+    id: what-happened
     attributes:
-      label: Actual behavior
-      description: Include error codes (e.g. CE-34878-0), visual glitches or where it crashed/froze.
+      label: What happened
+      description: Include error codes (e.g. CE-34878-0), visual glitches, freezes or where it crashed.
     validations:
       required: true
   - type: dropdown
@@ -89,21 +107,34 @@ body:
     validations:
       required: true
   - type: textarea
+    id: options-patch
+    attributes:
+      label: "`options patch:` line from launcher.log"
+      description: |
+        Paste the `options patch:` line from `/data/tessel/launcher.log` (success or failure).
+        If there is none yet, write `none`.
+      placeholder: "options patch: profile=... gameDir=... renderDistance=6 simulationDistance=5"
+      render: text
+    validations:
+      required: true
+  - type: textarea
     id: logs
     attributes:
-      label: Relevant logs
+      label: Logs
       description: |
         Paste or attach relevant sections from:
         `/data/tessel/launcher.log`, `/data/tessel/sdl.log`, `/data/tessel/mesa.log`,
-        `/data/tessel/java.log`, `/data/tessel/game/logs/latest.log` (and `/data/tessel/vk_shim.log` if present).
+        `/data/tessel/java.log`, `/data/tessel/game/logs/latest.log`,
+        `/data/tessel/game/crash-reports/` and `/data/tessel/games/<profile>/logs/` or `crash-reports/`.
         `sdl.log`, `mesa.log` and `vk_shim.log` only contain verbose output when Diagnostic logging is enabled.
+        **Never paste tokens or `account.json`.**
       render: text
   - type: checkboxes
     id: redaction
     attributes:
       label: Checks
       options:
-        - label: I removed Microsoft tokens, client IDs, account details and private server addresses from the logs above.
+        - label: I never pasted Microsoft tokens, client IDs, account.json contents or private server addresses anywhere in this report.
           required: true
         - label: I am using game files downloaded from Mojang's official servers, not redistributed copies.
           required: true
