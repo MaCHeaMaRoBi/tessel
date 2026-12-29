@@ -22,9 +22,12 @@ package SHA-256
 exact tested copy `.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg`
 attached to the GitHub release; user-confirmed 26.3 works on PS4). Round 14 is
 a launcher-side support/robustness update plus the staged L2 Shift
-`libSDL3.so` rebuild (`f58898f2...`); staged assets for package version **1.21**
+`libSDL3.so` rebuild (`f58898f2...`); Round 14 staged assets (package 1.21)
 are the same set with that updated `libSDL3.so`, and no native PRX changed in
-Round 14. The previous release is **v1.20** (`v1.20` tag, package SHA-256
+Round 14. The unreleased **v1.22** test package (Round 15, branch `round15`) is
+launcher-only: staged assets for package version **1.22** are the same set and
+no native PRX changed in Round 15. The previous release is **v1.20** (`v1.20`
+tag, package SHA-256
 `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`).
 Round 12 adds the Accounts sign-in notice, opt-in JVM processor/GC/
 JIT diagnostic logging, optional USB keyboard/mouse input default Off and

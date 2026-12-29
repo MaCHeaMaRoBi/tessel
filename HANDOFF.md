@@ -24,7 +24,7 @@ uploaded to `/data/pkg/` with matching FTP readback; exact tested copy
 preserved at `.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg` /
 `.work/v1.21_test_package.pkg` and attached to the GitHub release). A fresh
 rebuild has the same 51 extracted files plus `param.sfo`/`icon0.png` and differs
-only in outer PKG metadata hash. The current launcher/package version is **1.21**. The previous released **v1.20** package (`v1.20` tag; SHA-256
+only in outer PKG metadata hash. The current launcher/package version is **1.22** (unreleased Round 15 test package on `round15`, awaiting PS4 confirmation; launcher-only, no native PRX changes). The previous released **v1.20** package (`v1.20` tag; SHA-256
 `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`;
 `.work/v1.20_test_shaders_more.pkg`) remains available for rollback.
 Round 12 adds: an Accounts screen notice that Microsoft sign-in is currently
@@ -134,6 +134,19 @@ commit `2ca9e845...` -> `f58898f2...`), `THIRD_PARTY_NOTICES.md`, and
 `param.sfo` version fields (`APP_VER`/`VERSION=1.21`, `ATTRIBUTE=2`, plus the
 generated `PUBTOOLINFO c_date` rollover); all other 51 extracted files and
 `icon0.png` are identical.
+
+**Round 15 (v1.22 test package, unreleased):**
+branch `round15` from `main`. Launcher-only data-safety fixes: world delete
+commits with one rename and ignores cancel afterwards; restore swap recovery and
+startup cleanup of hidden world staging folders; Play waits for the running
+startup file check of the selected version and shows checking status;
+Modrinth/Fabric/Fabric API cancel removes partial/staged files and installs
+nothing, with final install steps non-cancelable and hidden in the UI; cancelled
+sign-in/refresh never saves `account.json` and saves are atomic with the cancel
+gate; saved-account refresh runs on startup with a valid generation. No native
+PRX changed; controls, paths, launch arguments, `ATTRIBUTE=2` and confirmed
+versions are unchanged. `make test` and `make check-version` pass. Test package
+hash and readback are recorded below after build/upload.
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
