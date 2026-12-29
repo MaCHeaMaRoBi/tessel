@@ -17,16 +17,16 @@ diaries and historical release notes.
 
 ## Current state
 
-`main` holds the released **v1.22** package (Round 15; `round15` fast-forward
-merged into `main`, tagged `v1.22`, released and deleted; SHA-256
-`179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf`;
+`main` holds the released **v1.23** package (Round 16; `round16` fast-forward
+merged into `main`, tagged `v1.23`, released and deleted; SHA-256
+`c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1`;
 uploaded to `/data/pkg/` with matching FTP readback; exact tested copy
-preserved at `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg` /
-`.work/v1.22_test_package.pkg` and attached to the GitHub release). A fresh
+preserved at `.work/release-v1.23/IV0000-TESS00001_00-TESSEL0000000000.pkg` /
+`.work/v1.23_test_package.pkg` and attached to the GitHub release). A fresh
 rebuild has the same 51 extracted files plus `param.sfo`/`icon0.png` (53 total)
-and differs only in outer PKG metadata hash. The current launcher/package version is **1.23** (unreleased Round 16 test
-package on `round16`, awaiting PS4 confirmation; D-pad Left = in-game pick
-block; only `libSDL3.so` rebuilt natively). The previous released **v1.22**
+and differs only in outer PKG metadata hash. The current launcher/package version is **1.23** (D-pad Left = in-game pick
+block; profile high-memory warning and screenshot viewer race fix; only
+`libSDL3.so` rebuilt natively). The previous released **v1.22**
 package (`v1.22` tag; SHA-256
 `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf`;
 `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg`) remains
@@ -144,8 +144,10 @@ commit `2ca9e845...` -> `f58898f2...`), `THIRD_PARTY_NOTICES.md`, and
 generated `PUBTOOLINFO c_date` rollover); all other 51 extracted files and
 `icon0.png` are identical.
 
-**Round 16 (v1.23 test package, unreleased):**
-branch `round16` from `main`. `native/src/sdl3_shim.c`: D-pad Left sends a
+**Round 16 (v1.23, released and PS4-tested):**
+`round16` from `main`, fast-forward merged into `main`, tagged `v1.23`,
+released and deleted. User tested package `c5a18618...` on PS4: it passed.
+`native/src/sdl3_shim.c`: D-pad Left sends a
 middle click (pick block) during in-world gameplay only; menus keep D-pad Left
 cursor movement and L2 (hold) Shift quick-move. Menu open/close releases the
 pad middle click without leaving it stuck, and a middle button held on a USB
@@ -160,10 +162,15 @@ changed; controls, paths, launch arguments, `ATTRIBUTE=2` and confirmed
 versions are unchanged. `make test` and
 `make check-version` pass. Rebuilt staged `assets/libSDL3.so` SHA-256
 `8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1` (previous v1.22 asset saved at
-`.work/libSDL3_v1.22_release.so`). Built test package SHA-256
-`c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1`; uploaded to `/data/pkg/` with matching FTP
-readback; copies `.work/v1.23_test_package.pkg` and
-`.work/v1.23_test_readback.pkg`. Awaiting PS4 confirmation.
+`.work/libSDL3_v1.22_release.so`). Released package SHA-256
+`c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1`;
+uploaded to `/data/pkg/` with matching FTP readback; exact tested copy
+`.work/release-v1.23/IV0000-TESS00001_00-TESSEL0000000000.pkg` attached to the
+GitHub release `v1.23`; copies `.work/v1.23_test_package.pkg` and
+`.work/v1.23_test_readback.pkg`. Fresh rebuild extracted contents identical
+(51 files plus `param.sfo`/`icon0.png`; outer PKG hash differs only in
+metadata). The release also includes the shorter README, rendered screenshots,
+plain-language FAQ and detailed guides under `docs/`.
 
 **Round 15 (v1.22, released and PS4-tested):**
 `round15` from `main`, fast-forward merged into `main`, tagged `v1.22`,
@@ -184,7 +191,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.23** | 16 | `c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1` | `.work/v1.23_test_package.pkg` / `.work/v1.23_test_readback.pkg`; unreleased test package from `round16` (D-pad Left in-game middle click / pick block; menus unchanged), uploaded to `/data/pkg/` with matching readback; only `assets/libSDL3.so` rebuilt natively (`8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1`); awaits PS4 confirmation. |
+| **v1.23** | 16 | `c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1` | `.work/release-v1.23/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.23_test_package.pkg` / `.work/v1.23_test_readback.pkg`; released from `main` (Round 16: D-pad Left in-game pick block, high-memory warning, screenshot viewer race fix, shorter README/docs), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.23`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical. Only `assets/libSDL3.so` rebuilt natively (`8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1`). |
 | **v1.22** | 15 | `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf` | `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.22_test_package.pkg` / `.work/v1.22_test_readback.pkg`; released from `main` (Round 15 data-safety fixes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.22`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical. Launcher-only, no native PRX changed. |
 | **v1.21** | 14 | `4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54` | `.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.21_test_package.pkg` / `.work/v1.21_test_readback.pkg`; released from `main` (Round 14: launcher support/robustness, 26.3 forced-Vulkan crash-loop fix, OpenGL-fallback crash hint, L2 Shift `libSDL3.so`), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.21`; user-confirmed package passed and 26.3 works on PS4. Fresh rebuild extracted contents identical. Diff vs v1.20: `eboot.bin`, `assets/libSDL3.so`, `THIRD_PARTY_NOTICES.md`, `param.sfo` version fields/`PUBTOOLINFO c_date`. |
 | **v1.20** | 13 | `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd` | `.work/v1.20_test_shaders_more.pkg` (exact tested copy, attached to GitHub release); released from `main` (Round 12 features + expanded Sodium + Iris pins, 26.4.1 opt-in Experimental OpenGL backend, explicit 1024 MB RAM-raise offer, clean 1.20.1 shader-exit false crash-page fix, relinked `libspirv-cross.so` with Orbis TLS for 26.4.1 OpenGL; six PRXs changed since v1.19: Round 12 five + Round 13 `libspirv-cross.so`), uploaded to `/data/pkg/` with matching readback `.work/v1.20_test_shaders_more_readback.pkg`. Tested scope: shaders on 26.1, 1.20.1, 1.21.1 and 26.4.1 (OpenGL opt-in); USB keyboard on 26.1 only; USB mouse and USB on other versions untested. Diff vs earlier `38e71c09...` extracted build: `eboot.bin`, `assets/libSDL3.so`, `assets/libvulkan.so.1`, `assets/libspirv-cross.so` (the middle two carry Round 12's already-staged 720p cursor-scale rebuilds; `libspirv-cross.so` is new). Prior Round 13 builds `6e1d74ce...` preserved at `.work/v1.20_test_shaders_more_6e1d74ce.pkg` and `3d6b7a96...` at `.work/v1.20_test_shaders_more_3d6b7a96.pkg`; prior Round 12 build `5a0cbc7b...` preserved at `.work/v1.20_test.pkg`. |

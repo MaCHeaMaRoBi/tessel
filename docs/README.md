@@ -33,9 +33,8 @@ Tessel is an independent community project and is not affiliated with, endorsed 
 
 ## 🗂️ Branches & further reading
 
-- `main` — released **v1.22** (Round 15 data-safety fixes, launcher-only; includes v1.21 support/robustness, 26.3 Vulkan crash-loop fix and L2 Shift); `round15` was merged and deleted.
-- `round16` — unreleased **v1.23** test package (D-pad Left in-game pick block; only `libSDL3.so` rebuilt natively).
-- `v1.21` / `v1.20` / `v1.19` / `v1.18` / `v1.17` / `v1.16` / `v1.15` / `v1.14` / `v1.13` / `v1.12` tags — releases, available for rollback (`v1.21`/`v1.20` tested scope is noted above).
+- `main` — released **v1.23** (Round 16: D-pad Left in-game pick block, high-memory warning, screenshot viewer race fix, shorter README/docs); `round16` was merged and deleted.
+- `v1.22` / `v1.21` / `v1.20` / `v1.19` / `v1.18` / `v1.17` / `v1.16` / `v1.15` / `v1.14` / `v1.13` / `v1.12` tags — releases, available for rollback (`v1.21`/`v1.20` tested scope is noted in [RELEASES.md](RELEASES.md)).
 - [`HANDOFF.md`](../HANDOFF.md) — current hardware test state, environment, known issues and next steps.
 - [`native/README.md`](../native/README.md) — native PRX stack, ABI notes and PRX build/link recipes.
 - [`docs/DEVELOPMENT.md`](DEVELOPMENT.md) — detailed engineering notes and source map.

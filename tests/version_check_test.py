@@ -117,7 +117,7 @@ def test_site_mutations(tmp):
     mutate_and_expect_fail(
         root,
         "docs/RELEASES.md",
-        "**1.23 test package:**",
+        "**1.23 release:**",
         "**1.08 release:**",
         "docs/RELEASES.md",
     )
@@ -217,7 +217,7 @@ def test_malformed_and_missing(tmp):
 
     releases = root / "docs" / "RELEASES.md"
     orig_releases = releases.read_text(encoding="utf-8")
-    releases.write_text(orig_releases.replace("**1.23 test package:**", "**release:**", 1), encoding="utf-8")
+    releases.write_text(orig_releases.replace("**1.23 release:**", "**release:**", 1), encoding="utf-8")
     r = run_checker(root)
     assert r.returncode != 0
     assert "missing marker" in (r.stdout + r.stderr), r.stdout + r.stderr

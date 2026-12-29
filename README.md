@@ -49,13 +49,14 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 > [!NOTE]
 > Packages bundle the owned native PRX shims and Orbis OpenJDK 25 runtime; game files download from Mojang's official servers when needed. Full steps and package notes: [Install guide](docs/INSTALL.md). Microsoft sign-in setup is kept in [Sign-in setup](docs/SIGNIN.md) for when it works again.
 
-**Current status:** `round16` is the unreleased **v1.23** test package awaiting PS4 confirmation; **v1.22** is the latest released package. Full history and hashes: [Status & release notes](docs/RELEASES.md).
+**Current status:** **v1.23** is released and PS4-tested (tag `v1.23`); **v1.22** remains available for rollback. Full history and hashes: [Status & release notes](docs/RELEASES.md).
 
 ### 🆕 What's new in 1.23
 
 - **Pick block:** D-pad Left sends a middle click (pick block) during in-world gameplay only; menus keep D-pad Left cursor and L2 Shift quick-move. Opening or closing a menu releases the pad middle click without leaving it stuck, and a middle button held on a USB mouse is not released.
 - **Memory warning:** profiles above 1024 MB show a short warning; existing settings are unchanged.
 - **Screenshot viewer:** leaving or switching while an image loads discards stale decodes; only `libSDL3.so` was rebuilt natively.
+- **Documentation:** shorter README with rendered screenshots, a plain-language FAQ and detailed guides under `docs/`.
 
 ## 🎮 Basic controls
 

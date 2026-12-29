@@ -16,22 +16,25 @@ auto-created by the OpenOrbis `create-gp4` CLI, so keep the staged files flat
 in `assets/`. No PRX binaries, compatibility jar, runtime bundle or staged
 assets are tracked in git.
 
-Current release is **v1.22** (Round 15, released from `main`/tag `v1.22`;
+Current release is **v1.23** (Round 16, released from `main`/tag `v1.23`;
+package SHA-256
+`c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1`;
+exact tested copy `.work/release-v1.23/IV0000-TESS00001_00-TESSEL0000000000.pkg`
+attached to the GitHub release; user-confirmed package passed on PS4). Round 16
+rebuilds only `libSDL3.so` (SHA-256
+`8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1`) to make
+D-pad Left send a middle click (pick block) in-world while menus keep D-pad
+Left cursor movement and L2 (hold) Shift quick-move; staged assets for package version **1.23**
+replace only that SDL3 shim, and all other PRXs are unchanged.
+The previous release is **v1.22** (Round 15, released from `main`/tag `v1.22`,
 package SHA-256
 `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf`;
-exact tested copy `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg`
-attached to the GitHub release; user-confirmed package passed on PS4). Round 15
-was launcher-only: no native PRX changed and the v1.21 assets were reused. The
-unreleased **v1.23** test package (Round 16, branch `round16`) rebuilds only
-`libSDL3.so` to make D-pad Left send a middle click (pick block) in-world while
-menus keep D-pad Left cursor movement and L2 (hold) Shift quick-move; staged
-assets for package version **1.23** replace only that SDL3 shim, and all other
-PRXs are unchanged. The previous release is **v1.21** (Round 14, released from
-`main`/tag `v1.21`, package SHA-256
+launcher-only, no native PRX changed). Earlier release **v1.21** (`v1.21` tag,
+package SHA-256
 `4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54`; its only
-native change was the staged L2 Shift `libSDL3.so` rebuild `f58898f2...`).
-Earlier release **v1.20** (`v1.20` tag, package SHA-256
-`2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`) remains
+native change was the staged L2 Shift `libSDL3.so` rebuild `f58898f2...`)
+and **v1.20** (`v1.20` tag, package SHA-256
+`2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`) remain
 available for rollback.
 Round 12 adds the Accounts sign-in notice, opt-in JVM processor/GC/
 JIT diagnostic logging, optional USB keyboard/mouse input default Off and
@@ -98,7 +101,7 @@ not marked hardware-confirmed). Release history by round:
   relinked from the current patched Mesa tree). All other PRXs unchanged.
   USB keyboard was tested on 26.1 only; USB mouse has not been tested and USB
   input was not tested on other versions.
-- **Round 16 (1.23, unreleased test package):** rebuilt only
+- **Round 16 (1.23, released):** rebuilt only
   `assets/libSDL3.so` (SHA-256
   `8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1`) for D-pad Left in-game middle click
   (pick block); menus keep D-pad Left cursor movement and L2 Shift quick-move;
