@@ -293,8 +293,9 @@ make check-version # VERSION consistency across Makefile/docs/tests
 - `tools/check_version.py` checks the Makefile `VERSION` against the
   `src/mc_launch.cpp`/`src/launcher_ui.h` fallbacks, the
   `tests/mc_launch_test.cpp` expectation and the explicit current-version
-  markers in `README.md`, `HANDOFF.md` and `native/README.md`, and checks that
-  README's hardware-confirmed list matches `MC_CONFIRMED_VERSIONS`. Historical
+  markers in `README.md`, `docs/RELEASES.md`, `HANDOFF.md` and
+  `native/README.md`, and checks that the `docs/VERSIONS.md` hardware-confirmed
+  list matches `MC_CONFIRMED_VERSIONS`. Historical
   release notes must stay in non-matching form (for example
   `**1.08 release:**` or `**1.10 release (historical):**`).
 - `.github/workflows/host-tests.yml` runs on push, pull request and manual

@@ -19,6 +19,8 @@ FIXTURE_FILES = [
     "src/mc_version.cpp",
     "tests/mc_launch_test.cpp",
     "README.md",
+    "docs/RELEASES.md",
+    "docs/VERSIONS.md",
     "HANDOFF.md",
     "native/README.md",
     "tools/check_version.py",
@@ -114,10 +116,10 @@ def test_site_mutations(tmp):
     )
     mutate_and_expect_fail(
         root,
-        "README.md",
+        "docs/RELEASES.md",
         "**1.23 test package:**",
         "**1.08 release:**",
-        "README.md",
+        "docs/RELEASES.md",
     )
     mutate_and_expect_fail(
         root,
@@ -128,10 +130,10 @@ def test_site_mutations(tmp):
     )
     mutate_and_expect_fail(
         root,
-        "README.md",
+        "docs/RELEASES.md",
         "Stable release | **v1.23**",
         "Stable release | **v1.08**",
-        "README stable release status row",
+        "stable release status row",
     )
     mutate_and_expect_fail(
         root,
@@ -149,10 +151,10 @@ def test_site_mutations(tmp):
     )
     mutate_and_expect_fail(
         root,
-        "README.md",
+        "docs/RELEASES.md",
         "launcher/package version **1.23**",
         "launcher/package version **1.08**",
-        "README current package marker",
+        "current package marker",
     )
     mutate_and_expect_fail(
         root,
@@ -170,7 +172,7 @@ def test_site_mutations(tmp):
     )
     mutate_and_expect_fail(
         root,
-        "README.md",
+        "docs/VERSIONS.md",
         "**Hardware-confirmed (matches `MC_CONFIRMED_VERSIONS`):** "
         "26.4.1, 26.3, 1.16.5, 1.13.2, 1.14.2, 1.20.1, 1.20.4, 1.21.11, "
         "24w03a, 1.20.5, 1.18.2, 1.19.4, 1.14 Pre-Release 3, 1.14.3-pre1, "
@@ -213,13 +215,13 @@ def test_malformed_and_missing(tmp):
     assert "invalid version" in (r.stdout + r.stderr), r.stdout + r.stderr
     makefile.write_text(orig_make, encoding="utf-8")
 
-    readme = root / "README.md"
-    orig_readme = readme.read_text(encoding="utf-8")
-    readme.write_text(orig_readme.replace("**1.23 test package:**", "**release:**", 1), encoding="utf-8")
+    releases = root / "docs" / "RELEASES.md"
+    orig_releases = releases.read_text(encoding="utf-8")
+    releases.write_text(orig_releases.replace("**1.23 test package:**", "**release:**", 1), encoding="utf-8")
     r = run_checker(root)
     assert r.returncode != 0
     assert "missing marker" in (r.stdout + r.stderr), r.stdout + r.stderr
-    readme.write_text(orig_readme, encoding="utf-8")
+    releases.write_text(orig_releases, encoding="utf-8")
 
     policy = root / "src" / "http_policy.h"
     orig_policy = policy.read_text(encoding="utf-8")

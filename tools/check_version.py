@@ -3,9 +3,9 @@
 
 The comparison is anchored on `VERSION := X` in the root Makefile. Checks
 cover the build/launcher fallbacks, the launcher host test expectation, and
-the explicit current-release markers in README.md, HANDOFF.md and
-native/README.md. Historical release notes and unrelated test fixture version
-arguments are intentionally ignored.
+the explicit current-release markers in README.md, docs/RELEASES.md,
+HANDOFF.md and native/README.md. Historical release notes and unrelated test
+fixture version arguments are intentionally ignored.
 """
 import argparse
 import re
@@ -14,7 +14,7 @@ from pathlib import Path
 
 VERSION_RE = re.compile(r"^\d+\.\d{2}$")
 
-# README's authoritative hardware-confirmed list and the C array it mirrors.
+# docs/VERSIONS.md's authoritative hardware-confirmed list and the C array it mirrors.
 # Version IDs may contain spaces (for example "1.14 Pre-Release 3").
 EXPECTED_CONFIRMED_VERSIONS = [
     "26.4.1", "26.3", "1.16.5", "1.13.2",
@@ -25,7 +25,7 @@ EXPECTED_CONFIRMED_VERSIONS = [
     "1.5.2", "1.4.7", "1.3.2", "1.2.5", "1.1", "1.0",
     "26.3-snapshot-1", "26.3-snapshot-2", "26.3-snapshot-3",
 ]
-README_CONFIRMED_RE = re.compile(
+VERSIONS_CONFIRMED_RE = re.compile(
     r"\*\*Hardware-confirmed \(matches `MC_CONFIRMED_VERSIONS`\):\*\* "
     r"([0-9A-Za-z._ -]+(?:, [0-9A-Za-z._ -]+)*)"
 )
@@ -66,15 +66,15 @@ SITE_CHECKS = [
         2,
     ),
     (
-        "README current release/test-package heading",
-        "README.md",
+        "current release/test-package heading",
+        "docs/RELEASES.md",
         r"\*\*v?(\d+\.\d+) (?:release|test package):\*\*",
         0,
         1,
     ),
     (
-        "README current package marker",
-        "README.md",
+        "current package marker",
+        "docs/RELEASES.md",
         r"launcher/package\s+version \*\*v?(\d+\.\d+)\*\*",
         re.DOTALL,
         1,
@@ -87,8 +87,8 @@ SITE_CHECKS = [
         1,
     ),
     (
-        "README stable release status row",
-        "README.md",
+        "stable release status row",
+        "docs/RELEASES.md",
         r"Stable release \| \*\*v?(\d+\.\d+)\*\*",
         0,
         1,
@@ -248,25 +248,26 @@ def check_root(root):
             else:
                 results.append((True, site, got))
 
-    # The README supported-versions hardware-confirmed list must exactly match
-    # the single authoritative MC_CONFIRMED_VERSIONS array in src/mc_version.cpp.
+    # The docs/VERSIONS.md hardware-confirmed list must exactly match the
+    # single authoritative MC_CONFIRMED_VERSIONS array in src/mc_version.cpp.
+    versions_path = root / "docs" / "VERSIONS.md"
     mcver_path = root / "src" / "mc_version.cpp"
-    if not readme_path.is_file():
-        results.append((False, "README.md (confirmed versions)", "missing file"))
+    if not versions_path.is_file():
+        results.append((False, "docs/VERSIONS.md (confirmed versions)", "missing file"))
     elif not mcver_path.is_file():
         results.append(
             (False, "src/mc_version.cpp (confirmed versions)", "missing file")
         )
     else:
-        readme_text = readme_path.read_text(encoding="utf-8")
+        versions_text = versions_path.read_text(encoding="utf-8")
         mcver_text = mcver_path.read_text(encoding="utf-8")
-        rm = README_CONFIRMED_RE.search(readme_text)
+        rm = VERSIONS_CONFIRMED_RE.search(versions_text)
         cm = MC_CONFIRMED_RE.search(mcver_text)
         if not rm:
             results.append(
                 (
                     False,
-                    "README.md (confirmed versions)",
+                    "docs/VERSIONS.md (confirmed versions)",
                     "missing **Hardware-confirmed (matches `MC_CONFIRMED_VERSIONS`):** marker",
                 )
             )
@@ -279,20 +280,20 @@ def check_root(root):
                 )
             )
         else:
-            readme_list = rm.group(1).split(", ")
+            versions_list = rm.group(1).split(", ")
             mc_list = re.findall(r'"([^"]+)"', cm.group(1))
             site = (
-                f"README.md:{line_number(readme_text, rm.start())} "
+                f"docs/VERSIONS.md:{line_number(versions_text, rm.start())} "
                 "(confirmed versions)"
             )
-            if readme_list == mc_list:
-                results.append((True, site, ", ".join(readme_list)))
+            if versions_list == mc_list:
+                results.append((True, site, ", ".join(versions_list)))
             else:
                 results.append(
                     (
                         False,
                         site,
-                        f"README list {readme_list!r} != MC_CONFIRMED_VERSIONS {mc_list!r}",
+                        f"VERSIONS list {versions_list!r} != MC_CONFIRMED_VERSIONS {mc_list!r}",
                     )
                 )
             if mc_list == EXPECTED_CONFIRMED_VERSIONS:
