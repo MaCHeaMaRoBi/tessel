@@ -10,8 +10,8 @@
 
 **A native PS4 launcher and runtime for Minecraft: Java Edition.**
 
-[![Latest release](assets/badges/latest_release-v1.22.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases)
-[![Previous release](assets/badges/previous_release-v1.21.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.21)
+[![Latest release](assets/badges/latest_release-v1.23.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases)
+[![Previous release](assets/badges/previous_release-v1.22.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.22)
 [![Platform](assets/badges/platform-PS4_Orbis.svg)](#requirements)
 [![License](assets/badges/license-GPL-3.0-only.svg)](LICENSE)
 
@@ -45,8 +45,9 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC, or gam
 
 | Channel | Version | Branch | Status |
 | :--- | :---: | :---: | :--- |
-| ✅ Stable release | **v1.22** | `main` | Released from `v1.22` tag (PS4-tested); data-safety round: atomic world delete/restore with startup cleanup, cancel-safe Modrinth/Fabric downloads with non-cancelable final install, and cancelled sign-in/refresh never saves the account. No native PRX changes; existing confirmed behavior unchanged; USB mouse still untested. |
-| 🏷️ Previous release | **v1.21** | tag `v1.21` | Released; 26.3 forced-Vulkan crash-loop fix (PS4-tested), options patch reporting, override visibility/disable, Vulkan/OOM and OpenGL-fallback crash hints, hidden Resolution row, L2 Shift quick-move. |
+| ✅ Stable release | **v1.23** | `round16` | Unreleased test package awaiting PS4 confirmation; in-game D-pad Left now sends middle click (pick block), while menus keep D-pad Left cursor and L2 Shift quick-move. Only `libSDL3.so` rebuilt natively; existing confirmed behavior unchanged; USB mouse still untested. |
+| 🏷️ Previous release | **v1.22** | tag `v1.22` | Released (PS4-tested); data-safety fixes for world delete/restore, mod downloads and cancelled sign-in saving. |
+| 🏷️ Older release | **v1.21** | tag `v1.21` | Released; 26.3 forced-Vulkan crash-loop fix, options patch reporting, override visibility/disable, crash hints, hidden Resolution row, L2 Shift quick-move. |
 | 🏷️ Older release | **v1.20** | tag `v1.20` | Released; expanded Sodium + Iris versions, 26.4.1 opt-in OpenGL, RAM-raise offer, USB input, CPU diagnostic, Accounts notice, 720p cursor scale. |
 | 🏷️ Older release | **v1.19** | tag `v1.19` | Hardware-confirmed; available for rollback |
 | 🏷️ Older release | **v1.18** | tag `v1.18` | Hardware-confirmed; available for rollback |
@@ -65,7 +66,9 @@ The **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with
 
 **1.16 release (historical):** Round 9 adds profile folder permissions, a Modrinth browser, one-tap Sodium + Iris install for supported OpenGL Fabric versions, opt-in IME chat-confirm mode, a README OptiFine FAQ, D-pad Left = Shift, and a rebuilt `libSDL3.so` with a safe large-chunk `realloc` fix, upstream Mesa NIR memory-corruption fixes, the NIR phi-serialization repair and the Mesa GFX6/7 SMEM constant-load clamp. Hardware-confirmed on PS4 for BSL/ComplementaryReimagined shader rendering on Minecraft **26.1 only** (Fabric 26.1 + Sodium 0.8.7 + Iris 1.10.9); all other shader versions remain Experimental. The 1.16 release package is this build; the released `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 is `e385323bbe1d609b24ce7d4d62323081057d3df21533a204cfc0ccba3d97f5ce` (FTP readback matched; exact copy preserved at `.work/v1.16_release_new.pkg`), with released `libSDL3.so` SHA-256 `a4ae513e4862113a603a83c8bb52b26402a8b765a6a92f4d92035283c8756324`. The clean release package matched the console-tested package contents exactly (51 extracted files plus `param.sfo`/`icon0.png`); no new version IDs were added to `MC_CONFIRMED_VERSIONS`.
 
-**1.22 release:** Round 15 is a launcher-side data-safety update. World delete now moves the world aside in one rename before removing files and ignores cancel after that commit; restore cancels cleanly before its swap, recovers the original world if interrupted mid-swap, and startup cleans hidden delete/restore/backup staging leftovers safely. Modrinth and Fabric/Fabric API downloads remove partial or staged files on cancel and install nothing; once the final verified install step starts, cancel is hidden and refused. A cancelled sign-in or token refresh never writes `/data/tessel/account.json` (the save is atomic with the cancellation check), and saved-account startup refresh now runs with a valid generation. The launcher/package version **1.22** is released from `main`/tag `v1.22`; the released `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 is `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf` (uploaded to `/data/pkg/` with matching FTP readback; exact tested copy attached to the GitHub release and preserved at `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.22_test_package.pkg`; documented in `HANDOFF.md`). The user tested this package on PS4 and confirmed it passed. No native PRX changed and existing confirmed behavior/`MC_CONFIRMED_VERSIONS` (29 IDs) are unchanged.
+**1.23 test package:** Round 16 maps **D-pad Left** to a **middle click (pick block)** during in-world gameplay only; in menus D-pad Left still moves the cursor and **L2 (hold)** remains Shift quick-move. Opening or closing a menu while D-pad Left is held releases the pad middle click without leaving it stuck, and a middle button held on a USB mouse is not released. Only `libSDL3.so` was rebuilt natively; the launcher-side controls docs, Controls page, What's New and tests are updated. The launcher/package version **1.23** is an unreleased test package on `round16`; built test package SHA-256 `a5261ab5bd2ce2bb2056876f2303457ba34c6eb1eaee934f108e407038b97f53` (uploaded to `/data/pkg/` with matching FTP readback; copies `.work/v1.23_test_package.pkg` / `.work/v1.23_test_readback.pkg`). No new confirmed versions and existing confirmed behavior, controls, paths and launch arguments are unchanged apart from the in-game D-pad Left pick block mapping.
+
+**1.22 release (historical):** Round 15 is a launcher-side data-safety update. World delete now moves the world aside in one rename before removing files and ignores cancel after that commit; restore cancels cleanly before its swap, recovers the original world if interrupted mid-swap, and startup cleans hidden delete/restore/backup staging leftovers safely. Modrinth and Fabric/Fabric API downloads remove partial or staged files on cancel and install nothing; once the final verified install step starts, cancel is hidden and refused. A cancelled sign-in or token refresh never writes `/data/tessel/account.json` (the save is atomic with the cancellation check), and saved-account startup refresh now runs with a valid generation. The **1.22** package is released from `main`/tag `v1.22`; the released `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 is `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf` (uploaded to `/data/pkg/` with matching FTP readback; exact tested copy attached to the GitHub release and preserved at `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.22_test_package.pkg`; documented in `HANDOFF.md`). The user tested this package on PS4 and confirmed it passed. No native PRX changed and existing confirmed behavior/`MC_CONFIRMED_VERSIONS` (29 IDs) are unchanged.
 
 **1.20 release (historical):** Adds an Accounts screen notice that Microsoft sign-in is currently unavailable and Play Offline is the way to play (the sign-in code remains intact), opt-in Diagnostic logging output for the JVM processor count and GC/JIT thread counts (`Runtime.availableProcessors`, `OperatingSystemMXBean`, `ParallelGCThreads`, `ConcGCThreads`, `CICompilerCount`; F3 `CPU: 1x` was traced to cosmetic OSHI reporting while the Orbis JVM already sees 6 CPUs, so no `-XX:ActiveProcessorCount` launch flag was added), optional USB keyboard/mouse support via the public PS4 `libSceKeyboard`/`libSceMouse` sysmodules, resolution-scaled software cursor (720p cursor now matches the 1080p on-screen size), and a two-tone brand wordmark in the launcher header/loading screen (`tes` in Mist `#F2FFF6`, `sel` in Lime `#C6FF3D`, matching the brand kit). USB input is controlled by **Settings → Controls → Mouse and keyboard** (Off by default) and **Mouse sensitivity** (Low/Normal/High); pad input still works alongside it, direct typing works when a USB keyboard is connected while Touchpad still opens the default PS4 IME, unplugging releases held keys/buttons, and pad mapping/IME/cursor remain unchanged when Off. **USB input status:** USB keyboard was tested on Minecraft 26.1 only; the USB mouse has never been tested, and USB input was not tested on other versions; USB input is not marked hardware-confirmed. `libSDL3.so`, `libvulkan.so.1` and `libglfw322.so`/`libglfw340.so`/`libglfw341.so` were rebuilt in Round 12 and `libspirv-cross.so` was relinked in Round 13 (six PRXs changed since v1.19; exact new hashes and old→new values are in `HANDOFF.md`/`native/README.md`). Launcher menus remain pad-driven (no launcher mouse pointer yet). This release also includes Round 13: expanded pinned Fabric API + Sodium + Iris one-tap installs for 15 more OpenGL-family versions (`1.16.5`, `1.18.2`, `1.19.4`, `1.20.5`, `1.20.6`, `1.21`–`1.21.4`, `1.21.6`–`1.21.10`; all newly supported shader versions stay Experimental, never Confirmed), an opt-in per-profile **Graphics backend** setting shown only for `26.4.1` (`Vulkan` default unchanged, `OpenGL (Experimental)` via `--graphicsBackend opengl` and `preferredGraphicsBackend:"opengl"` on the existing Modern SDL set; the Sodium + Iris confirm page explicitly switches a 26.4.1 profile to OpenGL), and an explicit Sodium + Iris confirmation offer to raise profile RAM below 1024 MB to 1024 MB (three choices: Raise RAM + install, Install without changing RAM, Cancel; never silent; existing 512–1536 MB cap respected). `1.21.5` stays refused (Sodium beta-only) and `26.2`/`26.3`/other `26.4.x` stay Vulkan-only and not supported for shaders. A clean 1.20.1 shader exit no longer opens a false crash page when Iris logs the handled `xdg-open` error from **Open Shader Pack Folder**. A 26.4.1 OpenGL startup SIGSEGV inside SPIRV-Cross was fixed by relinking `libspirv-cross.so` with Orbis TLS (`orbis_tls.c` + TLS relocation patch); this is the only native PRX rebuilt in Round 13. Shaders were hardware-tested on `26.1`, `1.20.1`, `1.21.1` and `26.4.1` (OpenGL opt-in); all other shader versions remain Experimental and untested, and `MC_CONFIRMED_VERSIONS` is unchanged (29 IDs). The 1.20 launcher/package version was released from `main`; the released `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256 is `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd` (uploaded to `/data/pkg/` with matching FTP readback; exact tested copy `.work/v1.20_test_shaders_more.pkg` attached to the GitHub release). 26.4.1 OpenGL remains Experimental, slower than Vulkan and memory-heavy; switching BSL profiles in-game can exhaust Mesa/driver memory (choose the profile before loading a world or restart, or try 720p/lighter packs).
 
@@ -151,6 +154,13 @@ The **v1.13** release package is `IV0000-TESS00001_00-TESSEL0000000000.pkg` with
 - **Sign-in safety** — a cancelled sign-in or token refresh never saves `/data/tessel/account.json`; saving is atomic with the cancellation check.
 - **Scope** — launcher-only Round 15; no native PRX changed, controls/paths/launch arguments are unchanged, existing confirmed versions remain unchanged, and Microsoft sign-in is still unavailable.
 
+### 🆕 What's new in 1.23
+
+- **In-game pick block** — D-pad Left sends a middle click (pick block) during in-world gameplay only.
+- **Menus unchanged** — D-pad Left still moves the cursor in menus and L2 (hold) remains Shift quick-move.
+- **Safe transitions** — opening or closing a menu while D-pad Left is held releases the pad middle click without leaving it stuck, and a middle button held on a USB mouse is not released.
+- **Scope** — only `libSDL3.so` was rebuilt natively; controls, paths, launch arguments and existing confirmed versions are unchanged.
+
 ## ✅ Supported versions
 
 Tessel labels every Minecraft version so you know what to expect:
@@ -193,7 +203,7 @@ Tessel labels every Minecraft version so you know what to expect:
 
 ### Install Tessel on your PS4
 
-1. **Get the package.** Use the latest stable **v1.22** release. The filename is `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
+1. **Get the package.** Use the latest stable **v1.23** release. The filename is `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
 2. **Upload it to the console** (replace `<PS4_IP>`):
 
    ```sh
@@ -248,11 +258,11 @@ Because Minecraft Java has no native PS4 gamepad API, Tessel's SDL shim translat
 | Triangle / Square | Inventory (`E`) · Swap off-hand (`F`) |
 | L1 / R1 | Previous / next hotbar slot |
 | D-pad up / down | Toggle perspective (`F5`) · Drop item (`Q`) |
-| D-pad right / left | Open chat (`T`) · Unbound (no Java emote equivalent) |
+| D-pad right / left | Open chat (`T`) · Pick block (middle click) |
 | L3 / R3 | Sprint (hold or toggle) · Debug overlay (`F3`) |
 | Touchpad / Options | Player list (`Tab`) · Pause (`Esc`) |
 
-**Settings → Controls** changes **Look sensitivity**, **Invert Y axis**, **Sprint mode**, **Swap L2 / R2**, **Swap Triangle / Square**, **Stick deadzone**, **IME chat confirm mode** (off by default; when enabled for chat/command input, IME confirm keeps chat open for suggestions with **R3** = Tab, **D-pad Up/Down** = arrows and **R2** = Enter), **Mouse and keyboard** (Off by default; On enables optional USB mouse/keyboard input alongside the pad), and **Mouse sensitivity** (Low/Normal/High). Changes apply to the next Minecraft launch.
+**Settings → Controls** changes **Look sensitivity**, **Invert Y axis**, **Sprint mode**, **Swap L2 / R2**, **Swap Triangle / Square**, **Stick deadzone**, **IME chat confirm mode** (off by default; when enabled for chat/command input, IME confirm keeps chat open for suggestions with **R3** = Tab, **D-pad Up/Down** = arrows and **R2** = Enter), **Mouse and keyboard** (Off by default; On enables optional USB mouse/keyboard input alongside the pad), and **Mouse sensitivity** (Low/Normal/High). Changes apply to the next Minecraft launch. The Controls page notes D-pad Left = pick block in gameplay, D-pad Left moves the cursor in menus, and L2 (hold) = Shift quick-move.
 
 ### Optional USB mouse and keyboard
 
@@ -426,7 +436,7 @@ The input is the official Mojang runtime library `lwjgl-2.9.4-nightly-20150209.j
 - Microsoft sign-in doesn't work at the moment; Play Offline is the way to play.
 - `26.1`/`26.2` are hardware-confirmed on the GLFW 3.4.1 set (26.1 OpenGL, 26.2 Vulkan); 26.2 launches pass `--graphicsBackend vulkan`; `26.3-snapshot-1`–`3` are hardware-confirmed on the same set with Vulkan, and `26.3-snapshot-4+` use Modern SDL. `26.4.1` launches Vulkan by default (unchanged); its opt-in OpenGL backend uses the existing Modern SDL set and is Experimental. Pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7` and `1.5.2` are hardware-confirmed on the LWJGL 2.9.x set; other pre-1.6 releases remain Experimental.
 - If relaunch is rejected, Tessel falls back to clean `"exit"` and finally `_exit(0)` rather than idling.
-- **v1.22** is the current release on `main` (tag `v1.22`); **v1.21** is the previous release, and **v1.20**, **v1.19**, **v1.18**, **v1.17**, **v1.16**, **v1.15**, **v1.14**, **v1.13** and **v1.12** remain available for rollback.
+- **v1.23** is the unreleased test package on `round16` awaiting PS4 confirmation; **v1.22** is the current release on `main` (tag `v1.22`), **v1.21** is the previous release, and **v1.20**, **v1.19**, **v1.18**, **v1.17**, **v1.16**, **v1.15**, **v1.14**, **v1.13** and **v1.12** remain available for rollback.
 - 1.6.4, 1.7.10 and 1.12.2 are hardware-confirmed on the LWJGL 2.9.x set; other numeric 1.6.4–1.12.2 releases remain Experimental.
 - Sodium + Iris shader rendering has been hardware-tested on **26.1, 1.20.1, 1.21.1 and 26.4.1 (OpenGL opt-in)**; all other shader versions remain Experimental and untested (version labels and `MC_CONFIRMED_VERSIONS` are unchanged). `1.21.5` is not supported (Sodium beta-only); Vulkan-only `26.2`, `26.3` and other `26.4.x` are not supported for shaders; OptiFine is not supported.
 - Higher resolutions use more GPU memory and may crash the Vulkan versions (see issues #3 and #6); if a Vulkan profile crashes, switch its profile Resolution back to 1920×1080 (the default).
@@ -446,6 +456,7 @@ Tessel is an independent community project and is not affiliated with, endorsed 
 ## 🗂️ Branches & further reading
 
 - `main` — released **v1.22** (Round 15 data-safety fixes, launcher-only; includes v1.21 support/robustness, 26.3 Vulkan crash-loop fix and L2 Shift); `round15` was merged and deleted.
+- `round16` — unreleased **v1.23** test package (D-pad Left in-game pick block; only `libSDL3.so` rebuilt natively).
 - `v1.21` / `v1.20` / `v1.19` / `v1.18` / `v1.17` / `v1.16` / `v1.15` / `v1.14` / `v1.13` / `v1.12` tags — releases, available for rollback (`v1.21`/`v1.20` tested scope is noted above).
 - [`HANDOFF.md`](HANDOFF.md) — current hardware test state, environment, known issues and next steps.
 - [`native/README.md`](native/README.md) — native PRX stack, ABI notes and PRX build/link recipes.

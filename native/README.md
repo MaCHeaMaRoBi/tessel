@@ -21,9 +21,13 @@ package SHA-256
 `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf`;
 exact tested copy `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg`
 attached to the GitHub release; user-confirmed package passed on PS4). Round 15
-is launcher-only: staged assets for package version **1.22** are the same set
-used by v1.21 and no native PRX changed in Round 15. The previous release is
-**v1.21** (Round 14, released from `main`/tag `v1.21`, package SHA-256
+was launcher-only: no native PRX changed and the v1.21 assets were reused. The
+unreleased **v1.23** test package (Round 16, branch `round16`) rebuilds only
+`libSDL3.so` to make D-pad Left send a middle click (pick block) in-world while
+menus keep D-pad Left cursor movement and L2 (hold) Shift quick-move; staged
+assets for package version **1.23** replace only that SDL3 shim, and all other
+PRXs are unchanged. The previous release is **v1.21** (Round 14, released from
+`main`/tag `v1.21`, package SHA-256
 `4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54`; its only
 native change was the staged L2 Shift `libSDL3.so` rebuild `f58898f2...`).
 Earlier release **v1.20** (`v1.20` tag, package SHA-256
@@ -94,6 +98,11 @@ not marked hardware-confirmed). Release history by round:
   relinked from the current patched Mesa tree). All other PRXs unchanged.
   USB keyboard was tested on 26.1 only; USB mouse has not been tested and USB
   input was not tested on other versions.
+- **Round 16 (1.23, unreleased test package):** rebuilt only
+  `assets/libSDL3.so` (SHA-256
+  `8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1`) for D-pad Left in-game middle click
+  (pick block); menus keep D-pad Left cursor movement and L2 Shift quick-move;
+  no other PRX or staged asset changed.
 - **Round 13 (1.20, released):** relinked
   `assets/libspirv-cross.so` with Orbis TLS (`db49242f...`) to fix the 26.4.1
   OpenGL startup crash in SPIRV-Cross; no other PRX or native-set mapping
@@ -113,7 +122,7 @@ package hashes are recorded in `HANDOFF.md` and the per-round sections.
 
 | File | Purpose |
 | --- | --- |
-| `src/sdl3_shim.c` | Real SDL3 core shim: window/display/EGL GL path, event queue, PS4 pad → SDL mouse/keyboard bridge, PS4 system IME keyboard dialog integration (including menu text-field click clipboard probe and Touchpad fallback → `SDL_StartTextInput` on legacy GLFW clients), clipboard, Vulkan loader bridge + `tessel_vk_cursor_state` hook. Round 9 adds the opt-in IME chat-confirm mode (`ime_chat_confirm`); menu/inventory Shift quick-move is now held on L2, D-pad Left moves the cursor, and gameplay Circle = sneak; Round 12 adds default-off optional USB keyboard/mouse input via public `libSceKeyboard`/`libSceMouse` sysmodules (per-source pad/USB merge, direct typing, hotplug cleanup) |
+| `src/sdl3_shim.c` | Real SDL3 core shim: window/display/EGL GL path, event queue, PS4 pad → SDL mouse/keyboard bridge, PS4 system IME keyboard dialog integration (including menu text-field click clipboard probe and Touchpad fallback → `SDL_StartTextInput` on legacy GLFW clients), clipboard, Vulkan loader bridge + `tessel_vk_cursor_state` hook. Round 9 adds the opt-in IME chat-confirm mode (`ime_chat_confirm`); menu/inventory Shift quick-move is now held on L2, D-pad Left moves the cursor, and gameplay Circle = sneak; Round 12 adds default-off optional USB keyboard/mouse input via public `libSceKeyboard`/`libSceMouse` sysmodules (per-source pad/USB merge, direct typing, hotplug cleanup); Round 16 maps D-pad Left to a middle click (pick block) in-world only, clearing the pad middle button on menu transitions without releasing a USB mouse middle hold |
 | `src/sdl_stubs.c` | Generated link-only SDL3 stubs for the remaining LWJGL SDL symbol set (do not hand-edit; edit only if removing symbols implemented in `sdl3_shim.c`) |
 | `src/realloc_safe.c` | `realloc` interposer linked with `-Wl,--wrap=realloc` into `libSDL3.so`: routes chunks at/above 192 KiB through `malloc` + bounded `min(old,new)` copy + `free` to avoid the OpenOrbis musl mmap-shrink overflow; smaller heap chunks keep musl's normal in-place `realloc` |
 | `src/vulkan_shim.c` | `libvulkan.so.1` loader entry point over Mesa RADV Orbis (`vk_icdGetInstanceProcAddr`): loader-style `vkEnumerateInstanceLayerProperties`, Mesa logging env, present/submit diagnostics |

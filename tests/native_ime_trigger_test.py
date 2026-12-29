@@ -121,7 +121,8 @@ def main() -> int:
     assert "SDL_StartTextInput" not in inworld_block
 
     # L2 is held as Shift in cursor/inventory mode for quick-move (Shift+click);
-    # D-pad Left moves the cursor left again. In gameplay Circle remains sneak.
+    # D-pad Left moves the cursor left again in menus and sends a middle click
+    # (pick block) only in-world gameplay. In gameplay Circle remains sneak.
     assert "if (left) dx -= 8.0f * 60.0f * dt;" in menu_block
     assert "if (right) dx += 8.0f * 60.0f * dt;" in menu_block
     assert "set_key(SDL_SCANCODE_LSHIFT, left)" not in menu_block
@@ -129,7 +130,29 @@ def main() -> int:
             "set_key(SDL_SCANCODE_LSHIFT, l2); }") in menu_block
     assert "if (circle != p_circle) { p_circle = circle; set_key(SDL_SCANCODE_LSHIFT, circle); }" in inworld_block
     assert "set_key(SDL_SCANCODE_LSHIFT, circle || left)" not in inworld_block
-    assert "D-pad left: no Java emote equivalent" in sdl_src
+    assert "set_mouse_button(2, left)" in inworld_block
+    assert "set_mouse_button(2, left)" not in menu_block
+    assert "set_mouse_button(2, false)" in menu_block
+    assert "set_usb_mouse_button(2, false)" not in menu_block
+    assert "D-pad left: no Java emote equivalent" not in sdl_src
+    # D-pad Left's middle click uses the pad source and is refreshed every
+    # frame, so menu open/close cannot leave it stuck. Clearing the synthetic
+    # middle button never clears a middle button held on a USB mouse.
+    assert "static void usb_release_mouse_except_middle(void)" in sdl_src
+    side_pos = sdl.find("static void usb_release_mouse_except_middle")
+    assert side_pos >= 0
+    side_block = extract_block(sdl, sdl.find("{", side_pos))
+    assert "set_usb_mouse_button(1, false);" in side_block
+    assert "set_usb_mouse_button(3, false);" in side_block
+    assert "set_usb_mouse_button(2, false)" not in side_block
+    rel_pos_check = sdl.find("bool SDL_SetWindowRelativeMouseMode(")
+    rel_block_check = extract_block(sdl, sdl.find("{", rel_pos_check))
+    assert "usb_release_mouse_except_middle();" in rel_block_check
+    assert "set_mouse_button(2, false);" in rel_block_check
+    assert "usb_release_inputs();" not in rel_block_check
+    assert "g_usb_mouse_buttons" in side_block
+    assert "g_mouse_buttons &= ~2" not in sdl
+    assert "g_mouse_buttons = 0;" not in sdl[sdl.find("static void pump_pad"):sdl.find("void SDL_PumpEvents")]
     # Shift state participates in modifier tracking and is released with all
     # keys. Modifier state is recomputed from the merged pad/USB key sources.
     assert "if (g_keys[SDL_SCANCODE_LSHIFT] || g_keys[SDL_SCANCODE_RSHIFT])" in sdl

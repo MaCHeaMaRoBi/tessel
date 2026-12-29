@@ -24,12 +24,18 @@ uploaded to `/data/pkg/` with matching FTP readback; exact tested copy
 preserved at `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg` /
 `.work/v1.22_test_package.pkg` and attached to the GitHub release). A fresh
 rebuild has the same 51 extracted files plus `param.sfo`/`icon0.png` (53 total)
-and differs only in outer PKG metadata hash. The current launcher/package version is **1.22** (launcher-only, no native PRX changes). The previous released **v1.21** package (`v1.21` tag; SHA-256
+and differs only in outer PKG metadata hash. The current launcher/package version is **1.23** (unreleased Round 16 test
+package on `round16`, awaiting PS4 confirmation; D-pad Left = in-game pick
+block; only `libSDL3.so` rebuilt natively). The previous released **v1.22**
+package (`v1.22` tag; SHA-256
+`179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf`;
+`.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg`) remains
+available for rollback; **v1.21** (`v1.21` tag; SHA-256
 `4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54`;
-`.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg`) remains
-available for rollback; **v1.20** (`v1.20` tag; SHA-256
+`.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg`) and **v1.20**
+(`v1.20` tag; SHA-256
 `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`;
-`.work/v1.20_test_shaders_more.pkg`) is also available for rollback.
+`.work/v1.20_test_shaders_more.pkg`) are also available for rollback.
 Round 12 adds: an Accounts screen notice that Microsoft sign-in is currently
 unavailable and Play Offline is the way to play (sign-in code kept); opt-in
 Diagnostic logging of the JVM processor count and GC/JIT thread counts
@@ -138,6 +144,22 @@ commit `2ca9e845...` -> `f58898f2...`), `THIRD_PARTY_NOTICES.md`, and
 generated `PUBTOOLINFO c_date` rollover); all other 51 extracted files and
 `icon0.png` are identical.
 
+**Round 16 (v1.23 test package, unreleased):**
+branch `round16` from `main`. `native/src/sdl3_shim.c`: D-pad Left sends a
+middle click (pick block) during in-world gameplay only; menus keep D-pad Left
+cursor movement and L2 (hold) Shift quick-move. Menu open/close releases the
+pad middle click without leaving it stuck, and a middle button held on a USB
+mouse stays held across transitions. Only `libSDL3.so` was rebuilt natively
+(staged `assets/libSDL3.so`); launcher controls docs, Controls page, What's New
+and tests updated. No other native PRX changed; controls, paths, launch
+arguments, `ATTRIBUTE=2` and confirmed versions are unchanged. `make test` and
+`make check-version` pass. Rebuilt staged `assets/libSDL3.so` SHA-256
+`8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1` (previous v1.22 asset saved at
+`.work/libSDL3_v1.22_release.so`). Built test package SHA-256
+`a5261ab5bd2ce2bb2056876f2303457ba34c6eb1eaee934f108e407038b97f53`; uploaded to `/data/pkg/` with matching FTP
+readback; copies `.work/v1.23_test_package.pkg` and
+`.work/v1.23_test_readback.pkg`. Awaiting PS4 confirmation.
+
 **Round 15 (v1.22, released and PS4-tested):**
 `round15` from `main`, fast-forward merged into `main`, tagged `v1.22`,
 released and deleted. User tested package `179f08be...` on PS4: it passed.
@@ -149,8 +171,7 @@ nothing, with final install steps non-cancelable and hidden in the UI; cancelled
 sign-in/refresh never saves `account.json` and saves are atomic with the cancel
 gate; saved-account refresh runs on startup with a valid generation. No native
 PRX changed; controls, paths, launch arguments, `ATTRIBUTE=2` and confirmed
-versions are unchanged. `make test` and `make check-version` pass. Built test
-Released package SHA-256 `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf`;
+versions are unchanged. `make test` and `make check-version` pass. Released package SHA-256 `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf`;
 uploaded to `/data/pkg/` with matching FTP readback; exact tested copy
 `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg` attached to the
 GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
@@ -158,6 +179,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
+| **v1.23** | 16 | `a5261ab5bd2ce2bb2056876f2303457ba34c6eb1eaee934f108e407038b97f53` | `.work/v1.23_test_package.pkg` / `.work/v1.23_test_readback.pkg`; unreleased test package from `round16` (D-pad Left in-game middle click / pick block; menus unchanged), uploaded to `/data/pkg/` with matching readback; only `assets/libSDL3.so` rebuilt natively (`8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1`); awaits PS4 confirmation. |
 | **v1.22** | 15 | `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf` | `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.22_test_package.pkg` / `.work/v1.22_test_readback.pkg`; released from `main` (Round 15 data-safety fixes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.22`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical. Launcher-only, no native PRX changed. |
 | **v1.21** | 14 | `4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54` | `.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.21_test_package.pkg` / `.work/v1.21_test_readback.pkg`; released from `main` (Round 14: launcher support/robustness, 26.3 forced-Vulkan crash-loop fix, OpenGL-fallback crash hint, L2 Shift `libSDL3.so`), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.21`; user-confirmed package passed and 26.3 works on PS4. Fresh rebuild extracted contents identical. Diff vs v1.20: `eboot.bin`, `assets/libSDL3.so`, `THIRD_PARTY_NOTICES.md`, `param.sfo` version fields/`PUBTOOLINFO c_date`. |
 | **v1.20** | 13 | `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd` | `.work/v1.20_test_shaders_more.pkg` (exact tested copy, attached to GitHub release); released from `main` (Round 12 features + expanded Sodium + Iris pins, 26.4.1 opt-in Experimental OpenGL backend, explicit 1024 MB RAM-raise offer, clean 1.20.1 shader-exit false crash-page fix, relinked `libspirv-cross.so` with Orbis TLS for 26.4.1 OpenGL; six PRXs changed since v1.19: Round 12 five + Round 13 `libspirv-cross.so`), uploaded to `/data/pkg/` with matching readback `.work/v1.20_test_shaders_more_readback.pkg`. Tested scope: shaders on 26.1, 1.20.1, 1.21.1 and 26.4.1 (OpenGL opt-in); USB keyboard on 26.1 only; USB mouse and USB on other versions untested. Diff vs earlier `38e71c09...` extracted build: `eboot.bin`, `assets/libSDL3.so`, `assets/libvulkan.so.1`, `assets/libspirv-cross.so` (the middle two carry Round 12's already-staged 720p cursor-scale rebuilds; `libspirv-cross.so` is new). Prior Round 13 builds `6e1d74ce...` preserved at `.work/v1.20_test_shaders_more_6e1d74ce.pkg` and `3d6b7a96...` at `.work/v1.20_test_shaders_more_3d6b7a96.pkg`; prior Round 12 build `5a0cbc7b...` preserved at `.work/v1.20_test.pkg`. |

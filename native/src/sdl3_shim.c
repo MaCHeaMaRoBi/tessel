@@ -1981,6 +1981,15 @@ static void usb_release_mouse_buttons(void) {
     }
 }
 
+/* Menu/in-world transitions release pad-side buttons and USB side buttons,
+ * but a physically held middle button on a USB mouse stays held. */
+static void usb_release_mouse_except_middle(void) {
+    if (g_usb_mouse_buttons & ~2u) {
+        set_usb_mouse_button(1, false);
+        set_usb_mouse_button(3, false);
+    }
+}
+
 static void usb_shutdown(void) {
     usb_release_inputs();
     if (g_kbd_handle >= 0) {
@@ -2399,6 +2408,7 @@ static void pump_pad(void) {
         if (down && !chat_confirm) dy += 8.0f * 60.0f * dt;
         push_mouse_motion(dx, dy);
         set_mouse_button(1, cross);
+        set_mouse_button(2, false);
         set_mouse_button(3, circle);
         if (chat_confirm) {
             /* Opt-in chat confirm context only: R3 = Tab, D-pad Up/Down =
@@ -2491,10 +2501,11 @@ static void pump_pad(void) {
         bool attack_btn = g_ctl.swap_triggers ? l2 : r2;
         bool use_btn = g_ctl.swap_triggers ? r2 : l2;
         set_mouse_button(1, attack_btn);
+        set_mouse_button(2, left); /* D-pad Left: pick block (middle click) */
         set_mouse_button(3, use_btn);
         if (cross != p_cross) { p_cross = cross; set_key(SDL_SCANCODE_SPACE, cross); }
         if (circle != p_circle) { p_circle = circle; set_key(SDL_SCANCODE_LSHIFT, circle); }
-        if (left != p_left) p_left = left; /* D-pad left: no Java emote equivalent */
+        if (left != p_left) p_left = left;
         p_l2 = l2;
         if (inv_btn != p_triangle) { p_triangle = inv_btn; set_key(SDL_SCANCODE_E, inv_btn); }
         if (off_btn != p_square) { p_square = off_btn; set_key(SDL_SCANCODE_F, off_btn); }
@@ -2609,7 +2620,7 @@ bool SDL_SetWindowRelativeMouseMode(SDL_Window *window, bool enabled) {
     (void)window;
     if (g_relative_mouse != enabled) {
         release_all_keys();
-        usb_release_inputs();
+        usb_release_mouse_except_middle();
         set_mouse_button(1, false);
         set_mouse_button(2, false);
         set_mouse_button(3, false);

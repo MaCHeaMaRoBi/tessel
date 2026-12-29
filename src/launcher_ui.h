@@ -37,7 +37,7 @@
 #include "sodium_iris.h"
 
 #ifndef TESSEL_VERSION
-#define TESSEL_VERSION "1.22"
+#define TESSEL_VERSION "1.23"
 #endif
 
 // ---------------------------------------------------------------------------
@@ -4290,19 +4290,23 @@ private:
             panel(ix, PANEL_Y + 484, 1000, 92, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border), 1);
             fill_circle(ix + 30, PANEL_Y + 530, 5, success());
             text("Saved to /data/tessel/controls.cfg", ix + 52, PANEL_Y + 539, 21, text_soft());
-            text("Menus: L2 (hold) = Shift quick-move; D-pad Left moves the cursor. Gameplay: Circle = sneak.",
-                 ix, PANEL_Y + 600, 18, dim());
-            glyph_cross(ix + 15, PANEL_Y + 644, 15, accent_hi());
-            text_vc("Cross  Change value", ix + 42, PANEL_Y + 644, 21, accent_hi());
+            text("Menus: L2 (hold) = Shift quick-move; D-pad Left moves the cursor.",
+                 ix, PANEL_Y + 582, 18, dim());
+            text("Gameplay: D-pad Left = pick block (middle click); Circle = sneak.",
+                 ix, PANEL_Y + 610, 18, dim());
+            glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
+            text_vc("Cross  Change value", ix + 42, PANEL_Y + 656, 21, accent_hi());
         } else {
             text("Choose an option on the left and press Cross to change it.", ix,
                  PANEL_Y + 292, 24, dim());
             text("Settings save automatically to /data/tessel/controls.cfg.", ix,
                  PANEL_Y + 334, 22, dim());
-            text("Menus: L2 (hold) = Shift quick-move; D-pad Left moves the cursor. Gameplay: Circle = sneak.",
-                 ix, PANEL_Y + 374, 18, dim());
-            glyph_cross(ix + 15, PANEL_Y + 420, 15, accent_hi());
-            text_vc("Cross  Select option", ix + 42, PANEL_Y + 420, 21, accent_hi());
+            text("Menus: L2 (hold) = Shift quick-move; D-pad Left moves the cursor.",
+                 ix, PANEL_Y + 366, 18, dim());
+            text("Gameplay: D-pad Left = pick block (middle click); Circle = sneak.",
+                 ix, PANEL_Y + 394, 18, dim());
+            glyph_cross(ix + 15, PANEL_Y + 438, 15, accent_hi());
+            text_vc("Cross  Select option", ix + 42, PANEL_Y + 438, 21, accent_hi());
         }
     }
 

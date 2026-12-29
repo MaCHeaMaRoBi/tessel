@@ -84,19 +84,17 @@ int main(void) {
     assert(whats_new_decision(&st, "1.12", true) == WHATS_NEW_SHOW);
     assert(whats_new_decision(&st, "bad", true) == WHATS_NEW_NONE);
 
-    // Bounded, pre-wrapped view with runtime version placeholder (1.22 notes).
+    // Bounded, pre-wrapped view with runtime version placeholder (1.23 notes).
     WhatsNewView v;
     memset(&v, 0x5a, sizeof(v));
-    whats_new_build_view("1.22", &v);
-    assert(strcmp(v.version, "1.22") == 0);
+    whats_new_build_view("1.23", &v);
+    assert(strcmp(v.version, "1.23") == 0);
     assert(v.line_count > 0 && v.line_count <= WHATS_NEW_MAX_LINES);
-    bool saw_world = false;
-    bool saw_world_cancel = false;
-    bool saw_restore = false;
-    bool saw_downloads = false;
-    bool saw_final_step = false;
-    bool saw_fabric_stage = false;
-    bool saw_signin = false;
+    bool saw_middle = false;
+    bool saw_inworld_only = false;
+    bool saw_menu = false;
+    bool saw_stuck = false;
+    bool saw_usb = false;
     bool saw_native_scope = false;
     bool saw_confirmed = false;
     for (int i = 0; i < v.line_count; i++) {
@@ -106,33 +104,27 @@ int main(void) {
         for (const unsigned char *p = (const unsigned char *)ln.text; *p; p++) {
             assert(*p >= 0x20 && *p <= 0x7e);
         }
-        if (strstr(ln.text, "moves the world aside in one rename") != NULL)
-            saw_world = true;
-        if (strstr(ln.text, "never left half-deleted") != NULL)
-            saw_world_cancel = true;
-        if (strstr(ln.text, "interrupted swaps restore the original world") != NULL)
-            saw_restore = true;
-        if (strstr(ln.text, "Cancel removes partial or staged files") != NULL)
-            saw_downloads = true;
-        if (strstr(ln.text, "final verified install step") != NULL &&
-            strstr(ln.text, "not offered or accepted") != NULL)
-            saw_final_step = true;
-        if (strstr(ln.text, "staged and verified before installation") != NULL)
-            saw_fabric_stage = true;
-        if (strstr(ln.text, "never saves /data/tessel/account.json") != NULL)
-            saw_signin = true;
-        if (strstr(ln.text, "no native PRX changed") != NULL)
+        if (strstr(ln.text, "picks blocks with a middle click") != NULL)
+            saw_middle = true;
+        if (strstr(ln.text, "middle click (pick block)") != NULL &&
+            strstr(ln.text, "in-world gameplay") != NULL)
+            saw_inworld_only = true;
+        if (strstr(ln.text, "Menus keep D-pad Left moving the cursor") != NULL)
+            saw_menu = true;
+        if (strstr(ln.text, "without leaving it stuck") != NULL)
+            saw_stuck = true;
+        if (strstr(ln.text, "held on a USB mouse stays held") != NULL)
+            saw_usb = true;
+        if (strstr(ln.text, "Only libSDL3.so was rebuilt natively") != NULL)
             saw_native_scope = true;
         if (strstr(ln.text, "confirmed versions remain unchanged") != NULL)
             saw_confirmed = true;
     }
-    assert(saw_world);
-    assert(saw_world_cancel);
-    assert(saw_restore);
-    assert(saw_downloads);
-    assert(saw_final_step);
-    assert(saw_fabric_stage);
-    assert(saw_signin);
+    assert(saw_middle);
+    assert(saw_inworld_only);
+    assert(saw_menu);
+    assert(saw_stuck);
+    assert(saw_usb);
     assert(saw_native_scope);
     assert(saw_confirmed);
     WhatsNewView v2;
