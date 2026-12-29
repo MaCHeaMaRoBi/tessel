@@ -773,6 +773,49 @@ static void test_issue_url(void) {
     assert(!crash_build_issue_url(&v, "1.13", tiny, 0));
 }
 
+static void test_overrides(void) {
+    char root[] = "/tmp/tessel_crash_overrides_XXXXXX";
+    assert(mkdtemp(root) != NULL);
+    CrashReportView v;
+    const char *lits[] = {"SecretPlayer"};
+    const char *ov =
+        "runtime_env.cfg=[MESA_DEBUG]; jvm_extra.txt=[-Dkeep] token=topsecret";
+    assert(crash_report_load(root, "SecretPlayer", "26.4.1", NULL, NULL, lits,
+                             1, &v, ov));
+    assert(v.overrides_active == 1);
+    assert(v.line_count > 0);
+    assert(v.lines[0].kind == CRASH_LINE_BODY);
+    assert(strncmp(v.lines[0].text, "Advanced overrides active:", 26) == 0);
+    std::string joined;
+    for (int i = 0; i < v.line_count; i++) {
+        if (i) joined += " ";
+        joined += v.lines[i].text;
+    }
+    assert(joined.find("MESA_DEBUG") != std::string::npos);
+    assert(joined.find("-Dkeep") != std::string::npos);
+    assert(joined.find("token=<redacted>") != std::string::npos);
+    assert(joined.find("topsecret") == std::string::npos);
+
+    char url[CRASH_ISSUE_URL_MAX + 1];
+    assert(crash_build_issue_url(&v, "1.21", url, sizeof(url),
+                                 "runtime_env.cfg=[MESA_DEBUG]"));
+    std::string decoded = url_decode(url);
+    size_t pos = decoded.find("Advanced overrides active:");
+    assert(pos != std::string::npos);
+    assert(decoded.find("Advanced overrides active:", pos + 1) ==
+           std::string::npos);
+    assert(decoded.find("MESA_DEBUG") != std::string::npos);
+    assert(decoded.find("topsecret") == std::string::npos);
+
+    assert(crash_build_issue_url(NULL, "1.21", url, sizeof(url),
+                                 "runtime_env.cfg=[MESA_DEBUG]; profile JVM=[-Dfoo]"));
+    decoded = url_decode(url);
+    assert(decoded.find(
+               "Advanced overrides active: runtime_env.cfg=[MESA_DEBUG]; profile JVM=[-Dfoo]") !=
+           std::string::npos);
+    assert(rmdir(root) == 0);
+}
+
 static void test_scroll_clamp(void) {
     assert(crash_scroll_clamp(0, 10, 0) == 0);
     assert(crash_scroll_clamp(5, 10, 3) == 0);
@@ -794,6 +837,7 @@ int main(void) {
     test_benign_log_noise(root);
     test_marker(root);
     test_issue_url();
+    test_overrides();
     test_scroll_clamp();
     char cmd[600];
     snprintf(cmd, sizeof(cmd), "rm -rf %s", root);

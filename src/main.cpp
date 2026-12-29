@@ -44,6 +44,7 @@
 #include "launcher_ime.h"
 #include "natives_sync.h"
 #include "runtime_sync.h"
+#include "overrides.h"
 #include "fabric.h"
 #include "fabric_api.h"
 #include "screenshots.h"
@@ -234,6 +235,26 @@ static void write_launch_env(bool lwjgl3, int width, int height, bool modern_sdl
 static CrashReportView g_crash_view;
 static char g_crash_issue_url[CRASH_ISSUE_URL_MAX + 1];
 static char g_bug_report_url[CRASH_ISSUE_URL_MAX + 1];
+static AdvancedOverrides g_overrides;
+
+static void rebuild_bug_report_url(void) {
+    std::string summary = overrides_summary(g_overrides);
+    const char *ov = g_overrides.any() ? summary.c_str() : NULL;
+    if (!crash_build_issue_url(NULL, TESSEL_VERSION, g_bug_report_url,
+                               sizeof(g_bug_report_url), ov))
+        snprintf(g_bug_report_url, sizeof(g_bug_report_url), "%s",
+                 BUG_REPORT_URL);
+}
+
+static void refresh_overrides(bool log_it, const char *where) {
+    const LaunchProfile *ap = profiles_active(&g_profiles);
+    overrides_scan("/data/tessel", ap ? ap->jvm_args : "", &g_overrides);
+    if (log_it) {
+        std::string summary = overrides_summary(g_overrides);
+        logf("overrides: %s %s", where ? where : "state", summary.c_str());
+    }
+    rebuild_bug_report_url();
+}
 
 static const char OPTIONS_PATCH_NOTICE[] =
     "Couldn't apply performance options. The game may use heavy settings and run out of memory.";
@@ -1457,11 +1478,13 @@ static bool crash_load_for_ui(const char *game_dir, const char *profile,
                               CrashReportView *out) {
     const char *lits[4];
     int n = crash_collect_literals(auth, lits);
+    std::string summary = overrides_summary(g_overrides);
+    const char *ov = g_overrides.any() ? summary.c_str() : NULL;
     bool loaded = crash_report_load(game_dir, profile, version, error,
-                                    prev_crash, lits, n, out);
+                                    prev_crash, lits, n, out, ov);
     if (out) {
         if (!crash_build_issue_url(out, TESSEL_VERSION, g_crash_issue_url,
-                                   sizeof(g_crash_issue_url)))
+                                   sizeof(g_crash_issue_url), ov))
             snprintf(g_crash_issue_url, sizeof(g_crash_issue_url), "%s",
                      BUG_REPORT_URL);
     }
@@ -1611,7 +1634,10 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
         snprintf(status, status_sz, "Play: refreshing sign-in, please wait...");
         return;
     }
-    if (ok) stop_all_background_jobs();
+    if (ok) {
+        stop_all_background_jobs();
+        refresh_overrides(true, "launch");
+    }
     if (ok && !offline) {
         ok = mc_account_load("/data/tessel/account.json", &acct, err, sizeof(err));
         if (ok) ok = prepare_launch(ap, &acct, false, &spec, err, sizeof(err),
@@ -2164,6 +2190,7 @@ int main(void) {
                 logf("verify: background SHA-1 check started for %s", ap->version);
         }
     }
+    refresh_overrides(true, "startup");
     {
         CrashLaunchMarker cm;
         if (crash_marker_consume(CRASH_MARKER_PATH, &cm)) {
@@ -2233,10 +2260,7 @@ int main(void) {
     FT_Face face;
     if (!scene->InitFont(&face, "/app0/assets/font.ttf", 44)) die("font init failed");
     LauncherUI ui(scene, face);
-    if (!crash_build_issue_url(NULL, TESSEL_VERSION, g_bug_report_url,
-                               sizeof(g_bug_report_url)))
-        snprintf(g_bug_report_url, sizeof(g_bug_report_url), "%s",
-                 BUG_REPORT_URL);
+    rebuild_bug_report_url();
     // The backdrop is static: paint it once into both Scene2D frame buffers so
     // the per-frame path only redraws interactive panels and text.
     scene->SetActiveFrameBuffer(0);
@@ -2516,6 +2540,7 @@ int main(void) {
                             else
                                 snprintf(status, sizeof(status), "Extra JVM options cleared.");
                             logf("profile jvm options: %s", pp.name);
+                            refresh_overrides(false, NULL);
                         }
                         logf("ime: profile jvm options closed: %s", status);
                     } else {
@@ -2757,6 +2782,10 @@ int main(void) {
                 page = P_SETTINGS_BACKUP;
                 sel = 1;
                 logf("back to settings backup");
+            } else if (page == P_DISABLE_OVERRIDES_CONFIRM) {
+                page = P_SETTINGS;
+                sel = 10;
+                logf("overrides disable cancelled");
             } else if (page == P_MODRINTH) {
                 if (modrinth_busy()) {
                     modrinth_cancel();
@@ -3139,6 +3168,7 @@ int main(void) {
                         profiles_save(PROFILE_CFG, &next)) {
                         g_profiles = next;
                         logf("profile active: %s -> version %s", pp.name, pp.version);
+                        refresh_overrides(false, NULL);
                         snprintf(status, sizeof(status),
                                  "Active profile: %s (Minecraft %s)", pp.name, pp.version);
                     } else {
@@ -3653,8 +3683,45 @@ int main(void) {
                     page = P_VERSIONS;
                     sel = 0;
                     break;
-                case A_OPEN_SETTINGS: page = P_SETTINGS; sel = 0; break;
+                case A_OPEN_SETTINGS:
+                    refresh_overrides(false, NULL);
+                    page = P_SETTINGS;
+                    sel = 0;
+                    break;
                 case A_OPEN_CONTROLS: page = P_CONTROLS; sel = 0; break;
+                case A_DISABLE_OVERRIDES:
+                    page = P_DISABLE_OVERRIDES_CONFIRM;
+                    sel = 0;
+                    snprintf(status, sizeof(status),
+                             "Confirm disabling runtime_env.cfg");
+                    logf("overrides disable confirm opened");
+                    break;
+                case A_DISABLE_OVERRIDES_CONFIRM:
+                    if (sel == 0) {
+                        char derr[192] = "";
+                        if (overrides_disable_runtime_env("/data/tessel", derr,
+                                                          sizeof(derr))) {
+                            refresh_overrides(false, NULL);
+                            page = P_SETTINGS;
+                            sel = 10;
+                            snprintf(status, sizeof(status),
+                                     "Renamed runtime_env.cfg to runtime_env.cfg.disabled");
+                            logf("overrides: disabled runtime_env.cfg -> runtime_env.cfg.disabled");
+                        } else {
+                            page = P_SETTINGS;
+                            sel = 10;
+                            snprintf(status, sizeof(status), "Disable failed: %s",
+                                     derr[0] ? derr : "could not rename file");
+                            logf("overrides: disable failed: %s",
+                                 derr[0] ? derr : "unknown error");
+                        }
+                    } else {
+                        page = P_SETTINGS;
+                        sel = 10;
+                        snprintf(status, sizeof(status), "Disable cancelled.");
+                        logf("overrides disable cancelled");
+                    }
+                    break;
                 case A_OPEN_SETTINGS_BACKUP:
                     page = P_SETTINGS_BACKUP;
                     sel = 0;
@@ -3716,6 +3783,7 @@ int main(void) {
                                  backup.profiles.count, SETTINGS_BACKUP_PATH);
                         logf("settings backup: imported %d profiles",
                              backup.profiles.count);
+                        refresh_overrides(false, NULL);
                     } else {
                         page = P_SETTINGS_BACKUP;
                         sel = 1;
@@ -3730,6 +3798,7 @@ int main(void) {
                     logf("report qr: opened (settings)");
                     break;
                 case A_OPEN_CRASH_REPORT: {
+                    refresh_overrides(false, NULL);
                     const LaunchProfile *ap = profiles_active(&g_profiles);
                     char gd[256] = "/data/tessel/game";
                     char pname[CRASH_PROFILE_MAX] = "";
@@ -3824,6 +3893,7 @@ int main(void) {
                     if (page == P_CONTROLS) { page = P_SETTINGS; sel = 1; }
                     else if (page == P_SETTINGS_BACKUP) { page = P_SETTINGS; sel = 6; }
                     else if (page == P_SETTINGS_IMPORT_CONFIRM) { page = P_SETTINGS_BACKUP; sel = 1; }
+                    else if (page == P_DISABLE_OVERRIDES_CONFIRM) { page = P_SETTINGS; sel = 10; }
                     else { page = P_HOME; sel = 0; }
                     break;
                 default: break;
@@ -3877,6 +3947,7 @@ drawn:
         model.status = status;
         model.controls = &controls;
         model.profiles = &g_profiles;
+        model.overrides = &g_overrides;
         model.diagnostics = &diagnostics;
         model.fabric = &fabric_view;
         model.fabric_api = &fabric_api_view;

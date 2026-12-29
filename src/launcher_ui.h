@@ -17,6 +17,7 @@
 #include "tessel_theme.h"
 
 #include "mc_version.h"
+#include "overrides.h"
 #include "auth.h"
 #include "mc_install.h"
 #include "controls.h"
@@ -49,7 +50,7 @@ enum Page {
     P_SETTINGS, P_CONTROLS, P_SETTINGS_BACKUP, P_SETTINGS_IMPORT_CONFIRM,
     P_RESOURCE_PACKS, P_CRASH_REPORT, P_WORLDS, P_WORLD_DETAIL,
     P_WORLD_BACKUPS, P_WORLD_RESTORE, P_WORLD_DELETE, P_MODRINTH, P_WHATS_NEW,
-    P_PROFILE_SODIUM_IRIS, P_COUNT
+    P_PROFILE_SODIUM_IRIS, P_DISABLE_OVERRIDES_CONFIRM, P_COUNT
 };
 
 enum Action {
@@ -66,7 +67,8 @@ enum Action {
     A_WORLD_DELETE_CONFIRM, A_OPEN_WHATS_NEW, A_PROFILE_COLOR_CYCLE,
     A_UPDATE_CHECK, A_UPDATE_QUIET_CYCLE, A_OPEN_MODRINTH,
     A_PROFILE_INSTALL_SODIUM_IRIS, A_SODIUM_IRIS_CONFIRM,
-    A_PROFILE_RESOLUTION_CYCLE, A_PROFILE_GRAPHICS_CYCLE
+    A_PROFILE_RESOLUTION_CYCLE, A_PROFILE_GRAPHICS_CYCLE,
+    A_DISABLE_OVERRIDES, A_DISABLE_OVERRIDES_CONFIRM
 };
 
 static const char BUG_REPORT_URL[] = CRASH_ISSUE_URL;
@@ -183,7 +185,12 @@ static const Item SETTING_ITEMS[] = {
     {"What's new", A_OPEN_WHATS_NEW},
     {"Check for updates", A_UPDATE_CHECK},
     {"Quiet startup check", A_UPDATE_QUIET_CYCLE},
+    {"Disable runtime_env.cfg", A_DISABLE_OVERRIDES},
     {"Back", A_BACK},
+};
+static const Item OVERRIDE_DISABLE_ITEMS[] = {
+    {"Disable runtime_env.cfg", A_DISABLE_OVERRIDES_CONFIRM},
+    {"Cancel", A_BACK},
 };
 static const Item SETTINGS_BACKUP_ITEMS[] = {
     {"Export settings", A_EXPORT_SETTINGS},
@@ -220,15 +227,15 @@ static const Item *PAGE_ITEMS[P_COUNT] = {
     SETTINGS_BACKUP_ITEMS, SETTINGS_IMPORT_CONFIRM_ITEMS, RESOURCE_PACK_ITEMS,
     CRASH_ITEMS, WORLD_LIST_ITEMS, WORLD_DETAIL_ITEMS, WORLD_LIST_ITEMS,
     WORLD_RESTORE_ITEMS, WORLD_DELETE_ITEMS, MODRINTH_ITEMS, WHATS_NEW_ITEMS,
-    PROFILE_SODIUM_IRIS_ITEMS
+    PROFILE_SODIUM_IRIS_ITEMS, OVERRIDE_DISABLE_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 15, 2, 2, 1, 1, 11, 10, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2};
+static const int PAGE_NITEMS[P_COUNT] = {6, 3, 1, 1, 15, 2, 2, 1, 1, 12, 10, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2, 2};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
     "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls",
     "Back up settings", "Import settings", "Resource packs", "Crash report",
     "Worlds", "World", "Backups", "Restore world", "Delete world",
-    "Browse Modrinth", "What's new", "Sodium + Iris"
+    "Browse Modrinth", "What's new", "Sodium + Iris", "Disable overrides"
 };
 
 struct UiModel {
@@ -253,6 +260,7 @@ struct UiModel {
     int profile_index;
     const ResourcePackList *resource_packs;
     const ScreenshotList *screenshots;
+    const AdvancedOverrides *overrides;
     int screenshot_index;
     const char *screenshot_name;
     const unsigned char *screenshot_rgba;
@@ -1022,6 +1030,8 @@ private:
         case A_PROFILE_RESOLUTION_CYCLE: return IC_SLIDERS;
         case A_PROFILE_GRAPHICS_CYCLE: return IC_SLIDERS;
         case A_SODIUM_IRIS_CONFIRM: return IC_LAYERS;
+        case A_DISABLE_OVERRIDES: return IC_SLIDERS;
+        case A_DISABLE_OVERRIDES_CONFIRM: return IC_BACK;
         default: return IC_PLAY;
         }
     }
@@ -1967,6 +1977,8 @@ private:
             snprintf(sub, sizeof(sub), "Export or import launcher settings.");
         } else if (m.page == P_SETTINGS_IMPORT_CONFIRM) {
             snprintf(sub, sizeof(sub), "Confirm settings import.");
+        } else if (m.page == P_DISABLE_OVERRIDES_CONFIRM) {
+            snprintf(sub, sizeof(sub), "Confirm runtime_env.cfg rename.");
         } else if (m.page == P_RESOURCE_PACKS) {
             snprintf(sub, sizeof(sub), "Enable or disable local resource packs.");
         } else if (m.page == P_CRASH_REPORT) {
@@ -2046,7 +2058,8 @@ private:
 
         int count = PAGE_NITEMS[m.page];
         int y0 = 292, rh = 88, gap = 12;
-        if (count > 10) { rh = 48; gap = 6; }
+        if (count > 11) { rh = 44; gap = 4; }
+        else if (count > 10) { rh = 48; gap = 6; }
         else if (count > 8) { rh = 60; gap = 8; }
         else if (count > 7) { rh = 66; gap = 8; }
         else if (count > 6) { rh = 76; gap = 10; }
@@ -2629,10 +2642,12 @@ private:
         const CrashReportView *cr = m.crash;
         bool failed = cr && cr->launch_failed;
         bool evidence = cr && cr->has_crash_evidence;
+        bool overrides = cr && cr->overrides_active;
+        int shift = overrides ? 36 : 0;
         Color dot = failed ? error() : (evidence ? warning() : accent_hi());
         Color fill = failed ? theme_color(tessel_theme::error_bg) : theme_color(tessel_theme::card_fill);
         Color line = failed ? theme_color(tessel_theme::error_border) : theme_color(tessel_theme::card_border);
-        panel(LEFT_X, 292, LEFT_W, 154, 18, fill, line, 1);
+        panel(LEFT_X, 292, LEFT_W, 154 + shift, 18, fill, line, 1);
         fill_circle(LEFT_X + 30, 330, 6, dot);
         const char *title = failed ? "Launch failed"
                           : evidence ? "Crash evidence found"
@@ -2655,24 +2670,27 @@ private:
         }
         text_fit(why[0] ? why : "No exception recorded.", LEFT_X + 30, 422,
                  18, text_soft(), 500);
+        if (overrides)
+            text_fit("Advanced overrides active", LEFT_X + 30, 452, 18,
+                     warning(), 500);
 
-        panel(LEFT_X, 468, LEFT_W, 190, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border),
+        panel(LEFT_X, 468 + shift, LEFT_W, 190, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border),
               1);
-        text("Report a bug", LEFT_X + 30, 508, 22, text());
-        text("Cross opens a large QR code to", LEFT_X + 30, 540, 17, dim());
-        text("scan with your phone. It prefills", LEFT_X + 30, 566, 17, dim());
-        text("a GitHub issue with redacted logs.", LEFT_X + 30, 592, 17,
+        text("Report a bug", LEFT_X + 30, 508 + shift, 22, text());
+        text("Cross opens a large QR code to", LEFT_X + 30, 540 + shift, 17, dim());
+        text("scan with your phone. It prefills", LEFT_X + 30, 566 + shift, 17, dim());
+        text("a GitHub issue with redacted logs.", LEFT_X + 30, 592 + shift, 17,
              dim());
-        glyph_cross(LEFT_X + 30, 628, 14, accent_hi());
-        text_vc("Cross  Report a bug", LEFT_X + 54, 628, 19,
+        glyph_cross(LEFT_X + 30, 628 + shift, 14, accent_hi());
+        text_vc("Cross  Report a bug", LEFT_X + 54, 628 + shift, 19,
                 accent_hi());
 
-        panel(LEFT_X, 680, LEFT_W, 122, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border),
+        panel(LEFT_X, 680 + shift, LEFT_W, 122, 18, theme_color(tessel_theme::card_fill), theme_color(tessel_theme::card_border),
               1);
-        text("Navigation", LEFT_X + 30, 720, 20, text());
+        text("Navigation", LEFT_X + 30, 720 + shift, 20, text());
         text("Up/down or stick scrolls the report one line at a time.",
-             LEFT_X + 30, 752, 18, dim());
-        text("Circle returns to the previous page.", LEFT_X + 30, 780, 18,
+             LEFT_X + 30, 752 + shift, 18, dim());
+        text("Circle returns to the previous page.", LEFT_X + 30, 780 + shift, 18,
              dim());
     }
 
@@ -3018,6 +3036,65 @@ private:
         text_vc(hint, ix + 42, PANEL_Y + 656, 21, accent_hi());
     }
 
+    void draw_disable_overrides_settings(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        bool present = m.overrides && m.overrides->runtime_env;
+        text("Disable runtime_env.cfg", ix, PANEL_Y + 96, 42, text());
+        text("runtime_env.cfg is an optional debugging override for Mesa/RADV", ix,
+             PANEL_Y + 156, 22, dim());
+        text("environment variables. Tessel never creates it.", ix,
+             PANEL_Y + 188, 22, dim());
+        rect(ix, PANEL_Y + 224, 1000, 1, theme_color(tessel_theme::divider));
+        panel(ix, PANEL_Y + 268, 1000, 112, 18,
+              present ? theme_color(tessel_theme::warning_bg)
+                      : theme_color(tessel_theme::card_fill),
+              present ? theme_color(tessel_theme::warning_border)
+                      : theme_color(tessel_theme::card_border), 1);
+        fill_circle(ix + 32, PANEL_Y + 324, 6, present ? warning() : muted());
+        text(present ? "runtime_env.cfg is present" : "runtime_env.cfg is not present",
+             ix + 56, PANEL_Y + 316, 26, present ? warning() : text());
+        text(present ? "Disabling takes effect on the next launch."
+                     : "Nothing will be renamed while the file is absent.",
+             ix + 56, PANEL_Y + 352, 20, dim());
+        text("Cross asks for confirmation, then renames:", ix,
+             PANEL_Y + 438, 20, dim());
+        text("/data/tessel/runtime_env.cfg", ix, PANEL_Y + 478, 24, text());
+        text("to /data/tessel/runtime_env.cfg.disabled", ix, PANEL_Y + 514,
+             24, accent_hi());
+        text("Reversible by renaming it back. jvm_extra.txt is never changed.", ix,
+             PANEL_Y + 564, 20, dim());
+        glyph_cross(ix + 15, PANEL_Y + 648, 15, accent_hi());
+        text_vc("Cross  Disable runtime_env.cfg (asks to confirm)", ix + 42,
+                PANEL_Y + 648, 21, accent_hi());
+    }
+
+    void draw_override_disable_confirm(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        bool present = m.overrides && m.overrides->runtime_env;
+        text("Disable runtime_env.cfg?", ix, PANEL_Y + 96, 42, text());
+        panel(ix, PANEL_Y + 150, 1000, 120, 18,
+              theme_color(tessel_theme::warning_bg),
+              theme_color(tessel_theme::warning_border), 1);
+        fill_circle(ix + 30, PANEL_Y + 198, 6, warning());
+        text_fit("/data/tessel/runtime_env.cfg", ix + 54, PANEL_Y + 210, 26,
+                 text(), 900);
+        text(present ? "The file will be renamed; contents are kept."
+                     : "The file is not present; confirming will report an error.",
+             ix + 54, PANEL_Y + 244, 20, dim());
+        text("/data/tessel/runtime_env.cfg.disabled", ix, PANEL_Y + 310, 26,
+             accent_hi());
+        text("Reversible: rename the .disabled file back to runtime_env.cfg.", ix,
+             PANEL_Y + 354, 22, dim());
+        text("jvm_extra.txt and profile JVM options are not changed.", ix,
+             PANEL_Y + 392, 22, dim());
+        text("The change applies to the next Minecraft launch.", ix,
+             PANEL_Y + 430, 22, dim());
+        const char *hint = m.sel == 0 ? "Cross  Disable runtime_env.cfg"
+                                      : "Cross  Cancel";
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 21, accent_hi());
+    }
+
     void draw_update_check_settings(const UiModel &m) {
         int ix = RIGHT_X + 56;
         text("Check for updates", ix, PANEL_Y + 96, 42, text());
@@ -3169,6 +3246,10 @@ private:
         }
         if (m.sel == 9) {
             draw_update_quiet_settings(m);
+            return;
+        }
+        if (m.sel == 10) {
+            draw_disable_overrides_settings(m);
             return;
         }
         int ix = RIGHT_X + 56;
@@ -4266,10 +4347,14 @@ private:
         case P_CONTROLS: draw_controls(m); break;
         case P_SETTINGS_BACKUP: draw_settings_backup(m); break;
         case P_SETTINGS_IMPORT_CONFIRM: draw_settings_import_confirm(m); break;
+        case P_DISABLE_OVERRIDES_CONFIRM: draw_override_disable_confirm(m); break;
         case P_MODRINTH: draw_modrinth(m); break;
         case P_WHATS_NEW: draw_whats_new(m); break;
         default: break;
         }
+        if (m.page == P_SETTINGS && m.overrides && m.overrides->any())
+            text("Advanced overrides active", RIGHT_X + 56,
+                 PANEL_Y + PANEL_H - 24, 19, warning());
     }
 };
 

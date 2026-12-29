@@ -34,6 +34,27 @@ def main():
     modern = main.index('mc_launch_spec(acct, version_id, asset_index, cp_str.c_str(),\n                       game_dir,', prep)
     lwjgl2 = main.index('mc_launch_spec_lwjgl2(acct, version_id, asset_index, cp_str.c_str(),\n                                   game_dir,', prep)
     assert prep < modern and prep < lwjgl2
+
+    # Item 3: override visibility, settings action with confirmation, and
+    # key-name-only crash/log/URL flow.
+    assert '{"Disable runtime_env.cfg", A_DISABLE_OVERRIDES}' in ui
+    assert '{"Disable runtime_env.cfg", A_DISABLE_OVERRIDES_CONFIRM}' in ui
+    assert 'draw_override_disable_confirm' in ui
+    assert 'Advanced overrides active' in ui
+    assert 'runtime_env.cfg.disabled' in ui
+    assert 'jvm_extra.txt is never changed' in ui
+    assert 'refresh_overrides(true, "startup")' in main
+    assert 'refresh_overrides(true, "launch")' in main
+    assert 'logf("overrides: %s %s"' in main
+    assert 'overrides_scan("/data/tessel"' in main
+    assert 'overrides_disable_runtime_env("/data/tessel"' in main
+    assert 'model.overrides = &g_overrides' in main
+    assert 'refresh_overrides(false, NULL)' in main
+    crash_h = read("src/crash_report.h")
+    crash_cpp = read("src/crash_report.cpp")
+    assert "const char *overrides_summary = NULL" in crash_h
+    assert "Advanced overrides active:" in crash_cpp
+    assert "overrides_active" in crash_h
     print("round14_ui_test OK")
 
 

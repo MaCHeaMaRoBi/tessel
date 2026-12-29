@@ -71,6 +71,7 @@ OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/http_p
               $(INTDIR)/jvm_runner.o $(INTDIR)/mc_launch.o \
               $(INTDIR)/loading_screen.o $(INTDIR)/scene2d_dtor.o $(INTDIR)/relaunch.o \
               $(INTDIR)/crash_report.o $(INTDIR)/qr_code.o $(INTDIR)/whats_new.o $(INTDIR)/update_checker.o \
+              $(INTDIR)/overrides.o \
               $(INTDIR)/sha512.o $(INTDIR)/modrinth_codec.o \
               $(INTDIR)/modrinth_manifest.o $(INTDIR)/modrinth.o \
               $(INTDIR)/sodium_iris.o
@@ -105,7 +106,7 @@ prepare:
 sce_sys/icon0.png: assets/icon0.png | prepare
 	cp $< $@
 
-$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/profile_perms.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h src/crash_report.h src/qr_code.h src/worlds.h src/world_manager.h src/whats_new.h src/update_checker.h src/modrinth.h src/modrinth_codec.h src/modrinth_manifest.h src/sodium_iris.h src/scene2d_ext.h | prepare
+$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/profile_perms.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h src/crash_report.h src/qr_code.h src/worlds.h src/world_manager.h src/whats_new.h src/update_checker.h src/modrinth.h src/modrinth_codec.h src/modrinth_manifest.h src/sodium_iris.h src/overrides.h src/scene2d_ext.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/loading_screen.o: src/loading_screen.cpp src/loading_screen.h src/log.h Makefile | prepare
@@ -127,6 +128,9 @@ $(INTDIR)/screenshots.o: src/screenshots.cpp src/screenshots.h src/fs_util.h Mak
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/crash_report.o: src/crash_report.cpp src/crash_report.h src/fs_util.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/overrides.o: src/overrides.cpp src/overrides.h src/fs_util.h src/profile_jvm.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/qr_code.o: src/qr_code.cpp src/qr_code.h Makefile | prepare
@@ -286,6 +290,9 @@ test:
 	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_whats_new \
 		tests/whats_new_test.cpp src/whats_new.cpp
 	./$(INTDIR)/test_whats_new
+	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_overrides \
+		tests/overrides_test.cpp src/overrides.cpp
+	./$(INTDIR)/test_overrides
 	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -pthread -o $(INTDIR)/test_update_checker \
 		tests/update_checker_test.cpp src/update_checker.cpp src/http_policy.cpp src/async_job.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_update_checker

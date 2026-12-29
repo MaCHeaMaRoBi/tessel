@@ -902,13 +902,22 @@ bool crash_report_load(const char *game_dir, const char *profile,
                        const char *version, const char *explicit_error,
                        const char *prev_crash,
                        const char *const *literals, int n_literals,
-                       CrashReportView *out) {
+                       CrashReportView *out, const char *overrides_summary) {
     if (!out) return false;
     memset(out, 0, sizeof(*out));
     snprintf(out->profile, sizeof(out->profile), "%s", profile ? profile : "");
     snprintf(out->version, sizeof(out->version), "%s", version ? version : "");
     bool have_error = explicit_error && explicit_error[0];
     out->launch_failed = have_error ? 1 : 0;
+    if (overrides_summary && overrides_summary[0]) {
+        char clean[512];
+        crash_redact_line(overrides_summary, literals, n_literals, clean,
+                          sizeof(clean));
+        std::string line = "Advanced overrides active: ";
+        line += clean;
+        view_add_wrapped(out, CRASH_LINE_BODY, line.c_str());
+        out->overrides_active = 1;
+    }
     if (have_error) {
         char clean[512];
         crash_redact_line(explicit_error, literals, n_literals, clean,
@@ -1197,7 +1206,7 @@ static std::string issue_clean_text(const char *in, size_t max_bytes) {
 
 bool crash_build_issue_url(const CrashReportView *view,
                            const char *launcher_version, char *out,
-                           size_t out_sz) {
+                           size_t out_sz, const char *overrides_summary) {
     if (!out || out_sz == 0) return false;
     out[0] = '\0';
     const std::string base(CRASH_ISSUE_URL);
@@ -1269,10 +1278,22 @@ bool crash_build_issue_url(const CrashReportView *view,
         }
     }
     bool have_crash = !summary_lines.empty();
+    std::string overrides;
+    if (overrides_summary && overrides_summary[0])
+        overrides = issue_clean_text(overrides_summary, 180);
+    bool have_override_line = false;
+    for (const std::string &line : summary_lines) {
+        if (line.rfind("Advanced overrides active:", 0) == 0) {
+            have_override_line = true;
+            break;
+        }
+    }
 
     std::vector<std::string> body_lines;
     body_lines.push_back("Tessel " + lv + " on PS4");
     if (!mcver.empty()) body_lines.push_back("Minecraft " + mcver);
+    if (!overrides.empty() && !have_override_line)
+        body_lines.push_back("Advanced overrides active: " + overrides);
     body_lines.push_back("");
     if (have_crash) {
         body_lines.push_back("What I was doing / expected:");

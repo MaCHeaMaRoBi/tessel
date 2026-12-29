@@ -47,6 +47,7 @@ struct CrashLine {
 struct CrashReportView {
     int launch_failed;
     int has_crash_evidence;
+    int overrides_active;
     int truncated;
     int line_count;
     char profile[CRASH_PROFILE_MAX];
@@ -106,7 +107,8 @@ bool crash_report_load(const char *game_dir, const char *profile,
                        const char *version, const char *explicit_error,
                        const char *prev_crash,
                        const char *const *literals, int n_literals,
-                       CrashReportView *out);
+                       CrashReportView *out,
+                       const char *overrides_summary = NULL);
 
 bool crash_has_latest_crash_signature(const char *game_dir);
 
@@ -128,4 +130,5 @@ int crash_scroll_clamp(int total_lines, int visible_lines, int offset);
 // false and leaves out empty on invalid arguments or an unusably small buffer.
 bool crash_build_issue_url(const CrashReportView *view,
                            const char *launcher_version, char *out,
-                           size_t out_sz);
+                           size_t out_sz,
+                           const char *overrides_summary = NULL);
