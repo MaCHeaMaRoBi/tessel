@@ -16,14 +16,16 @@ auto-created by the OpenOrbis `create-gp4` CLI, so keep the staged files flat
 in `assets/`. No PRX binaries, compatibility jar, runtime bundle or staged
 assets are tracked in git.
 
-Current release is **v1.20** (Round 12 + Round 13, released from `main`/tag
-`v1.20`; package SHA-256
-`2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`;
-exact tested copy `.work/v1.20_test_shaders_more.pkg` attached to the GitHub
-release). The unreleased **v1.21** test package (Round 14, branch `round14`)
-is a launcher-side support/robustness update plus the staged L2 Shift
-`libSDL3.so` rebuild (`f58898f2...`) and awaits PS4 confirmation; staged assets
-for package version **1.21** are the same set with that updated `libSDL3.so`.
+Current release is **v1.21** (Round 14, released from `main`/tag `v1.21`;
+package SHA-256
+`4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54`;
+exact tested copy `.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg`
+attached to the GitHub release; user-confirmed 26.3 works on PS4). Round 14 is
+a launcher-side support/robustness update plus the staged L2 Shift
+`libSDL3.so` rebuild (`f58898f2...`); staged assets for package version **1.21**
+are the same set with that updated `libSDL3.so`, and no native PRX changed in
+Round 14. The previous release is **v1.20** (`v1.20` tag, package SHA-256
+`2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`).
 Round 12 adds the Accounts sign-in notice, opt-in JVM processor/GC/
 JIT diagnostic logging, optional USB keyboard/mouse input default Off and
 resolution-scaled 720p software cursor; Round 13 adds expanded pinned Sodium +

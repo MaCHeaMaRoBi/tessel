@@ -17,14 +17,16 @@ diaries and historical release notes.
 
 ## Current state
 
-`main` holds the released **v1.20** package (Round 12 + Round 13;
-`shaders-more` merged into `round12`, fast-forward merged into `main`, tagged
-`v1.20`, released and deleted; SHA-256
-`2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`;
+`main` holds the released **v1.21** package (Round 14; `round14` fast-forward
+merged into `main`, tagged `v1.21`, released and deleted; SHA-256
+`4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54`;
 uploaded to `/data/pkg/` with matching FTP readback; exact tested copy
-preserved at `.work/v1.20_test_shaders_more.pkg` and attached to the GitHub
-release). A fresh rebuild has the same 51 extracted files and differs only in
-outer PKG metadata hash. The current launcher/package version is **1.21**.
+preserved at `.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg` /
+`.work/v1.21_test_package.pkg` and attached to the GitHub release). A fresh
+rebuild has the same 51 extracted files plus `param.sfo`/`icon0.png` and differs
+only in outer PKG metadata hash. The current launcher/package version is **1.21**. The previous released **v1.20** package (`v1.20` tag; SHA-256
+`2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`;
+`.work/v1.20_test_shaders_more.pkg`) remains available for rollback.
 Round 12 adds: an Accounts screen notice that Microsoft sign-in is currently
 unavailable and Play Offline is the way to play (sign-in code kept); opt-in
 Diagnostic logging of the JVM processor count and GC/JIT thread counts
@@ -100,8 +102,10 @@ remains available for rollback (`24d01b2d...`; `.work/v1.18_release_new.pkg`);
 file `src/tessel_theme.h`, sampled from `assets/icon0.png` and the Tessel brand
 kit.
 
-**Round 14 (v1.21 test package, unreleased, not in the v1.20 package):**
-branch `round14` from local `main` (includes L2 Shift commit `6735462`).
+**Round 14 (v1.21, released and PS4-tested):**
+`round14` from local `main` (includes L2 Shift commit `6735462`), fast-forward
+merged into `main`, tagged `v1.21`, released and deleted. User tested package
+`4c109e32...` on PS4: it passed and 26.3 works.
 Launcher-side support and robustness: L2 Shift quick-move docs/What's New;
 options patch success/failure logging with launch-screen notice and hardened
 failure handling; advanced override visibility (key names only), Settings
@@ -117,10 +121,14 @@ D-pad Left moves the cursor left again, and gameplay sneak remains on Circle
 with `.work/link_sdl.sh`, SHA-256
 `f58898f2c0a5728bfe6c4fd06687f35915aefff2dce845133d5dec9419369b8d` (previous
 released v1.20 asset `2ca9e845...` saved at `.work/libSDL3_v1.20_release.so`).
-`make test` and `make check-version` pass; PS4 confirmation still required.
-Built package SHA-256 `4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54`;
-uploaded to `/data/pkg/` with matching FTP readback; copies
-`.work/v1.21_test_package.pkg` and `.work/v1.21_test_readback.pkg`.
+`make test` and `make check-version` pass; a fresh rebuild's extracted contents
+matched the tested `/data/pkg/` package exactly (outer hash differs only in PKG
+container metadata). Released package SHA-256
+`4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54`;
+uploaded to `/data/pkg/` with matching FTP readback; exact tested copy
+`.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg` attached to the
+GitHub release `v1.21`; copies `.work/v1.21_test_package.pkg` and
+`.work/v1.21_test_readback.pkg`.
 Extracted diff vs v1.20 differs only in `eboot.bin`, `assets/libSDL3.so` (L2
 commit `2ca9e845...` -> `f58898f2...`), `THIRD_PARTY_NOTICES.md`, and
 `param.sfo` version fields (`APP_VER`/`VERSION=1.21`, `ATTRIBUTE=2`, plus the
@@ -129,7 +137,7 @@ generated `PUBTOOLINFO c_date` rollover); all other 51 extracted files and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.21** | 14 | `4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54` | `.work/v1.21_test_package.pkg` / `.work/v1.21_test_readback.pkg`; unreleased test package on `round14` (launcher support/robustness, 26.3 forced-Vulkan fix, OpenGL-fallback crash hint, L2 Shift `libSDL3.so`), uploaded to `/data/pkg/` with matching readback; awaits PS4 confirmation. Diff vs v1.20: `eboot.bin`, `assets/libSDL3.so`, `THIRD_PARTY_NOTICES.md`, `param.sfo` version fields/`PUBTOOLINFO c_date`. |
+| **v1.21** | 14 | `4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54` | `.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.21_test_package.pkg` / `.work/v1.21_test_readback.pkg`; released from `main` (Round 14: launcher support/robustness, 26.3 forced-Vulkan crash-loop fix, OpenGL-fallback crash hint, L2 Shift `libSDL3.so`), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.21`; user-confirmed package passed and 26.3 works on PS4. Fresh rebuild extracted contents identical. Diff vs v1.20: `eboot.bin`, `assets/libSDL3.so`, `THIRD_PARTY_NOTICES.md`, `param.sfo` version fields/`PUBTOOLINFO c_date`. |
 | **v1.20** | 13 | `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd` | `.work/v1.20_test_shaders_more.pkg` (exact tested copy, attached to GitHub release); released from `main` (Round 12 features + expanded Sodium + Iris pins, 26.4.1 opt-in Experimental OpenGL backend, explicit 1024 MB RAM-raise offer, clean 1.20.1 shader-exit false crash-page fix, relinked `libspirv-cross.so` with Orbis TLS for 26.4.1 OpenGL; six PRXs changed since v1.19: Round 12 five + Round 13 `libspirv-cross.so`), uploaded to `/data/pkg/` with matching readback `.work/v1.20_test_shaders_more_readback.pkg`. Tested scope: shaders on 26.1, 1.20.1, 1.21.1 and 26.4.1 (OpenGL opt-in); USB keyboard on 26.1 only; USB mouse and USB on other versions untested. Diff vs earlier `38e71c09...` extracted build: `eboot.bin`, `assets/libSDL3.so`, `assets/libvulkan.so.1`, `assets/libspirv-cross.so` (the middle two carry Round 12's already-staged 720p cursor-scale rebuilds; `libspirv-cross.so` is new). Prior Round 13 builds `6e1d74ce...` preserved at `.work/v1.20_test_shaders_more_6e1d74ce.pkg` and `3d6b7a96...` at `.work/v1.20_test_shaders_more_3d6b7a96.pkg`; prior Round 12 build `5a0cbc7b...` preserved at `.work/v1.20_test.pkg`. |
 | **v1.19** | 11 | `918b4b09fbdc42f84d2e54f5bbeecf4ec12c1d19233f6d5a5da947d48c6844f1` | `.work/v1.19_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; exact tested console package attached to GitHub release; hardware-confirmed on PS4 (resolution changer 720p, `26.3-snapshot-1..3`, pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7`, `1.5.2`; shaders on 26.1 only) |
 | **v1.18** | issue #5 | `24d01b2d73d623c41740e1b46263740aaa4709eb4112e318c419814caef9b2c4` | `.work/v1.18_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; hardware-confirmed on PS4 (issue #5 Sodium + Iris + existing Fabric API verified) |
