@@ -33,8 +33,8 @@ Tessel is an independent community project and is not affiliated with, endorsed 
 
 ## 🗂️ Branches & further reading
 
-- `main` — released **v1.23** (Round 16: D-pad Left in-game pick block, high-memory warning, screenshot viewer race fix, shorter README/docs); `round16` was merged and deleted.
-- `round17` — unreleased **v1.24** test package (performance presets; launcher-only, no native PRX changes).
+- `main` — released **v1.24** (Round 17: single Play button with online/offline choice, per-profile performance presets); `round17` was merged and deleted.
+- `v1.23` — previous release (Round 16: D-pad Left in-game pick block, high-memory warning, screenshot viewer race fix, shorter README/docs).
 - `v1.22` / `v1.21` / `v1.20` / `v1.19` / `v1.18` / `v1.17` / `v1.16` / `v1.15` / `v1.14` / `v1.13` / `v1.12` tags — releases, available for rollback (`v1.21`/`v1.20` tested scope is noted in [RELEASES.md](RELEASES.md)).
 - [`HANDOFF.md`](../HANDOFF.md) — current hardware test state, environment, known issues and next steps.
 - [`native/README.md`](../native/README.md) — native PRX stack, ABI notes and PRX build/link recipes.

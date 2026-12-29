@@ -49,7 +49,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 > [!NOTE]
 > Packages bundle the owned native PRX shims and Orbis OpenJDK 25 runtime; game files download from Mojang's official servers when needed. Full steps and package notes: [Install guide](docs/INSTALL.md). Microsoft sign-in setup is kept in [Sign-in setup](docs/SIGNIN.md) for when it works again.
 
-**Current status:** `round17` is the unreleased **v1.24** test package awaiting PS4 confirmation; **v1.23** is the latest released package. Full history and hashes: [Status & release notes](docs/RELEASES.md).
+**Current status:** **v1.24** is released from `main` (tag `v1.24`); **v1.23** remains available for rollback. Full history and hashes: [Status & release notes](docs/RELEASES.md).
 
 ### 🆕 What's new in 1.23
 
