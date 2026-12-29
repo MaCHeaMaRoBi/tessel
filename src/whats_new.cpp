@@ -43,6 +43,7 @@ static const RawNote kNotes[] = {
     {WHATS_NEW_HEADING, "Crash and profile guidance"},
     {WHATS_NEW_BULLET, "Vulkan out-of-memory crashes suggest 720p, render distance 6 and 768 MB memory."},
     {WHATS_NEW_BULLET, "LWJGL 2 and pre-1.6 profiles hide the Resolution row, which does nothing there."},
+    {WHATS_NEW_BULLET, "26.3 profiles force Vulkan at launch to avoid the post-crash OpenGL reset loop."},
     {WHATS_NEW_BULLET, "Issue templates and CONTRIBUTING now ask for logs and never tokens or account.json."},
     {WHATS_NEW_BLANK, ""},
 

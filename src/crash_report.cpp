@@ -966,6 +966,10 @@ bool crash_report_load(const char *game_dir, const char *profile,
             if (data.find("VK_ERROR_OUT_OF_DEVICE_MEMORY") != std::string::npos ||
                 data.find("Failed to allocate descriptor pool") != std::string::npos)
                 out->vulkan_oom_hint = 1;
+            if (data.find("resetting preferred graphics API to Default") !=
+                    std::string::npos ||
+                data.find("SPVC_ERROR_OUT_OF_MEMORY") != std::string::npos)
+                out->opengl_fallback_hint = 1;
             ExtractedSection sec;
             extract_crash_report(data, trunc, &sec);
             char head[220];
@@ -1004,6 +1008,10 @@ bool crash_report_load(const char *game_dir, const char *profile,
             if (data.find("VK_ERROR_OUT_OF_DEVICE_MEMORY") != std::string::npos ||
                 data.find("Failed to allocate descriptor pool") != std::string::npos)
                 out->vulkan_oom_hint = 1;
+            if (data.find("resetting preferred graphics API to Default") !=
+                    std::string::npos ||
+                data.find("SPVC_ERROR_OUT_OF_MEMORY") != std::string::npos)
+                out->opengl_fallback_hint = 1;
             ExtractedSection sec;
             extract_latest_log(data, trunc, &sec);
             latest_strong = sec.strong;

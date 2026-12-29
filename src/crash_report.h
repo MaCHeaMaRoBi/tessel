@@ -49,6 +49,7 @@ struct CrashReportView {
     int has_crash_evidence;
     int overrides_active;
     int vulkan_oom_hint;
+    int opengl_fallback_hint;
     int truncated;
     int line_count;
     char profile[CRASH_PROFILE_MAX];

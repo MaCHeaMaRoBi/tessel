@@ -350,10 +350,50 @@ int main(void) {
                            "/natives", "/tmp", &vs, false);
             assert(strcmp(arg_val(vs.game_args, "--graphicsBackend"), "vulkan") == 0);
         }
+        // The 26.3 Modern SDL family has the same crash-reset loop and must
+        // receive the explicit Vulkan launch argument too.
         McLaunchSpec v263rel;
         mc_launch_spec(&acct, "26.3", "34", "/cp", "/game", "/assets",
                        "/natives", "/tmp", &v263rel, false);
-        assert(arg_val(v263rel.game_args, "--graphicsBackend") == NULL);
+        assert(strcmp(arg_val(v263rel.game_args, "--graphicsBackend"), "vulkan") == 0);
+        static const char *const MODERN263[] = {
+            "26.3-snapshot-4", "26.3-snapshot-10", "26.3-pre-1",
+            "26.3-rc-1", "26.3.1",
+        };
+        for (size_t i = 0; i < sizeof(MODERN263) / sizeof(MODERN263[0]); i++) {
+            McLaunchSpec vm;
+            mc_launch_spec(&acct, MODERN263[i], "34", "/cp", "/game", "/assets",
+                           "/natives", "/tmp", &vm, false);
+            assert(strcmp(arg_val(vm.game_args, "--graphicsBackend"), "vulkan") == 0);
+            assert(vm.game_args.size() % 2 == 0);
+        }
+        // Fresh 26.3 profile and launch after an unclean startup both keep the
+        // explicit Vulkan launch argument while options are normalized.
+        std::string opt263 = std::string(BASE) + "/options_263_launch.txt";
+        unlink(opt263.c_str());
+        char oerr263[128] = "";
+        assert(mc_options_apply_perf(opt263.c_str(), oerr263, sizeof(oerr263),
+                                     MC_NATIVE_MODERN_SDL, "26.3"));
+        std::string fresh263 = read_file(opt263.c_str());
+        assert(fresh263.find("preferredGraphicsBackend:\"vulkan\"\n") !=
+               std::string::npos);
+        assert(strcmp(arg_val(v263rel.game_args, "--graphicsBackend"), "vulkan") == 0);
+        write_file(opt263.c_str(),
+                   "preferredGraphicsBackend:\"default\"\n"
+                   "startedCleanly:false\n"
+                   "renderDistance:16\n");
+        assert(mc_options_apply_perf(opt263.c_str(), oerr263, sizeof(oerr263),
+                                     MC_NATIVE_MODERN_SDL, "26.3"));
+        std::string crash263 = read_file(opt263.c_str());
+        assert(crash263.find("preferredGraphicsBackend:\"vulkan\"\n") !=
+               std::string::npos);
+        assert(crash263.find("startedCleanly:false\n") != std::string::npos);
+        assert(strcmp(arg_val(v263rel.game_args, "--graphicsBackend"), "vulkan") == 0);
+        unlink(opt263.c_str());
+        McLaunchSpec v264_default;
+        mc_launch_spec(&acct, "26.4", "36", "/cp", "/game", "/assets",
+                       "/natives", "/tmp", &v264_default, false);
+        assert(arg_val(v264_default.game_args, "--graphicsBackend") == NULL);
 
         // Stage B: 26.4.1 default stays byte-identical (no backend flag).
         // Only the opt-in OpenGL backend adds --graphicsBackend opengl.

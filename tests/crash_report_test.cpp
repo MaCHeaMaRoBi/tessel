@@ -826,6 +826,7 @@ static void test_vulkan_hint(void) {
     CrashReportView v;
     assert(crash_report_load(root, "p", "26.4.1", NULL, NULL, NULL, 0, &v));
     assert(v.vulkan_oom_hint == 1);
+    assert(v.opengl_fallback_hint == 0);
     unlink(p);
 
     snprintf(p, sizeof(p), "%s/crash-reports/crash-2026.txt", root);
@@ -835,10 +836,26 @@ static void test_vulkan_hint(void) {
     assert(v.vulkan_oom_hint == 1);
     unlink(p);
 
+    // 26.3 OpenGL crash-reset loop hints.
+    snprintf(p, sizeof(p), "%s/logs/latest.log", root);
+    write_file(p, "[03:02:23] [Render thread/WARN]: Detected unexpected shutdown "
+                  "during last game startup: resetting preferred graphics API to Default\n");
+    assert(crash_report_load(root, "p", "26.3", NULL, NULL, NULL, 0, &v));
+    assert(v.opengl_fallback_hint == 1);
+    assert(v.vulkan_oom_hint == 0);
+    unlink(p);
+    snprintf(p, sizeof(p), "%s/crash-reports/crash-2026.txt", root);
+    write_file(p, "---- Minecraft Crash Report ----\n"
+                  "java.lang.IllegalStateException: SPVC_ERROR_OUT_OF_MEMORY\n");
+    assert(crash_report_load(root, "p", "26.3", NULL, NULL, NULL, 0, &v));
+    assert(v.opengl_fallback_hint == 1);
+    unlink(p);
+
     snprintf(p, sizeof(p), "%s/logs/latest.log", root);
     write_file(p, "[12:00:00] [Render thread/INFO]: normal log\n");
     assert(crash_report_load(root, "p", "26.4.1", NULL, NULL, NULL, 0, &v));
     assert(v.vulkan_oom_hint == 0);
+    assert(v.opengl_fallback_hint == 0);
     unlink(p);
     snprintf(p, sizeof(p), "%s/logs", root);
     rmdir(p);

@@ -251,6 +251,13 @@ bool mc_version_id_uses_glfw341_vulkan(const char *id) {
            strcmp(id, "26.3-snapshot-3") == 0;
 }
 
+bool mc_version_id_requires_vulkan_launch_arg(const char *id) {
+    if (mc_version_id_uses_glfw341_vulkan(id)) return true;
+    if (!id || strncmp(id, "26.3", 4) != 0) return false;
+    char c = id[4];
+    return c == '\0' || c == '-' || c == '.';
+}
+
 bool mc_version_id_opengl_backend_viable(const char *id) {
     return id && strcmp(id, "26.4.1") == 0;
 }

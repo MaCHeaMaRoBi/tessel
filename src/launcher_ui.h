@@ -2810,9 +2810,15 @@ private:
         } else {
             snprintf(info, sizeof(info), "No lines");
         }
+        int hint_y = PANEL_Y + PANEL_H - 48;
+        if (cr && cr->opengl_fallback_hint) {
+            text_fit("The game switched to OpenGL after a crash. Relaunch to retry with Vulkan.",
+                     ix, hint_y, 19, warning(), 1000);
+            hint_y -= 24;
+        }
         if (cr && cr->vulkan_oom_hint) {
             text_fit("Vulkan out of memory: try 720p, render distance 6, and keep memory at 768 MB.",
-                     ix, PANEL_Y + PANEL_H - 48, 19, warning(), 1000);
+                     ix, hint_y, 19, warning(), 1000);
         }
         text(info, ix, PANEL_Y + PANEL_H - 22, 18, dim());
         if (cr && cr->truncated)

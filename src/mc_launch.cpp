@@ -758,12 +758,11 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
     if (acct->xuid[0]) add_pair(g, "--xuid", acct->xuid);
     add_pair(g, "--width", "1920");
     add_pair(g, "--height", "1080");
-    // 26.2 shipped a datafixer that resets launcher-written
-    // preferredGraphicsBackend to "default" when options.txt has no version
-    // (and its safe-startup fallback can drop Vulkan after an unclean exit).
-    // Its --graphicsBackend launch argument overrides the in-game setting and
-    // keeps this experimental profile on Vulkan; 26.1/26.4.x are unchanged.
-    if (version_id_is_262(version_id))
+    // 26.2 and the 26.3 family reset launcher-written preferredGraphicsBackend
+    // to "default" (OpenGL first) when options.txt has no version or after an
+    // unclean startup. Their --graphicsBackend launch argument overrides the
+    // in-game setting and keeps them on Vulkan; 26.1/26.4.x are unchanged.
+    if (mc_version_id_requires_vulkan_launch_arg(version_id))
         add_pair(g, "--graphicsBackend", "vulkan");
     else if (graphics_backend == PROFILE_GRAPHICS_OPENGL &&
              mc_version_id_opengl_backend_viable(version_id))

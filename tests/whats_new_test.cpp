@@ -100,6 +100,7 @@ int main(void) {
     bool saw_override_disable = false;
     bool saw_vulkan_hint = false;
     bool saw_resolution_hidden = false;
+    bool saw_263_vulkan = false;
     bool saw_templates = false;
     bool saw_native_scope = false;
     bool saw_optifine = false;
@@ -141,6 +142,9 @@ int main(void) {
         if (strstr(ln.text, "LWJGL 2 and pre-1.6") != NULL &&
             strstr(ln.text, "Resolution row") != NULL)
             saw_resolution_hidden = true;
+        if (strstr(ln.text, "26.3 profiles force Vulkan") != NULL &&
+            strstr(ln.text, "post-crash OpenGL reset loop") != NULL)
+            saw_263_vulkan = true;
         if (strstr(ln.text, "Issue templates and CONTRIBUTING") != NULL &&
             strstr(ln.text, "account.json") != NULL)
             saw_templates = true;
@@ -158,6 +162,7 @@ int main(void) {
     assert(saw_override_disable);
     assert(saw_vulkan_hint);
     assert(saw_resolution_hidden);
+    assert(saw_263_vulkan);
     assert(saw_templates);
     assert(saw_native_scope);
     assert(saw_optifine);

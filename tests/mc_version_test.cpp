@@ -422,6 +422,24 @@ int main(void) {
         assert(mc_version_id_uses_glfw341_vulkan("26.3-snapshot-2"));
         assert(mc_version_id_uses_glfw341_vulkan("26.3-snapshot-3"));
         assert(!mc_version_id_uses_glfw341_vulkan("26.3"));
+        // The Vulkan launch argument is also required by the 26.3 Modern SDL
+        // family (crash-reset loop), but never by 26.1/26.4.x.
+        assert(mc_version_id_requires_vulkan_launch_arg("26.2"));
+        assert(mc_version_id_requires_vulkan_launch_arg("26.2-snapshot-1"));
+        assert(mc_version_id_requires_vulkan_launch_arg("26.3-snapshot-1"));
+        assert(mc_version_id_requires_vulkan_launch_arg("26.3-snapshot-3"));
+        assert(mc_version_id_requires_vulkan_launch_arg("26.3-snapshot-4"));
+        assert(mc_version_id_requires_vulkan_launch_arg("26.3-snapshot-10"));
+        assert(mc_version_id_requires_vulkan_launch_arg("26.3-pre-1"));
+        assert(mc_version_id_requires_vulkan_launch_arg("26.3-rc-1"));
+        assert(mc_version_id_requires_vulkan_launch_arg("26.3"));
+        assert(mc_version_id_requires_vulkan_launch_arg("26.3.1"));
+        assert(!mc_version_id_requires_vulkan_launch_arg("26.1"));
+        assert(!mc_version_id_requires_vulkan_launch_arg("26.4"));
+        assert(!mc_version_id_requires_vulkan_launch_arg("26.4.1"));
+        assert(!mc_version_id_requires_vulkan_launch_arg("26.3x"));
+        assert(!mc_version_id_requires_vulkan_launch_arg(""));
+        assert(!mc_version_id_requires_vulkan_launch_arg(NULL));
         // Stage B: only exact 26.4.1 can opt into the Experimental
         // OpenGL backend; every other version keeps its existing default.
         assert(mc_version_id_opengl_backend_viable("26.4.1"));

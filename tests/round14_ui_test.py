@@ -59,6 +59,12 @@ def main():
     assert "Failed to allocate descriptor pool" in crash_cpp
     assert "vulkan_oom_hint" in crash_h
     assert "try 720p, render distance 6, and keep memory at 768 MB." in ui
+    assert "resetting preferred graphics API to Default" in crash_cpp
+    assert "SPVC_ERROR_OUT_OF_MEMORY" in crash_cpp
+    assert "opengl_fallback_hint" in crash_h
+    assert "The game switched to OpenGL after a crash. Relaunch to retry with Vulkan." in ui
+    assert "mc_version_id_requires_vulkan_launch_arg(version_id)" in read("src/mc_launch.cpp")
+    assert "26.3" in read("src/mc_version.cpp")
 
     # Item 5: hide the Resolution row (item 12) for LWJGL 2/pre-1.6 profiles.
     assert "profile_resolution_available" in ui

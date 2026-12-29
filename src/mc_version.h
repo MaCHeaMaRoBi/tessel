@@ -78,6 +78,12 @@ bool version_lwjgl_version(const char *json, char *out, size_t sz);
 // that require the Vulkan (GLFWVulkan) backend.
 bool mc_version_id_uses_glfw341_vulkan(const char *version_id);
 
+// True when launching this version must pass --graphicsBackend vulkan to
+// override the game's options/unclean-startup backend reset: the 26.2 family,
+// 26.3-snapshot-1..3, and the 26.3 Modern SDL family (26.3 release, 26.3.x,
+// pre-releases, release candidates and snapshots 4+).
+bool mc_version_id_requires_vulkan_launch_arg(const char *version_id);
+
 // True for versions where the Modern SDL client has a working optional
 // OpenGL backend in Tessel (currently exact 26.4.1 only). Every other
 // version keeps its existing backend selection/default unchanged.
