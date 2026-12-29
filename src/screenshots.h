@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stddef.h>
+#include <stdint.h>
 
 // Pure screenshot directory listing/fit helpers (host-testable, no image
 // decoder linkage). Decoding lives in screenshot_image.{h,cpp}.
@@ -32,3 +33,9 @@ bool screenshots_dims_safe(int width, int height);
 void screenshot_fit(int img_w, int img_h, int box_x, int box_y,
                     int box_w, int box_h, int *dst_x, int *dst_y,
                     int *dst_w, int *dst_h);
+
+// True only when a completed decode belongs to the currently active request.
+// The token changes on every selection, leave or profile switch so a stale
+// completion with the same filename (for example another profile) is rejected.
+bool screenshot_request_matches(uint64_t want_token, uint64_t job_token,
+                                const char *want_name);

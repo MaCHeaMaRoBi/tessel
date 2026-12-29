@@ -3480,6 +3480,9 @@ private:
         snprintf(ramtxt, sizeof(ramtxt), "%d MB%s", p.ram_mb,
                  p.ram_mb == PROFILE_RAM_DEFAULT ? " (default)" : "");
         text(ramtxt, ix, PANEL_Y + 502, 28, accent_hi());
+        if (p.ram_mb > 1024)
+            text_fit("More memory can cause crashes on PS4. 768 or 1024 MB works best.",
+                     ix, PANEL_Y + 530, 18, warning(), 1000);
         int c3 = ix + 320;
         text("Extra JVM options", c3, PANEL_Y + 464, 18, dim());
         text_fit(p.jvm_args[0] ? p.jvm_args : "None", c3, PANEL_Y + 502, 24,
@@ -3489,10 +3492,10 @@ private:
         profiles_format_last_played(p.last_played, when, sizeof(when));
         snprintf(playtxt, sizeof(playtxt), "%u play%s", p.play_count,
                  p.play_count == 1 ? "" : "s");
-        text("Last played", ix, PANEL_Y + 548, 18, dim());
-        text(when, ix, PANEL_Y + 586, 24, accent_hi());
-        text("Play count", c3, PANEL_Y + 548, 18, dim());
-        text(playtxt, c3, PANEL_Y + 586, 24, text());
+        text("Last played", ix, PANEL_Y + 566, 18, dim());
+        text(when, ix, PANEL_Y + 602, 24, accent_hi());
+        text("Play count", c3, PANEL_Y + 566, 18, dim());
+        text(playtxt, c3, PANEL_Y + 602, 24, text());
 
         const char *hint = "Cross  Select option";
         int item = profile_detail_row_item(m.sel, &p);

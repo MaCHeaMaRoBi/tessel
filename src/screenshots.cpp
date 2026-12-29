@@ -118,3 +118,9 @@ void screenshot_fit(int img_w, int img_h, int box_x, int box_y,
     if (dst_w) *dst_w = w;
     if (dst_h) *dst_h = h;
 }
+
+bool screenshot_request_matches(uint64_t want_token, uint64_t job_token,
+                                const char *want_name) {
+    return want_token != 0 && job_token != 0 && want_token == job_token &&
+           want_name && want_name[0];
+}

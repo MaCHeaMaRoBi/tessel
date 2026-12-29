@@ -104,6 +104,18 @@ int main(void) {
     screenshot_fit(1, 1, 5, 6, 100, 100, &x, &y, &w, &h);
     assert(w == 100 && h == 100 && x == 5 && y == 6);
 
+    // Stale async completions are rejected by request token even when the
+    // filename matches (for example the same screenshot name in another
+    // profile, or after leaving and re-selecting while a decode was loading).
+    assert(screenshot_request_matches(1, 1, "2025-02-03_11.22.33.png"));
+    assert(!screenshot_request_matches(2, 1, "2025-02-03_11.22.33.png"));
+    assert(!screenshot_request_matches(1, 2, "2025-02-03_11.22.33.png"));
+    assert(!screenshot_request_matches(0, 0, "a.png"));
+    assert(!screenshot_request_matches(1, 0, "a.png"));
+    assert(!screenshot_request_matches(0, 1, "a.png"));
+    assert(!screenshot_request_matches(1, 1, ""));
+    assert(!screenshot_request_matches(1, 1, NULL));
+
     // Name validation rejects hidden/traversing/control names and accepts
     // case-insensitive .png extensions.
     assert(screenshots_valid_name("Screenshot.PNG"));

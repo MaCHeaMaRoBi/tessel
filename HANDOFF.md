@@ -151,12 +151,17 @@ cursor movement and L2 (hold) Shift quick-move. Menu open/close releases the
 pad middle click without leaving it stuck, and a middle button held on a USB
 mouse stays held across transitions. Only `libSDL3.so` was rebuilt natively
 (staged `assets/libSDL3.so`); launcher controls docs, Controls page, What's New
-and tests updated. No other native PRX changed; controls, paths, launch
-arguments, `ATTRIBUTE=2` and confirmed versions are unchanged. `make test` and
+and tests updated. Launcher-only follow-ups: profile page shows "More memory can
+cause crashes on PS4. 768 or 1024 MB works best." when memory is above 1024 MB
+(without changing settings); screenshot viewer decode results use a dedicated
+worker buffer and request tokens so leaving/switching screenshots or profiles
+while loading discards stale results safely (with test). No other native PRX
+changed; controls, paths, launch arguments, `ATTRIBUTE=2` and confirmed
+versions are unchanged. `make test` and
 `make check-version` pass. Rebuilt staged `assets/libSDL3.so` SHA-256
 `8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1` (previous v1.22 asset saved at
 `.work/libSDL3_v1.22_release.so`). Built test package SHA-256
-`a5261ab5bd2ce2bb2056876f2303457ba34c6eb1eaee934f108e407038b97f53`; uploaded to `/data/pkg/` with matching FTP
+`c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1`; uploaded to `/data/pkg/` with matching FTP
 readback; copies `.work/v1.23_test_package.pkg` and
 `.work/v1.23_test_readback.pkg`. Awaiting PS4 confirmation.
 
@@ -179,7 +184,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.23** | 16 | `a5261ab5bd2ce2bb2056876f2303457ba34c6eb1eaee934f108e407038b97f53` | `.work/v1.23_test_package.pkg` / `.work/v1.23_test_readback.pkg`; unreleased test package from `round16` (D-pad Left in-game middle click / pick block; menus unchanged), uploaded to `/data/pkg/` with matching readback; only `assets/libSDL3.so` rebuilt natively (`8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1`); awaits PS4 confirmation. |
+| **v1.23** | 16 | `c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1` | `.work/v1.23_test_package.pkg` / `.work/v1.23_test_readback.pkg`; unreleased test package from `round16` (D-pad Left in-game middle click / pick block; menus unchanged), uploaded to `/data/pkg/` with matching readback; only `assets/libSDL3.so` rebuilt natively (`8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1`); awaits PS4 confirmation. |
 | **v1.22** | 15 | `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf` | `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.22_test_package.pkg` / `.work/v1.22_test_readback.pkg`; released from `main` (Round 15 data-safety fixes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.22`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical. Launcher-only, no native PRX changed. |
 | **v1.21** | 14 | `4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54` | `.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.21_test_package.pkg` / `.work/v1.21_test_readback.pkg`; released from `main` (Round 14: launcher support/robustness, 26.3 forced-Vulkan crash-loop fix, OpenGL-fallback crash hint, L2 Shift `libSDL3.so`), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.21`; user-confirmed package passed and 26.3 works on PS4. Fresh rebuild extracted contents identical. Diff vs v1.20: `eboot.bin`, `assets/libSDL3.so`, `THIRD_PARTY_NOTICES.md`, `param.sfo` version fields/`PUBTOOLINFO c_date`. |
 | **v1.20** | 13 | `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd` | `.work/v1.20_test_shaders_more.pkg` (exact tested copy, attached to GitHub release); released from `main` (Round 12 features + expanded Sodium + Iris pins, 26.4.1 opt-in Experimental OpenGL backend, explicit 1024 MB RAM-raise offer, clean 1.20.1 shader-exit false crash-page fix, relinked `libspirv-cross.so` with Orbis TLS for 26.4.1 OpenGL; six PRXs changed since v1.19: Round 12 five + Round 13 `libspirv-cross.so`), uploaded to `/data/pkg/` with matching readback `.work/v1.20_test_shaders_more_readback.pkg`. Tested scope: shaders on 26.1, 1.20.1, 1.21.1 and 26.4.1 (OpenGL opt-in); USB keyboard on 26.1 only; USB mouse and USB on other versions untested. Diff vs earlier `38e71c09...` extracted build: `eboot.bin`, `assets/libSDL3.so`, `assets/libvulkan.so.1`, `assets/libspirv-cross.so` (the middle two carry Round 12's already-staged 720p cursor-scale rebuilds; `libspirv-cross.so` is new). Prior Round 13 builds `6e1d74ce...` preserved at `.work/v1.20_test_shaders_more_6e1d74ce.pkg` and `3d6b7a96...` at `.work/v1.20_test_shaders_more_3d6b7a96.pkg`; prior Round 12 build `5a0cbc7b...` preserved at `.work/v1.20_test.pkg`. |

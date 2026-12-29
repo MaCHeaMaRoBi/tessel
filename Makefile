@@ -409,6 +409,7 @@ test:
 	python3 tests/round14_docs_test.py
 	python3 tests/round15_cancel_source_test.py
 	python3 tests/round16_pickblock_test.py
+	python3 tests/round16_fixes_test.py
 	python3 tests/scene2d_state_test.py
 	python3 tests/musl_libc_abi.py
 	python3 tests/version_check_test.py

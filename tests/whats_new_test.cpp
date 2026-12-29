@@ -95,6 +95,11 @@ int main(void) {
     bool saw_menu = false;
     bool saw_stuck = false;
     bool saw_usb = false;
+    bool saw_ram = false;
+    bool saw_ram_line = false;
+    bool saw_ram_unchanged = false;
+    bool saw_shot_cancel = false;
+    bool saw_shot_stale = false;
     bool saw_native_scope = false;
     bool saw_confirmed = false;
     for (int i = 0; i < v.line_count; i++) {
@@ -104,27 +109,40 @@ int main(void) {
         for (const unsigned char *p = (const unsigned char *)ln.text; *p; p++) {
             assert(*p >= 0x20 && *p <= 0x7e);
         }
-        if (strstr(ln.text, "picks blocks with a middle click") != NULL)
-            saw_middle = true;
         if (strstr(ln.text, "middle click (pick block)") != NULL &&
             strstr(ln.text, "in-world gameplay") != NULL)
-            saw_inworld_only = true;
+            saw_middle = true;
         if (strstr(ln.text, "Menus keep D-pad Left moving the cursor") != NULL)
             saw_menu = true;
         if (strstr(ln.text, "without leaving it stuck") != NULL)
             saw_stuck = true;
         if (strstr(ln.text, "held on a USB mouse stays held") != NULL)
             saw_usb = true;
+        if (strstr(ln.text, "Profiles above 1024 MB show") != NULL)
+            saw_ram = true;
+        if (strstr(ln.text, "More memory can cause crashes on PS4. 768 or 1024 MB works best.") != NULL)
+            saw_ram_line = true;
+        if (strstr(ln.text, "memory settings are not changed") != NULL)
+            saw_ram_unchanged = true;
+        if (strstr(ln.text, "Leaving or switching screenshots or profiles") != NULL &&
+            strstr(ln.text, "no longer races") != NULL)
+            saw_shot_cancel = true;
+        if (strstr(ln.text, "Stale decodes are discarded") != NULL)
+            saw_shot_stale = true;
         if (strstr(ln.text, "Only libSDL3.so was rebuilt natively") != NULL)
             saw_native_scope = true;
         if (strstr(ln.text, "confirmed versions remain unchanged") != NULL)
             saw_confirmed = true;
     }
     assert(saw_middle);
-    assert(saw_inworld_only);
     assert(saw_menu);
     assert(saw_stuck);
     assert(saw_usb);
+    assert(saw_ram);
+    assert(saw_ram_line);
+    assert(saw_ram_unchanged);
+    assert(saw_shot_cancel);
+    assert(saw_shot_stale);
     assert(saw_native_scope);
     assert(saw_confirmed);
     WhatsNewView v2;

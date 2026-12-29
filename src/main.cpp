@@ -266,11 +266,12 @@ static char g_crash_pending_profile[CRASH_PROFILE_MAX] = "";
 static char g_crash_pending_version[CRASH_VERSION_MAX] = "";
 
 // Screenshot viewer state: listing/display are UI-thread owned; the worker
-// decodes into g_shot_pending and the UI swaps it into g_shot_image after poll.
+// decodes into g_shot_result and the UI swaps it into g_shot_image after poll
+// joins the worker. Request tokens reject stale completions after leave/switch.
 static ScreenshotList g_shots;
 static ResourcePackList g_resource_packs;
-static ScreenshotImage g_shot_image;
-static ScreenshotImage g_shot_pending;
+static ScreenshotImage g_shot_image;   // UI-thread owned displayed image
+static ScreenshotImage g_shot_result;  // worker writes only; UI reads after join
 static AsyncJob g_shot_job;
 static bool g_shot_job_ok = false;
 static char g_shot_job_err[160] = "";
@@ -279,6 +280,9 @@ static char g_shot_want[SCREENSHOT_NAME_MAX] = "";
 static char g_shot_game_dir[256] = "";
 static bool g_shot_loading = false;
 static char g_shot_msg[160] = "";
+static uint64_t g_shot_next_token = 0;
+static uint64_t g_shot_want_token = 0;
+static uint64_t g_shot_job_token = 0;
 
 // World manager UI state. Listing/selection are UI-thread owned; the worker
 // publishes results/status through world_manager.cpp.
@@ -317,10 +321,11 @@ static void screenshot_start_want(void) {
         g_shot_loading = false;
         return;
     }
-    screenshot_image_clear(&g_shot_pending);
+    screenshot_image_clear(&g_shot_result);
     g_shot_job_ok = false;
     g_shot_job_err[0] = '\0';
     snprintf(g_shot_job_name, sizeof(g_shot_job_name), "%s", g_shot_want);
+    g_shot_job_token = g_shot_want_token;
     g_shot_loading = true;
     g_shot_msg[0] = '\0';
     std::string spath(path);
@@ -328,9 +333,10 @@ static void screenshot_start_want(void) {
             (void)job;
             (void)gen;
             g_shot_job_ok = screenshot_image_load(
-                spath.c_str(), &g_shot_pending, g_shot_job_err,
+                spath.c_str(), &g_shot_result, g_shot_job_err,
                 sizeof(g_shot_job_err));
         })) {
+        g_shot_job_token = 0;
         g_shot_loading = false;
         snprintf(g_shot_msg, sizeof(g_shot_msg), "Could not start screenshot decoder");
     }
@@ -339,7 +345,7 @@ static void screenshot_start_want(void) {
 static void screenshot_select(const char *name) {
     if (!name || !name[0]) {
         g_shot_want[0] = '\0';
-        screenshot_image_clear(&g_shot_pending);
+        g_shot_want_token = ++g_shot_next_token;
         screenshot_clear_display();
         if (g_shot_job.active()) g_shot_job.cancel();
         return;
@@ -350,8 +356,9 @@ static void screenshot_select(const char *name) {
     g_shot_want[0] = '\0';
     screenshot_clear_display();
     snprintf(g_shot_want, sizeof(g_shot_want), "%s", name);
-    // A previous decode may still be running; its result will be discarded by
-    // poll_screenshot_job and this request started once the worker joins.
+    g_shot_want_token = ++g_shot_next_token;
+    // A previous decode may still be running; its result is discarded by
+    // poll_screenshot_job after it joins, then this request starts.
     if (g_shot_job.active()) {
         g_shot_job.cancel();
         g_shot_loading = true;
@@ -362,6 +369,7 @@ static void screenshot_select(const char *name) {
 
 static void screenshot_leave_page(void) {
     g_shot_want[0] = '\0';
+    g_shot_want_token = ++g_shot_next_token;
     screenshot_clear_display();
     if (g_shot_job.active()) g_shot_job.cancel();
 }
@@ -369,19 +377,20 @@ static void screenshot_leave_page(void) {
 static void poll_screenshot_job(void) {
     if (!g_shot_job.active()) return;
     if (!g_shot_job.poll()) return;
-    bool matches = g_shot_want[0] &&
-                   strcmp(g_shot_want, g_shot_job_name) == 0;
+    bool matches = screenshot_request_matches(g_shot_want_token,
+                                              g_shot_job_token, g_shot_want);
+    g_shot_job_token = 0;
     if (matches) {
         if (g_shot_job_ok) {
             screenshot_image_clear(&g_shot_image);
-            g_shot_image = g_shot_pending;
-            memset(&g_shot_pending, 0, sizeof(g_shot_pending));
+            g_shot_image = g_shot_result;
+            memset(&g_shot_result, 0, sizeof(g_shot_result));
             g_shot_loading = false;
             g_shot_msg[0] = '\0';
             logf("screenshots: loaded %s (%dx%d)", g_shot_job_name,
                  g_shot_image.width, g_shot_image.height);
         } else {
-            screenshot_image_clear(&g_shot_pending);
+            screenshot_image_clear(&g_shot_result);
             g_shot_loading = false;
             snprintf(g_shot_msg, sizeof(g_shot_msg), "%s",
                      g_shot_job_err[0] ? g_shot_job_err
@@ -389,8 +398,12 @@ static void poll_screenshot_job(void) {
             logf("screenshots: %s failed: %s", g_shot_job_name, g_shot_msg);
         }
     } else {
-        screenshot_image_clear(&g_shot_pending);
-        if (g_shot_want[0]) screenshot_start_want();
+        screenshot_image_clear(&g_shot_result);
+        if (g_shot_want[0]) {
+            screenshot_start_want();
+        } else {
+            g_shot_loading = false;
+        }
     }
 }
 
@@ -1453,7 +1466,9 @@ static void stop_all_background_jobs(void) {
     modrinth_stop();
     memset(&g_modrinth_view, 0, sizeof(g_modrinth_view));
     g_shot_job.stop();
-    screenshot_image_clear(&g_shot_pending);
+    g_shot_job_token = 0;
+    g_shot_want_token = ++g_shot_next_token;
+    screenshot_image_clear(&g_shot_result);
     screenshot_image_clear(&g_shot_image);
     g_shot_want[0] = '\0';
     g_shot_loading = false;
