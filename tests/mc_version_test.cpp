@@ -926,6 +926,25 @@ int main(void) {
     assert(!mc_native_plan_uses_lwjgl3(MC_NATIVE_UNSUPPORTED_GLFW));
     assert(!mc_native_plan_uses_lwjgl3(MC_NATIVE_UNSUPPORTED_UNKNOWN));
 
+    // The Resolution profile row is hidden for LWJGL 2/pre-1.6 versions
+    // (plan estimate used by launcher_ui.h) and shown for LWJGL 3 versions.
+    const char *const no_resolution[] = {
+        "1.5.2", "1.4.7", "1.6.4", "1.7.10", "1.12.2",
+    };
+    for (size_t i = 0; i < sizeof(no_resolution) / sizeof(no_resolution[0]);
+         i++) {
+        assert(!mc_native_plan_uses_lwjgl3(
+            mc_version_id_plan_estimate(no_resolution[i], NULL)));
+    }
+    const char *const has_resolution[] = {
+        "1.13.2", "1.16.5", "1.20.1", "1.21.11", "26.1", "26.4.1",
+    };
+    for (size_t i = 0; i < sizeof(has_resolution) / sizeof(has_resolution[0]);
+         i++) {
+        assert(mc_native_plan_uses_lwjgl3(
+            mc_version_id_plan_estimate(has_resolution[i], NULL)));
+    }
+
     printf("mc_version_test OK\n");
     return 0;
 }

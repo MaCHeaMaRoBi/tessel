@@ -113,27 +113,42 @@ static const Item PROFILE_DETAIL_ITEMS[] = {
 };
 
 // The Graphics backend row (index 13) is shown only for versions where the
-// opt-in OpenGL backend is viable (currently 26.4.1). Other profiles keep the
-// existing 14-row layout with Back at index 13.
+// opt-in OpenGL backend is viable (currently 26.4.1). The Resolution row
+// (index 12) is hidden for LWJGL 2 and pre-1.6 profiles because that setting
+// only applies to LWJGL 3 profiles (those stay at 1080p).
 static inline bool profile_graphics_backend_available(const LaunchProfile *p) {
     return p && mc_version_id_opengl_backend_viable(p->version);
+}
+
+static inline bool profile_resolution_available(const LaunchProfile *p) {
+    if (!p || !p->version[0]) return true;
+    McNativePlan plan = mc_version_id_plan_estimate(p->version, NULL);
+    return mc_native_plan_uses_lwjgl3(plan);
 }
 
 static inline int profile_detail_row_count(const LaunchProfile *p) {
     const int n = (int)(sizeof(PROFILE_DETAIL_ITEMS) /
                         sizeof(PROFILE_DETAIL_ITEMS[0]));
-    return profile_graphics_backend_available(p) ? n : n - 1;
+    int count = n;
+    if (!profile_resolution_available(p)) count--;
+    if (!profile_graphics_backend_available(p)) count--;
+    return count;
 }
 
 static inline int profile_detail_row_item(int row, const LaunchProfile *p) {
     const int n = (int)(sizeof(PROFILE_DETAIL_ITEMS) /
                         sizeof(PROFILE_DETAIL_ITEMS[0]));
-    if (!profile_graphics_backend_available(p)) {
-        if (row < n - 2) return row;
-        if (row == n - 2) return n - 1; // Back moves up one row
-        return -1;
+    if (row < 0) return -1;
+    bool show_resolution = profile_resolution_available(p);
+    bool show_graphics = profile_graphics_backend_available(p);
+    int out = 0;
+    for (int item = 0; item < n; item++) {
+        if (item == 12 && !show_resolution) continue;
+        if (item == 13 && !show_graphics) continue;
+        if (out == row) return item;
+        out++;
     }
-    return (row >= 0 && row < n) ? row : -1;
+    return -1;
 }
 
 static const Item PROFILE_DELETE_ITEMS[] = {
@@ -3471,23 +3486,24 @@ private:
         text(playtxt, c3, PANEL_Y + 586, 24, text());
 
         const char *hint = "Cross  Select option";
-        if (m.sel == 0) hint = is_active ? "Already active - Cross still selects"
+        int item = profile_detail_row_item(m.sel, &p);
+        if (item == 0) hint = is_active ? "Already active - Cross still selects"
                                         : "Cross  Make this the active profile";
-        else if (m.sel == 1) hint = "Cross  Cycle RAM (512-1536 MB)";
-        else if (m.sel == 2) hint = "Cross  Edit extra JVM options (IME)";
-        else if (m.sel == 3) hint = "Cross  Rename profile (IME)";
-        else if (m.sel == 4) hint = "Cross  Delete profile (asks to confirm)";
-        else if (m.sel == 5) hint = "Cross  Open world manager";
-        else if (m.sel == 6) hint = "Cross  Open screenshots";
-        else if (m.sel == 7) hint = "Cross  Install Fabric API (asks to confirm)";
-        else if (m.sel == 8) hint = "Cross  Open resource packs";
-        else if (m.sel == 9) hint = "Cross  Cycle profile color";
-        else if (m.sel == 10) hint = "Cross  Open Modrinth browser";
-        else if (m.sel == 11) hint = "Cross  Install Sodium + Iris (asks to confirm)";
-        else if (m.sel == 12) hint = "Cross  Cycle resolution (1080p/720p)";
-        else if (m.sel == 13 && profile_graphics_backend_available(&p))
+        else if (item == 1) hint = "Cross  Cycle RAM (512-1536 MB)";
+        else if (item == 2) hint = "Cross  Edit extra JVM options (IME)";
+        else if (item == 3) hint = "Cross  Rename profile (IME)";
+        else if (item == 4) hint = "Cross  Delete profile (asks to confirm)";
+        else if (item == 5) hint = "Cross  Open world manager";
+        else if (item == 6) hint = "Cross  Open screenshots";
+        else if (item == 7) hint = "Cross  Install Fabric API (asks to confirm)";
+        else if (item == 8) hint = "Cross  Open resource packs";
+        else if (item == 9) hint = "Cross  Cycle profile color";
+        else if (item == 10) hint = "Cross  Open Modrinth browser";
+        else if (item == 11) hint = "Cross  Install Sodium + Iris (asks to confirm)";
+        else if (item == 12) hint = "Cross  Cycle resolution (1080p/720p)";
+        else if (item == 13 && profile_graphics_backend_available(&p))
             hint = "Cross  Cycle graphics backend (Vulkan/OpenGL)";
-        else if (m.sel == 13 || m.sel == 14) hint = "Cross  Back to profiles";
+        else if (item == 14) hint = "Cross  Back to profiles";
         glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
         text_vc(hint, ix + 42, PANEL_Y + 656, 21, accent_hi());
     }

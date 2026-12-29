@@ -59,6 +59,12 @@ def main():
     assert "Failed to allocate descriptor pool" in crash_cpp
     assert "vulkan_oom_hint" in crash_h
     assert "try 720p, render distance 6, and keep memory at 768 MB." in ui
+
+    # Item 5: hide the Resolution row (item 12) for LWJGL 2/pre-1.6 profiles.
+    assert "profile_resolution_available" in ui
+    assert "mc_version_id_plan_estimate(p->version, NULL)" in ui
+    assert "item == 12 && !show_resolution" in ui
+    assert "Cross  Cycle resolution (1080p/720p)" in ui
     print("round14_ui_test OK")
 
 
