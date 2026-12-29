@@ -87,7 +87,7 @@ def main():
     assert "fabric_api_phase_cancellable" in footer
     # Cancel during Fabric API final phase is a Back action, not cancel.
     circle = between(main_cpp, "if (in.circle && page != P_HOME)", "else if (in.cross)")
-    assert "fabric_api_phase_cancellable(g_fabric_api_view.phase)" in circle
+    assert "fabric_api_phase_cancellable(fabric_api_view.phase)" in circle
     assert "modrinth_phase_cancellable(g_modrinth_view.phase)" in circle
     assert "fabric_api_cancel();" in circle
 

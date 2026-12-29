@@ -2871,7 +2871,7 @@ int main(void) {
                 logf("delete cancelled");
             } else if (page == P_PROFILE_FABRIC_API) {
                 if (fabric_api_busy() &&
-                    fabric_api_phase_cancellable(g_fabric_api_view.phase)) {
+                    fabric_api_phase_cancellable(fabric_api_view.phase)) {
                     fabric_api_cancel();
                     snprintf(status, sizeof(status),
                              "Cancelling Fabric API install...");
@@ -3303,7 +3303,7 @@ int main(void) {
                 goto drawn;
             }
             if (page == P_PROFILE_FABRIC_API && fabric_api_busy()) {
-                if (fabric_api_phase_cancellable(g_fabric_api_view.phase)) {
+                if (fabric_api_phase_cancellable(fabric_api_view.phase)) {
                     if (sel == 0) {
                         snprintf(status, sizeof(status),
                                  "Fabric API install in progress - Circle cancels");
