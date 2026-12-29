@@ -112,6 +112,13 @@ int main(void) {
     assert(strcmp(gd, "/data/tessel/games/My_World") == 0);
     assert(profiles_game_dir(&s.items[1], gd, sizeof(gd)));
     assert(strcmp(gd, "/data/tessel/games/1.16.5") == 0);
+    // Pre-1.6 profiles use the same per-profile game-folder mapping.
+    LaunchProfile oldp;
+    memset(&oldp, 0, sizeof(oldp));
+    snprintf(oldp.name, sizeof(oldp.name), "Legacy 1.5.2");
+    snprintf(oldp.version, sizeof(oldp.version), "1.5.2");
+    assert(profiles_game_dir(&oldp, gd, sizeof(gd)));
+    assert(strcmp(gd, "/data/tessel/games/Legacy_1.5.2") == 0);
 
     // Selecting/saving/reloading preserves profiles and active selection.
     assert(profiles_set_active(&s, 1));

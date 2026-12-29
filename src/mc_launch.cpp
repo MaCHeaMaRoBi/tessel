@@ -24,7 +24,26 @@
 static bool version_id_is_262(const char *version_id);
 
 static void set_err(char *err, size_t sz, const char *msg) {
-    if (err && sz) snprintf(err, sz, "%s", msg);
+    if (!err || sz == 0) return;
+    int n = snprintf(err, sz, "%s", msg ? msg : "");
+    if (n < 0 || (size_t)n >= sz) {
+        if (sz > 4) {
+            memcpy(err + sz - 4, "...", 4);
+        } else {
+            err[sz - 1] = '\0';
+        }
+    }
+}
+
+static void set_err_errno(char *err, size_t sz, const char *what, int e) {
+    char detail[256];
+    int n = snprintf(detail, sizeof(detail), "%s: %s", what,
+                     strerror(e ? e : EIO));
+    if (n < 0 || (size_t)n >= sizeof(detail)) {
+        if (sizeof(detail) > 4) memcpy(detail + sizeof(detail) - 4, "...", 4);
+        else detail[0] = '\0';
+    }
+    set_err(err, sz, detail);
 }
 
 static bool text_ok(const char *s) {
@@ -1117,6 +1136,28 @@ static const char *perf_option_value(int i, McNativePlan plan,
     return PERF_OPTIONS[i][1];
 }
 
+bool mc_options_perf_written(const char *version_id,
+                             McOptionsPerfWritten *out) {
+    if (!out) return false;
+    memset(out, 0, sizeof(*out));
+    const bool legacy = mc_version_is_pre_1_6_release(version_id);
+    const int nopts = perf_option_count(legacy);
+    for (int i = 0; i < nopts; i++) {
+        const char *key = perf_option_key(i, legacy);
+        const char *val = perf_option_value(i, MC_NATIVE_MODERN_SDL,
+                                            version_id, legacy, 0);
+        if (strcmp(key, "renderDistance") == 0) {
+            out->render_key = key;
+            out->render_value = val;
+        } else if (strcmp(key, "simulationDistance") == 0) {
+            out->sim_key = key;
+            out->sim_value = val;
+        }
+    }
+    return out->render_key != NULL && out->render_value != NULL &&
+           out->sim_key != NULL && out->sim_value != NULL;
+}
+
 bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
                            McNativePlan plan, const char *version_id,
                            int graphics_backend) {
@@ -1132,6 +1173,12 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
                 set_err(err, err_sz, "options.txt is not a regular file");
                 return false;
             }
+            // A read-only options.txt must not be silently replaced by rename
+            // (on Unix rename only checks the directory). Report it instead.
+            if ((pmode & 0222u) == 0) {
+                set_err(err, err_sz, "options.txt is read-only");
+                return false;
+            }
             int flags = O_RDONLY;
 #ifdef O_NOFOLLOW
             flags |= O_NOFOLLOW;
@@ -1144,17 +1191,19 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
 #endif
             int fd = open(path, flags);
             if (fd < 0) {
-                set_err(err, err_sz, "options.txt unreadable");
+                set_err_errno(err, err_sz, "options.txt open failed", errno);
                 return false;
             }
             f = fdopen(fd, "rb");
             if (!f) {
+                int saved = errno;
                 close(fd);
-                set_err(err, err_sz, "options.txt unreadable");
+                set_err_errno(err, err_sz, "options.txt open failed", saved);
                 return false;
             }
         } else if (errno != ENOENT) {
-            set_err(err, err_sz, "options.txt unreadable");
+            int saved = errno;
+            set_err_errno(err, err_sz, "options.txt unreadable", saved);
             return false;
         }
     }
@@ -1162,25 +1211,38 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
     try {
         std::string data;
         bool read_ok = true;
+        int read_errno = 0;
         if (f) {
             if (fseek(f, 0, SEEK_END) == 0) {
                 long fsz = ftell(f);
-                if (fsz < 0 || (size_t)fsz > kMaxOptions) {
+                if (fsz < 0) {
+                    int saved = errno;
                     fclose(f);
                     f = NULL;
-                    set_err(err, err_sz, "options.txt unreadable or too large");
+                    set_err_errno(err, err_sz, "options.txt size check failed",
+                                  saved);
+                    return false;
+                }
+                if ((size_t)fsz > kMaxOptions) {
+                    fclose(f);
+                    f = NULL;
+                    set_err(err, err_sz,
+                            "options.txt too large (over 4 MiB)");
                     return false;
                 }
                 if (fseek(f, 0, SEEK_SET) != 0) {
+                    int saved = errno;
                     fclose(f);
                     f = NULL;
-                    set_err(err, err_sz, "options.txt unreadable");
+                    set_err_errno(err, err_sz, "options.txt read failed",
+                                  saved);
                     return false;
                 }
                 if (fsz > 0) {
                     data.resize((size_t)fsz);
                     size_t got = fread(&data[0], 1, (size_t)fsz, f);
                     read_ok = (got == (size_t)fsz) && !ferror(f);
+                    if (!read_ok) read_errno = errno ? errno : EIO;
                 }
             } else {
                 // Non-seekable input: stream with a hard cap before buffering.
@@ -1190,17 +1252,23 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
                     if (data.size() + n > kMaxOptions) {
                         fclose(f);
                         f = NULL;
-                        set_err(err, err_sz, "options.txt unreadable or too large");
+                        set_err(err, err_sz,
+                                "options.txt too large (over 4 MiB)");
                         return false;
                     }
                     data.append(chunk, n);
                 }
                 read_ok = !ferror(f);
+                if (!read_ok) read_errno = errno ? errno : EIO;
             }
-            fclose(f);
+            if (fclose(f) != 0 && read_ok) {
+                read_ok = false;
+                read_errno = errno ? errno : EIO;
+            }
             f = NULL;
             if (!read_ok) {
-                set_err(err, err_sz, "options.txt unreadable");
+                set_err_errno(err, err_sz, "options.txt read failed",
+                              read_errno);
                 return false;
             }
         }
@@ -1253,21 +1321,38 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
         char tmp[560];
         int tfd = tessel_open_atomic_temp(path, tmp, sizeof(tmp), 0666);
         if (tfd < 0) {
-            set_err(err, err_sz, "options temp file unwritable");
+            int saved = errno;
+            set_err_errno(err, err_sz, "options temp file unwritable", saved);
             return false;
         }
         FILE *wf = fdopen(tfd, "wb");
         if (!wf) {
+            int saved = errno;
             close(tfd);
             unlink(tmp);
-            set_err(err, err_sz, "options temp file unwritable");
+            set_err_errno(err, err_sz, "options temp file unwritable", saved);
             return false;
         }
-        bool write_ok = fwrite(out.data(), 1, out.size(), wf) == out.size() && fflush(wf) == 0;
-        if (fclose(wf) != 0) write_ok = false;
-        if (!write_ok || rename(tmp, path) != 0) {
+        int write_errno = 0;
+        bool write_ok = fwrite(out.data(), 1, out.size(), wf) == out.size();
+        if (!write_ok) write_errno = errno ? errno : EIO;
+        if (write_ok && fflush(wf) != 0) {
+            write_ok = false;
+            write_errno = errno ? errno : EIO;
+        }
+        if (fclose(wf) != 0 && write_ok) {
+            write_ok = false;
+            write_errno = errno ? errno : EIO;
+        }
+        if (!write_ok) {
             unlink(tmp);
-            set_err(err, err_sz, "options.txt write failed");
+            set_err_errno(err, err_sz, "options.txt write failed", write_errno);
+            return false;
+        }
+        if (rename(tmp, path) != 0) {
+            int saved = errno;
+            unlink(tmp);
+            set_err_errno(err, err_sz, "options.txt rename failed", saved);
             return false;
         }
         return true;

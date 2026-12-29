@@ -941,6 +941,101 @@ int main(void) {
         unlink(big.c_str());
     }
 
+    // Existing high renderDistance values are reduced, duplicate lines are
+    // all rewritten, and the logged values come from the same option table.
+    {
+        std::string p = std::string(BASE) + "/options_32.txt";
+        write_file(p.c_str(),
+            "renderDistance:32\n"
+            "simulationDistance:32\n"
+            "renderDistance:12\n"
+            "renderDistance:8\n");
+        char e[128] = "";
+        assert(mc_options_apply_perf(p.c_str(), e, sizeof(e)));
+        std::string text = read_file(p.c_str());
+        assert(text.find("renderDistance:32") == std::string::npos);
+        assert(text.find("simulationDistance:32") == std::string::npos);
+        assert(text.find("renderDistance:12") == std::string::npos);
+        assert(text.find("renderDistance:8") == std::string::npos);
+        size_t r1 = text.find("renderDistance:6\n");
+        assert(r1 != std::string::npos);
+        assert(text.find("renderDistance:6\n", r1 + 1) != std::string::npos);
+        assert(text.find("renderDistance:6\n", r1 + 17) != std::string::npos);
+        assert(text.find("simulationDistance:5\n") != std::string::npos);
+        McOptionsPerfWritten written;
+        assert(mc_options_perf_written(NULL, &written));
+        assert(strcmp(written.render_key, "renderDistance") == 0);
+        assert(strcmp(written.render_value, "6") == 0);
+        assert(strcmp(written.sim_key, "simulationDistance") == 0);
+        assert(strcmp(written.sim_value, "5") == 0);
+        assert(mc_options_perf_written("1.5.2", &written));
+        assert(strcmp(written.render_value, "6") == 0);
+        assert(strcmp(written.sim_value, "5") == 0);
+        assert(!mc_options_perf_written(NULL, NULL));
+        unlink(p.c_str());
+    }
+
+    // Options patch failure cases keep the original file untouched and report
+    // a specific reason for the launcher.log line and launch-screen notice.
+    {
+        char e[192] = "";
+        assert(!mc_options_apply_perf(NULL, e, sizeof(e)));
+        assert(strstr(e, "missing") != NULL);
+        assert(!mc_options_apply_perf("", e, sizeof(e)));
+
+        // Not a regular file.
+        std::string dir = std::string(BASE) + "/options_is_dir";
+        assert(mkdir(dir.c_str(), 0755) == 0);
+        assert(!mc_options_apply_perf(dir.c_str(), e, sizeof(e)));
+        assert(strstr(e, "not a regular file") != NULL);
+        assert(rmdir(dir.c_str()) == 0);
+
+        // Unreadable existing file (write-only mode passes the read-only check
+        // and fails at open; mode 0000 would be classified read-only first).
+        std::string unreadable = std::string(BASE) + "/options_unreadable.txt";
+        write_file(unreadable.c_str(), "renderDistance:32\n");
+        assert(chmod(unreadable.c_str(), 0200) == 0);
+        assert(!mc_options_apply_perf(unreadable.c_str(), e, sizeof(e)));
+        assert(strstr(e, "open failed") != NULL ||
+               strstr(e, "Permission denied") != NULL);
+        assert(chmod(unreadable.c_str(), 0644) == 0);
+        assert(read_file(unreadable.c_str()) == "renderDistance:32\n");
+        unlink(unreadable.c_str());
+
+        // Read-only file is rejected instead of being silently replaced.
+        std::string rofile = std::string(BASE) + "/options_readonly.txt";
+        write_file(rofile.c_str(), "renderDistance:32\n");
+        assert(chmod(rofile.c_str(), 0444) == 0);
+        assert(!mc_options_apply_perf(rofile.c_str(), e, sizeof(e)));
+        assert(strstr(e, "read-only") != NULL);
+        assert(read_file(rofile.c_str()) == "renderDistance:32\n");
+        assert(chmod(rofile.c_str(), 0644) == 0);
+        unlink(rofile.c_str());
+
+        // Read-only folder prevents the atomic temp file (and rename).
+        std::string rodir = std::string(BASE) + "/options_ro_dir";
+        assert(mkdir(rodir.c_str(), 0755) == 0);
+        std::string roopt = rodir + "/options.txt";
+        write_file(roopt.c_str(), "renderDistance:32\n");
+        assert(chmod(roopt.c_str(), 0666) == 0);
+        assert(chmod(rodir.c_str(), 0555) == 0);
+        assert(!mc_options_apply_perf(roopt.c_str(), e, sizeof(e)));
+        assert(strstr(e, "temp file unwritable") != NULL ||
+               strstr(e, "Permission denied") != NULL);
+        assert(chmod(rodir.c_str(), 0755) == 0);
+        assert(read_file(roopt.c_str()) == "renderDistance:32\n");
+        unlink(roopt.c_str());
+        assert(rmdir(rodir.c_str()) == 0);
+
+        // Overlong target name makes temp creation fail loudly.
+        std::string longdir = std::string(BASE) + "/options_long_dir";
+        assert(mkdir(longdir.c_str(), 0755) == 0);
+        std::string longpath = longdir + "/" + std::string(250, 'a');
+        assert(!mc_options_apply_perf(longpath.c_str(), e, sizeof(e)));
+        assert(strstr(e, "temp file unwritable") != NULL);
+        assert(rmdir(longdir.c_str()) == 0);
+    }
+
     // LWJGL 2 sealed-jar unsealing keeps the official jar untouched and
     // rewrites only the derived classpath copy.
     {

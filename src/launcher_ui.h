@@ -305,7 +305,8 @@ public:
     // Draws the interactive UI over a previously rendered backdrop.
     void draw_dynamic(const UiModel &m);
     // Full-frame loading screen shown while the JVM/Minecraft starts.
-    void draw_loading(const char *profile, const char *version, bool offline);
+    void draw_loading(const char *profile, const char *version, bool offline,
+                      const char *notice = NULL);
 
 private:
     enum {
@@ -4297,7 +4298,8 @@ inline void LauncherUI::draw_dynamic(const UiModel &m) {
     if (m.report_qr_open) draw_report_qr_overlay(m);
 }
 
-inline void LauncherUI::draw_loading(const char *profile, const char *version, bool offline) {
+inline void LauncherUI::draw_loading(const char *profile, const char *version,
+                                     bool offline, const char *notice) {
     draw_backdrop();
     int cx = UI_W / 2;
 
@@ -4334,9 +4336,14 @@ inline void LauncherUI::draw_loading(const char *profile, const char *version, b
         text_center("Loading the Java runtime and game files.", cx, 686, 24, dim());
     }
     text_center("This can take up to a minute.", cx, 722, 24, dim());
+    if (notice && notice[0]) {
+        char fitnotice[512];
+        fit_text(notice, 22, 1180, fitnotice, sizeof(fitnotice));
+        text_center(fitnotice, cx, 764, 22, warning());
+    }
 
     int bar_w = 620, bar_h = 8;
-    int bar_x = cx - bar_w / 2, bar_y = 784;
+    int bar_x = cx - bar_w / 2, bar_y = 806;
     round_rect(bar_x, bar_y, bar_w, bar_h, bar_h / 2, theme_color(tessel_theme::progress_track));
     int seg_w = 190;
     round_rect(bar_x + (bar_w - seg_w) / 2, bar_y, seg_w, bar_h, bar_h / 2, accent_hi());

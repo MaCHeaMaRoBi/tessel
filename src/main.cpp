@@ -234,6 +234,9 @@ static void write_launch_env(bool lwjgl3, int width, int height, bool modern_sdl
 static CrashReportView g_crash_view;
 static char g_crash_issue_url[CRASH_ISSUE_URL_MAX + 1];
 static char g_bug_report_url[CRASH_ISSUE_URL_MAX + 1];
+
+static const char OPTIONS_PATCH_NOTICE[] =
+    "Couldn't apply performance options. The game may use heavy settings and run out of memory.";
 static bool g_crash_auto_open = false;
 static bool g_crash_open_requested = false;
 static char g_crash_pending_error[CRASH_ERROR_MAX] = "";
@@ -1133,7 +1136,9 @@ static bool resolve_native_set(const char *version_id, ResolvedNativeSet *out,
 }
 
 static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
-                           bool offline, McLaunchSpec *spec, char *err, size_t err_sz) {
+                           bool offline, McLaunchSpec *spec, char *err,
+                           size_t err_sz, bool *options_failed) {
+    if (options_failed) *options_failed = false;
     if (!profile || !profile->version[0]) {
         snprintf(err, err_sz, "no launch profile selected");
         return false;
@@ -1273,19 +1278,39 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
         }
     }
     char opt_path[320];
+    char opt_err[192] = "";
+    bool options_ok = true;
     if (!profile_perms_prepare_file("/data/tessel", game_dir, "options.txt",
                                     opt_path, sizeof(opt_path), perr,
                                     sizeof(perr))) {
-        snprintf(err, err_sz, "profile options path invalid: %s",
+        snprintf(opt_err, sizeof(opt_err), "profile options path invalid: %s",
                  perr[0] ? perr : "invalid path");
-        logf("play: %s", err);
-        return false;
+        options_ok = false;
+    } else if (strncmp(opt_path, game_dir, strlen(game_dir)) != 0 ||
+               opt_path[strlen(game_dir)] != '/') {
+        snprintf(opt_err, sizeof(opt_err),
+                 "options path is outside game folder");
+        options_ok = false;
+    } else if (!mc_options_apply_perf(opt_path, opt_err, sizeof(opt_err),
+                                      native_set.info.plan, version_id,
+                                      profile->graphics_backend)) {
+        options_ok = false;
     }
-    char opt_err[128] = "";
-    if (!mc_options_apply_perf(opt_path, opt_err, sizeof(opt_err),
-                               native_set.info.plan, version_id,
-                               profile->graphics_backend))
-        logf("options patch: %s", opt_err);
+    if (options_ok) {
+        McOptionsPerfWritten vals;
+        if (mc_options_perf_written(version_id, &vals)) {
+            logf("options patch: profile=%s gameDir=%s renderDistance=%s simulationDistance=%s",
+                 profile->name, game_dir, vals.render_value, vals.sim_value);
+        } else {
+            options_ok = false;
+            snprintf(opt_err, sizeof(opt_err), "options values unavailable");
+        }
+    }
+    if (!options_ok) {
+        if (options_failed) *options_failed = true;
+        logf("options patch: profile=%s gameDir=%s failed: %s",
+             profile->name, game_dir, opt_err[0] ? opt_err : "unknown error");
+    }
     if (is_lwjgl2) {
         std::string unsealed_cp;
         if (!mc_lwjgl2_unseal_classpath(cp_str.c_str(), tmp_dir, &unsealed_cp,
@@ -1558,6 +1583,7 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
     char launch_profile_version[CRASH_VERSION_MAX] = "";
     char prev_crash[CRASH_NAME_MAX] = "";
     bool ok = true;
+    bool options_failed = false;
     if (!ap) {
         ok = false;
         snprintf(err, sizeof(err), "no launch profile selected");
@@ -1588,11 +1614,13 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
     if (ok) stop_all_background_jobs();
     if (ok && !offline) {
         ok = mc_account_load("/data/tessel/account.json", &acct, err, sizeof(err));
-        if (ok) ok = prepare_launch(ap, &acct, false, &spec, err, sizeof(err));
+        if (ok) ok = prepare_launch(ap, &acct, false, &spec, err, sizeof(err),
+                                    &options_failed);
     } else if (ok) {
         ok = auth_load_offline_profile(&acct);
         if (!ok && !err[0]) snprintf(err, sizeof(err), "offline profile not loaded");
-        if (ok) ok = prepare_launch(ap, &acct, true, &spec, err, sizeof(err));
+        if (ok) ok = prepare_launch(ap, &acct, true, &spec, err, sizeof(err),
+                                    &options_failed);
     }
     if (!ok) {
         if (!err[0]) snprintf(err, sizeof(err), "launch failed");
@@ -1640,7 +1668,8 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
     // Paint a full loading frame, take a small copy for the persistent scan-out,
     // then release Scene2D (192 MiB direct memory + video-out) before the JVM.
     (*scene_ptr)->SetActiveFrameBuffer(0);
-    ui->draw_loading(ap->name, ap->version, offline);
+    ui->draw_loading(ap->name, ap->version, offline,
+                     options_failed ? OPTIONS_PATCH_NOTICE : NULL);
     LoadingScreen loading;
     bool loading_frame_ready = false;
     if (loading.allocate(W, H)) {

@@ -21,6 +21,19 @@ def main():
     assert "L2 (hold) | Shift" in readme
     assert "D-pad Up / Down / Left / Right | Move the cursor up / down / left / right" in readme
     assert "Cross / Circle | Jump / fly up · Sneak / fly down (`Shift`)" in readme
+
+    main = read("src/main.cpp")
+    assert 'Couldn\'t apply performance options. The game may use heavy settings and run out of memory.' in main
+    assert 'options patch: profile=%s gameDir=%s renderDistance=%s simulationDistance=%s' in main
+    assert 'options patch: profile=%s gameDir=%s failed: %s' in main
+    assert 'ui->draw_loading(ap->name, ap->version, offline,' in main
+    assert 'options_failed ? OPTIONS_PATCH_NOTICE : NULL' in main
+    # The options file and the game --gameDir both come from the same game_dir
+    # variable for modern, Fabric and LWJGL 2/pre-1.6 specs.
+    prep = main.index('profile_perms_prepare_file("/data/tessel", game_dir, "options.txt"')
+    modern = main.index('mc_launch_spec(acct, version_id, asset_index, cp_str.c_str(),\n                       game_dir,', prep)
+    lwjgl2 = main.index('mc_launch_spec_lwjgl2(acct, version_id, asset_index, cp_str.c_str(),\n                                   game_dir,', prep)
+    assert prep < modern and prep < lwjgl2
     print("round14_ui_test OK")
 
 

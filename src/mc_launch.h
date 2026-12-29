@@ -107,3 +107,15 @@ bool mc_options_apply_perf(const char *path, char *err, size_t err_sz,
                            McNativePlan plan = MC_NATIVE_MODERN_SDL,
                            const char *version_id = NULL,
                            int graphics_backend = 0);
+
+// Values written by mc_options_apply_perf for the two distance keys the
+// launcher logs on success (pre-1.6 also receives these modern keys).
+struct McOptionsPerfWritten {
+    const char *render_key;
+    const char *render_value;
+    const char *sim_key;
+    const char *sim_value;
+};
+
+bool mc_options_perf_written(const char *version_id,
+                             McOptionsPerfWritten *out);
