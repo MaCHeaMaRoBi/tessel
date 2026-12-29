@@ -110,6 +110,8 @@ int main(void) {
     bool saw_ram_cap = false;
     bool saw_exit_fix = false;
     bool saw_exit_fix_clean = false;
+    bool saw_l2_shift = false;
+    bool saw_l2_dpad = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -156,7 +158,15 @@ int main(void) {
         if (strstr(ln.text, "normal 1.20.1 exit") != NULL &&
             strstr(ln.text, "cleanly") != NULL)
             saw_exit_fix_clean = true;
+        if (strstr(ln.text, "L2 as Shift") != NULL &&
+            strstr(ln.text, "quick-move") != NULL)
+            saw_l2_shift = true;
+        if (strstr(ln.text, "D-pad Left moves the cursor") != NULL &&
+            strstr(ln.text, "Circle holds Shift for sneak") != NULL)
+            saw_l2_dpad = true;
     }
+    assert(saw_l2_shift);
+    assert(saw_l2_dpad);
     assert(saw_exit_fix);
     assert(saw_exit_fix_clean);
     assert(saw_more_versions);

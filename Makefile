@@ -386,6 +386,7 @@ test:
 	python3 tests/native_usb_hid_test.py
 	python3 tests/brand_wordmark_test.py
 	python3 tests/lwjgl2_compat_test.py
+	python3 tests/round14_ui_test.py
 	python3 tests/scene2d_state_test.py
 	python3 tests/musl_libc_abi.py
 	python3 tests/version_check_test.py

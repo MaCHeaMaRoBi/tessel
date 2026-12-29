@@ -43,6 +43,11 @@ static const RawNote kNotes[] = {
     {WHATS_NEW_BULLET, "512/768 MB stay too low for shaders; 1280+ MB keeps the OOM warning; 1536 MB cap kept."},
     {WHATS_NEW_BLANK, ""},
 
+    {WHATS_NEW_HEADING, "Controls: L2 = Shift quick-move"},
+    {WHATS_NEW_BULLET, "In menus and inventory, hold L2 as Shift and press Cross to quick-move items."},
+    {WHATS_NEW_BULLET, "D-pad Left moves the cursor left again; in gameplay Circle holds Shift for sneak."},
+    {WHATS_NEW_BLANK, ""},
+
     {WHATS_NEW_HEADING, "USB mouse and keyboard (optional)"},
     {WHATS_NEW_BULLET, "Settings > Controls: Mouse and keyboard (Off by default) and Mouse sensitivity."},
     {WHATS_NEW_BULLET, "USB input works alongside the pad; unplugging releases held keys/buttons."},
