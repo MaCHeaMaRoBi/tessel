@@ -17,16 +17,19 @@ diaries and historical release notes.
 
 ## Current state
 
-`main` holds the released **v1.21** package (Round 14; `round14` fast-forward
-merged into `main`, tagged `v1.21`, released and deleted; SHA-256
-`4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54`;
+`main` holds the released **v1.22** package (Round 15; `round15` fast-forward
+merged into `main`, tagged `v1.22`, released and deleted; SHA-256
+`179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf`;
 uploaded to `/data/pkg/` with matching FTP readback; exact tested copy
-preserved at `.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg` /
-`.work/v1.21_test_package.pkg` and attached to the GitHub release). A fresh
-rebuild has the same 51 extracted files plus `param.sfo`/`icon0.png` and differs
-only in outer PKG metadata hash. The current launcher/package version is **1.22** (unreleased Round 15 test package on `round15`, awaiting PS4 confirmation; launcher-only, no native PRX changes). The previous released **v1.20** package (`v1.20` tag; SHA-256
+preserved at `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg` /
+`.work/v1.22_test_package.pkg` and attached to the GitHub release). A fresh
+rebuild has the same 51 extracted files plus `param.sfo`/`icon0.png` (53 total)
+and differs only in outer PKG metadata hash. The current launcher/package version is **1.22** (launcher-only, no native PRX changes). The previous released **v1.21** package (`v1.21` tag; SHA-256
+`4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54`;
+`.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg`) remains
+available for rollback; **v1.20** (`v1.20` tag; SHA-256
 `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`;
-`.work/v1.20_test_shaders_more.pkg`) remains available for rollback.
+`.work/v1.20_test_shaders_more.pkg`) is also available for rollback.
 Round 12 adds: an Accounts screen notice that Microsoft sign-in is currently
 unavailable and Play Offline is the way to play (sign-in code kept); opt-in
 Diagnostic logging of the JVM processor count and GC/JIT thread counts
@@ -135,8 +138,10 @@ commit `2ca9e845...` -> `f58898f2...`), `THIRD_PARTY_NOTICES.md`, and
 generated `PUBTOOLINFO c_date` rollover); all other 51 extracted files and
 `icon0.png` are identical.
 
-**Round 15 (v1.22 test package, unreleased):**
-branch `round15` from `main`. Launcher-only data-safety fixes: world delete
+**Round 15 (v1.22, released and PS4-tested):**
+`round15` from `main`, fast-forward merged into `main`, tagged `v1.22`,
+released and deleted. User tested package `179f08be...` on PS4: it passed.
+Launcher-only data-safety fixes: world delete
 commits with one rename and ignores cancel afterwards; restore swap recovery and
 startup cleanup of hidden world staging folders;
 Modrinth/Fabric/Fabric API cancel removes partial/staged files and installs
@@ -145,14 +150,15 @@ sign-in/refresh never saves `account.json` and saves are atomic with the cancel
 gate; saved-account refresh runs on startup with a valid generation. No native
 PRX changed; controls, paths, launch arguments, `ATTRIBUTE=2` and confirmed
 versions are unchanged. `make test` and `make check-version` pass. Built test
-package SHA-256 `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf`;
-uploaded to `/data/pkg/` with matching FTP readback; copies
-`.work/v1.22_test_package.pkg` and `.work/v1.22_test_readback.pkg`. Awaiting
-PS4 confirmation.
+Released package SHA-256 `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf`;
+uploaded to `/data/pkg/` with matching FTP readback; exact tested copy
+`.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg` attached to the
+GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
+`.work/v1.22_test_readback.pkg`.
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.22** | 15 | `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf` | `.work/v1.22_test_package.pkg` / `.work/v1.22_test_readback.pkg`; unreleased test package from `round15` (Round 15 data-safety fixes), uploaded to `/data/pkg/` with matching readback; launcher-only, no native PRX changed; awaits PS4 confirmation. |
+| **v1.22** | 15 | `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf` | `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.22_test_package.pkg` / `.work/v1.22_test_readback.pkg`; released from `main` (Round 15 data-safety fixes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.22`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical. Launcher-only, no native PRX changed. |
 | **v1.21** | 14 | `4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54` | `.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.21_test_package.pkg` / `.work/v1.21_test_readback.pkg`; released from `main` (Round 14: launcher support/robustness, 26.3 forced-Vulkan crash-loop fix, OpenGL-fallback crash hint, L2 Shift `libSDL3.so`), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.21`; user-confirmed package passed and 26.3 works on PS4. Fresh rebuild extracted contents identical. Diff vs v1.20: `eboot.bin`, `assets/libSDL3.so`, `THIRD_PARTY_NOTICES.md`, `param.sfo` version fields/`PUBTOOLINFO c_date`. |
 | **v1.20** | 13 | `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd` | `.work/v1.20_test_shaders_more.pkg` (exact tested copy, attached to GitHub release); released from `main` (Round 12 features + expanded Sodium + Iris pins, 26.4.1 opt-in Experimental OpenGL backend, explicit 1024 MB RAM-raise offer, clean 1.20.1 shader-exit false crash-page fix, relinked `libspirv-cross.so` with Orbis TLS for 26.4.1 OpenGL; six PRXs changed since v1.19: Round 12 five + Round 13 `libspirv-cross.so`), uploaded to `/data/pkg/` with matching readback `.work/v1.20_test_shaders_more_readback.pkg`. Tested scope: shaders on 26.1, 1.20.1, 1.21.1 and 26.4.1 (OpenGL opt-in); USB keyboard on 26.1 only; USB mouse and USB on other versions untested. Diff vs earlier `38e71c09...` extracted build: `eboot.bin`, `assets/libSDL3.so`, `assets/libvulkan.so.1`, `assets/libspirv-cross.so` (the middle two carry Round 12's already-staged 720p cursor-scale rebuilds; `libspirv-cross.so` is new). Prior Round 13 builds `6e1d74ce...` preserved at `.work/v1.20_test_shaders_more_6e1d74ce.pkg` and `3d6b7a96...` at `.work/v1.20_test_shaders_more_3d6b7a96.pkg`; prior Round 12 build `5a0cbc7b...` preserved at `.work/v1.20_test.pkg`. |
 | **v1.19** | 11 | `918b4b09fbdc42f84d2e54f5bbeecf4ec12c1d19233f6d5a5da947d48c6844f1` | `.work/v1.19_release_new.pkg`; uploaded to `/data/pkg/` with matching FTP readback; exact tested console package attached to GitHub release; hardware-confirmed on PS4 (resolution changer 720p, `26.3-snapshot-1..3`, pre-1.6 `1.0`, `1.1`, `1.2.5`, `1.3.2`, `1.4.7`, `1.5.2`; shaders on 26.1 only) |

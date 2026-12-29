@@ -16,19 +16,19 @@ auto-created by the OpenOrbis `create-gp4` CLI, so keep the staged files flat
 in `assets/`. No PRX binaries, compatibility jar, runtime bundle or staged
 assets are tracked in git.
 
-Current release is **v1.21** (Round 14, released from `main`/tag `v1.21`;
+Current release is **v1.22** (Round 15, released from `main`/tag `v1.22`;
 package SHA-256
-`4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54`;
-exact tested copy `.work/release-v1.21/IV0000-TESS00001_00-TESSEL0000000000.pkg`
-attached to the GitHub release; user-confirmed 26.3 works on PS4). Round 14 is
-a launcher-side support/robustness update plus the staged L2 Shift
-`libSDL3.so` rebuild (`f58898f2...`); Round 14 staged assets (package 1.21)
-are the same set with that updated `libSDL3.so`, and no native PRX changed in
-Round 14. The unreleased **v1.22** test package (Round 15, branch `round15`) is
-launcher-only: staged assets for package version **1.22** are the same set and
-no native PRX changed in Round 15. The previous release is **v1.20** (`v1.20`
-tag, package SHA-256
-`2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`).
+`179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf`;
+exact tested copy `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg`
+attached to the GitHub release; user-confirmed package passed on PS4). Round 15
+is launcher-only: staged assets for package version **1.22** are the same set
+used by v1.21 and no native PRX changed in Round 15. The previous release is
+**v1.21** (Round 14, released from `main`/tag `v1.21`, package SHA-256
+`4c109e321fd46d2a71a1dbb5bf4daa6d9213d225ba03f8ebf6abb3fed20c1a54`; its only
+native change was the staged L2 Shift `libSDL3.so` rebuild `f58898f2...`).
+Earlier release **v1.20** (`v1.20` tag, package SHA-256
+`2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`) remains
+available for rollback.
 Round 12 adds the Accounts sign-in notice, opt-in JVM processor/GC/
 JIT diagnostic logging, optional USB keyboard/mouse input default Off and
 resolution-scaled 720p software cursor; Round 13 adds expanded pinned Sodium +
