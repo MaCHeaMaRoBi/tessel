@@ -18,7 +18,7 @@
 #include <unistd.h>
 
 #ifndef TESSEL_VERSION
-#define TESSEL_VERSION "1.20"
+#define TESSEL_VERSION "1.21"
 #endif
 
 static bool version_id_is_262(const char *version_id);

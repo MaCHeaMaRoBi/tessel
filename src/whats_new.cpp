@@ -20,27 +20,7 @@ struct RawNote {
 // runtime via the {VERSION} placeholder (never hard-coded here).
 static const RawNote kNotes[] = {
     {WHATS_NEW_HEADING, "What's new in Tessel {VERSION}"},
-    {WHATS_NEW_BODY, "More shader versions, 26.4.1 OpenGL option, RAM offer and prior test changes."},
-    {WHATS_NEW_BLANK, ""},
-
-    {WHATS_NEW_HEADING, "Sodium + Iris on more versions (Experimental)"},
-    {WHATS_NEW_BULLET, "One-tap pins added for 1.16.5, 1.18.2, 1.19.4, 1.20.5, 1.20.6, 1.21-1.21.4 and 1.21.6-1.21.10."},
-    {WHATS_NEW_BULLET, "Every new shader version stays Experimental; none is marked hardware-confirmed."},
-    {WHATS_NEW_BULLET, "1.21.5 (Sodium beta only) and Vulkan-only 26.2, 26.3 and other 26.4.x stay unsupported."},
-    {WHATS_NEW_BLANK, ""},
-
-    {WHATS_NEW_HEADING, "26.4.1 OpenGL backend (Experimental)"},
-    {WHATS_NEW_BULLET, "26.4.1 profiles gain Graphics backend: Vulkan (default) or OpenGL (Experimental)."},
-    {WHATS_NEW_BULLET, "Installing Sodium + Iris for 26.4.1 confirms switching that profile to OpenGL."},
-    {WHATS_NEW_BULLET, "The default 26.4.1 Vulkan launch, native set and confirmed behavior are unchanged."},
-    {WHATS_NEW_BULLET, "OpenGL on 26.4.1 is Experimental and awaits PS4 confirmation; expect lower FPS."},
-    {WHATS_NEW_BULLET, "Relinked libspirv-cross with Orbis TLS, fixing a 26.4.1 OpenGL startup crash."},
-    {WHATS_NEW_BLANK, ""},
-
-    {WHATS_NEW_HEADING, "Shader RAM offer (confirmation only)"},
-    {WHATS_NEW_BULLET, "Below 1024 MB, Sodium + Iris confirmation offers Raise RAM to 1024 MB + install."},
-    {WHATS_NEW_BULLET, "Choose Raise RAM, Install without changing RAM, or Cancel; RAM never changes silently."},
-    {WHATS_NEW_BULLET, "512/768 MB stay too low for shaders; 1280+ MB keeps the OOM warning; 1536 MB cap kept."},
+    {WHATS_NEW_BODY, "Support and robustness: clearer launch failures, overrides visibility and smaller fixes."},
     {WHATS_NEW_BLANK, ""},
 
     {WHATS_NEW_HEADING, "Controls: L2 = Shift quick-move"},
@@ -48,31 +28,27 @@ static const RawNote kNotes[] = {
     {WHATS_NEW_BULLET, "D-pad Left moves the cursor left again; in gameplay Circle holds Shift for sneak."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "USB mouse and keyboard (optional)"},
-    {WHATS_NEW_BULLET, "Settings > Controls: Mouse and keyboard (Off by default) and Mouse sensitivity."},
-    {WHATS_NEW_BULLET, "USB input works alongside the pad; unplugging releases held keys/buttons."},
-    {WHATS_NEW_BULLET, "With a USB keyboard, text fields type directly; Touchpad still opens the PS4 keyboard."},
-    {WHATS_NEW_BULLET, "Pad mapping, IME Cross/Circle/R2 and cursor stay unchanged when Off."},
-    {WHATS_NEW_BULLET, "Launcher menus remain pad-driven; new USB input awaits PS4 confirmation."},
+    {WHATS_NEW_HEADING, "Options patch reporting"},
+    {WHATS_NEW_BULLET, "Successful patches log the profile, game folder, renderDistance and simulationDistance."},
+    {WHATS_NEW_BULLET, "Failed patches keep launching, log the reason and show a launch-screen notice."},
+    {WHATS_NEW_BULLET, "Read-only, non-regular, unreadable and oversized options files fail cleanly."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "CPU diagnostic"},
-    {WHATS_NEW_BULLET, "Diagnostic logging records the JVM processor count and GC/JIT thread counts."},
-    {WHATS_NEW_BULLET, "F3 CPU: 1x is a cosmetic OSHI reporting issue; the JVM already sees 6 CPUs."},
+    {WHATS_NEW_HEADING, "Advanced overrides visibility"},
+    {WHATS_NEW_BULLET, "Startup and launch log active runtime_env.cfg, jvm_extra.txt and profile JVM keys only."},
+    {WHATS_NEW_BULLET, "Settings and the crash page show Advanced overrides active; key names go in reports."},
+    {WHATS_NEW_BULLET, "Settings can rename runtime_env.cfg to .disabled after confirmation (reversible)."},
     {WHATS_NEW_BLANK, ""},
 
-    {WHATS_NEW_HEADING, "Accounts"},
-    {WHATS_NEW_BULLET, "Microsoft sign-in is currently unavailable; Play Offline is the way to play."},
-    {WHATS_NEW_BLANK, ""},
-
-    {WHATS_NEW_HEADING, "Shader exit fix"},
-    {WHATS_NEW_BULLET, "Handled Iris 'Open Shader Pack Folder' xdg-open errors no longer open a false crash page."},
-    {WHATS_NEW_BULLET, "A normal 1.20.1 exit now returns to the launcher cleanly after using shaders."},
+    {WHATS_NEW_HEADING, "Crash and profile guidance"},
+    {WHATS_NEW_BULLET, "Vulkan out-of-memory crashes suggest 720p, render distance 6 and 768 MB memory."},
+    {WHATS_NEW_BULLET, "LWJGL 2 and pre-1.6 profiles hide the Resolution row, which does nothing there."},
+    {WHATS_NEW_BULLET, "Issue templates and CONTRIBUTING now ask for logs and never tokens or account.json."},
     {WHATS_NEW_BLANK, ""},
 
     {WHATS_NEW_HEADING, "Notes"},
-    {WHATS_NEW_BULLET, "Existing confirmed versions and behavior remain unchanged."},
-    {WHATS_NEW_BULLET, "OptiFine is not supported; use Sodium and Iris."},
+    {WHATS_NEW_BULLET, "Only libSDL3.so changed natively here (L2 Shift); existing confirmed behavior is unchanged."},
+    {WHATS_NEW_BULLET, "Existing confirmed versions remain unchanged; OptiFine is not supported."},
 };
 
 static bool parse_version(const char *s, unsigned long *major,

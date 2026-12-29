@@ -20,7 +20,11 @@ Current release is **v1.20** (Round 12 + Round 13, released from `main`/tag
 `v1.20`; package SHA-256
 `2af22cfdab6bc42aad4e1a0f6ad3a3f01ead9c76bbbfc35ffa6ad42a582b27dd`;
 exact tested copy `.work/v1.20_test_shaders_more.pkg` attached to the GitHub
-release). Round 12 adds the Accounts sign-in notice, opt-in JVM processor/GC/
+release). The unreleased **v1.21** test package (Round 14, branch `round14`)
+is a launcher-side support/robustness update plus the staged L2 Shift
+`libSDL3.so` rebuild (`f58898f2...`) and awaits PS4 confirmation; staged assets
+for package version **1.21** are the same set with that updated `libSDL3.so`.
+Round 12 adds the Accounts sign-in notice, opt-in JVM processor/GC/
 JIT diagnostic logging, optional USB keyboard/mouse input default Off and
 resolution-scaled 720p software cursor; Round 13 adds expanded pinned Sodium +
 Iris versions, the opt-in Experimental 26.4.1 OpenGL backend, the explicit
@@ -660,7 +664,7 @@ with the scan-out height (`height / 1080`) so 720p looks the same size as
 1080p (`wsi_orbis.c` in the external Mesa tree plus the SDL3 GL fallback);
 `libvulkan.so.1` was relinked from the current patched Mesa tree. LWJGL2
 consumes the same SDL events without a PRX change. All other PRXs are
-unchanged. Rebuilt staged assets for package version **1.20** are the five
+unchanged. Rebuilt staged assets for package version 1.20 are the five
 PRXs below; the earlier Round 12 test build `IV0000-TESS00001_00-TESSEL0000000000.pkg` SHA-256
 `5a0cbc7b6c1dec1ee868bd45da3bd083f0f5b08b5eb98c3de4c418b04072071c`
 (uploaded to `/data/pkg/` with matching FTP readback; copy

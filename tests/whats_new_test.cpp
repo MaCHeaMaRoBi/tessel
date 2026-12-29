@@ -84,34 +84,25 @@ int main(void) {
     assert(whats_new_decision(&st, "1.12", true) == WHATS_NEW_SHOW);
     assert(whats_new_decision(&st, "bad", true) == WHATS_NEW_NONE);
 
-    // Bounded, pre-wrapped view with runtime version placeholder (1.20 notes).
+    // Bounded, pre-wrapped view with runtime version placeholder (1.21 notes).
     WhatsNewView v;
     memset(&v, 0x5a, sizeof(v));
-    whats_new_build_view("1.20", &v);
-    assert(strcmp(v.version, "1.20") == 0);
+    whats_new_build_view("1.21", &v);
+    assert(strcmp(v.version, "1.21") == 0);
     assert(v.line_count > 0 && v.line_count <= WHATS_NEW_MAX_LINES);
-    bool saw_accounts_notice = false;
-    bool saw_usb = false;
-    bool saw_usb_settings = false;
-    bool saw_usb_default = false;
-    bool saw_usb_direct = false;
-    bool saw_diag = false;
-    bool saw_f3 = false;
-    bool saw_optifine = false;
-    bool saw_more_versions = false;
-    bool saw_experimental = false;
-    bool saw_1_21_5_refused = false;
-    bool saw_opengl_choice = false;
-    bool saw_opengl_install_switch = false;
-    bool saw_default_unchanged = false;
-    bool saw_spvc_tls_fix = false;
-    bool saw_ram_offer = false;
-    bool saw_ram_never_silent = false;
-    bool saw_ram_cap = false;
-    bool saw_exit_fix = false;
-    bool saw_exit_fix_clean = false;
     bool saw_l2_shift = false;
     bool saw_l2_dpad = false;
+    bool saw_patch_success = false;
+    bool saw_patch_failure = false;
+    bool saw_patch_readonly = false;
+    bool saw_override_log = false;
+    bool saw_override_ui = false;
+    bool saw_override_disable = false;
+    bool saw_vulkan_hint = false;
+    bool saw_resolution_hidden = false;
+    bool saw_templates = false;
+    bool saw_native_scope = false;
+    bool saw_optifine = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -119,73 +110,56 @@ int main(void) {
         for (const unsigned char *p = (const unsigned char *)ln.text; *p; p++) {
             assert(*p >= 0x20 && *p <= 0x7e);
         }
-        if (ln.kind == WHATS_NEW_BULLET &&
-            strstr(ln.text, "Microsoft sign-in is currently unavailable; Play Offline is the way to play."))
-            saw_accounts_notice = true;
-        if (strstr(ln.text, "USB mouse and keyboard")) saw_usb = true;
-        if (strstr(ln.text, "Settings > Controls: Mouse and keyboard")) saw_usb_settings = true;
-        if (strstr(ln.text, "Off by default")) saw_usb_default = true;
-        if (strstr(ln.text, "Touchpad still opens the PS4 keyboard")) saw_usb_direct = true;
-        if (strstr(ln.text, "JVM processor count and GC/JIT thread counts")) saw_diag = true;
-        if (strstr(ln.text, "cosmetic OSHI reporting issue")) saw_f3 = true;
-        if (strstr(ln.text, "OptiFine")) saw_optifine = true;
-        if (strstr(ln.text, "1.21.6-1.21.10")) saw_more_versions = true;
-        if (ln.kind == WHATS_NEW_BULLET &&
-            strstr(ln.text, "Every new shader version stays Experimental"))
-            saw_experimental = true;
-        if (strstr(ln.text, "1.21.5 (Sodium beta only)"))
-            saw_1_21_5_refused = true;
-        if (strstr(ln.text, "Graphics backend: Vulkan (default) or OpenGL (Experimental)"))
-            saw_opengl_choice = true;
-        if (strstr(ln.text, "confirm") != NULL &&
-            strstr(ln.text, "switching that profile to OpenGL") != NULL)
-            saw_opengl_install_switch = true;
-        if (ln.kind == WHATS_NEW_BULLET &&
-            strstr(ln.text, "default 26.4.1 Vulkan launch") != NULL &&
-            strstr(ln.text, "unchanged") != NULL)
-            saw_default_unchanged = true;
-        if (strstr(ln.text, "libspirv-cross with Orbis TLS") != NULL)
-            saw_spvc_tls_fix = true;
-        if (strstr(ln.text, "Raise RAM to 1024 MB + install"))
-            saw_ram_offer = true;
-        if (strstr(ln.text, "RAM never changes silently"))
-            saw_ram_never_silent = true;
-        if (strstr(ln.text, "1536 MB cap kept"))
-            saw_ram_cap = true;
-        if (strstr(ln.text, "Open Shader Pack Folder") != NULL &&
-            strstr(ln.text, "false crash page") != NULL)
-            saw_exit_fix = true;
-        if (strstr(ln.text, "normal 1.20.1 exit") != NULL &&
-            strstr(ln.text, "cleanly") != NULL)
-            saw_exit_fix_clean = true;
         if (strstr(ln.text, "L2 as Shift") != NULL &&
             strstr(ln.text, "quick-move") != NULL)
             saw_l2_shift = true;
         if (strstr(ln.text, "D-pad Left moves the cursor") != NULL &&
             strstr(ln.text, "Circle holds Shift for sneak") != NULL)
             saw_l2_dpad = true;
+        if (strstr(ln.text, "Successful patches log the profile") != NULL &&
+            strstr(ln.text, "renderDistance and simulationDistance") != NULL)
+            saw_patch_success = true;
+        if (strstr(ln.text, "Failed patches keep launching") != NULL &&
+            strstr(ln.text, "launch-screen notice") != NULL)
+            saw_patch_failure = true;
+        if (strstr(ln.text, "Read-only, non-regular") != NULL &&
+            strstr(ln.text, "fail cleanly") != NULL)
+            saw_patch_readonly = true;
+        if (strstr(ln.text, "Startup and launch log active") != NULL &&
+            strstr(ln.text, "keys only") != NULL)
+            saw_override_log = true;
+        if (strstr(ln.text, "Advanced overrides active") != NULL &&
+            strstr(ln.text, "key names") != NULL)
+            saw_override_ui = true;
+        if (strstr(ln.text, "runtime_env.cfg to .disabled") != NULL &&
+            strstr(ln.text, "reversible") != NULL)
+            saw_override_disable = true;
+        if (strstr(ln.text, "Vulkan out-of-memory") != NULL &&
+            strstr(ln.text, "720p") != NULL &&
+            strstr(ln.text, "768 MB") != NULL)
+            saw_vulkan_hint = true;
+        if (strstr(ln.text, "LWJGL 2 and pre-1.6") != NULL &&
+            strstr(ln.text, "Resolution row") != NULL)
+            saw_resolution_hidden = true;
+        if (strstr(ln.text, "Issue templates and CONTRIBUTING") != NULL &&
+            strstr(ln.text, "account.json") != NULL)
+            saw_templates = true;
+        if (strstr(ln.text, "Only libSDL3.so changed natively") != NULL)
+            saw_native_scope = true;
+        if (strstr(ln.text, "OptiFine") != NULL) saw_optifine = true;
     }
     assert(saw_l2_shift);
     assert(saw_l2_dpad);
-    assert(saw_exit_fix);
-    assert(saw_exit_fix_clean);
-    assert(saw_more_versions);
-    assert(saw_experimental);
-    assert(saw_1_21_5_refused);
-    assert(saw_opengl_choice);
-    assert(saw_opengl_install_switch);
-    assert(saw_default_unchanged);
-    assert(saw_spvc_tls_fix);
-    assert(saw_ram_offer);
-    assert(saw_ram_never_silent);
-    assert(saw_ram_cap);
-    assert(saw_accounts_notice);
-    assert(saw_usb);
-    assert(saw_usb_settings);
-    assert(saw_usb_default);
-    assert(saw_usb_direct);
-    assert(saw_diag);
-    assert(saw_f3);
+    assert(saw_patch_success);
+    assert(saw_patch_failure);
+    assert(saw_patch_readonly);
+    assert(saw_override_log);
+    assert(saw_override_ui);
+    assert(saw_override_disable);
+    assert(saw_vulkan_hint);
+    assert(saw_resolution_hidden);
+    assert(saw_templates);
+    assert(saw_native_scope);
     assert(saw_optifine);
     WhatsNewView v2;
     whats_new_build_view(NULL, &v2);

@@ -24,7 +24,7 @@ diaries and historical release notes.
 uploaded to `/data/pkg/` with matching FTP readback; exact tested copy
 preserved at `.work/v1.20_test_shaders_more.pkg` and attached to the GitHub
 release). A fresh rebuild has the same 51 extracted files and differs only in
-outer PKG metadata hash. The current launcher/package version is **1.20**.
+outer PKG metadata hash. The current launcher/package version is **1.21**.
 Round 12 adds: an Accounts screen notice that Microsoft sign-in is currently
 unavailable and Play Offline is the way to play (sign-in code kept); opt-in
 Diagnostic logging of the JVM processor count and GC/JIT thread counts
@@ -100,15 +100,23 @@ remains available for rollback (`24d01b2d...`; `.work/v1.18_release_new.pkg`);
 file `src/tessel_theme.h`, sampled from `assets/icon0.png` and the Tessel brand
 kit.
 
-**Post-1.20 control change (unreleased, not in the v1.20 package):** menu/
-inventory Shift quick-move moved from D-pad Left to **L2**; D-pad Left moves
-the cursor left again, and gameplay sneak remains on Circle (D-pad Left is
-unbound in gameplay). `native/src/sdl3_shim.c` and
+**Round 14 (v1.21 test package, unreleased, not in the v1.20 package):**
+branch `round14` from local `main` (includes L2 Shift commit `6735462`).
+Launcher-side support and robustness: L2 Shift quick-move docs/What's New;
+options patch success/failure logging with launch-screen notice and hardened
+failure handling; advanced override visibility (key names only), Settings
+confirm action renaming `runtime_env.cfg` to `.disabled`, crash report/bug URL
+key names; Vulkan out-of-memory crash hint; Resolution row hidden for LWJGL 2
+and pre-1.6; issue templates and `CONTRIBUTING.md`. No native PRX changed in
+Round 14. Menu/inventory Shift quick-move moved from D-pad Left to **L2**;
+D-pad Left moves the cursor left again, and gameplay sneak remains on Circle
+(D-pad Left is unbound in gameplay). `native/src/sdl3_shim.c` and
 `tests/native_ime_trigger_test.py` updated; staged `assets/libSDL3.so` rebuilt
 with `.work/link_sdl.sh`, SHA-256
 `f58898f2c0a5728bfe6c4fd06687f35915aefff2dce845133d5dec9419369b8d` (previous
 released v1.20 asset `2ca9e845...` saved at `.work/libSDL3_v1.20_release.so`).
-No package built/uploaded yet; PS4 confirmation still required.
+`make test` and `make check-version` pass; PS4 confirmation still required.
+Package SHA-256 and readback copy are recorded here after build/upload.
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
