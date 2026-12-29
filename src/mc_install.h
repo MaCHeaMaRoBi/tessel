@@ -136,3 +136,5 @@ void mc_install_verify_cancel(void);
 // Cooperative cancel + join; call before install/launch/teardown.
 void mc_install_verify_stop(void);
 bool mc_install_verify_running(void);
+// True while a running background verification targets this version.
+bool mc_install_verify_running_for(const char *version_id);

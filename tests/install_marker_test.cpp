@@ -599,6 +599,8 @@ int main(void) {
         assert(mc_install_marker_write(ROOT, cancel_id));
         assert(mc_install_verify_start(ROOT, cancel_id) == 0);
         assert(mc_install_verify_start(ROOT, cancel_id) == -1); // already active
+        assert(mc_install_verify_running_for(cancel_id));
+        assert(!mc_install_verify_running_for("some-other-version"));
         InstallVerifyStatus vs;
         for (int i = 0; i < 100000; i++) {
             int rc = mc_install_verify_tick();
