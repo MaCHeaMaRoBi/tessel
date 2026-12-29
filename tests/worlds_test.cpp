@@ -999,8 +999,9 @@ int main(void) {
         assert(read_file((std::string(backups) + "/" + sid + "/world/keep.txt").c_str()) == "second");
         assert(worlds_list_backups(backups, "VictimSuffix", &bl) == 2);
     }
-    // Delete cancellation after safety finalized keeps safety backup and the
-    // safety backup still contains the complete original world.
+    // Delete commits by moving the world aside in one rename; once that has
+    // happened cancel is no longer allowed and the delete must complete whole.
+    // The safety backup remains complete and no hidden leftover folder stays.
     {
         char vd[700], vd1[800], vd2[800];
         snprintf(vd, sizeof(vd), "%s/VictimDeleteCancel", saves);
@@ -1019,12 +1020,62 @@ int main(void) {
                                 1700000700LL, space_ok, sid, sizeof(sid), err,
                                 sizeof(err), progress_cb, &pc, cancel_cb,
                                 &cancel);
-        assert(!ok);
-        assert(strstr(err, "cancel") != NULL);
+        assert(ok);
         assert(sid[0] != '\0');
+        assert(access(vd, F_OK) != 0);
         assert(read_file((std::string(backups) + "/" + sid + "/world/a.bin").c_str()) == "aaa");
         assert(read_file((std::string(backups) + "/" + sid + "/world/b.bin").c_str()) == "bbb");
         assert(worlds_list_backups(backups, "VictimDeleteCancel", &bl) == 1);
+        DIR *sd = opendir(saves);
+        assert(sd);
+        struct dirent *se;
+        while ((se = readdir(sd)) != NULL)
+            assert(strncmp(se->d_name, ".tessel-delete-", 15) != 0);
+        closedir(sd);
+    }
+    // Leftover hidden folders from interrupted operations are cleaned on the
+    // next start: delete/backup staging is removed; a restore interrupted
+    // between moving the old world aside and installing the replacement gets
+    // its original world back; unrelated files and symlink targets are safe.
+    {
+        char ldel[700], lres[700], lold[720], lmeta[760], lres_target[760];
+        char lbackup[700], lunknown[700], llworld[760], llmeta[800], llink[800];
+        snprintf(ldel, sizeof(ldel), "%s/.tessel-delete-999-1", saves);
+        mkdir_p((std::string(ldel) + "/sub").c_str());
+        write_file((std::string(ldel) + "/sub/part.bin").c_str(), "partial");
+        snprintf(lres, sizeof(lres), "%s/.tessel-restore-999-2", saves);
+        snprintf(lold, sizeof(lold), "%s/old", lres);
+        snprintf(lmeta, sizeof(lmeta), "%s/target", lres);
+        snprintf(lres_target, sizeof(lres_target), "%s/RestoreRecover", saves);
+        mkdir_p(lold);
+        write_file((std::string(lold) + "/keep.txt").c_str(), "original");
+        write_file(lmeta, "RestoreRecover");
+        snprintf(lbackup, sizeof(lbackup), "%s/.tessel-backup-999-3", backups);
+        mkdir_p(lbackup);
+        write_file((std::string(lbackup) + "/junk").c_str(), "junk");
+        snprintf(lunknown, sizeof(lunknown), "%s/.tessel-user-keep", saves);
+        mkdir_p(lunknown);
+        write_file((std::string(lunknown) + "/keep").c_str(), "keep");
+        snprintf(llworld, sizeof(llworld), "%s/.tessel-restore-999-4", saves);
+        snprintf(llmeta, sizeof(llmeta), "%s/target", llworld);
+        mkdir_p(llworld);
+        write_file(llmeta, "LeftoverNoWorld");
+        write_file((std::string(llworld) + "/sym").c_str(), "x");
+        unlink((std::string(llworld) + "/sym").c_str());
+        snprintf(llink, sizeof(llink), "%s/sym", llworld);
+        assert(symlink((std::string(external) + "/keep.txt").c_str(), llink) == 0);
+        int cleaned = worlds_cleanup_leftovers(game, backups);
+        assert(cleaned >= 4);
+        assert(access(ldel, F_OK) != 0);
+        assert(access(lres, F_OK) != 0);
+        assert(access(lbackup, F_OK) != 0);
+        assert(access(llworld, F_OK) != 0);
+        assert(read_file((std::string(lres_target) + "/keep.txt").c_str()) == "original");
+        assert(access(lunknown, F_OK) == 0);
+        assert(read_file((std::string(external) + "/keep.txt").c_str()) == "KEEP");
+        char cmd2[800];
+        snprintf(cmd2, sizeof(cmd2), "rm -rf %s %s", lres_target, lunknown);
+        assert(system(cmd2) == 0);
     }
 
     // Traversal/symlink delete roots fail without safety backups.

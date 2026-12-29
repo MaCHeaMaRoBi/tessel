@@ -94,6 +94,12 @@ bool worlds_backup_root_default(char *out, size_t out_sz);
 bool worlds_backup_dir(const char *backup_root, const char *id, char *out,
                        size_t out_sz);
 
+// Cleans up hidden staging folders left by interrupted delete/restore/backup
+// operations. If a restore was interrupted after moving the original world
+// aside but before putting the replacement in place, the original world is
+// renamed back. Never follows symlinks; returns the number of leftovers fixed.
+int worlds_cleanup_leftovers(const char *game_dir, const char *backup_root);
+
 void worlds_manifest_encode(const char *in, char *out, size_t out_sz);
 bool worlds_manifest_decode(const char *in, char *out, size_t out_sz);
 bool worlds_format_utc_timestamp(long long unix_seconds, char *out, size_t out_sz);

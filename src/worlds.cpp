@@ -1604,15 +1604,33 @@ bool worlds_backup_restore(const char *game_dir, const char *world_folder,
         return false;
     }
     static unsigned seq = 0;
-    std::string staging;
-    if (!staging_path(saves, "restore", &staging, &seq,
+    std::string opdir, staging;
+    if (!staging_path(saves, "restore", &opdir, &seq,
                       PROFILE_GAME_DIR_MODE)) {
         set_err(err, err_sz, "could not create restore staging folder");
         return false;
     }
+    staging = opdir + "/world";
+    if (!ensure_real_dir_mode(staging.c_str(), PROFILE_GAME_DIR_MODE)) {
+        remove_tree(opdir, 0);
+        set_err(err, err_sz, "could not create restore staging folder");
+        return false;
+    }
+    {
+        char meta_path[1024], enc_world[WORLD_FOLDER_MAX * 3 + 8];
+        worlds_manifest_encode(world_folder, enc_world, sizeof(enc_world));
+        if (!join2(meta_path, sizeof(meta_path), opdir.c_str(), "target") ||
+            !write_exclusive_file(meta_path, enc_world, strlen(enc_world),
+                                  "could not write restore target",
+                                  err, err_sz)) {
+            remove_tree(opdir, 0);
+            return false;
+        }
+        fsync_dir_best(opdir.c_str());
+    }
     unsigned char *copy_buf = (unsigned char *)malloc(64 * 1024);
     if (!copy_buf) {
-        remove_tree(staging, 0);
+        remove_tree(opdir, 0);
         set_err(err, err_sz, "out of memory while copying world");
         return false;
     }
@@ -1643,11 +1661,11 @@ bool worlds_backup_restore(const char *game_dir, const char *world_folder,
             ok = false;
     }
     if (!ok) {
-        remove_tree(staging, 0);
+        remove_tree(opdir, 0);
         return false;
     }
     if (cancelled && cancelled(cancel_ctx)) {
-        remove_tree(staging, 0);
+        remove_tree(opdir, 0);
         set_err(err, err_sz, "cancelled");
         return false;
     }
@@ -1660,7 +1678,7 @@ bool worlds_backup_restore(const char *game_dir, const char *world_folder,
             WORLD_BACKUP_ORIGIN_SAFETY_RESTORE, space_fn, bid, sizeof(bid),
             berr, sizeof(berr), progress, progress_ctx, cancelled, cancel_ctx);
         if (!bok) {
-            remove_tree(staging, 0);
+            remove_tree(opdir, 0);
             if (strcmp(berr, "cancelled") == 0)
                 set_err(err, err_sz, "cancelled");
             else
@@ -1673,36 +1691,32 @@ bool worlds_backup_restore(const char *game_dir, const char *world_folder,
             snprintf(safety_backup_id_out, safety_id_sz, "%s", safety_id);
     }
     if (cancelled && cancelled(cancel_ctx)) {
-        remove_tree(staging, 0);
+        remove_tree(opdir, 0);
         set_err(err, err_sz, "cancelled");
         return false;
     }
     // Critical swap section: check cancellation once, then complete the swap
-    // without interruption. Existing data is restored on rename failure.
+    // without interruption. Existing data is restored on rename failure. All
+    // hidden pieces live under opdir so startup cleanup can recover safely.
     set_progress_stage(&prog, progress, progress_ctx, WORLD_STAGE_SWAP);
-    std::string old;
+    std::string old = opdir + "/old";
     bool existed_swap = existed;
     if (existed_swap) {
-        if (!staging_path(saves, "old", &old, &seq, PROFILE_GAME_DIR_MODE)) {
-            set_err(err, err_sz, "could not create restore rollback folder");
-            remove_tree(staging, 0);
-            return false;
-        }
-        // staging_path creates a directory; rmdir it so rename can claim it.
-        rmdir(old.c_str());
         if (rename(target, old.c_str()) != 0) {
             set_err(err, err_sz, "could not move existing world aside");
-            remove_tree(staging, 0);
+            remove_tree(opdir, 0);
             return false;
         }
     }
     if (rename(staging.c_str(), target) != 0) {
         set_err(err, err_sz, "could not move restored world into place");
         if (existed_swap) rename(old.c_str(), target);
-        remove_tree(staging, 0);
+        remove_tree(opdir, 0);
         return false;
     }
     if (existed_swap) remove_tree(old, 0);
+    fsync_dir_best(saves);
+    remove_tree(opdir, 0);
     fsync_dir_best(saves);
     if (legacy_unverified_out) *legacy_unverified_out = legacy;
     return true;
@@ -1771,15 +1785,117 @@ bool worlds_delete(const char *game_dir, const char *world_folder,
         set_err(err, err_sz, "cancelled");
         return false;
     }
+    // Commit the delete with one atomic rename out of saves/. From this
+    // point on cancellation is no longer allowed: finish removing the hidden
+    // folder without cancel checks, and let startup cleanup handle crashes.
+    static unsigned del_seq = 0;
+    std::string trash;
+    if (!staging_path(saves, "delete", &trash, &del_seq,
+                      PROFILE_GAME_DIR_MODE)) {
+        set_err(err, err_sz, "could not create delete staging folder");
+        return false;
+    }
+    if (rmdir(trash.c_str()) != 0) {
+        remove_tree(trash, 0);
+        set_err(err, err_sz, "could not prepare delete staging folder");
+        return false;
+    }
+    if (rename(target, trash.c_str()) != 0) {
+        set_err(err, err_sz, "could not move world aside for deletion");
+        return false;
+    }
+    fsync_dir_best(saves);
     memset(&prog, 0, sizeof(prog));
     prog.total_bytes = total_bytes;
     prog.total_files = total_files;
     set_progress_stage(&prog, progress, progress_ctx, WORLD_STAGE_DELETE);
-    if (!delete_tree_rec(target, &prog, progress, progress_ctx, cancelled,
-                         cancel_ctx, err, err_sz, 0)) {
+    if (!delete_tree_rec(trash, &prog, progress, progress_ctx, NULL, NULL,
+                         err, err_sz, 0)) {
         if (!err || !err[0]) set_err(err, err_sz, "could not delete world folder");
         return false;
     }
     fsync_dir_best(saves);
     return true;
+}
+
+int worlds_cleanup_leftovers(const char *game_dir, const char *backup_root) {
+    int cleaned = 0;
+    char saves[1024];
+    if (game_dir && game_dir[0] &&
+        worlds_saves_dir(game_dir, saves, sizeof(saves)) && real_dir(saves)) {
+        DIR *d = opendir(saves);
+        if (d) {
+            struct dirent *e;
+            while ((e = readdir(d)) != NULL) {
+                bool is_restore = strncmp(e->d_name, ".tessel-restore-", 16) == 0;
+                bool is_delete = strncmp(e->d_name, ".tessel-delete-", 15) == 0;
+                if (!is_restore && !is_delete) continue;
+                char full[1024];
+                if (!join2(full, sizeof(full), saves, e->d_name)) continue;
+                unsigned short mode = 0;
+                if (!lstat_mode(full, &mode) || !S_ISDIR((mode_t)mode)) continue;
+                if (is_delete) {
+                    if (remove_tree(full, 0)) cleaned++;
+                    continue;
+                }
+                char meta_path[1024], meta_buf[WORLD_FOLDER_MAX * 3 + 8];
+                size_t meta_len = 0;
+                char folder[WORLD_FOLDER_MAX] = "";
+                bool have_target =
+                    join2(meta_path, sizeof(meta_path), full, "target") &&
+                    read_file_small(meta_path, meta_buf, sizeof(meta_buf),
+                                    &meta_len) &&
+                    worlds_manifest_decode(meta_buf, folder, sizeof(folder)) &&
+                    worlds_valid_folder_name(folder);
+                char target[1024] = "";
+                if (!have_target ||
+                    !worlds_world_dir(game_dir, folder, target, sizeof(target))) {
+                    char oldp[1024];
+                    unsigned short omode = 0;
+                    bool has_old = join2(oldp, sizeof(oldp), full, "old") &&
+                                   lstat_mode(oldp, &omode) &&
+                                   S_ISDIR((mode_t)omode);
+                    if (!has_old && remove_tree(full, 0)) cleaned++;
+                    continue;
+                }
+                unsigned short tmode = 0;
+                if (lstat_mode(target, &tmode)) {
+                    if (remove_tree(full, 0)) cleaned++;
+                    continue;
+                }
+                char oldp[1024];
+                unsigned short omode = 0;
+                bool has_old = join2(oldp, sizeof(oldp), full, "old") &&
+                               lstat_mode(oldp, &omode) &&
+                               S_ISDIR((mode_t)omode);
+                bool recovered = false;
+                if (has_old && rename(oldp, target) == 0) {
+                    fsync_dir_best(saves);
+                    recovered = true;
+                }
+                if ((recovered || !has_old) && remove_tree(full, 0))
+                    cleaned++;
+            }
+            closedir(d);
+        }
+    }
+    if (backup_root && backup_root[0] && real_dir(backup_root)) {
+        DIR *d = opendir(backup_root);
+        if (d) {
+            struct dirent *e;
+            while ((e = readdir(d)) != NULL) {
+                if (strncmp(e->d_name, ".tessel-backup-", 15) != 0) continue;
+                char full[1024];
+                if (!join2(full, sizeof(full), backup_root, e->d_name)) continue;
+                unsigned short mode = 0;
+                if (!lstat_mode(full, &mode) || !S_ISDIR((mode_t)mode)) continue;
+                if (remove_tree(full, 0)) {
+                    fsync_dir_best(backup_root);
+                    cleaned++;
+                }
+            }
+            closedir(d);
+        }
+    }
+    return cleaned;
 }

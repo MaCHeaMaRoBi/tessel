@@ -192,17 +192,9 @@ void run_restore(AsyncJob &job, uint64_t gen, const std::string &game_dir,
         backup_root.c_str(), backup_id.c_str(), (long long)time(NULL),
         tessel_disk_free_bytes, safety_id, sizeof(safety_id), &legacy,
         err, sizeof(err), worker_progress, &ctx, worker_cancelled, &ctx);
-    if (!job.current(gen)) {
-        st.phase = WORLD_JOB_CANCELLED;
-        if (safety_id[0])
-            snprintf(st.message, sizeof(st.message),
-                     "Restore cancelled; safety backup %s kept", safety_id);
-        else
-            snprintf(st.message, sizeof(st.message), "Restore cancelled");
-        finish_publish(st, WORLD_OP_RESTORE);
-        return;
-    }
     if (ok) {
+        // The swap is non-cancelable; once it completed, report success even
+        // if a cancel arrived while finishing the commit.
         st.phase = WORLD_JOB_DONE;
         if (legacy && safety_id[0])
             snprintf(st.message, sizeof(st.message),
@@ -218,6 +210,15 @@ void run_restore(AsyncJob &job, uint64_t gen, const std::string &game_dir,
         else
             snprintf(st.message, sizeof(st.message),
                      "Restored world from backup %s", backup_id.c_str());
+    } else if (!job.current(gen)) {
+        st.phase = WORLD_JOB_CANCELLED;
+        if (safety_id[0])
+            snprintf(st.message, sizeof(st.message),
+                     "Restore cancelled; safety backup %s kept", safety_id);
+        else
+            snprintf(st.message, sizeof(st.message), "Restore cancelled");
+        finish_publish(st, WORLD_OP_RESTORE);
+        return;
     } else {
         st.phase = WORLD_JOB_ERROR;
         snprintf(st.message, sizeof(st.message), "Restore failed: %s",
@@ -242,7 +243,16 @@ void run_delete(AsyncJob &job, uint64_t gen, const std::string &game_dir,
         backup_root.c_str(), (long long)time(NULL), tessel_disk_free_bytes,
         safety_id, sizeof(safety_id), err, sizeof(err), worker_progress, &ctx,
         worker_cancelled, &ctx);
-    if (!job.current(gen)) {
+    if (ok) {
+        // Delete commits at the move-aside rename; never report cancelled for
+        // a world that is already gone.
+        st.phase = WORLD_JOB_DONE;
+        if (safety_id[0])
+            snprintf(st.message, sizeof(st.message),
+                     "World deleted (safety backup %s)", safety_id);
+        else
+            snprintf(st.message, sizeof(st.message), "World deleted");
+    } else if (!job.current(gen)) {
         st.phase = WORLD_JOB_CANCELLED;
         if (safety_id[0])
             snprintf(st.message, sizeof(st.message),
@@ -251,14 +261,6 @@ void run_delete(AsyncJob &job, uint64_t gen, const std::string &game_dir,
             snprintf(st.message, sizeof(st.message), "Delete cancelled");
         finish_publish(st, WORLD_OP_DELETE);
         return;
-    }
-    if (ok) {
-        st.phase = WORLD_JOB_DONE;
-        if (safety_id[0])
-            snprintf(st.message, sizeof(st.message),
-                     "World deleted (safety backup %s)", safety_id);
-        else
-            snprintf(st.message, sizeof(st.message), "World deleted");
     } else {
         st.phase = WORLD_JOB_ERROR;
         snprintf(st.message, sizeof(st.message), "Delete failed: %s",

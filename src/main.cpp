@@ -2178,6 +2178,19 @@ int main(void) {
         }
     }
     {
+        // Clean up hidden world staging folders left by an interrupted or
+        // killed delete/restore/backup before any world listing can run.
+        for (int i = 0; i < g_profiles.count; i++) {
+            char gd[256] = "";
+            if (!profiles_game_dir(&g_profiles.items[i], gd, sizeof(gd)))
+                continue;
+            int cleaned = worlds_cleanup_leftovers(gd, "/data/tessel/backups");
+            if (cleaned > 0)
+                logf("worlds: cleaned %d leftover staging folder(s) in %s",
+                     cleaned, gd);
+        }
+    }
+    {
         const LaunchProfile *ap = profiles_active(&g_profiles);
         logf("profiles: count=%d active=%s version=%s", g_profiles.count,
              ap ? ap->name : "-", ap ? ap->version : "-");
@@ -2606,11 +2619,15 @@ int main(void) {
         }
 
         if (g_world_job_active) {
-            if (in.circle &&
-                (g_world_view.op == WORLD_OP_SCAN_WORLDS ||
-                 g_world_view.op == WORLD_OP_SCAN_BACKUPS ||
-                 g_world_view.op == WORLD_OP_BACKUP ||
-                 g_world_view.op == WORLD_OP_RESTORE)) {
+            bool cancellable =
+                g_world_view.op == WORLD_OP_SCAN_WORLDS ||
+                g_world_view.op == WORLD_OP_SCAN_BACKUPS ||
+                g_world_view.op == WORLD_OP_BACKUP ||
+                (g_world_view.op == WORLD_OP_RESTORE &&
+                 g_world_view.stage != WORLD_STAGE_SWAP) ||
+                (g_world_view.op == WORLD_OP_DELETE &&
+                 g_world_view.stage != WORLD_STAGE_DELETE);
+            if (in.circle && cancellable) {
                 world_manager_cancel();
                 snprintf(status, sizeof(status), "Cancelling...");
             }
