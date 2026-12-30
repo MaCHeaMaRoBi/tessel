@@ -250,6 +250,10 @@ int main(void) {
     assert(has_opt(spec.jvm_opts, "-Xmx768M"));
     assert(has_opt(spec.jvm_opts, "-XX:CompressedClassSpaceSize=64m"));
     assert(has_opt(spec.jvm_opts, "-XX:ReservedCodeCacheSize=384m"));
+    assert(has_opt(spec.jvm_opts, "-XX:Tier4InvocationThreshold=10000"));
+    assert(has_opt(spec.jvm_opts, "-XX:Tier4BackEdgeThreshold=80000"));
+    assert(has_opt(spec.jvm_opts, "-XX:Tier4CompileThreshold=30000"));
+    assert(has_opt(spec.jvm_opts, "-XX:Tier4MinInvocationThreshold=1200"));
     assert(has_opt(spec.jvm_opts, "-XX:MetaspaceSize=192m"));
     assert(has_opt(spec.jvm_opts, "-Dmax.bg.threads=3"));
     assert(has_opt(spec.jvm_opts, "-Djava.class.path=/lib/a.jar:/client.jar"));

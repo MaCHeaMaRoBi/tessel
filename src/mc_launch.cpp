@@ -713,6 +713,12 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
     o.push_back(std::string("-Xmx") + std::to_string(heap_mb) + "M");
     o.push_back("-XX:CompressedClassSpaceSize=64m");
     o.push_back("-XX:ReservedCodeCacheSize=384m");
+    // Delay C2 tier-4 compiles during startup to reduce JIT contention on the
+    // PS4's 6 slow cores; C2 still compiles hot methods for in-game speed.
+    o.push_back("-XX:Tier4InvocationThreshold=10000");
+    o.push_back("-XX:Tier4BackEdgeThreshold=80000");
+    o.push_back("-XX:Tier4CompileThreshold=30000");
+    o.push_back("-XX:Tier4MinInvocationThreshold=1200");
     // Raise the metadata threshold above the steady-state live metaspace
     // (~150 MiB) so loading doesn't trigger repeated 100-400 ms full GCs.
     o.push_back("-XX:MetaspaceSize=192m");
@@ -946,6 +952,12 @@ bool mc_launch_spec_lwjgl2(const McAccount *acct, const char *version_id,
     o.push_back(std::string("-Xmx") + std::to_string(heap_mb) + "M");
     o.push_back("-XX:CompressedClassSpaceSize=64m");
     o.push_back("-XX:ReservedCodeCacheSize=384m");
+    // Delay C2 tier-4 compiles during startup to reduce JIT contention on the
+    // PS4's 6 slow cores; C2 still compiles hot methods for in-game speed.
+    o.push_back("-XX:Tier4InvocationThreshold=10000");
+    o.push_back("-XX:Tier4BackEdgeThreshold=80000");
+    o.push_back("-XX:Tier4CompileThreshold=30000");
+    o.push_back("-XX:Tier4MinInvocationThreshold=1200");
     o.push_back("-XX:MetaspaceSize=192m");
     o.push_back("-Dmax.bg.threads=3");
     if (profile_jvm_args && profile_jvm_args[0]) {
