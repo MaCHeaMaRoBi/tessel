@@ -117,28 +117,28 @@ def test_site_mutations(tmp):
     mutate_and_expect_fail(
         root,
         "docs/RELEASES.md",
-        "**1.27 test package:**",
+        "**1.27 release:**",
         "**1.08 release:**",
         "docs/RELEASES.md",
     )
     mutate_and_expect_fail(
         root,
         "README.md",
-        "latest_release-v1.26",
+        "latest_release-v1.27",
         "latest_release-v1.08",
         "README latest release badge",
     )
     mutate_and_expect_fail(
         root,
         "docs/RELEASES.md",
-        "Latest release | **v1.26**",
+        "Latest release | **v1.27**",
         "Latest release | **v1.08**",
         "latest release status row",
     )
     mutate_and_expect_fail(
         root,
         "README.md",
-        "latest **v1.26** release",
+        "latest **v1.27** release",
         "latest **v1.08** release",
         "README latest release install version",
     )
@@ -217,7 +217,7 @@ def test_malformed_and_missing(tmp):
 
     releases = root / "docs" / "RELEASES.md"
     orig_releases = releases.read_text(encoding="utf-8")
-    releases.write_text(orig_releases.replace("**1.27 test package:**", "**release:**", 1), encoding="utf-8")
+    releases.write_text(orig_releases.replace("**1.27 release:**", "**release:**", 1), encoding="utf-8")
     r = run_checker(root)
     assert r.returncode != 0
     assert "missing marker" in (r.stdout + r.stderr), r.stdout + r.stderr

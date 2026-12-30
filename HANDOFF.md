@@ -17,21 +17,22 @@ diaries and historical release notes.
 
 ## Current state
 
-`main` holds the latest release **v1.26** (functional changes hardware-tested
-on PS4 via test builds; exact release package not uploaded to `/data/pkg/`
-because the console was offline during final release) and the
-current launcher/package version is **1.27** (test package on branch `preflight-errors`,
-not merged, pushed or released; launcher-only, no native PRX changes; SHA-256
-`237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0`; exact copy `.work/v1.27_test_package.pkg`, readback
-`.work/v1.27_test_readback.pkg`, uploaded to `/data/pkg/` with matching
-readback; awaiting PS4 confirmation of the versioned package). The 1.27 test
-package adds guided handling for user-fixable pre-launch errors: missing saved
-account offers Play offline, offline-profile errors open Accounts, invalid
-profiles open Profiles, incomplete Fabric opens Settings → Install Fabric, and
-incomplete game/native files show repair guidance; these no longer open crash
-reports or write launch-failure markers, and old preflight failure markers are
-ignored on startup. `make test` and `make check-version` pass. Functional
-preflight handling was PS4-confirmed on earlier test build `0634ed3a…`.
+`main` holds the latest release **v1.27** (hardware-tested on PS4; exact
+package confirmed working via the fresh no-saved-account/offline-profile flow,
+with individual preflight error branches host-tested only) and the
+current launcher/package version is **1.27** (Round 20 on `main`/tag `v1.27`,
+`preflight-errors` merged and deleted; launcher-only, no native PRX changes;
+SHA-256 `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0`; exact copy preserved at
+`.work/release-v1.27/IV0000-TESS00001_00-TESSEL0000000000.pkg` and
+`.work/v1.27_test_package.pkg`, readback `.work/v1.27_test_readback.pkg`,
+uploaded to `/data/pkg/` with matching readback and attached to GitHub release
+`v1.27`). Round 20 adds guided handling for user-fixable pre-launch errors:
+missing saved account offers Play offline, offline-profile errors open
+Accounts, invalid profiles open Profiles, incomplete Fabric opens Settings →
+Install Fabric, and incomplete game/native files show repair guidance; these
+no longer open crash reports or write launch-failure markers, and old preflight
+failure markers are ignored on startup. `make test` and `make check-version`
+pass; a fresh rebuild's extracted contents matched the tested package.
 Previous release **v1.26** (Round 19 on `main`/tag `v1.26`, `perf-profiling`
 merged and deleted; launcher-only, no native PRX changes; SHA-256
 `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451`; exact copy
@@ -182,7 +183,23 @@ commit `2ca9e845...` -> `f58898f2...`), `THIRD_PARTY_NOTICES.md`, and
 generated `PUBTOOLINFO c_date` rollover); all other 51 extracted files and
 `icon0.png` are identical.
 
-**Round 19 (v1.26, released and PS4-tested):**
+**Round 20 (v1.27, released and PS4-tested):**
+`preflight-errors` from `main`, merged into `main`, tagged `v1.27`, published as
+a GitHub release (latest) and branch deleted. User tested the exact v1.27
+package on PS4: it works. Tested scope: fresh no-saved-account/offline-profile
+preflight flow and normal launcher/startup behavior; individual preflight
+error branches (saved-account failure prompt, offline-profile failure, invalid
+profile, Fabric/install errors) were host-tested only. Launcher-only (no
+native PRX changes; staged assets unchanged from v1.24/v1.25/v1.26): guided
+pre-launch errors instead of crash reports; preflight failures no longer open
+the crash page or write launch-failure markers; old preflight markers ignored
+on startup. `make test` and `make check-version` pass. Released package
+SHA-256 `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0`; uploaded to `/data/pkg/` with matching FTP readback; exact
+tested copy `.work/release-v1.27/IV0000-TESS00001_00-TESSEL0000000000.pkg` /
+`.work/v1.27_test_package.pkg` attached to the GitHub release `v1.27`; fresh
+rebuild extracted contents matched the tested package.
+
+**Round 19 (v1.26, released and PS4-tested via test builds):**
 `perf-profiling` from `main`, merged into `main`, tagged `v1.26`, published as
 a GitHub release (latest) and branch deleted. User tested the changes on PS4
 with Fabric 26.4.1 (Low preset, 1024 MB RAM): smoother 60 FPS (p98 56 /
@@ -297,7 +314,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.27 test** | preflight | `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0` | `.work/v1.27_test_package.pkg` / `.work/v1.27_test_readback.pkg`; test package on branch `preflight-errors` (guided pre-launch error handling; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; not merged/pushed/released; awaiting PS4 confirmation of the versioned package. |
+| **v1.27** | 20 | `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0` | `.work/release-v1.27/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.27_test_package.pkg` / `.work/v1.27_test_readback.pkg`; released from `main` (Round 20 guided pre-launch error handling; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.27`; user-confirmed package passed on PS4 (fresh no-account/offline-profile preflight flow tested; individual preflight branches host-tested only). Fresh rebuild extracted contents identical. |
 | **v1.26** | 19 | `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451` | `.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.26_release_package.pkg`; released from `main` and hardware-tested on PS4 (Fabric 26.4.1 Low preset with 1024 MB RAM; 60 FPS, p98 56 / p99.5 51, launcher init→loop ~93 ms on relaunch), attached to GitHub release `v1.26`; not uploaded to `/data/pkg/` (console offline). Launcher-only, no native PRX changes; fresh rebuild extracted contents matched. |
 | **v1.25** | 18 | `7a26c49d46a75461845bd835261e86ded4eda0afbcd3c4d5c41e3e69a1207921` | `.work/release-v1.25/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.25_test_package.pkg`; untested GitHub release from `round18` (Lucide icon refresh; launcher-only, no native PRX changes), attached to release `v1.25`; not uploaded to `/data/pkg/` and not yet tested on a PS4. Fresh rebuild extracted contents identical. Previous tested release remains v1.24. |
 | **v1.24** | 17 | `e49b5ddb4f84394d1295ec4a68cfba03608eafd1deb5db43557dced4229066aa` | `.work/release-v1.24/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.24_test_package.pkg` / `.work/v1.24_test_readback.pkg`; released from `main` (Round 17 single Play button + performance presets; USB import dropped because the app sandbox hides `/mnt`; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.24`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical. |
@@ -1125,9 +1142,10 @@ preserved in [Round 3](docs/history/round-3.md),
   published release **v1.26** was hardware-tested within the scope recorded
   above (Fabric 26.4.1 Low preset, 1024 MB RAM; 60 FPS, p98/p99.5, launcher
   startup, fast graphics defaults) via test builds; the exact v1.26 release
-  asset was not uploaded/tested. Preflight-error handling on
-  `preflight-errors` was PS4-confirmed on test build `0634ed3a…`; the versioned
-  v1.27 package is awaiting confirmation. Earlier hardware-tested scope:
+  asset was not uploaded/tested. The exact released v1.27 package was
+  PS4-confirmed (fresh no-saved-account/offline-profile preflight flow and
+  normal launcher/startup; individual preflight error branches were host-tested
+  only). Earlier hardware-tested scope:
   shaders on 26.1, 1.20.1, 1.21.1 and 26.4.1 (OpenGL opt-in); USB keyboard on
   26.1 only. USB input is not marked hardware-confirmed: USB mouse has never
   been tested and USB input was not tested on other versions. All other shader
