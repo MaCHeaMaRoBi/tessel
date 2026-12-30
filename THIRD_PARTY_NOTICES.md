@@ -49,9 +49,14 @@ THE SOFTWARE.
 - Files: `src/lucide_icons.h` (generated geometry from the pinned SVGs under
   `third_party/lucide/icons/`), `third_party/lucide/LICENSE`
 - Source: Lucide **v1.97.0** (`https://github.com/lucide-icons/lucide/releases/tag/1.97.0`)
-- Icons used: `play`, `layers`, `circle-user-round`, `library`, `settings`
-  (converted to C++ stroke centerlines for the Home menu; no SVG parser or
-  runtime icon library is added)
+- Icons used: `activity`, `archive`, `arrow-left`, `bell`, `bug`, `check`,
+  `circle-user-round`, `cpu`, `download`, `funnel`, `gamepad-2`, `gauge`,
+  `globe`, `image`, `layers`, `library`, `log-in`, `monitor`, `package`,
+  `package-plus`, `palette`, `pencil`, `play`, `refresh-cw`, `rotate-ccw`,
+  `search`, `settings`, `sliders-horizontal`, `sparkles`, `store`, `terminal`,
+  `trash`, `triangle-exclamation-point`, `upload`, `user-round`, `wifi`,
+  `wrench` (converted to C++ stroke centerlines for launcher menus; no SVG
+  parser or runtime icon library is added)
 - License: ISC (Copyright (c) 2026 Lucide Icons and Contributors); the
   upstream license also carries the MIT notice for Lucide icons derived from
   the Feather project (Copyright (c) 2013-present Cole Bemis)

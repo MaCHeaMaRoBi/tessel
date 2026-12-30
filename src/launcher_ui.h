@@ -908,84 +908,6 @@ private:
     }
 
     // ---- icons / glyphs --------------------------------------------------
-    enum IconId {
-        IC_PLAY, IC_GAMEPAD, IC_USER, IC_LAYERS, IC_SLIDERS,
-        IC_BACK, IC_SIGNIN, IC_SIGNAL
-    };
-
-    void icon(IconId id, int x, int y, int sz, Color col) {
-        int cx = x + sz / 2, cy = y + sz / 2;
-        switch (id) {
-        case IC_PLAY:
-            triangle_right(x + sz * 26 / 100, y + sz * 16 / 100,
-                           sz * 54 / 100, sz * 68 / 100, col);
-            break;
-        case IC_GAMEPAD:
-            stroke_round_rect(x + 1, y + sz * 26 / 100, sz - 2, sz * 46 / 100,
-                              sz * 18 / 100, imax(2, sz / 12), col);
-            rect(x + sz * 22 / 100, cy - 1, sz * 20 / 100, imax(2, sz / 12), col);
-            rect(cx - 4, cy - sz * 10 / 100 + 2, imax(2, sz / 12), sz * 20 / 100, col);
-            fill_circle(x + sz * 67 / 100, cy - 1, imax(2, sz / 12), col);
-            fill_circle(x + sz * 79 / 100, cy - 1, imax(2, sz / 12), col);
-            break;
-        case IC_USER:
-            fill_circle(cx, y + sz * 30 / 100, sz * 17 / 100, col);
-            round_rect(x + sz * 17 / 100, y + sz * 57 / 100,
-                       sz - sz * 34 / 100, sz * 34 / 100, sz * 16 / 100, col);
-            break;
-        case IC_SIGNIN:
-            rect(x + sz * 16 / 100, y + sz * 16 / 100, imax(2, sz / 11),
-                 sz - sz * 32 / 100, col);
-            rect(x + sz * 30 / 100, cy - imax(2, sz / 11) / 2,
-                 sz * 44 / 100, imax(2, sz / 11), col);
-            line(x + sz * 60 / 100, cy, x + sz * 82 / 100, cy, imax(2, sz / 11), col);
-            line(x + sz * 66 / 100, cy - sz * 20 / 100, x + sz * 84 / 100, cy,
-                 imax(2, sz / 12), col);
-            line(x + sz * 66 / 100, cy + sz * 20 / 100, x + sz * 84 / 100, cy,
-                 imax(2, sz / 12), col);
-            break;
-        case IC_LAYERS:
-            stroke_round_rect(x + sz * 30 / 100, y + sz * 8 / 100,
-                              sz * 56 / 100, sz * 56 / 100, sz * 14 / 100,
-                              imax(2, sz / 12), col);
-            stroke_round_rect(x + sz * 10 / 100, y + sz * 32 / 100,
-                              sz * 56 / 100, sz * 56 / 100, sz * 14 / 100,
-                              imax(2, sz / 12), col);
-            rect(x + sz * 24 / 100, y + sz * 56 / 100, sz * 28 / 100,
-                 imax(2, sz / 13), col);
-            break;
-        case IC_SLIDERS: {
-            int t = imax(2, sz / 13);
-            int ys[3] = {y + sz * 24 / 100, y + sz * 50 / 100, y + sz * 76 / 100};
-            int ks[3] = {x + sz * 38 / 100, x + sz * 68 / 100, x + sz * 46 / 100};
-            for (int i = 0; i < 3; i++) {
-                rect(x + sz * 10 / 100, ys[i] - t / 2,
-                     sz - sz * 20 / 100, t, col);
-                fill_circle(ks[i], ys[i], imax(3, sz * 11 / 100), col);
-            }
-            break;
-        }
-        case IC_BACK:
-            rect(x + sz * 12 / 100, cy - imax(2, sz / 11) / 2,
-                 sz * 64 / 100, imax(2, sz / 11), col);
-            line(x + sz * 44 / 100, cy - sz * 26 / 100, x + sz * 14 / 100, cy,
-                 imax(2, sz / 10), col);
-            line(x + sz * 44 / 100, cy + sz * 26 / 100, x + sz * 14 / 100, cy,
-                 imax(2, sz / 10), col);
-            break;
-        case IC_SIGNAL: {
-            int bw = imax(3, sz / 7);
-            int gap = imax(2, sz / 12);
-            int base = y + sz * 86 / 100;
-            int x0 = x + sz * 14 / 100;
-            int hs[4] = {sz * 22 / 100, sz * 40 / 100, sz * 58 / 100, sz * 78 / 100};
-            for (int i = 0; i < 4; i++)
-                rect(x0 + i * (bw + gap), base - hs[i], bw, hs[i], col);
-            break;
-        }
-        }
-    }
-
     static LucideIcon home_lucide_icon(int row) {
         switch (row) {
         case 0: return LUCIDE_PLAY;
@@ -1047,57 +969,58 @@ private:
         rect(cx - t / 2, cy - a, t, 2 * a, col);
     }
 
-    static IconId icon_for_action(Action a) {
+    static LucideIcon icon_for_action(Action a) {
         switch (a) {
-        case A_PLAY: return IC_PLAY;
-        case A_PLAY_OFFLINE_CONFIRM: return IC_PLAY;
-        case A_SIGNIN: return IC_SIGNIN;
-        case A_OPEN_PROFILES: return IC_LAYERS;
-        case A_OPEN_ACCOUNTS: return IC_USER;
-        case A_OPEN_VERSIONS: return IC_LAYERS;
-        case A_OPEN_SETTINGS: return IC_SLIDERS;
-        case A_OPEN_CONTROLS: return IC_GAMEPAD;
-        case A_BACK: return IC_BACK;
-        case A_NETTEST: return IC_SIGNAL;
-        case A_CONTROL_CYCLE: return IC_SLIDERS;
-        case A_RENAME_OFFLINE: return IC_USER;
-        case A_DIAG_CYCLE: return IC_SLIDERS;
-        case A_REPORT_BUG: return IC_SIGNIN;
-        case A_INSTALL_FABRIC: return IC_LAYERS;
-        case A_PROFILE_SET_ACTIVE: return IC_PLAY;
-        case A_PROFILE_RAM_CYCLE: return IC_SLIDERS;
-        case A_PROFILE_JVM_EDIT: return IC_SLIDERS;
-        case A_PROFILE_RENAME: return IC_USER;
-        case A_PROFILE_DELETE: return IC_BACK;
-        case A_PROFILE_SCREENSHOTS: return IC_LAYERS;
-        case A_PROFILE_INSTALL_FABRIC_API: return IC_LAYERS;
-        case A_PROFILE_RESOURCE_PACKS: return IC_LAYERS;
-        case A_PROFILE_WORLDS: return IC_LAYERS;
-        case A_WORLD_BACKUP: return IC_LAYERS;
-        case A_WORLD_RESTORE_LIST: return IC_LAYERS;
-        case A_WORLD_RESTORE_CONFIRM: return IC_PLAY;
-        case A_WORLD_DELETE: return IC_BACK;
-        case A_WORLD_DELETE_CONFIRM: return IC_BACK;
-        case A_DELETE_CONFIRM: return IC_BACK;
-        case A_FABRIC_API_CONFIRM: return IC_LAYERS;
-        case A_SCREENSHOT_VIEW: return IC_PLAY;
-        case A_OPEN_SETTINGS_BACKUP: return IC_SLIDERS;
-        case A_EXPORT_SETTINGS: return IC_LAYERS;
-        case A_IMPORT_SETTINGS: return IC_LAYERS;
-        case A_IMPORT_CONFIRM: return IC_LAYERS;
-        case A_OPEN_CRASH_REPORT: return IC_LAYERS;
-        case A_OPEN_WHATS_NEW: return IC_LAYERS;
-        case A_PROFILE_COLOR_CYCLE: return IC_USER;
-        case A_UPDATE_CHECK: return IC_SIGNAL;
-        case A_UPDATE_QUIET_CYCLE: return IC_SLIDERS;
-        case A_OPEN_MODRINTH: return IC_LAYERS;
-        case A_PROFILE_INSTALL_SODIUM_IRIS: return IC_LAYERS;
-        case A_PROFILE_RESOLUTION_CYCLE: return IC_SLIDERS;
-        case A_PROFILE_GRAPHICS_CYCLE: return IC_SLIDERS;
-        case A_SODIUM_IRIS_CONFIRM: return IC_LAYERS;
-        case A_DISABLE_OVERRIDES: return IC_SLIDERS;
-        case A_DISABLE_OVERRIDES_CONFIRM: return IC_BACK;
-        default: return IC_PLAY;
+        case A_PLAY: return LUCIDE_PLAY;
+        case A_PLAY_OFFLINE_CONFIRM: return LUCIDE_PLAY;
+        case A_OPEN_PROFILES: return LUCIDE_LAYERS;
+        case A_OPEN_ACCOUNTS: return LUCIDE_CIRCLE_USER_ROUND;
+        case A_OPEN_VERSIONS: return LUCIDE_LIBRARY;
+        case A_OPEN_SETTINGS: return LUCIDE_SETTINGS;
+        case A_OPEN_CONTROLS: return LUCIDE_GAMEPAD_2;
+        case A_BACK: return LUCIDE_ARROW_LEFT;
+        case A_SIGNIN: return LUCIDE_LOG_IN;
+        case A_NETTEST: return LUCIDE_WIFI;
+        case A_CONTROL_CYCLE: return LUCIDE_SLIDERS_HORIZONTAL;
+        case A_RENAME_OFFLINE: return LUCIDE_PENCIL;
+        case A_DIAG_CYCLE: return LUCIDE_ACTIVITY;
+        case A_REPORT_BUG: return LUCIDE_BUG;
+        case A_INSTALL_FABRIC: return LUCIDE_PACKAGE_PLUS;
+        case A_PROFILE_SET_ACTIVE: return LUCIDE_CHECK;
+        case A_PROFILE_RAM_CYCLE: return LUCIDE_CPU;
+        case A_PROFILE_JVM_EDIT: return LUCIDE_TERMINAL;
+        case A_PROFILE_RENAME: return LUCIDE_PENCIL;
+        case A_PROFILE_DELETE: return LUCIDE_TRASH;
+        case A_PROFILE_SCREENSHOTS: return LUCIDE_IMAGE;
+        case A_PROFILE_INSTALL_FABRIC_API: return LUCIDE_PACKAGE_PLUS;
+        case A_DELETE_CONFIRM: return LUCIDE_TRASH;
+        case A_FABRIC_API_CONFIRM: return LUCIDE_PACKAGE_PLUS;
+        case A_SCREENSHOT_VIEW: return LUCIDE_IMAGE;
+        case A_OPEN_SETTINGS_BACKUP: return LUCIDE_ARCHIVE;
+        case A_EXPORT_SETTINGS: return LUCIDE_DOWNLOAD;
+        case A_IMPORT_SETTINGS: return LUCIDE_UPLOAD;
+        case A_IMPORT_CONFIRM: return LUCIDE_UPLOAD;
+        case A_PROFILE_RESOURCE_PACKS: return LUCIDE_PALETTE;
+        case A_OPEN_CRASH_REPORT: return LUCIDE_TRIANGLE_EXCLAMATION_POINT;
+        case A_PROFILE_WORLDS: return LUCIDE_GLOBE;
+        case A_WORLD_BACKUP: return LUCIDE_ARCHIVE;
+        case A_WORLD_RESTORE_LIST: return LUCIDE_ROTATE_CCW;
+        case A_WORLD_RESTORE_CONFIRM: return LUCIDE_ROTATE_CCW;
+        case A_WORLD_DELETE: return LUCIDE_TRASH;
+        case A_WORLD_DELETE_CONFIRM: return LUCIDE_TRASH;
+        case A_OPEN_WHATS_NEW: return LUCIDE_SPARKLES;
+        case A_PROFILE_COLOR_CYCLE: return LUCIDE_PALETTE;
+        case A_UPDATE_CHECK: return LUCIDE_REFRESH_CW;
+        case A_UPDATE_QUIET_CYCLE: return LUCIDE_BELL;
+        case A_OPEN_MODRINTH: return LUCIDE_STORE;
+        case A_PROFILE_INSTALL_SODIUM_IRIS: return LUCIDE_SPARKLES;
+        case A_SODIUM_IRIS_CONFIRM: return LUCIDE_SPARKLES;
+        case A_PROFILE_RESOLUTION_CYCLE: return LUCIDE_MONITOR;
+        case A_PROFILE_GRAPHICS_CYCLE: return LUCIDE_SLIDERS_HORIZONTAL;
+        case A_DISABLE_OVERRIDES: return LUCIDE_WRENCH;
+        case A_DISABLE_OVERRIDES_CONFIRM: return LUCIDE_WRENCH;
+        case A_PROFILE_PERFORMANCE_CYCLE: return LUCIDE_GAUGE;
+        default: return LUCIDE_PLAY;
         }
     }
 
@@ -1237,16 +1160,12 @@ private:
     }
 
     void draw_menu_row(int x, int y, int w, int h, const char *label,
-                       IconId ic, bool selected, const char *sub = NULL,
-                       LucideIcon lucide = LUCIDE_ICON_NONE) {
+                       LucideIcon ic, bool selected, const char *sub = NULL) {
         row_surface(x, y, w, h, selected);
         int cy = y + h / 2;
         Color ic_col = selected ? text() : theme_color(tessel_theme::icon_dim);
         Color tx_col = selected ? text() : text_soft();
-        if (lucide != LUCIDE_ICON_NONE)
-            draw_lucide_icon(lucide, x + 26, cy - 14, 28, ic_col);
-        else
-            icon(ic, x + 26, cy - 14, 28, ic_col);
+        draw_lucide_icon(ic, x + 26, cy - 14, 28, ic_col);
         int tx = x + 26 + 28 + 22;
         int maxw = w - (tx - x) - (selected ? 60 : 28);
         if (sub && sub[0]) {
@@ -1342,7 +1261,7 @@ private:
                             LIST_W - 52);
                 badge(v.type, LEFT_X + LIST_W - 22, cy - 14, selected, true);
             } else {
-                icon(IC_BACK, LEFT_X + 26, cy - 14, 28, selected ? text() : theme_color(tessel_theme::icon_dim));
+                draw_lucide_icon(LUCIDE_ARROW_LEFT, LEFT_X + 26, cy - 14, 28, selected ? text() : theme_color(tessel_theme::icon_dim));
                 text_vc("Back", LEFT_X + 26 + 28 + 20, cy, 24,
                         selected ? text() : text_soft());
             }
@@ -1418,7 +1337,7 @@ private:
                     text_fit_right(p.version, LEFT_X + LIST_W - 22, cy, 18, dim(), 160);
                 }
             } else {
-                icon(IC_BACK, LEFT_X + 26, cy - 14, 28, selected ? text() : theme_color(tessel_theme::icon_dim));
+                draw_lucide_icon(LUCIDE_ARROW_LEFT, LEFT_X + 26, cy - 14, 28, selected ? text() : theme_color(tessel_theme::icon_dim));
                 text_vc("Back", LEFT_X + 26 + 28 + 20, cy, 24,
                         selected ? text() : text_soft());
             }
@@ -1550,7 +1469,7 @@ private:
                 text_fit_right(szbuf, LEFT_X + LIST_W - 22, y + 33, 17,
                                dim(), 96);
             } else {
-                icon(IC_BACK, LEFT_X + 26, cy - 14, 28, selected ? text() : theme_color(tessel_theme::icon_dim));
+                draw_lucide_icon(LUCIDE_ARROW_LEFT, LEFT_X + 26, cy - 14, 28, selected ? text() : theme_color(tessel_theme::icon_dim));
                 text_vc("Back", LEFT_X + 26 + 28 + 20, cy, 24,
                         selected ? text() : text_soft());
             }
@@ -1614,7 +1533,7 @@ private:
                 text_fit_right(szbuf, LEFT_X + LIST_W - 22, y + 33, 17,
                                dim(), 96);
             } else {
-                icon(IC_BACK, LEFT_X + 26, cy - 14, 28, selected ? text() : theme_color(tessel_theme::icon_dim));
+                draw_lucide_icon(LUCIDE_ARROW_LEFT, LEFT_X + 26, cy - 14, 28, selected ? text() : theme_color(tessel_theme::icon_dim));
                 text_vc("Back", LEFT_X + 26 + 28 + 20, cy, 24,
                         selected ? text() : text_soft());
             }
@@ -1698,13 +1617,13 @@ private:
             row_surface(LEFT_X, y, LIST_W, rh, selected);
             int cy = y + rh / 2;
             if (i < sc) {
-                icon(IC_LAYERS, LEFT_X + 26, cy - 14, 28,
+                draw_lucide_icon(LUCIDE_IMAGE, LEFT_X + 26, cy - 14, 28,
                      selected ? text() : theme_color(tessel_theme::icon_dim));
                 text_fit_vc(m.screenshots->names[i], LEFT_X + 26 + 28 + 20,
                             cy, 21, selected ? text() : text_soft(),
                             LIST_W - 26 - 28 - 20 - 18);
             } else {
-                icon(IC_BACK, LEFT_X + 26, cy - 14, 28,
+                draw_lucide_icon(LUCIDE_ARROW_LEFT, LEFT_X + 26, cy - 14, 28,
                      selected ? text() : theme_color(tessel_theme::icon_dim));
                 text_vc("Back", LEFT_X + 26 + 28 + 20, cy, 24,
                         selected ? text() : text_soft());
@@ -1747,7 +1666,7 @@ private:
             int cy = y + rh / 2;
             if (i < pc) {
                 const ResourcePackEntry &e = m.resource_packs->items[i];
-                icon(IC_LAYERS, LEFT_X + 26, cy - 14, 28,
+                draw_lucide_icon(LUCIDE_PALETTE, LEFT_X + 26, cy - 14, 28,
                      selected ? text() : theme_color(tessel_theme::icon_dim));
                 int bw = 62, bx = LEFT_X + LIST_W - 22 - bw;
                 text_fit_vc(e.name, LEFT_X + 26 + 28 + 20, cy, 21,
@@ -1765,7 +1684,7 @@ private:
                             e.enabled ? (selected ? theme_color(tessel_theme::selected_badge_text) : success())
                                       : dim());
             } else {
-                icon(IC_BACK, LEFT_X + 26, cy - 14, 28,
+                draw_lucide_icon(LUCIDE_ARROW_LEFT, LEFT_X + 26, cy - 14, 28,
                      selected ? text() : theme_color(tessel_theme::icon_dim));
                 text_vc("Back", LEFT_X + 26 + 28 + 20, cy, 24,
                         selected ? text() : text_soft());
@@ -1801,59 +1720,59 @@ private:
         int ic = (mode == 2 && sn) ? sn->installed_count : 0;
         int installed_total = sn ? sn->installed_count : 0;
         char labels[84][170];
-        IconId icons[84];
+        LucideIcon icons[84];
         int count = 0;
         char tmp[170];
 
         snprintf(tmp, sizeof(tmp), "Filter: %s",
                  modrinth_type_label(filter));
         snprintf(labels[count], sizeof(labels[count]), "%s", tmp);
-        icons[count++] = IC_LAYERS;
+        icons[count++] = LUCIDE_FUNNEL;
         snprintf(labels[count], sizeof(labels[count]), "%s",
                  "Search (PS4 keyboard)");
-        icons[count++] = IC_SIGNAL;
+        icons[count++] = LUCIDE_SEARCH;
 
         if (mode == 2) {
             snprintf(labels[count], sizeof(labels[count]), "%s",
                      "<- Back to results");
-            icons[count++] = IC_BACK;
+            icons[count++] = LUCIDE_ARROW_LEFT;
             for (int i = 0; i < ic && count < 82; i++) {
                 snprintf(labels[count], sizeof(labels[count]), "%s  %s",
                          sn->installed[i].title[0]
                              ? sn->installed[i].title
                              : sn->installed[i].filename,
                          sn->installed[i].version_number);
-                icons[count++] = IC_LAYERS;
+                icons[count++] = LUCIDE_PACKAGE;
             }
         } else if (mode == 1) {
             snprintf(labels[count], sizeof(labels[count]), "%s",
                      "<- Back to results");
-            icons[count++] = IC_BACK;
+            icons[count++] = LUCIDE_ARROW_LEFT;
             snprintf(labels[count], sizeof(labels[count]),
                      "Installed files (%d)", installed_total);
-            icons[count++] = IC_LAYERS;
+            icons[count++] = LUCIDE_PACKAGE;
             for (int i = 0; i < vc && count < 82; i++) {
                 snprintf(labels[count], sizeof(labels[count]), "%s  (%s)",
                          sn->versions[i].version_number[0]
                              ? sn->versions[i].version_number
                              : sn->versions[i].version_id,
                          sn->versions[i].version_type);
-                icons[count++] = IC_PLAY;
+                icons[count++] = LUCIDE_DOWNLOAD;
             }
         } else {
             snprintf(labels[count], sizeof(labels[count]),
                      "Installed files (%d)", installed_total);
-            icons[count++] = IC_LAYERS;
+            icons[count++] = LUCIDE_PACKAGE;
             for (int i = 0; i < rc && count < 82; i++) {
                 snprintf(labels[count], sizeof(labels[count]), "%s",
                          sn->results[i].title[0] ? sn->results[i].title
                                                  : sn->results[i].slug);
-                icons[count++] = IC_LAYERS;
+                icons[count++] = LUCIDE_PACKAGE;
             }
         }
         if (count < 84) {
             snprintf(labels[count], sizeof(labels[count]), "%s", "Back");
-            icons[count++] = IC_BACK;
+            icons[count++] = LUCIDE_ARROW_LEFT;
         }
 
         int visible = visible_version_rows();
@@ -2170,9 +2089,9 @@ private:
                 subline = play_sub;
             }
             LucideIcon lic = (m.page == P_HOME) ? home_lucide_icon(i)
-                                                : LUCIDE_ICON_NONE;
+                                                : icon_for_action(it.action);
             draw_menu_row(LEFT_X, y0 + i * (rh + gap), LEFT_W, rh, lbl,
-                          icon_for_action(it.action), i == m.sel, subline, lic);
+                          lic, i == m.sel, subline);
         }
     }
 
@@ -2328,7 +2247,7 @@ private:
             int px = 52;
             text_center(initial, cx, baseline_vc(cy, px), px, text());
         } else {
-            icon(IC_USER, cx - 24, cy - 24, 48, theme_color(tessel_theme::avatar_icon));
+            draw_lucide_icon(LUCIDE_USER_ROUND, cx - 24, cy - 24, 48, theme_color(tessel_theme::avatar_icon));
         }
     }
 
@@ -2480,7 +2399,7 @@ private:
             int by = PANEL_Y + 520;
             if (by < y + 20) by = y + 20;
             text("When sign-in is available", ix, by, 22, text());
-            icon(IC_SIGNIN, ix, by + 22, 26, accent_hi());
+            draw_lucide_icon(LUCIDE_LOG_IN, ix, by + 22, 26, accent_hi());
             text("Use Microsoft sign-in when it becomes available again.", ix + 40, by + 42, 20, dim());
             fill_circle(ix + 13, by + 73, 4, accent_hi());
             text("Open the web address on your phone or PC and enter the code.",
@@ -3698,20 +3617,20 @@ private:
                          "Raise RAM to %d MB + install",
                          SODIUM_IRIS_RAM_MINIMUM);
                 draw_menu_row(LEFT_X, 292, LEFT_W, 76, raise_lbl,
-                              IC_LAYERS, m.sel == 0);
+                              LUCIDE_SPARKLES, m.sel == 0);
                 draw_menu_row(LEFT_X, 292 + 86, LEFT_W, 76,
-                              "Install without changing RAM", IC_LAYERS,
+                              "Install without changing RAM", LUCIDE_SPARKLES,
                               m.sel == 1);
                 draw_menu_row(LEFT_X, 292 + 172, LEFT_W, 76, cancel_lbl,
-                              IC_BACK, m.sel == 2);
+                              LUCIDE_ARROW_LEFT, m.sel == 2);
             } else {
                 draw_menu_row(LEFT_X, 292, LEFT_W, 76, "Install Sodium + Iris",
-                              IC_LAYERS, m.sel == 0);
-                draw_menu_row(LEFT_X, 292 + 86, LEFT_W, 76, cancel_lbl, IC_BACK,
-                              m.sel == 1);
+                              LUCIDE_SPARKLES, m.sel == 0);
+                draw_menu_row(LEFT_X, 292 + 86, LEFT_W, 76, cancel_lbl,
+                              LUCIDE_ARROW_LEFT, m.sel == 1);
             }
         } else {
-            draw_menu_row(LEFT_X, 292, LEFT_W, 76, "Back", IC_BACK,
+            draw_menu_row(LEFT_X, 292, LEFT_W, 76, "Back", LUCIDE_ARROW_LEFT,
                           m.sel == 0);
         }
     }
