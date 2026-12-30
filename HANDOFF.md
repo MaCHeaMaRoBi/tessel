@@ -807,7 +807,7 @@ path no longer exists; the 1.06 transition details are in
   version JSON classification is authoritative on launch/install.
 - **Graphics / performance:** Native RenderPearl Vulkan via Mesa RADV/Orbis
   (`libvulkan.so.1`), VMA PRX and Mesa `wsi_orbis` zero-copy scan-out. In-world
-  runs at the 60 FPS cap with Fancy visual toggles preserved; CPU load roughly
+  runs at the 60 FPS cap with fast clouds/filtering defaults; CPU load roughly
   1–1.5 cores in world vs 4–5 on the old GL/zink path. `options.txt` perf
   profile keeps `renderDistance:6`, `simulationDistance:5`, `maxFps:60`,
   Vsync, AO/clouds/leaves/fog/shadows/mipmaps; selects
@@ -861,7 +861,7 @@ path no longer exists; the 1.06 transition details are in
   presets 512/768/1024/1280/1536) and validated `jvm_args` (<=8 tokens, <=63
   chars, reserved heap/classpath/library/OS/module flags rejected; inserted
   before required options; Fabric appends profile mainClass/JVM args afterward),
-  `CompressedClassSpaceSize=64m`, `ReservedCodeCacheSize=128m`,
+  `CompressedClassSpaceSize=64m`, `ReservedCodeCacheSize=384m`,
   `MetaspaceSize=192m`, `-Dmax.bg.threads=3`, classpath (non-native jars +
   `client.jar`), native/tmp paths, `StackShadowPages=32`,
   `--sun-misc-unsafe-memory-access=allow` (Round 7/Java 25; prefix reserved),

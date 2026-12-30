@@ -492,7 +492,7 @@ package (Round 7 is the 1.14 test package below).
   game created defaults (12–16 chunks, Fancy graphics, 120 FPS cap); 1.18.2 was
   extremely slow (5m47s spawn generation, repeated `Can't keep up`). The
   launcher now writes the console profile (`renderDistance:6`,
-  `simulationDistance:5`, `maxFps:60`, Fancy visuals kept, plan-aware graphics
+  `simulationDistance:5`, `maxFps:60`, fast clouds/filtering, plan-aware graphics
   backend) atomically when `options.txt` is missing.
 - **Round 6 host tests and CI**: `tests/update_checker_test.cpp` (version/tag/
   release JSON/URL parsing, settings load/save/cycle, request shape/allowlist,
@@ -741,7 +741,7 @@ Known limitations:
   repaired
 - `src/mc_launch.cpp` — account parser, classpath builders (including version-aware
   library selection), JVM/game args, plan-aware PS4 performance `options.txt`
-  profile (Fancy visuals kept; Vulkan for modern/legacy, OpenGL for GLFW)
+  profile (fast clouds/filtering; Vulkan for modern/legacy, OpenGL for GLFW)
 - `src/jvm_runner.cpp` — loads the Orbis JDK `libjvm.prx` and invokes
   `net.minecraft.client.main.Main`
 - `src/profiles.cpp`, `src/profiles.h` — launch profiles (name, Minecraft

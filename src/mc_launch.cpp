@@ -703,15 +703,16 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
     // GARLIC buffers alike. The Orbis JDK's heap and class-space reservations
     // fall back to full physical direct-memory mappings when plain PROT_NONE
     // reservations are refused, so keep them modest: 768M default heap + 64m
-    // class space plus the 128m code cache leaves flexible budget for
-    // metaspace and direct headroom for the game. The 1024M default tried in
+    // class space plus the 384m code cache leaves flexible budget for
+    // metaspace and direct headroom for the game (512m code cache failed to
+    // create the VM on Orbis). The 1024M default tried in
     // 1.14 exhausted direct memory on fresh consoles (VK out-of-memory at
     // descriptor-pool creation), so 768M is the hardware-validated default.
     int heap_mb = (ram_mb >= PROFILE_RAM_MIN && ram_mb <= PROFILE_RAM_MAX)
                    ? ram_mb : PROFILE_RAM_DEFAULT;
     o.push_back(std::string("-Xmx") + std::to_string(heap_mb) + "M");
     o.push_back("-XX:CompressedClassSpaceSize=64m");
-    o.push_back("-XX:ReservedCodeCacheSize=128m");
+    o.push_back("-XX:ReservedCodeCacheSize=384m");
     // Raise the metadata threshold above the steady-state live metaspace
     // (~150 MiB) so loading doesn't trigger repeated 100-400 ms full GCs.
     o.push_back("-XX:MetaspaceSize=192m");
@@ -944,7 +945,7 @@ bool mc_launch_spec_lwjgl2(const McAccount *acct, const char *version_id,
                    ? ram_mb : PROFILE_RAM_DEFAULT;
     o.push_back(std::string("-Xmx") + std::to_string(heap_mb) + "M");
     o.push_back("-XX:CompressedClassSpaceSize=64m");
-    o.push_back("-XX:ReservedCodeCacheSize=128m");
+    o.push_back("-XX:ReservedCodeCacheSize=384m");
     o.push_back("-XX:MetaspaceSize=192m");
     o.push_back("-Dmax.bg.threads=3");
     if (profile_jvm_args && profile_jvm_args[0]) {
@@ -1039,7 +1040,7 @@ bool mc_launch_spec_lwjgl2(const McAccount *acct, const char *version_id,
     return true;
 }
 
-// Fancy visuals with a console-friendly view/server distance.  "custom" is
+// Fast clouds/filtering with a console-friendly view/server distance.  "custom" is
 // required: with graphicsPreset set to "fancy", Options.load re-applies the
 // preset and overwrites renderDistance/simulationDistance back to 16/12.
 static const char *const PERF_OPTIONS[][2] = {
@@ -1058,7 +1059,7 @@ static const char *const PERF_OPTIONS[][2] = {
     {"maxFps", "60"},
     {"glDebugVerbosity", "0"},
     {"ao", "true"},
-    {"biomeBlendRadius", "2"},
+    {"biomeBlendRadius", "0"},
     {"cutoutLeaves", "true"},
     {"entityDistanceScaling", "1.0"},
     {"entityShadows", "true"},
@@ -1066,9 +1067,9 @@ static const char *const PERF_OPTIONS[][2] = {
     {"improvedTransparency", "false"},
     {"mipmapLevels", "4"},
     {"particles", "0"},
-    {"renderClouds", "\"true\""},
+    {"renderClouds", "\"fast\""},
     {"cloudRange", "64"},
-    {"textureFiltering", "1"},
+    {"textureFiltering", "2"},
     {"vignette", "false"},
     {"weatherRadius", "10"},
     {"maxAnisotropyBit", "1"},

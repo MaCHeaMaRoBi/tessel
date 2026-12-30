@@ -6,7 +6,7 @@
 | :--- | :--- |
 | 🎮 **Controller-first launcher** | Navigate the whole launcher with a DualShock 4; the default PS4 keyboard opens automatically for text fields. |
 | 🖱️ **Optional USB mouse + keyboard** | Turn on **Settings → Controls → Mouse and keyboard** to play with a USB mouse and keyboard alongside the pad; Off by default. USB keyboard tested on 26.1 only; USB mouse and other versions untested. |
-| ⚡ **Native Vulkan graphics** | RenderPearl through Mesa RADV/Orbis WSI at **1920×1080** and **60 FPS**, with Fancy visual settings kept. |
+| ⚡ **Native Vulkan graphics** | RenderPearl through Mesa RADV/Orbis WSI at **1920×1080** and **60 FPS**, with fast clouds/filtering defaults. |
 | 📦 **Verified installs** | SHA-1 and exact-size verification, resumable downloads, strict HTTPS allowlists and Mojang-only game files. |
 | 🧩 **Profiles & Fabric** | Per-profile RAM, performance preset (Low/Balanced/Far/Keep my own), resolution (1080p/720p), JVM options, accent colors, play stats, optional Fabric Loader and Fabric API installation. |
 | 🌍 **Worlds & screenshots** | Hash-verified world backups with automatic safety backups, plus an in-launcher PNG screenshot viewer. |

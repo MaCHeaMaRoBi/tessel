@@ -249,7 +249,7 @@ int main(void) {
     assert(has_opt(spec.jvm_opts, "-Dos.name=FreeBSD"));
     assert(has_opt(spec.jvm_opts, "-Xmx768M"));
     assert(has_opt(spec.jvm_opts, "-XX:CompressedClassSpaceSize=64m"));
-    assert(has_opt(spec.jvm_opts, "-XX:ReservedCodeCacheSize=128m"));
+    assert(has_opt(spec.jvm_opts, "-XX:ReservedCodeCacheSize=384m"));
     assert(has_opt(spec.jvm_opts, "-XX:MetaspaceSize=192m"));
     assert(has_opt(spec.jvm_opts, "-Dmax.bg.threads=3"));
     assert(has_opt(spec.jvm_opts, "-Djava.class.path=/lib/a.jar:/client.jar"));
@@ -540,7 +540,7 @@ int main(void) {
         assert(has_opt(fspec.jvm_opts, "-Xmx1024M"));
     }
 
-    // Performance options: Fancy visuals preserved, CPU-heavy distances capped,
+    // Performance options: fast clouds/filtering, CPU-heavy distances capped,
     // preset switched to custom so Options.load doesn't reset them.
     {
         std::string optpath = std::string(BASE) + "/options.txt";
@@ -576,7 +576,9 @@ int main(void) {
         assert(text.find("inactivityFpsLimit:\"minimized\"\n") != std::string::npos);
         assert(text.find("ao:true\n") != std::string::npos);
         assert(text.find("entityShadows:true\n") != std::string::npos);
-        assert(text.find("renderClouds:\"true\"\n") != std::string::npos);
+        assert(text.find("renderClouds:\"fast\"\n") != std::string::npos);
+        assert(text.find("biomeBlendRadius:0\n") != std::string::npos);
+        assert(text.find("textureFiltering:2\n") != std::string::npos);
         assert(text.find("mipmapLevels:4\n") != std::string::npos);
         assert(text.find("gamma:0.5\n") != std::string::npos);
         assert(text.find("key_key.attack:key.mouse.left\n") != std::string::npos);
