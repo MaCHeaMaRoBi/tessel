@@ -71,6 +71,15 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 - **Screenshots:** README screenshots were regenerated from the launcher UI with the new icons.
 - **Scope:** launcher-only; no native PRX changes, and existing confirmed versions/paths/launch arguments are unchanged.
 
+### 🆕 What's new in 1.26
+
+- **Smoother Minecraft on PS4** — the launcher now reserves a 384 MB JVM code cache and delays Tier 4 JIT compilation at startup (2× thresholds), reducing startup JIT contention while keeping C2 compilation for in-game speed. Hardware-tested with Fabric 26.4.1: 60 FPS with better p98/p99.5 frame pacing and no heap full GCs after the early startup pass.
+- **Fast graphics defaults** — the options patch now applies Clouds: Fast, Biome Blend: 0 and Filtering: Anisotropic 2x (with Mipmap 4) instead of resetting to Fancy / Biome Blend 2 / RGSS.
+- **Much faster launcher startup** — native PRX sync uses a build-time package fingerprint plus recorded destination sizes for a fast steady-state check, and the one-time profile-permission migration now completes instead of rescanning every launch. Steady-state startup to the UI loop dropped from ~5.1 s to ~0.09 s (first launch after updating does a one-time refresh).
+- **Profiling tools** — optional host launcher flamegraph and PS4 startup timeline tools are documented in `docs/PROFILING.md`; startup timeline marks are written to `launcher.log`.
+- **Also includes 1.25** — the Lucide v1.97.0 launcher icon refresh and regenerated README screenshots.
+- **Scope** — launcher-only; no native PRX changes; controls, paths, launch arguments and confirmed versions are unchanged. Hardware test scope: Fabric 26.4.1 profile with the Low distance preset (render 4 / simulation 3) and 1024 MB profile RAM; Balanced/default and other versions were not individually re-tested for this release.
+
 ## 🎮 Basic controls
 
 | Minecraft menus & inventory | Action |
@@ -122,12 +131,3 @@ Tessel is an independent, unofficial community project and is not affiliated wit
 - [Install guide](docs/INSTALL.md) · [Controls & input](docs/CONTROLS.md) · [Features & settings](docs/FEATURES.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Logs & console files](docs/LOGS.md) · [Supported versions](docs/VERSIONS.md) · [Sign-in setup](docs/SIGNIN.md) · [Build from source](docs/BUILDING.md)
 - [Status & release notes](docs/RELEASES.md) · [Docs index](docs/README.md) · [Development notes](docs/DEVELOPMENT.md) · [History](docs/history/README.md) · [Native stack](native/README.md)
-
-### 🆕 What's new in 1.26
-
-- **Smoother Minecraft on PS4** — the launcher now reserves a 384 MB JVM code cache and delays Tier 4 JIT compilation at startup (2× thresholds), reducing startup JIT contention while keeping C2 compilation for in-game speed. Hardware-tested with Fabric 26.4.1: 60 FPS with better p98/p99.5 frame pacing and no heap full GCs after the early startup pass.
-- **Fast graphics defaults** — the options patch now applies Clouds: Fast, Biome Blend: 0 and Filtering: Anisotropic 2x (with Mipmap 4) instead of resetting to Fancy / Biome Blend 2 / RGSS.
-- **Much faster launcher startup** — native PRX sync uses a build-time package fingerprint plus recorded destination sizes for a fast steady-state check, and the one-time profile-permission migration now completes instead of rescanning every launch. Steady-state startup to the UI loop dropped from ~5.1 s to ~0.09 s (first launch after updating does a one-time refresh).
-- **Profiling tools** — optional host launcher flamegraph and PS4 startup timeline tools are documented in `docs/PROFILING.md`; startup timeline marks are written to `launcher.log`.
-- **Also includes 1.25** — the Lucide v1.97.0 launcher icon refresh and regenerated README screenshots.
-- **Scope** — launcher-only; no native PRX changes; controls, paths, launch arguments and confirmed versions are unchanged. Hardware test scope: Fabric 26.4.1 profile with the Low distance preset (render 4 / simulation 3) and 1024 MB profile RAM; Balanced/default and other versions were not individually re-tested for this release.
