@@ -66,6 +66,16 @@ def test_parse_and_select():
     assert view3 == "launcher"
     assert launcher_only[-1].end_ms == 80
 
+    # A relaunched post-game startup-only run should not hide the launch run.
+    post_game = [startup_timeline.Mark("launcher:init", 0),
+                 startup_timeline.Mark("launcher:ui", 25),
+                 startup_timeline.Mark("launcher:loop", 50)]
+    chosen = startup_timeline.select_run(runs + [post_game], "auto")
+    assert any(m.phase == "launch:request" for m in chosen)
+    assert chosen is not post_game
+    chosen_latest = startup_timeline.select_run(runs + [post_game], "launcher")
+    assert chosen_latest is post_game
+
 
 def test_render_svg():
     runs = startup_timeline.parse_marks(SAMPLE_LOG.splitlines())

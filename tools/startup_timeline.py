@@ -72,6 +72,21 @@ def _index_of(marks: Sequence[Mark], phase: str, start: int = 0) -> int:
     return -1
 
 
+def select_run(runs: Sequence[Sequence[Mark]], view: str = "auto") -> Sequence[Mark]:
+    """Choose the latest launcher run. For launch/auto views, prefer the latest
+    run that actually contains launch activity (the launcher relaunches after a
+    game exits and appends a fresh startup-only run to the same log)."""
+    if not runs:
+        raise ValueError("no timeline marks found")
+    if view == "launcher":
+        return runs[-1]
+    launch_phases = ("launch:request", "launch:prepare", "jvm:load")
+    for run in reversed(runs):
+        if any(m.phase in launch_phases for m in run):
+            return run
+    return runs[-1]
+
+
 def select_intervals(marks: Sequence[Mark], view: str = "auto") -> Tuple[List[Span], str]:
     """Choose a timeline span and return positive-duration phase spans.
 
@@ -277,7 +292,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         runs = parse_marks(lines)
         if not runs:
             raise ValueError("no timeline marks found (is Diagnostic logging / this build installed?)")
-        marks = runs[-1]
+        marks = select_run(runs, view=args.view)
         spans, selected = select_intervals(marks, view=args.view)
         svg = render_svg(marks, view=args.view, title=args.title)
     except (OSError, ValueError) as exc:

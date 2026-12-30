@@ -67,7 +67,7 @@ curl -sS -o launcher.log ftp://<PS4_IP>:2121/data/tessel/launcher.log
 python3 tools/startup_timeline.py launcher.log --output build/startup_timeline.svg
 ```
 
-The tool keeps the latest launcher run if the log contains several appended runs, prefers the Play → display span, and falls back to launcher startup when no launch marks are present. Use `--view launcher` to force the startup span or `--view launch` to force the launch span:
+The tool keeps the latest launcher run that contains launch activity (important because Tessel relaunches after the game exits and appends another startup-only run), prefers the Play → display span, and falls back to launcher startup when no launch marks are present. Use `--view launcher` to force the startup span or `--view launch` to force the launch span:
 
 ```sh
 python3 tools/startup_timeline.py launcher.log --view launcher \
