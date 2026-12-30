@@ -106,7 +106,7 @@ prepare:
 sce_sys/icon0.png: assets/icon0.png | prepare
 	cp $< $@
 
-$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/play_mode.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/profile_perms.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h src/crash_report.h src/qr_code.h src/worlds.h src/world_manager.h src/whats_new.h src/update_checker.h src/modrinth.h src/modrinth_codec.h src/modrinth_manifest.h src/sodium_iris.h src/overrides.h src/scene2d_ext.h | prepare
+$(INTDIR)/main.o: src/main.cpp Makefile src/launcher_ui.h src/play_mode.h src/lucide_icons.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/profile_perms.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h src/crash_report.h src/qr_code.h src/worlds.h src/world_manager.h src/whats_new.h src/update_checker.h src/modrinth.h src/modrinth_codec.h src/modrinth_manifest.h src/sodium_iris.h src/overrides.h src/scene2d_ext.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/loading_screen.o: src/loading_screen.cpp src/loading_screen.h src/log.h Makefile | prepare
@@ -414,6 +414,7 @@ test:
 	python3 tests/round16_pickblock_test.py
 	python3 tests/round16_fixes_test.py
 	python3 tests/round17_features_test.py
+	python3 tests/round18_icons_test.py
 	python3 tests/scene2d_state_test.py
 	python3 tests/musl_libc_abi.py
 	python3 tests/version_check_test.py

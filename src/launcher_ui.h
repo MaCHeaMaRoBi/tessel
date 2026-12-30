@@ -15,6 +15,7 @@
 #endif
 #include "text_render.h"
 #include "tessel_theme.h"
+#include "lucide_icons.h"
 
 #include "mc_version.h"
 #include "overrides.h"
@@ -985,6 +986,46 @@ private:
         }
     }
 
+    static LucideIcon home_lucide_icon(int row) {
+        switch (row) {
+        case 0: return LUCIDE_PLAY;
+        case 1: return LUCIDE_LAYERS;
+        case 2: return LUCIDE_CIRCLE_USER_ROUND;
+        case 3: return LUCIDE_LIBRARY;
+        case 4: return LUCIDE_SETTINGS;
+        default: return LUCIDE_ICON_NONE;
+        }
+    }
+
+    void draw_lucide_icon(LucideIcon id, int x, int y, int sz, Color col) {
+        if (id < 0 || id >= LUCIDE_ICON_COUNT || sz <= 0) return;
+        const LucideIconData &data = LUCIDE_ICON_DATA[id];
+        float scale = (float)sz / 24.0f;
+        int thick = imax(2, (int)(sz * 2.0f / 24.0f + 0.5f));
+        auto px = [&](float v) { return x + (int)(v * scale + 0.5f); };
+        auto py = [&](float v) { return y + (int)(v * scale + 0.5f); };
+        for (int s = 0; s < data.stroke_count; s++) {
+            const LucideStroke &st = data.strokes[s];
+            if (!st.pts || st.count < 2) continue;
+            int count = st.count;
+            int total = st.closed ? count + 1 : count;
+            int lx = 0, ly = 0;
+            for (int i = 0; i < total; i++) {
+                const LucidePoint &pt = st.pts[i % count];
+                int cx = px(pt.x), cy = py(pt.y);
+                if (i > 0) line(lx, ly, cx, cy, thick, col);
+                fill_circle(cx, cy, imax(1, thick / 2), col);
+                lx = cx; ly = cy;
+            }
+        }
+        for (int c = 0; c < data.circle_count; c++) {
+            const LucideCircle &ci = data.circles[c];
+            int cx = px(ci.cx), cy = py(ci.cy);
+            int r = (int)(ci.r * scale + 0.5f) + (thick + 1) / 2;
+            stroke_circle(cx, cy, r, thick, col);
+        }
+    }
+
     void glyph_cross(int cx, int cy, int r, Color col) {
         stroke_circle(cx, cy, r, imax(2, r / 7), theme_color(tessel_theme::glyph_ring));
         int a = r * 32 / 100;
@@ -1196,12 +1237,16 @@ private:
     }
 
     void draw_menu_row(int x, int y, int w, int h, const char *label,
-                       IconId ic, bool selected, const char *sub = NULL) {
+                       IconId ic, bool selected, const char *sub = NULL,
+                       LucideIcon lucide = LUCIDE_ICON_NONE) {
         row_surface(x, y, w, h, selected);
         int cy = y + h / 2;
         Color ic_col = selected ? text() : theme_color(tessel_theme::icon_dim);
         Color tx_col = selected ? text() : text_soft();
-        icon(ic, x + 26, cy - 14, 28, ic_col);
+        if (lucide != LUCIDE_ICON_NONE)
+            draw_lucide_icon(lucide, x + 26, cy - 14, 28, ic_col);
+        else
+            icon(ic, x + 26, cy - 14, 28, ic_col);
         int tx = x + 26 + 28 + 22;
         int maxw = w - (tx - x) - (selected ? 60 : 28);
         if (sub && sub[0]) {
@@ -2124,8 +2169,10 @@ private:
                 play_mode_text(m.auth, play_sub, sizeof(play_sub));
                 subline = play_sub;
             }
+            LucideIcon lic = (m.page == P_HOME) ? home_lucide_icon(i)
+                                                : LUCIDE_ICON_NONE;
             draw_menu_row(LEFT_X, y0 + i * (rh + gap), LEFT_W, rh, lbl,
-                          icon_for_action(it.action), i == m.sel, subline);
+                          icon_for_action(it.action), i == m.sel, subline, lic);
         }
     }
 
