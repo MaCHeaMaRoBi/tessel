@@ -16,15 +16,21 @@ auto-created by the OpenOrbis `create-gp4` CLI, so keep the staged files flat
 in `assets/`. No PRX binaries, compatibility jar, runtime bundle or staged
 assets are tracked in git.
 
-The latest release is **v1.25** (Round 18, tag `v1.25`, branch `round18`
+The latest release is **v1.26** (Round 19, tag `v1.26`, branch `perf-profiling`
+merged and deleted; GitHub release; package SHA-256
+`6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451`;
+exact copy `.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg`
+attached to the release). It is launcher-only and **hardware-tested on PS4**
+(Fabric 26.4.1 Low preset, 1024 MB RAM; 60 FPS and launcher startup ~0.09 s on
+relaunch); it was not uploaded to `/data/pkg/`. No native PRX changed, and the
+staged assets are the same set used by v1.24/v1.25 for package version **1.26**.
+The previous release is **v1.25** (Round 18, tag `v1.25`, branch `round18`
 merged and deleted; GitHub release; package SHA-256
 `7a26c49d46a75461845bd835261e86ded4eda0afbcd3c4d5c41e3e69a1207921`;
 exact copy `.work/release-v1.25/IV0000-TESS00001_00-TESSEL0000000000.pkg`
-attached to the release). It is launcher-only and **not yet tested on a PS4**;
-it was not uploaded to `/data/pkg/`. No native PRX changed, and the staged
-assets are the same set used by v1.24 for package version **1.25**. The previous
-tested release is **v1.24** (Round 17, released from `main`/tag `v1.24`; package
-SHA-256
+attached to the release; launcher-only Lucide icon refresh; not yet tested on
+a PS4; not uploaded to `/data/pkg/`). The previous tested release is **v1.24**
+(Round 17, released from `main`/tag `v1.24`; package SHA-256
 `e49b5ddb4f84394d1295ec4a68cfba03608eafd1deb5db43557dced4229066aa`;
 exact tested copy `.work/release-v1.24/IV0000-TESS00001_00-TESSEL0000000000.pkg`
 attached to the GitHub release; user-confirmed package passed on PS4). Round 17
@@ -111,6 +117,11 @@ not marked hardware-confirmed). Release history by round:
   input was not tested on other versions.
 - **Round 17 (1.24, released):** launcher-only; no native PRX
   or staged asset changed (staged assets are the same set used by v1.23).
+- **Round 19 (1.26, released and PS4-tested):** launcher-only; no native PRX
+  or staged asset changed (staged assets are the same set used by v1.24/v1.25).
+  Adds 384 MB reserved code cache, 2× Tier 4 JIT thresholds, fast graphics
+  defaults, native-sync fingerprint/size fast path, permission-migration fix
+  and profiling tools.
 - **Round 18 (1.25, untested release):** launcher-only; no native PRX
   or staged asset changed (staged assets are the same set used by v1.24).
 - **Round 16 (1.23, released):** rebuilt only

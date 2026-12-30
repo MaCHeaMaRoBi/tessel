@@ -10,8 +10,8 @@
 
 **A native PS4 launcher and runtime for Minecraft: Java Edition.**
 
-[![Latest release](assets/badges/latest_release-v1.25.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.25)
-[![Previous release](assets/badges/previous_release-v1.24.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24)
+[![Latest release](assets/badges/latest_release-v1.26.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.26)
+[![Previous release](assets/badges/previous_release-v1.25.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.25)
 [![Platform](assets/badges/platform-PS4_Orbis.svg)](#-install)
 [![License](assets/badges/license-GPL-3.0-only.svg)](LICENSE)
 
@@ -37,7 +37,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 ## 🚀 Install
 
 1. **Prepare the PS4:** GoldHEN active (target: PS4 Slim, firmware 9.00, GoldHEN 2.4b18.14), FTP access on port 2121, and internet access.
-2. **Get the package:** use the latest **v1.25** release, `IV0000-TESS00001_00-TESSEL0000000000.pkg`. It has not yet been tested on a PS4; if something breaks, use the [v1.24 release](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24).
+2. **Get the package:** use the latest **v1.26** release, `IV0000-TESS00001_00-TESSEL0000000000.pkg`. It has been tested on a PS4; if something breaks, use the [v1.24 release](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24).
 3. **Upload it to the console** (replace `<PS4_IP>`):
 
    ```sh
@@ -49,7 +49,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 > [!NOTE]
 > Packages bundle the owned native PRX shims and Orbis OpenJDK 25 runtime; game files download from Mojang's official servers when needed. Full steps and package notes: [Install guide](docs/INSTALL.md). Microsoft sign-in setup is kept in [Sign-in setup](docs/SIGNIN.md) for when it works again.
 
-**Current status:** **v1.25** is the latest release and **has not yet been tested on a PS4**. If something breaks, use [v1.24](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24). Full history and hashes: [Status & release notes](docs/RELEASES.md).
+**Current status:** **v1.26** is the latest release and **has been tested on a PS4**. If something breaks, use [v1.24](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24). Full history and hashes: [Status & release notes](docs/RELEASES.md).
 
 ### 🆕 What's new in 1.23
 
@@ -122,3 +122,12 @@ Tessel is an independent, unofficial community project and is not affiliated wit
 - [Install guide](docs/INSTALL.md) · [Controls & input](docs/CONTROLS.md) · [Features & settings](docs/FEATURES.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Logs & console files](docs/LOGS.md) · [Supported versions](docs/VERSIONS.md) · [Sign-in setup](docs/SIGNIN.md) · [Build from source](docs/BUILDING.md)
 - [Status & release notes](docs/RELEASES.md) · [Docs index](docs/README.md) · [Development notes](docs/DEVELOPMENT.md) · [History](docs/history/README.md) · [Native stack](native/README.md)
+
+### 🆕 What's new in 1.26
+
+- **Smoother Minecraft on PS4** — the launcher now reserves a 384 MB JVM code cache and delays Tier 4 JIT compilation at startup (2× thresholds), reducing startup JIT contention while keeping C2 compilation for in-game speed. Hardware-tested with Fabric 26.4.1: 60 FPS with better p98/p99.5 frame pacing and no heap full GCs after the early startup pass.
+- **Fast graphics defaults** — the options patch now applies Clouds: Fast, Biome Blend: 0 and Filtering: Anisotropic 2x (with Mipmap 4) instead of resetting to Fancy / Biome Blend 2 / RGSS.
+- **Much faster launcher startup** — native PRX sync uses a build-time package fingerprint plus recorded destination sizes for a fast steady-state check, and the one-time profile-permission migration now completes instead of rescanning every launch. Steady-state startup to the UI loop dropped from ~5.1 s to ~0.09 s (first launch after updating does a one-time refresh).
+- **Profiling tools** — optional host launcher flamegraph and PS4 startup timeline tools are documented in `docs/PROFILING.md`; startup timeline marks are written to `launcher.log`.
+- **Also includes 1.25** — the Lucide v1.97.0 launcher icon refresh and regenerated README screenshots.
+- **Scope** — launcher-only; no native PRX changes; controls, paths, launch arguments and confirmed versions are unchanged. Hardware test scope: Fabric 26.4.1 profile with the Low distance preset (render 4 / simulation 3) and 1024 MB profile RAM; Balanced/default and other versions were not individually re-tested for this release.

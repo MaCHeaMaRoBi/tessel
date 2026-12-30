@@ -17,13 +17,28 @@ diaries and historical release notes.
 
 ## Current state
 
-`main` holds the latest release **v1.25** (not yet tested on a PS4) and the
-previous tested release **v1.24**. The current launcher/package version is **1.25**
-(Round 18 untested GitHub release on `main`/tag `v1.25`, branch
-`round18` merged and deleted; Lucide v1.97.0 icon refresh across launcher
-menus/lists; launcher-only, no native PRX changes; attached to GitHub release
-`v1.25`, not uploaded to `/data/pkg/` and not tested on a PS4; if something
-breaks, use **v1.24**). Previous release **v1.24** (Round 17; `round17`
+`main` holds the latest release **v1.26** (hardware-tested on PS4) and the
+current launcher/package version is **1.26** (Round 19 on `main`/tag `v1.26`,
+`perf-profiling` merged and deleted; launcher-only, no native PRX changes;
+SHA-256 `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451`; exact copy preserved at
+`.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg` and
+`.work/v1.26_release_package.pkg`, attached to GitHub release `v1.26`; not
+uploaded to `/data/pkg/` because the console was offline during final release).
+Round 19 adds 384 MB reserved code cache, 2× Tier 4 JIT thresholds, fast
+graphics defaults (Clouds Fast / Biome Blend 0 / Anisotropic 2x), native-sync
+fingerprint/size fast path, permission-migration stamp fix, and host/PS4
+profiling tools. Hardware-tested scope: Fabric 26.4.1 with the Low profile
+preset (render 4 / simulation 3) and 1024 MB profile RAM — 60 FPS, p98 56 /
+p99.5 51, no heap full GCs after the early code-cache pass, and launcher
+init→loop ~93 ms on the second launch (first launch after update does a
+one-time stamp/verification refresh). If something breaks, use **v1.24**.
+Previous release **v1.25** (Round 18 untested GitHub release on `main`/tag
+`v1.25`, branch `round18` merged and deleted; Lucide v1.97.0 icon refresh
+across launcher menus/lists; launcher-only, no native PRX changes; SHA-256
+`7a26c49d46a75461845bd835261e86ded4eda0afbcd3c4d5c41e3e69a1207921`;
+exact copy `.work/release-v1.25/IV0000-TESS00001_00-TESSEL0000000000.pkg`
+attached to GitHub release `v1.25`, not uploaded to `/data/pkg/` and not tested
+on a PS4). Previous tested release **v1.24** (Round 17; `round17`
 fast-forward merged into `main`, tagged `v1.24`, released and deleted; SHA-256
 `e49b5ddb4f84394d1295ec4a68cfba03608eafd1deb5db43557dced4229066aa`;
 uploaded to `/data/pkg/` with matching FTP readback; exact tested copy
@@ -31,7 +46,8 @@ preserved at `.work/release-v1.24/IV0000-TESS00001_00-TESSEL0000000000.pkg` /
 `.work/v1.24_test_package.pkg` and attached to the GitHub release). A fresh
 rebuild extracted contents identical across all 51 extracted files and
 `pkg_listentries` entries (plus `param.sfo`/`icon0.png`) and differs only in
-outer PKG metadata hash. Earlier releases **v1.23** (`v1.23` tag; SHA-256
+outer PKG metadata hash.
+Earlier releases **v1.23** (`v1.23` tag; SHA-256
 `c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1`;
 `.work/release-v1.23/IV0000-TESS00001_00-TESSEL0000000000.pkg`), **v1.22**
 (`v1.22` tag; SHA-256
@@ -151,6 +167,25 @@ commit `2ca9e845...` -> `f58898f2...`), `THIRD_PARTY_NOTICES.md`, and
 generated `PUBTOOLINFO c_date` rollover); all other 51 extracted files and
 `icon0.png` are identical.
 
+**Round 19 (v1.26, released and PS4-tested):**
+`perf-profiling` from `main`, merged into `main`, tagged `v1.26`, published as
+a GitHub release (latest) and branch deleted. User tested the changes on PS4
+with Fabric 26.4.1 (Low preset, 1024 MB RAM): smoother 60 FPS (p98 56 /
+p99.5 51, no heap full GCs after the early code-cache pass) and launcher
+init→loop dropped from ~5.1 s to ~93 ms after the one-time stamp refresh
+(first launch after update 480 ms, second 93 ms). Launcher-only (no native PRX
+changes; staged assets unchanged from v1.24/v1.25): 384 MB reserved code
+cache, 2× Tier 4 JIT thresholds, fast graphics defaults (Clouds Fast, Biome
+Blend 0, Anisotropic 2x), native-sync fingerprint+size fast path with direct
+byte-compare verification fallback, permission-migration compliant/non-owned
+file handling, startup timeline marks and profiling docs/tools. `make test` and
+`make check-version` pass. Built release package SHA-256
+`6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451`; attached to GitHub release `v1.26`; exact copy
+`.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg` and
+`.work/v1.26_release_package.pkg`. Fresh rebuild extracted contents matched
+the release package. Previous tested release remains **v1.24**; **v1.25** was
+not tested on a PS4.
+
 **Round 18 (v1.25 untested release):**
 `round18` from `main`, fast-forward merged into `main`, tagged `v1.25`,
 published as a GitHub release (latest) and branch deleted. **Not yet tested on
@@ -247,6 +282,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
+| **v1.26** | 19 | `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451` | `.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.26_release_package.pkg`; released from `main` and hardware-tested on PS4 (Fabric 26.4.1 Low preset with 1024 MB RAM; 60 FPS, p98 56 / p99.5 51, launcher init→loop ~93 ms on relaunch), attached to GitHub release `v1.26`; not uploaded to `/data/pkg/` (console offline). Launcher-only, no native PRX changes; fresh rebuild extracted contents matched. |
 | **v1.25** | 18 | `7a26c49d46a75461845bd835261e86ded4eda0afbcd3c4d5c41e3e69a1207921` | `.work/release-v1.25/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.25_test_package.pkg`; untested GitHub release from `round18` (Lucide icon refresh; launcher-only, no native PRX changes), attached to release `v1.25`; not uploaded to `/data/pkg/` and not yet tested on a PS4. Fresh rebuild extracted contents identical. Previous tested release remains v1.24. |
 | **v1.24** | 17 | `e49b5ddb4f84394d1295ec4a68cfba03608eafd1deb5db43557dced4229066aa` | `.work/release-v1.24/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.24_test_package.pkg` / `.work/v1.24_test_readback.pkg`; released from `main` (Round 17 single Play button + performance presets; USB import dropped because the app sandbox hides `/mnt`; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.24`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical. |
 | **v1.23** | 16 | `c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1` | `.work/release-v1.23/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.23_test_package.pkg` / `.work/v1.23_test_readback.pkg`; released from `main` (Round 16: D-pad Left in-game pick block, high-memory warning, screenshot viewer race fix, shorter README/docs), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.23`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical. Only `assets/libSDL3.so` rebuilt natively (`8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1`). |

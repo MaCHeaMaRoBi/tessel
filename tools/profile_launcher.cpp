@@ -99,7 +99,7 @@ int main(int argc, char **argv) {
 
     WhatsNewView wn;
     memset(&wn, 0, sizeof(wn));
-    whats_new_build_view("1.25", &wn);
+    whats_new_build_view("1.26", &wn);
 
     McVersion versions[5];
     memset(versions, 0, sizeof(versions));

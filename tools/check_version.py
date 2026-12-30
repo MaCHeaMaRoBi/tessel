@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 VERSION_RE = re.compile(r"^\d+\.\d{2}$")
-LATEST_VERSION = "1.25"
+LATEST_VERSION = "1.26"
 
 # docs/VERSIONS.md's authoritative hardware-confirmed list and the C array it mirrors.
 # Version IDs may contain spaces (for example "1.14 Pre-Release 3").
