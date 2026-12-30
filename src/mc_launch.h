@@ -22,14 +22,14 @@ bool mc_account_parse(const char *json, McAccount *out);
 bool mc_account_load(const char *path, McAccount *out, char *err, size_t err_sz);
 void mc_account_clear(McAccount *a);
 
-// Recursively collects *.jar under libs_dir (excluding *-natives-*.jar), appends
-// client_jar, and returns the ':'-separated Java classpath.
+// Recursively collects *.jar under libs_dir (excluding *-natives-*.jar),
+// prepends client_jar, and returns the ':'-separated Java classpath.
 bool mc_classpath_build(const char *libs_dir, const char *client_jar,
                         std::string *out, char *err, size_t err_sz);
 
 // Version-aware classpath: reads version_json_path, takes only the allowed
 // Linux x86_64 library artifacts listed by that version (in JSON order), checks
-// each exists under libs_dir, and appends client_jar. Keeps multiple installed
+// each exists under libs_dir, and prepends client_jar. Keeps multiple installed
 // versions from conflicting in their shared libraries directory.
 bool mc_classpath_build_version(const char *libs_dir, const char *version_json_path,
                                 const char *client_jar, std::string *out,

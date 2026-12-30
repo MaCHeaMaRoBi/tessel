@@ -124,6 +124,10 @@ def test_instrumentation_present():
             'startup_timeline_mark("jvm:init")',
             'startup_timeline_mark("jvm:create_vm")',
             'startup_timeline_mark("jvm:setup")',
+            'startup_timeline_mark("jvm:redirect")',
+            'startup_timeline_mark("jvm:exithook")',
+            'startup_timeline_mark("jvm:find_main")',
+            'startup_timeline_mark("jvm:args")',
             'startup_timeline_mark("jvm:start_main")',
         ],
         "src/loading_screen.cpp": [

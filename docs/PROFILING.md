@@ -57,7 +57,7 @@ timeline: game:display_ready t=40218ms
 
 - `launcher:init` → `launcher:ui` → `launcher:input` → `launcher:loop` cover launcher process startup.
 - `launch:request` → `launch:prepare` → `launch:loading` cover the Play flow.
-- `jvm:load`, `jvm:configure`, `jvm:init`, `jvm:create_vm`, `jvm:setup`, `jvm:start_main` split JVM setup and class lookup.
+- `jvm:load`, `jvm:configure`, `jvm:init`, `jvm:create_vm`, `jvm:setup`, `jvm:redirect`, `jvm:exithook`, `jvm:find_main`, `jvm:args`, `jvm:start_main` split JVM setup, diagnostics, stream redirect, shutdown-hook install, Main class lookup and argument setup.
 - `game:display_ready` is emitted by the loading-screen watcher when the game's `libSDL3.so` display module appears, giving the end of the startup timeline (Play → first display). `jvm:main_return` is recorded after the game process/launcher returns and is ignored when a display-ready mark is present.
 
 The marks are always written (about 15 short lines per launch) and are independent of verbose native logging. Fetch the log from the console, then render the SVG:

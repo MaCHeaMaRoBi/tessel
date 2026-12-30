@@ -215,12 +215,14 @@ bool mc_classpath_build(const char *libs_dir, const char *client_jar,
         return false;
     }
     std::sort(jars.begin(), jars.end());
+    // Put the game client jar first: Main and most Minecraft classes live
+    // there, so avoiding a scan/open of every library jar before finding Main
+    // cuts vanilla class lookup time noticeably on the PS4's storage/JVM.
+    out->append(client_jar);
     for (size_t i = 0; i < jars.size(); i++) {
-        if (i) out->push_back(':');
+        out->push_back(':');
         out->append(jars[i]);
     }
-    out->push_back(':');
-    out->append(client_jar);
     return true;
 }
 
@@ -309,15 +311,18 @@ bool mc_classpath_build_version(const char *libs_dir, const char *version_json_p
             return false;
         }
         seen.push_back(full);
-        if (!out->empty()) out->push_back(':');
-        out->append(full);
     }
-    if (out->empty()) {
+    if (seen.empty()) {
         set_err(err, err_sz, "no library jars installed");
         return false;
     }
-    out->push_back(':');
+    // Put the game client jar first so Main/Minecraft class lookup does not
+    // open and scan every library jar first (especially noticeable on PS4).
     out->append(client_jar);
+    for (size_t i = 0; i < seen.size(); i++) {
+        out->push_back(':');
+        out->append(seen[i]);
+    }
     return true;
 }
 

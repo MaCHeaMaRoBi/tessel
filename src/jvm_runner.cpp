@@ -481,6 +481,7 @@ int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
             diag.verbose_logs)
             jvm_log_diagnostics(env);
     }
+    startup_timeline_mark("jvm:redirect");
 
     // The game's stdout/stderr are otherwise lost on the console.
     {
@@ -538,8 +539,10 @@ int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
         if (str) env->DeleteLocalRef(str);
         if (env->ExceptionCheck()) env->ExceptionClear();
     }
+    startup_timeline_mark("jvm:exithook");
 
     install_exit_relaunch_hook(env);
+    startup_timeline_mark("jvm:find_main");
 
     // FindClass wants the internal "a/b/C" form; main_class is dotted.
     if (!main_class) {
@@ -592,6 +595,7 @@ int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
         logf("jvm: %s", err);
         return -1;
     }
+    startup_timeline_mark("jvm:args");
     if (argc < 0) argc = 0;
     jobjectArray jargv = env->NewObjectArray(argc, strcls, NULL);
     if (env->ExceptionCheck()) {

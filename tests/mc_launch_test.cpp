@@ -150,7 +150,7 @@ int main(void) {
     assert(strstr(err, "unreadable") != NULL);
 
     // Classpath scan: includes nested jars, drops *-natives-*.jar and non-jars,
-    // appends client.jar last.
+    // and puts client.jar first so Main lookup finds it immediately.
     std::string libs = std::string(BASE) + "/libs";
     std::string empty_libs = std::string(BASE) + "/empty_libs";
     mkdir_p(libs.c_str());
@@ -166,7 +166,7 @@ int main(void) {
 
     std::string cp;
     assert(mc_classpath_build(libs.c_str(), client.c_str(), &cp, err, sizeof(err)));
-    std::string expect = libs + "/a.jar:" + libs + "/sub/b.jar:" + client;
+    std::string expect = client + ":" + libs + "/a.jar:" + libs + "/sub/b.jar";
     assert(cp == expect);
 
     assert(!mc_classpath_build("/tmp/tessel_launch_test/no-such-libs", client.c_str(), &cp, err, sizeof(err)));
@@ -176,8 +176,8 @@ int main(void) {
     assert(!mc_classpath_build(empty_libs.c_str(), client.c_str(), &cp, err, sizeof(err)));
     assert(strstr(err, "no library jars") != NULL);
 
-    // Version-aware classpath: only libraries listed for this version, in JSON
-    // order, ignoring other versions' jars in the shared libraries directory.
+    // Version-aware classpath: client.jar first, then only libraries listed
+    // for this version in JSON order, ignoring other versions' jars.
     {
         const char *sha = "a9993e364706816aba3e25717850c26c9cd0d89d";
         std::string vdir = std::string(BASE) + "/version_plan";
@@ -205,7 +205,7 @@ int main(void) {
         fclose(jf);
         assert(mc_classpath_build_version(vlibs.c_str(), (vdir + "/version.json").c_str(),
                                           vclient.c_str(), &cp, err, sizeof(err)));
-        std::string vexpect = vlibs + "/sub/b.jar:" + vlibs + "/a/a.jar:" + vclient;
+        std::string vexpect = vclient + ":" + vlibs + "/sub/b.jar:" + vlibs + "/a/a.jar";
         assert(cp == vexpect);
         assert(cp.find("old.jar") == std::string::npos);
         assert(cp.find("-natives-") == std::string::npos);
