@@ -40,7 +40,16 @@ The launcher emits compact marks to `/data/tessel/launcher.log`:
 
 ```text
 timeline: launcher:init t=0ms
-timeline: launcher:ui t=41ms
+timeline: init:natives_sync t=0ms
+timeline: init:runtime_sync t=12ms
+timeline: init:auth t=18ms
+timeline: init:profiles t=25ms
+timeline: init:migrate t=31ms
+timeline: init:leftovers t=37ms
+timeline: init:verify t=41ms
+timeline: init:crash t=45ms
+timeline: init:whats_new t=50ms
+timeline: launcher:ui t=55ms
 timeline: launcher:input t=58ms
 timeline: launcher:loop t=92ms
 timeline: launch:request t=913ms
@@ -55,7 +64,7 @@ timeline: jvm:start_main t=7020ms
 timeline: game:display_ready t=40218ms
 ```
 
-- `launcher:init` → `launcher:ui` → `launcher:input` → `launcher:loop` cover launcher process startup.
+- `launcher:init` → `init:natives_sync` → `init:runtime_sync` → `init:auth` → `init:profiles` → `init:migrate` → `init:leftovers` → `init:verify` → `init:crash` → `init:whats_new` → `launcher:ui` → `launcher:input` → `launcher:loop` cover launcher process startup. The `init:*` marks split native/runtime sync, account/profile load, one-time permission migration, leftover world cleanup, background verify setup, crash report loading and What's-new setup.
 - `launch:request` → `launch:prepare` → `launch:loading` cover the Play flow.
 - `jvm:load`, `jvm:configure`, `jvm:init`, `jvm:create_vm`, `jvm:setup`, `jvm:redirect`, `jvm:exithook`, `jvm:find_main`, `jvm:args`, `jvm:start_main` split JVM setup, diagnostics, stream redirect, shutdown-hook install, Main class lookup and argument setup.
 - `game:display_ready` is emitted by the loading-screen watcher when the game's `libSDL3.so` display module appears, giving the end of the startup timeline (Play → first display). `jvm:main_return` is recorded after the game process/launcher returns and is ignored when a display-ready mark is present.

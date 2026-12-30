@@ -111,6 +111,14 @@ def test_instrumentation_present():
     checks = {
         "src/main.cpp": [
             'startup_timeline_mark("launcher:init")',
+            'startup_timeline_mark("init:natives_sync")',
+            'startup_timeline_mark("init:runtime_sync")',
+            'startup_timeline_mark("init:profiles")',
+            'startup_timeline_mark("init:migrate")',
+            'startup_timeline_mark("init:leftovers")',
+            'startup_timeline_mark("init:verify")',
+            'startup_timeline_mark("init:crash")',
+            'startup_timeline_mark("init:whats_new")',
             'startup_timeline_mark("launcher:ui")',
             'startup_timeline_mark("launcher:input")',
             'startup_timeline_mark("launcher:loop")',

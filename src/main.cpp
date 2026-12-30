@@ -28,6 +28,14 @@
 #include <cstdlib>
 #include "log.h"
 #include "startup_timeline.h"
+#if defined(__has_include)
+#if __has_include("native_manifest.h")
+#include "native_manifest.h"
+#endif
+#endif
+#ifndef TESSEL_NATIVES_PACKAGE_ID
+#define TESSEL_NATIVES_PACKAGE_ID ""
+#endif
 #include "async_job.h"
 #include "http.h"
 #include "auth.h"
@@ -2173,10 +2181,13 @@ int main(void) {
     // their version stamps (which would otherwise look like an existing
     // install on a fresh current-version launch).
     bool whats_new_prior = whats_new_prior_install("/data/tessel");
+    startup_timeline_mark("init:natives_sync");
     {
         char nerr[192] = "";
-        int nrc = natives_sync_bundle("/app0/assets", "/data/tessel/natives",
-                                      TESSEL_VERSION, nerr, sizeof(nerr));
+        int nrc = natives_sync_bundle_ex("/app0/assets", "/data/tessel/natives",
+                                         TESSEL_VERSION,
+                                         TESSEL_NATIVES_PACKAGE_ID, nerr,
+                                         sizeof(nerr));
         if (nrc < 0)
             logf("natives sync: %s", nerr[0] ? nerr : "failed");
         else if (nrc > 0)
@@ -2184,6 +2195,7 @@ int main(void) {
         else
             logf("natives sync: up to date (version %s)", TESSEL_VERSION);
     }
+    startup_timeline_mark("init:runtime_sync");
     {
         char rerr[192] = "";
         int rrc = runtime_sync_bundle("/app0/assets/jre-runtime.bundle", "/data/tessel",
@@ -2196,6 +2208,7 @@ int main(void) {
             logf("runtime sync: up to date (version %s)", TESSEL_VERSION);
     }
     configure_ps4_dns();
+    startup_timeline_mark("init:auth");
     auth_init();
     AuthStatus auth_start;
     auth_snapshot(&auth_start);
@@ -2216,8 +2229,10 @@ int main(void) {
     else
         logf("update: quiet_check=%d (default)",
              g_update_check_settings.quiet_check ? 1 : 0);
+    startup_timeline_mark("init:profiles");
     profiles_load(PROFILE_CFG, &g_profiles);
     profiles_sync_and_save();
+    startup_timeline_mark("init:migrate");
     {
         static const char PERMS_STAMP[] =
             "/data/tessel/.tessel_profile_perms_version";
@@ -2233,6 +2248,7 @@ int main(void) {
                  merr[0] ? merr : "unknown error");
         }
     }
+    startup_timeline_mark("init:leftovers");
     {
         // Clean up hidden world staging folders left by an interrupted or
         // killed delete/restore/backup before any world listing can run.
@@ -2246,6 +2262,7 @@ int main(void) {
                      cleaned, gd);
         }
     }
+    startup_timeline_mark("init:verify");
     {
         const LaunchProfile *ap = profiles_active(&g_profiles);
         logf("profiles: count=%d active=%s version=%s", g_profiles.count,
@@ -2260,6 +2277,7 @@ int main(void) {
         }
     }
     refresh_overrides(true, "startup");
+    startup_timeline_mark("init:crash");
     {
         CrashLaunchMarker cm;
         if (crash_marker_consume(CRASH_MARKER_PATH, &cm)) {
@@ -2290,6 +2308,7 @@ int main(void) {
             }
         }
     }
+    startup_timeline_mark("init:whats_new");
     whats_new_build_view(TESSEL_VERSION, &g_whats_new_view);
     bool whats_new_auto_open = false;
     {

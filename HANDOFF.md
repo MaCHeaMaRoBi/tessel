@@ -457,10 +457,20 @@ make check-version # VERSION consistency across Makefile/docs/tests
   staged set fails loudly. Modern SDL3 and legacy 3.2.2 remain required.
   `natives_set_ready()` verifies every destination file for the selected plan;
   the launcher refuses to launch/download `client.jar` if the set is incomplete.
-  Same-version sync content-verifies all mapped files by size + SHA-1 in
-  `natives_sync.cpp` (required modern/legacy, optional GLFW/LWJGL2 sets, and
-  small shared PRXs), so a same-version rebuilt PRX hotfix replaces a stale
-  installed copy; large modern/legacy PRXs were historically stamp-skipped.
+  Same-version sync content-verifies all mapped files by size + direct byte
+  compare in `natives_sync.cpp` (required modern/legacy, optional GLFW/LWJGL2
+  sets, and small shared PRXs), so a same-version rebuilt PRX hotfix replaces a
+  stale installed copy; large modern/legacy PRXs were historically
+  stamp-skipped. The production launcher passes a build-time fingerprint of
+  all bundled native assets (`build/native_manifest.h`) plus records each
+  destination file size in `.tessel_natives_version`: a matching stamp makes
+  steady-state startup skip re-reading the ~150 MiB staged PRX set, while a
+  rebuilt package (new fingerprint) or missing/size-changed destination still
+  triggers full content verification. The first launch after upgrading from an
+  old version-only stamp runs the one-time content check and writes the new
+  stamp. Profile-permission migration skips already-compliant files and
+  tolerates non-owned FTP-uploaded 0777 files so its one-time stamp is actually
+  written instead of rescanning every launch.
 - **PKG hash note:** package hashes can differ between rebuilds of the same
   source because of PKG container metadata; the released file is the
   hardware-tested build. For recent releases a fresh build was extracted and

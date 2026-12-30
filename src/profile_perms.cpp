@@ -101,6 +101,12 @@ bool lstat_is_dir(const char *path, bool *exists) {
 }
 
 bool chmod_dir_nofollow(const char *path, unsigned mode) {
+    // Profile directories are frequently already 0777 (for example folders
+    // created by the launcher or FTP); avoid an unnecessary open/fchmod.
+    unsigned short cur = 0;
+    if (tessel_lstat_mode(path, &cur) &&
+        (cur & 0777u) == (mode & 0777u))
+        return true;
     int flags = O_RDONLY;
 #ifdef O_NOFOLLOW
     flags |= O_NOFOLLOW;
@@ -126,6 +132,11 @@ bool chmod_dir_nofollow(const char *path, unsigned mode) {
 bool chmod_file_nofollow(const char *path, unsigned mode) {
     unsigned short smode = 0;
     if (!tessel_lstat_mode(path, &smode) || !S_ISREG((mode_t)smode)) return false;
+    /* Files uploaded over FTP can be owned by another user (uid 0) and
+     * already group/other writable; fchmod then fails with EPERM even though
+     * the permission policy is already satisfied. Skip or accept those
+     * instead of failing the whole profile migration on every launch. */
+    if ((smode & 0777u) == (mode & 0777u)) return true;
     /* Orbis/PS4 can reject fchmod on a read-only fd for regular files
      * (profile migration previously stopped on servers.dat at 0600).
      * Open writable first; fall back to read-only for read-only files. */
@@ -149,6 +160,11 @@ bool chmod_file_nofollow(const char *path, unsigned mode) {
         }
         ok = fchmod(fd, (mode_t)mode) == 0;
         saved = errno;
+        if (!ok && (saved == EPERM || saved == EACCES) &&
+            (smode & (mode & 0777u)) == (mode & 0777u)) {
+            ok = true;
+            saved = 0;
+        }
         if (close(fd) != 0 && ok) {
             ok = false;
             saved = errno;

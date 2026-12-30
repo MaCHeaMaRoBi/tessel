@@ -1,10 +1,10 @@
 #include "natives_sync.h"
 #include "fs_util.h"
-#include "sha1.h"
 
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -182,13 +182,14 @@ static bool read_stamp(const char *path, char *out, size_t out_sz) {
     FILE *f = fopen(path, "rb");
     if (!f) return false;
     char buf[128];
-    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    bool got = fgets(buf, sizeof(buf), f) != NULL;
     fclose(f);
-    if (n == 0) return false;
-    buf[n] = '\0';
+    if (!got) return false;
+    size_t n = strlen(buf);
     while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == '\r' ||
                      buf[n - 1] == ' ' || buf[n - 1] == '\t'))
         buf[--n] = '\0';
+    if (n == 0) return false;
     snprintf(out, out_sz, "%s", buf);
     return out[0] != '\0';
 }
@@ -271,32 +272,166 @@ static bool dest_file_present(const char *dir, const char *name) {
     return tessel_is_regular(path);
 }
 
-static bool file_sha1_digest(const char *path, unsigned char out[20]) {
-    FILE *f = fopen(path, "rb");
-    if (!f) return false;
-    Sha1 sh;
-    sha1_init(&sh);
-    unsigned char buf[8192];
-    size_t n = 0;
-    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) sha1_update(&sh, buf, n);
-    bool ok = ferror(f) == 0;
-    fclose(f);
-    if (!ok) return false;
-    sha1_final(&sh, out);
-    return true;
-}
-
-// Every native set is verified by size and SHA-1 on a same-version sync too, so
-// a same-version package reinstall replaces stale installed PRXs in required
-// and optional sets alike (for example a rebuilt libSDL3, libglfw, or
-// libfreetype hotfix shipped without bumping the package version).
+// Every native set is verified by size and direct content compare on a
+// same-version sync too, so a same-version package reinstall replaces stale
+// installed PRXs in required and optional sets alike (for example a rebuilt
+// libSDL3, libglfw, or libfreetype hotfix shipped without bumping the package
+// version). Direct compare avoids computing two software SHA-1 digests for
+// every ~100 MiB of native libraries on the slow PS4 CPU.
 static bool same_file_content(const char *src, const char *dst) {
     long long ss = 0, ds = 0;
     if (!tessel_file_size(src, &ss) || !tessel_file_size(dst, &ds)) return false;
     if (ss != ds) return false;
-    unsigned char a[20], b[20];
-    if (!file_sha1_digest(src, a) || !file_sha1_digest(dst, b)) return false;
-    return memcmp(a, b, 20) == 0;
+    FILE *a = fopen(src, "rb");
+    if (!a) return false;
+    FILE *b = fopen(dst, "rb");
+    if (!b) {
+        fclose(a);
+        return false;
+    }
+    char ba[64 * 1024], bb[64 * 1024];
+    bool same = true;
+    for (;;) {
+        size_t na = fread(ba, 1, sizeof(ba), a);
+        size_t nb = fread(bb, 1, sizeof(bb), b);
+        if (na != nb || (na && memcmp(ba, bb, na) != 0)) {
+            same = false;
+            break;
+        }
+        if (na == 0) {
+            same = ferror(a) == 0 && ferror(b) == 0;
+            break;
+        }
+    }
+    fclose(a);
+    fclose(b);
+    return same;
+}
+
+static bool set_file_path(const NativeSet *set, const NativeFileMap *file,
+                          const char *dst_dir, char *out, size_t out_sz) {
+    char set_dir[512];
+    if (!mc_native_plan_dir(set->plan, dst_dir, set_dir, sizeof(set_dir)))
+        return false;
+    int n = snprintf(out, out_sz, "%s/%s", set_dir, file->dst);
+    return n > 0 && (size_t)n < out_sz;
+}
+
+static bool read_text_file(const char *path, std::string &out, size_t max_len) {
+    out.clear();
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    char buf[4096];
+    bool ok = true;
+    for (;;) {
+        size_t n = fread(buf, 1, sizeof(buf), f);
+        if (n) out.append(buf, n);
+        if (out.size() > max_len) {
+            ok = false;
+            break;
+        }
+        if (n < sizeof(buf)) {
+            if (ferror(f)) ok = false;
+            break;
+        }
+    }
+    fclose(f);
+    return ok;
+}
+
+// Fast steady-state path: the package build embeds a fingerprint of all
+// bundled native assets in the launcher. A matching stamp (version + package
+// id + destination file sizes) proves the installed native sets already came
+// from this exact package build without reading ~300 MiB of PRXs every launch.
+// A rebuilt same-version package gets a new package id and falls back to full
+// content verification, so stale-PRX hotfix repair is preserved.
+static bool manifest_fast_path(const char *stamp_path, const char *version,
+                               const char *package_id, const char *dst_dir,
+                               const int *state, int n_sets) {
+    std::string body;
+    if (!read_text_file(stamp_path, body, 65536)) return false;
+    size_t nl = body.find('\n');
+    if (nl == std::string::npos) return false;
+    if (body.compare(0, nl, version) != 0 || nl != strlen(version))
+        return false;
+    std::string pkg_line = std::string("package=") + package_id + "\n";
+    if (body.compare(nl + 1, pkg_line.size(), pkg_line) != 0) return false;
+    for (int i = 0; i < n_sets; i++) {
+        if (state[i] <= 0) continue;
+        const NativeSet *set = &NATIVE_SETS[i];
+        for (int k = 0; k < set->n_files; k++) {
+            char path[512];
+            if (!set_file_path(set, &set->files[k], dst_dir, path,
+                               sizeof(path)))
+                return false;
+            long long size = 0;
+            if (!tessel_file_size(path, &size)) return false;
+            char line[64];
+            int ln = snprintf(line, sizeof(line), "\nfile=%lld ", size);
+            if (ln <= 0 || (size_t)ln >= sizeof(line)) return false;
+            std::string needle(line);
+            needle += path;
+            needle.push_back('\n');
+            if (body.find(needle) == std::string::npos) return false;
+        }
+    }
+    return true;
+}
+
+static bool write_manifest_stamp(const char *stamp_path, const char *version,
+                                 const char *package_id, const char *dst_dir,
+                                 const int *state, int n_sets, char *err,
+                                 size_t err_sz) {
+    std::string body = std::string(version) + "\npackage=" + package_id + "\n";
+    for (int i = 0; i < n_sets; i++) {
+        if (state[i] <= 0) continue;
+        const NativeSet *set = &NATIVE_SETS[i];
+        for (int k = 0; k < set->n_files; k++) {
+            char path[512];
+            if (!set_file_path(set, &set->files[k], dst_dir, path,
+                               sizeof(path))) {
+                set_err(err, err_sz, "native destination path too long");
+                return false;
+            }
+            long long size = 0;
+            if (!tessel_file_size(path, &size)) {
+                set_err(err, err_sz, "could not record native file size");
+                return false;
+            }
+            char line[64];
+            int ln = snprintf(line, sizeof(line), "file=%lld ", size);
+            if (ln <= 0 || (size_t)ln >= sizeof(line)) {
+                set_err(err, err_sz, "could not record native file size");
+                return false;
+            }
+            body += line;
+            body += path;
+            body.push_back('\n');
+        }
+    }
+    char stamp_tmp[560];
+    int sfd = tessel_open_atomic_temp(stamp_path, stamp_tmp, sizeof(stamp_tmp),
+                                      0644);
+    if (sfd < 0) {
+        set_err(err, err_sz, "could not write natives version stamp");
+        return false;
+    }
+    FILE *sf = fdopen(sfd, "wb");
+    if (!sf) {
+        close(sfd);
+        unlink(stamp_tmp);
+        set_err(err, err_sz, "could not write natives version stamp");
+        return false;
+    }
+    bool ok = fwrite(body.data(), 1, body.size(), sf) == body.size() &&
+              fflush(sf) == 0;
+    if (fclose(sf) != 0) ok = false;
+    if (!ok || rename(stamp_tmp, stamp_path) != 0) {
+        unlink(stamp_tmp);
+        set_err(err, err_sz, "could not finalize natives version stamp");
+        return false;
+    }
+    return true;
 }
 
 // Determines whether an optional set is present (all probe assets exist),
@@ -349,8 +484,9 @@ static int set_source_state(const NativeSet *set, const char *src_dir,
     return 1;
 }
 
-int natives_sync_bundle(const char *src_dir, const char *dst_dir,
-                        const char *version, char *err, size_t err_sz) {
+int natives_sync_bundle_ex(const char *src_dir, const char *dst_dir,
+                           const char *version, const char *package_id,
+                           char *err, size_t err_sz) {
     if (err && err_sz) err[0] = '\0';
     if (!src_dir || !dst_dir || !version || !version[0]) {
         set_err(err, err_sz, "natives sync inputs missing");
@@ -384,6 +520,12 @@ int natives_sync_bundle(const char *src_dir, const char *dst_dir,
         if (s < 0) return -1;
         state[i] = s;
     }
+
+    const bool use_manifest = package_id && package_id[0];
+    if (use_manifest &&
+        manifest_fast_path(stamp_path, version, package_id, dst_dir, state,
+                           n_sets))
+        return 0;
 
     char have[64];
     bool version_changed = !(read_stamp(stamp_path, have, sizeof(have)) &&
@@ -423,7 +565,13 @@ int natives_sync_bundle(const char *src_dir, const char *dst_dir,
         needs_copy[i] = need;
         if (need) any_copy = true;
     }
-    if (!any_copy) return 0;
+    if (!any_copy) {
+        if (use_manifest &&
+            !write_manifest_stamp(stamp_path, version, package_id, dst_dir,
+                                  state, n_sets, err, err_sz))
+            return -1;
+        return 0;
+    }
 
     for (int i = 0; i < n_sets; i++) {
         if (state[i] <= 0 || !needs_copy[i]) continue;
@@ -447,6 +595,12 @@ int natives_sync_bundle(const char *src_dir, const char *dst_dir,
         }
     }
 
+    if (use_manifest) {
+        if (!write_manifest_stamp(stamp_path, version, package_id, dst_dir,
+                                  state, n_sets, err, err_sz))
+            return -1;
+        return 1;
+    }
     char stamp_tmp[560];
     int sfd = tessel_open_atomic_temp(stamp_path, stamp_tmp, sizeof(stamp_tmp), 0644);
     if (sfd < 0) {
@@ -467,6 +621,11 @@ int natives_sync_bundle(const char *src_dir, const char *dst_dir,
         return -1;
     }
     return 1;
+}
+
+int natives_sync_bundle(const char *src_dir, const char *dst_dir,
+                        const char *version, char *err, size_t err_sz) {
+    return natives_sync_bundle_ex(src_dir, dst_dir, version, NULL, err, err_sz);
 }
 
 bool natives_set_ready(const char *natives_root, McNativePlan plan,

@@ -483,6 +483,48 @@ int main(void) {
     assert(file_is(legacy_edit, "liblwjgl322.so"));
     assert(file_is(keep_extra, "keep-gfx"));
 
+    // Build-fingerprint fast path (production API): the stamp records the
+    // package id and destination sizes, so steady-state sync skips content
+    // reads; a new package id, missing file, or changed size falls back to
+    // verification and repair.
+    {
+        char mdst[320];
+        snprintf(mdst, sizeof(mdst), "%s/manifest_dst", root);
+        assert(natives_sync_bundle_ex(fsrc, mdst, "1.00", "pkgA", err,
+                                      sizeof(err)) == 1);
+        assert(natives_sync_bundle_ex(fsrc, mdst, "1.00", "pkgA", err,
+                                      sizeof(err)) == 0);
+        // Same-size destination content change is intentionally only caught
+        // by a package-id change/full verification; a size change triggers it.
+        snprintf(p, sizeof(p), "%s-lwjgl/3.4.1/liblwjgl.so", mdst);
+        assert(file_is(p, "liblwjgl341.so"));
+        write_file(p, "short");
+        assert(natives_sync_bundle_ex(fsrc, mdst, "1.00", "pkgA", err,
+                                      sizeof(err)) == 1);
+        assert(file_is(p, "liblwjgl341.so"));
+        assert(natives_sync_bundle_ex(fsrc, mdst, "1.00", "pkgA", err,
+                                      sizeof(err)) == 0);
+        // Missing destination file breaks fast path and is repaired.
+        remove(p);
+        assert(natives_sync_bundle_ex(fsrc, mdst, "1.00", "pkgA", err,
+                                      sizeof(err)) == 1);
+        assert(file_is(p, "liblwjgl341.so"));
+        // New package id rewrites the stamp even when content already matches.
+        assert(natives_sync_bundle_ex(fsrc, mdst, "1.00", "pkgB", err,
+                                      sizeof(err)) == 0);
+        assert(natives_sync_bundle_ex(fsrc, mdst, "1.00", "pkgB", err,
+                                      sizeof(err)) == 0);
+        // Same-size source change with a new package id (hotfix) is repaired.
+        char msrc[320];
+        snprintf(msrc, sizeof(msrc), "%s/libSDL3.so", fsrc);
+        write_file(msrc, "libSDL3.sX");
+        snprintf(p, sizeof(p), "%s/libSDL3.so", mdst);
+        assert(natives_sync_bundle_ex(fsrc, mdst, "1.00", "pkgC", err,
+                                      sizeof(err)) == 1);
+        assert(file_is(p, "libSDL3.sX"));
+        write_named(fsrc, "libSDL3.so");
+    }
+
     // Invalid inputs and overlong paths fail cleanly.
     char e2[192] = "";
     assert(natives_sync_bundle(NULL, fdst, "1.07", e2, sizeof(e2)) == -1);
