@@ -17,24 +17,39 @@ diaries and historical release notes.
 
 ## Current state
 
-`main` holds the latest release **v1.26** (hardware-tested on PS4) and the
-current launcher/package version is **1.26** (Round 19 on `main`/tag `v1.26`,
-`perf-profiling` merged and deleted; launcher-only, no native PRX changes;
-SHA-256 `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451`; exact copy preserved at
-`.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg` and
-`.work/v1.26_release_package.pkg`, attached to GitHub release `v1.26`; not
+`main` holds the latest release **v1.26** (functional changes hardware-tested
+on PS4 via test builds; exact release package not uploaded to `/data/pkg/`
+because the console was offline during final release) and the
+current launcher/package version is **1.27** (test package on branch `preflight-errors`,
+not merged, pushed or released; launcher-only, no native PRX changes; SHA-256
+`237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0`; exact copy `.work/v1.27_test_package.pkg`, readback
+`.work/v1.27_test_readback.pkg`, uploaded to `/data/pkg/` with matching
+readback; awaiting PS4 confirmation of the versioned package). The 1.27 test
+package adds guided handling for user-fixable pre-launch errors: missing saved
+account offers Play offline, offline-profile errors open Accounts, invalid
+profiles open Profiles, incomplete Fabric opens Settings → Install Fabric, and
+incomplete game/native files show repair guidance; these no longer open crash
+reports or write launch-failure markers, and old preflight failure markers are
+ignored on startup. `make test` and `make check-version` pass. Functional
+preflight handling was PS4-confirmed on earlier test build `0634ed3a…`.
+Previous release **v1.26** (Round 19 on `main`/tag `v1.26`, `perf-profiling`
+merged and deleted; launcher-only, no native PRX changes; SHA-256
+`6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451`; exact copy
+preserved at `.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg`
+and `.work/v1.26_release_package.pkg`, attached to GitHub release `v1.26`; not
 uploaded to `/data/pkg/` because the console was offline during final release).
 Round 19 adds 384 MB reserved code cache, 2× Tier 4 JIT thresholds, fast
 graphics defaults (Clouds Fast / Biome Blend 0 / Anisotropic 2x), native-sync
 fingerprint/size fast path, permission-migration stamp fix, and host/PS4
-profiling tools. Hardware-tested scope: Fabric 26.4.1 with the Low profile
-preset (render 4 / simulation 3) and 1024 MB profile RAM — 60 FPS, p98 56 /
-p99.5 51, no heap full GCs after the early code-cache pass, and launcher
-init→loop ~93 ms on the second launch (first launch after update does a
-one-time stamp/verification refresh). If something breaks, use **v1.24**.
-Previous release **v1.25** (Round 18 untested GitHub release on `main`/tag
-`v1.25`, branch `round18` merged and deleted; Lucide v1.97.0 icon refresh
-across launcher menus/lists; launcher-only, no native PRX changes; SHA-256
+profiling tools. Hardware-tested scope for the 1.26 functional changes:
+Fabric 26.4.1 with the Low profile preset (render 4 / simulation 3) and
+1024 MB profile RAM — 60 FPS, p98 56 / p99.5 51, no heap full GCs after the
+early code-cache pass, and launcher init→loop ~93 ms on the second launch
+(first launch after update does a one-time stamp/verification refresh). If
+something breaks, use **v1.24**. Previous release **v1.25** (Round 18 untested
+GitHub release on `main`/tag `v1.25`, branch `round18` merged and deleted;
+Lucide v1.97.0 icon refresh across launcher menus/lists; launcher-only, no
+native PRX changes; SHA-256
 `7a26c49d46a75461845bd835261e86ded4eda0afbcd3c4d5c41e3e69a1207921`;
 exact copy `.work/release-v1.25/IV0000-TESS00001_00-TESSEL0000000000.pkg`
 attached to GitHub release `v1.25`, not uploaded to `/data/pkg/` and not tested
@@ -282,6 +297,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
+| **v1.27 test** | preflight | `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0` | `.work/v1.27_test_package.pkg` / `.work/v1.27_test_readback.pkg`; test package on branch `preflight-errors` (guided pre-launch error handling; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; not merged/pushed/released; awaiting PS4 confirmation of the versioned package. |
 | **v1.26** | 19 | `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451` | `.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.26_release_package.pkg`; released from `main` and hardware-tested on PS4 (Fabric 26.4.1 Low preset with 1024 MB RAM; 60 FPS, p98 56 / p99.5 51, launcher init→loop ~93 ms on relaunch), attached to GitHub release `v1.26`; not uploaded to `/data/pkg/` (console offline). Launcher-only, no native PRX changes; fresh rebuild extracted contents matched. |
 | **v1.25** | 18 | `7a26c49d46a75461845bd835261e86ded4eda0afbcd3c4d5c41e3e69a1207921` | `.work/release-v1.25/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.25_test_package.pkg`; untested GitHub release from `round18` (Lucide icon refresh; launcher-only, no native PRX changes), attached to release `v1.25`; not uploaded to `/data/pkg/` and not yet tested on a PS4. Fresh rebuild extracted contents identical. Previous tested release remains v1.24. |
 | **v1.24** | 17 | `e49b5ddb4f84394d1295ec4a68cfba03608eafd1deb5db43557dced4229066aa` | `.work/release-v1.24/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.24_test_package.pkg` / `.work/v1.24_test_readback.pkg`; released from `main` (Round 17 single Play button + performance presets; USB import dropped because the app sandbox hides `/mnt`; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.24`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical. |
@@ -324,7 +340,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
   Shader rendering was hardware-tested on 26.1, 1.20.1, 1.21.1 and 26.4.1
   (OpenGL opt-in); all other shader versions remain Experimental and untested
   (docs-only shader status; `MC_CONFIRMED_VERSIONS` unchanged).
-- **Next steps:** Remaining test gaps after the v1.20 release: USB mouse
+- **Next steps:** Remaining test gaps after the v1.26 release: USB mouse
   look/buttons/wheel and sensitivity, pad+USB together, hotplug without stuck
   inputs, Escape pause, direct typing and Touchpad IME fallback, USB input on
   versions other than 26.1, and cursor-scale checks on remaining families.
@@ -1105,13 +1121,18 @@ preserved in [Round 3](docs/history/round-3.md),
 
 ## Known limits
 
-- **Never claim hardware success until the user confirms it on PS4;** current
-  features listed above are confirmed through v1.20 only within the tested
-  scope: shaders on 26.1, 1.20.1, 1.21.1 and 26.4.1 (OpenGL opt-in); USB
-  keyboard on 26.1 only. USB input is not marked hardware-confirmed: USB mouse
-  has never been tested and USB input was not tested on other versions. All
-  other shader versions and newly supported Experimental versions remain
-  unconfirmed. Explicit limits are below.
+- **Never claim hardware success until the user confirms it on PS4;** latest
+  published release **v1.26** was hardware-tested within the scope recorded
+  above (Fabric 26.4.1 Low preset, 1024 MB RAM; 60 FPS, p98/p99.5, launcher
+  startup, fast graphics defaults) via test builds; the exact v1.26 release
+  asset was not uploaded/tested. Preflight-error handling on
+  `preflight-errors` was PS4-confirmed on test build `0634ed3a…`; the versioned
+  v1.27 package is awaiting confirmation. Earlier hardware-tested scope:
+  shaders on 26.1, 1.20.1, 1.21.1 and 26.4.1 (OpenGL opt-in); USB keyboard on
+  26.1 only. USB input is not marked hardware-confirmed: USB mouse has never
+  been tested and USB input was not tested on other versions. All other shader
+  versions and newly supported Experimental versions remain unconfirmed.
+  Explicit limits are below.
 - **Online Play:** Microsoft sign-in doesn't work at the moment; Play starts
   online only with a saved account, otherwise offline with the local profile and
   asks before using offline after a sign-in/refresh failure. The sign-in setup remains documented for when it works

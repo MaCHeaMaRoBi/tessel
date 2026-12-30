@@ -20,10 +20,17 @@ The latest release is **v1.26** (Round 19, tag `v1.26`, branch `perf-profiling`
 merged and deleted; GitHub release; package SHA-256
 `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451`;
 exact copy `.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg`
-attached to the release). It is launcher-only and **hardware-tested on PS4**
-(Fabric 26.4.1 Low preset, 1024 MB RAM; 60 FPS and launcher startup ~0.09 s on
-relaunch); it was not uploaded to `/data/pkg/`. No native PRX changed, and the
-staged assets are the same set used by v1.24/v1.25 for package version **1.26**.
+attached to the release). It is launcher-only; its functional changes were
+**hardware-tested on PS4** via test builds (Fabric 26.4.1 Low preset,
+1024 MB RAM; 60 FPS and launcher startup ~0.09 s on relaunch); the exact
+release package was not uploaded to `/data/pkg/`. No native PRX changed, and
+the staged assets are the same set used by v1.24/v1.25 for release 1.26.
+The current test package is **v1.27** on branch `preflight-errors` (not merged,
+pushed or released; launcher-only guided pre-launch error handling, no native
+PRX changes). Its staged assets are the same set used by
+v1.24/v1.25/v1.26 for package version **1.27**; test package SHA-256
+`237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0` (`.work/v1.27_test_package.pkg`, uploaded to `/data/pkg/` with
+matching readback).
 The previous release is **v1.25** (Round 18, tag `v1.25`, branch `round18`
 merged and deleted; GitHub release; package SHA-256
 `7a26c49d46a75461845bd835261e86ded4eda0afbcd3c4d5c41e3e69a1207921`;
@@ -117,11 +124,14 @@ not marked hardware-confirmed). Release history by round:
   input was not tested on other versions.
 - **Round 17 (1.24, released):** launcher-only; no native PRX
   or staged asset changed (staged assets are the same set used by v1.23).
-- **Round 19 (1.26, released and PS4-tested):** launcher-only; no native PRX
-  or staged asset changed (staged assets are the same set used by v1.24/v1.25).
-  Adds 384 MB reserved code cache, 2× Tier 4 JIT thresholds, fast graphics
-  defaults, native-sync fingerprint/size fast path, permission-migration fix
-  and profiling tools.
+- **Round 19 (1.26, released and PS4-tested via test builds):** launcher-only;
+  no native PRX or staged asset changed (staged assets are the same set used by
+  v1.24/v1.25). Adds 384 MB reserved code cache, 2× Tier 4 JIT thresholds, fast
+  graphics defaults, native-sync fingerprint/size fast path,
+  permission-migration fix and profiling tools.
+- **Preflight-errors branch (1.27 test package, unreleased):** launcher-only;
+  no native PRX or staged asset changed. Adds guided handling for user-fixable
+  pre-launch errors instead of crash reports.
 - **Round 18 (1.25, untested release):** launcher-only; no native PRX
   or staged asset changed (staged assets are the same set used by v1.24).
 - **Round 16 (1.23, released):** rebuilt only

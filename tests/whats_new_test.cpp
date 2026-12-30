@@ -84,14 +84,13 @@ int main(void) {
     assert(whats_new_decision(&st, "1.12", true) == WHATS_NEW_SHOW);
     assert(whats_new_decision(&st, "bad", true) == WHATS_NEW_NONE);
 
-    // Bounded, pre-wrapped view with runtime version placeholder (1.26 notes).
+    // Bounded, pre-wrapped view with runtime version placeholder (1.27 notes).
     WhatsNewView v;
     memset(&v, 0x5a, sizeof(v));
-    whats_new_build_view("1.26", &v);
-    assert(strcmp(v.version, "1.26") == 0);
+    whats_new_build_view("1.27", &v);
+    assert(strcmp(v.version, "1.27") == 0);
     assert(v.line_count > 0 && v.line_count <= WHATS_NEW_MAX_LINES);
-    bool saw_brief = false, saw_perf = false, saw_startup = false;
-    bool saw_profiling = false, saw_icons = false;
+    bool saw_brief = false, saw_preflight = false, saw_scope = false;
     bool saw_native = false, saw_signin = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
@@ -100,25 +99,25 @@ int main(void) {
         for (const unsigned char *p = (const unsigned char *)ln.text; *p; p++) {
             assert(*p >= 0x20 && *p <= 0x7e);
         }
-        if (strstr(ln.text, "PS4 performance tuning, much faster launcher startup and profiling tools.") != NULL)
+        if (strstr(ln.text, "Guided messages for user-fixable launch problems instead of crash reports.") != NULL)
             saw_brief = true;
         assert(strstr(ln.text, "USB import") == NULL);
         assert(strstr(ln.text, "Import from USB") == NULL);
         assert(strstr(ln.text, "Play Offline") == NULL);
-        if (strstr(ln.text, "384 MB reserved code cache") != NULL)
-            saw_perf = true;
-        if (strstr(ln.text, "Native PRX sync uses a package fingerprint") != NULL)
-            saw_startup = true;
-        if (strstr(ln.text, "Host flamegraph and PS4 startup timeline tools") != NULL)
-            saw_profiling = true;
-        if (strstr(ln.text, "Includes the v1.25 Lucide icon refresh") != NULL)
-            saw_icons = true;
+        if (strstr(ln.text, "Missing account: offers Play offline") != NULL)
+            saw_preflight = true;
+        if (strstr(ln.text, "Invalid profile: opens Profiles") != NULL)
+            saw_preflight = true;
+        if (strstr(ln.text, "No crash marker or prefilled bug report") != NULL)
+            saw_preflight = true;
+        if (strstr(ln.text, "Includes the v1.26 performance tuning and v1.25 Lucide icon refresh.") != NULL)
+            saw_scope = true;
         if (strstr(ln.text, "Launcher-only: no native PRX changes") != NULL)
             saw_native = true;
         if (strstr(ln.text, "Microsoft sign-in is unavailable") != NULL)
             saw_signin = true;
     }
-    assert(saw_brief && saw_perf && saw_startup && saw_profiling && saw_icons);
+    assert(saw_brief && saw_preflight && saw_scope);
     assert(saw_native && saw_signin);
     WhatsNewView v2;
     whats_new_build_view(NULL, &v2);
