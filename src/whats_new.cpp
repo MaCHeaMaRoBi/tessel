@@ -20,21 +20,15 @@ struct RawNote {
 // runtime via the {VERSION} placeholder (never hard-coded here).
 static const RawNote kNotes[] = {
     {WHATS_NEW_HEADING, "What's new in Tessel {VERSION}"},
-    {WHATS_NEW_BODY, "One Play button, online/offline choice, and performance presets."},
+    {WHATS_NEW_BODY, "Lucide icons across the launcher and updated README screenshots."},
     {WHATS_NEW_BLANK, ""},
-    {WHATS_NEW_HEADING, "Single Play button"},
-    {WHATS_NEW_BULLET, "Home has one Play button: online with a saved Microsoft account,"},
-    {WHATS_NEW_BULLET, "otherwise offline with the local profile, shown under Play."},
-    {WHATS_NEW_BULLET, "If sign-in or refresh fails, ask before playing offline."},
-    {WHATS_NEW_BLANK, ""},
-    {WHATS_NEW_HEADING, "Performance preset"},
-    {WHATS_NEW_BULLET, "Profiles can choose Low, Balanced (default), Far, or Keep my own."},
-    {WHATS_NEW_BULLET, "Balanced keeps the current 6 render / 5 simulation distance."},
-    {WHATS_NEW_BULLET, "Far warns that it can crash, especially on Vulkan versions."},
-    {WHATS_NEW_BULLET, "Keep my own leaves the game's distance settings alone."},
+    {WHATS_NEW_HEADING, "New launcher icons"},
+    {WHATS_NEW_BULLET, "Home, menus and lists now use a consistent Lucide icon set."},
+    {WHATS_NEW_BULLET, "Pinned Lucide 1.97.0 icons converted to built-in vector paths."},
+    {WHATS_NEW_BULLET, "No new runtime library; navigation, controls and glyphs unchanged."},
     {WHATS_NEW_BLANK, ""},
     {WHATS_NEW_HEADING, "Notes"},
-    {WHATS_NEW_BULLET, "Launcher-only: no native PRX changes; paths, launch args and versions unchanged."},
+    {WHATS_NEW_BULLET, "Launcher-only: no native PRX changes; paths and launch args unchanged."},
     {WHATS_NEW_BULLET, "Microsoft sign-in is unavailable; Play uses offline when no account is saved."},
 };
 

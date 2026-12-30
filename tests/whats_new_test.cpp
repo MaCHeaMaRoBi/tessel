@@ -84,15 +84,14 @@ int main(void) {
     assert(whats_new_decision(&st, "1.12", true) == WHATS_NEW_SHOW);
     assert(whats_new_decision(&st, "bad", true) == WHATS_NEW_NONE);
 
-    // Bounded, pre-wrapped view with runtime version placeholder (1.24 notes).
+    // Bounded, pre-wrapped view with runtime version placeholder (1.25 notes).
     WhatsNewView v;
     memset(&v, 0x5a, sizeof(v));
-    whats_new_build_view("1.24", &v);
-    assert(strcmp(v.version, "1.24") == 0);
+    whats_new_build_view("1.25", &v);
+    assert(strcmp(v.version, "1.25") == 0);
     assert(v.line_count > 0 && v.line_count <= WHATS_NEW_MAX_LINES);
-    bool saw_brief = false, saw_low = false, saw_balanced = false;
-    bool saw_far = false, saw_keep = false;
-    bool saw_native = false, saw_signin = false, saw_play = false;
+    bool saw_brief = false, saw_icons = false;
+    bool saw_native = false, saw_signin = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -100,32 +99,24 @@ int main(void) {
         for (const unsigned char *p = (const unsigned char *)ln.text; *p; p++) {
             assert(*p >= 0x20 && *p <= 0x7e);
         }
-        if (strstr(ln.text, "One Play button, online/offline choice, and performance presets.") != NULL)
+        if (strstr(ln.text, "Lucide icons across the launcher and updated README screenshots.") != NULL)
             saw_brief = true;
         assert(strstr(ln.text, "USB import") == NULL);
         assert(strstr(ln.text, "Import from USB") == NULL);
         assert(strstr(ln.text, "Play Offline") == NULL);
-        if (strstr(ln.text, "Home has one Play button: online with a saved Microsoft account,") != NULL)
-            saw_play = true;
-        if (strstr(ln.text, "otherwise offline with the local profile, shown under Play.") != NULL)
-            saw_play = true;
-        if (strstr(ln.text, "ask before playing offline.") != NULL)
-            saw_play = true;
-        if (strstr(ln.text, "Low, Balanced (default), Far, or Keep my own") != NULL)
-            saw_low = true;
-        if (strstr(ln.text, "6 render / 5 simulation distance") != NULL)
-            saw_balanced = true;
-        if (strstr(ln.text, "Far warns that it can crash, especially on Vulkan versions.") != NULL)
-            saw_far = true;
-        if (strstr(ln.text, "Keep my own leaves the game's distance settings alone.") != NULL)
-            saw_keep = true;
+        if (strstr(ln.text, "Home, menus and lists now use a consistent Lucide icon set.") != NULL)
+            saw_icons = true;
+        if (strstr(ln.text, "Pinned Lucide 1.97.0 icons converted to built-in vector paths.") != NULL)
+            saw_icons = true;
+        if (strstr(ln.text, "No new runtime library; navigation, controls and glyphs unchanged.") != NULL)
+            saw_icons = true;
         if (strstr(ln.text, "Launcher-only: no native PRX changes") != NULL)
             saw_native = true;
         if (strstr(ln.text, "Microsoft sign-in is unavailable") != NULL)
             saw_signin = true;
     }
-    assert(saw_brief && saw_low && saw_balanced && saw_far && saw_keep);
-    assert(saw_native && saw_signin && saw_play);
+    assert(saw_brief && saw_icons);
+    assert(saw_native && saw_signin);
     WhatsNewView v2;
     whats_new_build_view(NULL, &v2);
     assert(v2.line_count > 0);

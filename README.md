@@ -10,7 +10,7 @@
 
 **A native PS4 launcher and runtime for Minecraft: Java Edition.**
 
-[![Latest release](assets/badges/latest_release-v1.24.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases)
+[![Latest release](assets/badges/latest_release-v1.24.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24)
 [![Previous release](assets/badges/previous_release-v1.23.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.23)
 [![Platform](assets/badges/platform-PS4_Orbis.svg)](#-install)
 [![License](assets/badges/license-GPL-3.0-only.svg)](LICENSE)
@@ -49,7 +49,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 > [!NOTE]
 > Packages bundle the owned native PRX shims and Orbis OpenJDK 25 runtime; game files download from Mojang's official servers when needed. Full steps and package notes: [Install guide](docs/INSTALL.md). Microsoft sign-in setup is kept in [Sign-in setup](docs/SIGNIN.md) for when it works again.
 
-**Current status:** **v1.24** is released from `main` (tag `v1.24`); **v1.23** remains available for rollback. Full history and hashes: [Status & release notes](docs/RELEASES.md).
+**Current status:** **v1.24** is the latest stable release. **v1.25** is a GitHub pre-release and **has not yet been tested on a PS4**. Full history and hashes: [Status & release notes](docs/RELEASES.md).
 
 ### 🆕 What's new in 1.23
 
@@ -62,6 +62,13 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 
 - **Single Play button:** Home now has one **Play** button. A saved Microsoft account starts online; otherwise Play starts offline with the local profile. A small line under Play shows **Online as …** or **Offline as …**. If sign-in or token refresh fails, Tessel asks **Couldn't sign in. Play offline?** instead of switching silently.
 - **Performance presets:** each profile can choose Low, Balanced (default, still render 6 / simulation 5), Far (warns it can crash, especially on Vulkan) or Keep my own (leaves game distance settings alone). Invalid saved values fall back to Balanced and pre-1.6 options keep working.
+- **Scope:** launcher-only; no native PRX changes, and existing confirmed versions/paths/launch arguments are unchanged.
+
+### 🆕 What's new in 1.25
+
+- **Pre-release:** Not yet tested on a PS4. If you want the stable version, use 1.24.
+- **Lucide icons:** Home, menus and lists now use a consistent icon set from pinned Lucide v1.97.0, converted to built-in vector paths for the dark-green theme. No runtime library was added, and the controller button glyphs are unchanged.
+- **Screenshots:** README screenshots were regenerated from the launcher UI with the new icons.
 - **Scope:** launcher-only; no native PRX changes, and existing confirmed versions/paths/launch arguments are unchanged.
 
 ## 🎮 Basic controls

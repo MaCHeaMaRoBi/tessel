@@ -17,22 +17,23 @@ diaries and historical release notes.
 
 ## Current state
 
-`main` holds the released **v1.24** package (Round 17; `round17` fast-forward
-merged into `main`, tagged `v1.24`, released and deleted; SHA-256
+`main` holds the latest stable **v1.24** release and the untested **v1.25**
+pre-release. Stable **v1.24** (Round 17; `round17` fast-forward merged into
+`main`, tagged `v1.24`, released and deleted; SHA-256
 `e49b5ddb4f84394d1295ec4a68cfba03608eafd1deb5db43557dced4229066aa`;
 uploaded to `/data/pkg/` with matching FTP readback; exact tested copy
 preserved at `.work/release-v1.24/IV0000-TESS00001_00-TESSEL0000000000.pkg` /
 `.work/v1.24_test_package.pkg` and attached to the GitHub release). A fresh
 rebuild extracted contents identical across all 51 extracted files and
 `pkg_listentries` entries (plus `param.sfo`/`icon0.png`) and differs only in
-outer PKG metadata hash. The current launcher/package version is **1.24**
-(released Round 17 package on `main`/tag `v1.24`; single Home Play button with
-online/offline choice and per-profile performance presets; launcher-only, no
-native PRX changes). The previous released **v1.23**
-package (`v1.23` tag; SHA-256
+outer PKG metadata hash. The current launcher/package version is **1.25**
+(Round 18 untested GitHub pre-release on `main`/tag `v1.25`, branch `round18`
+merged and deleted; Lucide v1.97.0 icon refresh across launcher menus/lists;
+launcher-only, no native PRX changes; not uploaded to `/data/pkg/` and not
+tested on a PS4). The previous stable releases **v1.23** (`v1.23` tag; SHA-256
 `c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1`;
-`.work/release-v1.23/IV0000-TESS00001_00-TESSEL0000000000.pkg`) remains
-available for rollback; **v1.22** (`v1.22` tag; SHA-256
+`.work/release-v1.23/IV0000-TESS00001_00-TESSEL0000000000.pkg`), **v1.22**
+(`v1.22` tag; SHA-256
 `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf`;
 `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg`), **v1.21**
 (`v1.21` tag; SHA-256
@@ -149,6 +150,22 @@ commit `2ca9e845...` -> `f58898f2...`), `THIRD_PARTY_NOTICES.md`, and
 generated `PUBTOOLINFO c_date` rollover); all other 51 extracted files and
 `icon0.png` are identical.
 
+**Round 18 (v1.25 untested pre-release):**
+`round18` from `main`, fast-forward merged into `main`, tagged `v1.25`,
+published as a GitHub pre-release and branch deleted. **Not yet tested on a
+PS4**; not uploaded to `/data/pkg/`. Launcher-only (no native PRX changes;
+staged assets unchanged from v1.24). Home and all other menu/list icons use
+Lucide v1.97.0 geometry converted into `src/lucide_icons.h` with no runtime
+library; navigation, controls and controller glyphs are unchanged. Pinned SVGs
+and license notice live in `third_party/lucide/` and
+`THIRD_PARTY_NOTICES.md`. README screenshots were regenerated. `make test` and
+`make check-version` pass. Built pre-release package SHA-256
+`7a26c49d46a75461845bd835261e86ded4eda0afbcd3c4d5c41e3e69a1207921`; attached to GitHub pre-release `v1.25`; exact copy
+`.work/release-v1.25/IV0000-TESS00001_00-TESSEL0000000000.pkg` and
+`.work/v1.25_test_package.pkg`. Fresh rebuild extracted contents identical to
+the pre-release package (outer PKG hash differs only from PKG container
+metadata). Stable release remains **v1.24**.
+
 **Round 17 (v1.24, released and PS4-tested):**
 `round17` from `main`, fast-forward merged into `main`, tagged `v1.24`,
 released and deleted. User tested package `e49b5ddb...` on PS4: it passed.
@@ -229,6 +246,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
+| **v1.25** | 18 | `7a26c49d46a75461845bd835261e86ded4eda0afbcd3c4d5c41e3e69a1207921` | `.work/release-v1.25/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.25_test_package.pkg`; untested GitHub pre-release from `round18` (Lucide icon refresh; launcher-only, no native PRX changes), attached to pre-release `v1.25`; not uploaded to `/data/pkg/` and not yet tested on a PS4. Fresh rebuild extracted contents identical. Stable release remains v1.24. |
 | **v1.24** | 17 | `e49b5ddb4f84394d1295ec4a68cfba03608eafd1deb5db43557dced4229066aa` | `.work/release-v1.24/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.24_test_package.pkg` / `.work/v1.24_test_readback.pkg`; released from `main` (Round 17 single Play button + performance presets; USB import dropped because the app sandbox hides `/mnt`; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.24`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical. |
 | **v1.23** | 16 | `c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1` | `.work/release-v1.23/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.23_test_package.pkg` / `.work/v1.23_test_readback.pkg`; released from `main` (Round 16: D-pad Left in-game pick block, high-memory warning, screenshot viewer race fix, shorter README/docs), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.23`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical. Only `assets/libSDL3.so` rebuilt natively (`8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1`). |
 | **v1.22** | 15 | `179f08bedcee24d03f918115b9ebcec44edbc2ca15409ca17584ac6f9d46e9cf` | `.work/release-v1.22/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.22_test_package.pkg` / `.work/v1.22_test_readback.pkg`; released from `main` (Round 15 data-safety fixes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.22`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical. Launcher-only, no native PRX changed. |

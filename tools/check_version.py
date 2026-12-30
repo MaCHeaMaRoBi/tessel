@@ -4,7 +4,9 @@
 The comparison is anchored on `VERSION := X` in the root Makefile. Checks
 cover the build/launcher fallbacks, the launcher host test expectation, and
 the explicit current-release markers in README.md, docs/RELEASES.md,
-HANDOFF.md and native/README.md. Historical release notes and unrelated test
+HANDOFF.md and native/README.md. The latest stable release markers are
+checked against `STABLE_VERSION` (which can differ from `VERSION` while a
+pre-release is current). Historical release notes and unrelated test
 fixture version arguments are intentionally ignored.
 """
 import argparse
@@ -13,6 +15,7 @@ import sys
 from pathlib import Path
 
 VERSION_RE = re.compile(r"^\d+\.\d{2}$")
+STABLE_VERSION = "1.24"
 
 # docs/VERSIONS.md's authoritative hardware-confirmed list and the C array it mirrors.
 # Version IDs may contain spaces (for example "1.14 Pre-Release 3").
@@ -34,8 +37,9 @@ MC_CONFIRMED_RE = re.compile(
     re.DOTALL,
 )
 
-# (label, relative path, regex, flags, expected match count)
-# Each regex has one capture group with the version string.
+# (label, relative path, regex, flags, expected match count, version target)
+# Each regex has one capture group with the version string. "current" checks
+# against Makefile VERSION; "stable" checks against STABLE_VERSION.
 SITE_CHECKS = [
     (
         "Makefile VERSION",
@@ -43,6 +47,7 @@ SITE_CHECKS = [
         r"^VERSION[ \t]*:=[ \t]*([^ \t\r\n#]+)",
         re.MULTILINE,
         1,
+        "current",
     ),
     (
         "TESSEL_VERSION fallback",
@@ -50,6 +55,7 @@ SITE_CHECKS = [
         r'^#define[ \t]+TESSEL_VERSION[ \t]+"([^"]*)"',
         re.MULTILINE,
         1,
+        "current",
     ),
     (
         "TESSEL_VERSION fallback",
@@ -57,6 +63,7 @@ SITE_CHECKS = [
         r'^#define[ \t]+TESSEL_VERSION[ \t]+"([^"]*)"',
         re.MULTILINE,
         1,
+        "current",
     ),
     (
         "launcher.version expectation",
@@ -64,13 +71,15 @@ SITE_CHECKS = [
         r"-Dminecraft\.launcher\.version=([0-9A-Za-z._-]+)",
         0,
         2,
+        "current",
     ),
     (
-        "current release/test-package heading",
+        "current release/test-package/pre-release heading",
         "docs/RELEASES.md",
-        r"\*\*v?(\d+\.\d+) (?:release|test package):\*\*",
+        r"\*\*v?(\d+\.\d+) (?:release|test package|pre-release):\*\*",
         0,
         1,
+        "current",
     ),
     (
         "current package marker",
@@ -78,6 +87,7 @@ SITE_CHECKS = [
         r"launcher/package\s+version \*\*v?(\d+\.\d+)\*\*",
         re.DOTALL,
         1,
+        "current",
     ),
     (
         "README latest release badge",
@@ -85,6 +95,7 @@ SITE_CHECKS = [
         r"latest_release-v(\d+\.\d+)",
         0,
         1,
+        "stable",
     ),
     (
         "stable release status row",
@@ -92,6 +103,7 @@ SITE_CHECKS = [
         r"Stable release \| \*\*v?(\d+\.\d+)\*\*",
         0,
         1,
+        "stable",
     ),
     (
         "README latest stable install version",
@@ -99,6 +111,7 @@ SITE_CHECKS = [
         r"latest stable \*\*v?(\d+\.\d+)\*\* release",
         0,
         1,
+        "stable",
     ),
     (
         "HANDOFF current launcher/package version",
@@ -106,6 +119,7 @@ SITE_CHECKS = [
         r"current launcher/package\s+version is \*\*v?(\d+\.\d+)\*\*",
         re.DOTALL,
         1,
+        "current",
     ),
     (
         "native/README current package marker",
@@ -113,9 +127,9 @@ SITE_CHECKS = [
         r"for package version \*\*v?(\d+\.\d+)\*\*",
         0,
         1,
+        "current",
     ),
 ]
-
 
 def line_number(text, pos):
     return text.count("\n", 0, pos) + 1
@@ -143,15 +157,16 @@ def check_root(root):
             )
         ], version
 
-    for label, rel, pattern, flags, expected_count in SITE_CHECKS:
+    for label, rel, pattern, flags, expected_count, target in SITE_CHECKS:
         path = root / rel
         if not path.is_file():
             results.append((False, f"{rel} ({label})", "missing file"))
             continue
         site_text = path.read_text(encoding="utf-8")
+        expected = version if target == "current" else STABLE_VERSION
         found = list(re.finditer(pattern, site_text, flags))
         if not found:
-            results.append((False, f"{rel} ({label})", f"missing marker (expected {version})"))
+            results.append((False, f"{rel} ({label})", f"missing marker (expected {expected})"))
             continue
         if len(found) != expected_count:
             results.append(
@@ -166,9 +181,9 @@ def check_root(root):
         details = []
         for match in found:
             got = match.group(1)
-            if got != version:
+            if got != expected:
                 ok = False
-                details.append(f"expected {version}, found {got}")
+                details.append(f"expected {expected}, found {got}")
             else:
                 details.append(got)
         site = f"{rel}:{line_number(site_text, found[0].start())} ({label})"
