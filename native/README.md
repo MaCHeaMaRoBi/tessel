@@ -16,17 +16,20 @@ auto-created by the OpenOrbis `create-gp4` CLI, so keep the staged files flat
 in `assets/`. No PRX binaries, compatibility jar, runtime bundle or staged
 assets are tracked in git.
 
-Current stable release is **v1.24** (Round 17, released from `main`/tag
-`v1.24`; package SHA-256
+The latest release is **v1.25** (Round 18, tag `v1.25`, branch `round18`
+merged and deleted; GitHub release; package SHA-256
+`7a26c49d46a75461845bd835261e86ded4eda0afbcd3c4d5c41e3e69a1207921`;
+exact copy `.work/release-v1.25/IV0000-TESS00001_00-TESSEL0000000000.pkg`
+attached to the release). It is launcher-only and **not yet tested on a PS4**;
+it was not uploaded to `/data/pkg/`. No native PRX changed, and the staged
+assets are the same set used by v1.24 for package version **1.25**. The previous
+tested release is **v1.24** (Round 17, released from `main`/tag `v1.24`; package
+SHA-256
 `e49b5ddb4f84394d1295ec4a68cfba03608eafd1deb5db43557dced4229066aa`;
 exact tested copy `.work/release-v1.24/IV0000-TESS00001_00-TESSEL0000000000.pkg`
-attached to the GitHub release; user-confirmed package passed on PS4). Round 17 is
-launcher-only: no native PRX changed, and the staged assets for v1.24
-are the same set used by v1.23. The **v1.25** GitHub pre-release (Round 18,
-tag `v1.25`, branch `round18` merged and deleted) is launcher-only and **not
-yet tested on a PS4**: no native PRX changed, and staged assets are the same
-set used by v1.24 for package version **1.25**; it was not uploaded to a PS4.
-The previous stable release is **v1.23** (Round 16,
+attached to the GitHub release; user-confirmed package passed on PS4). Round 17
+is launcher-only: no native PRX changed, and the staged assets for v1.24
+are the same set used by v1.23. Earlier release **v1.23** (Round 16,
 released from `main`/tag `v1.23`, package SHA-256
 `c5a18618ab961d41eee9252cb79e092ddfe840e3242ca785af41e780d56d83b1`;
 exact tested copy `.work/release-v1.23/IV0000-TESS00001_00-TESSEL0000000000.pkg`
@@ -108,7 +111,7 @@ not marked hardware-confirmed). Release history by round:
   input was not tested on other versions.
 - **Round 17 (1.24, released):** launcher-only; no native PRX
   or staged asset changed (staged assets are the same set used by v1.23).
-- **Round 18 (1.25, untested pre-release):** launcher-only; no native PRX
+- **Round 18 (1.25, untested release):** launcher-only; no native PRX
   or staged asset changed (staged assets are the same set used by v1.24).
 - **Round 16 (1.23, released):** rebuilt only
   `assets/libSDL3.so` (SHA-256
