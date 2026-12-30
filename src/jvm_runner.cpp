@@ -2,6 +2,7 @@
 #include "jvm_runner.h"
 #include "diagnostics.h"
 #include "log.h"
+#include "startup_timeline.h"
 #include "relaunch.h"
 #include "tessel_exit_hook_class.h"
 
@@ -382,6 +383,7 @@ int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
             const char *const *jvm_opts, int n_jvm_opts,
             char *const *argv, int argc, char *err, int err_sz) {
     const double t0 = mono_ms();
+    startup_timeline_mark("jvm:load");
     /* Capture native stderr (JVM fatal error reports, LWJGL native
      * diagnostics) at the fd level; it is not part of Java System.err. */
     {
@@ -420,12 +422,14 @@ int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
     // Keep it opt-in for debugging by creating /data/tessel/jvm_native_debug.
     if (setlog && access("/data/tessel/jvm_native_debug", F_OK) == 0)
         setlog("/data/tessel/jvm-native.log");
+    startup_timeline_mark("jvm:configure");
     int rc = configure(jre_dir, cwd, tmp_dir);
     logf("jvm: configure rc=%d (t=%.0fms)", rc, mono_ms() - t0);
     if (rc < 0) {
         snprintf(err, err_sz, "runtime configure failed %d", rc);
         return -1;
     }
+    startup_timeline_mark("jvm:init");
     rc = initializers();
     logf("jvm: initializers rc=%d (t=%.0fms)", rc, mono_ms() - t0);
     if (rc < 0) {
@@ -460,6 +464,7 @@ int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
 
     JavaVM *vm = NULL;
     JNIEnv *env = NULL;
+    startup_timeline_mark("jvm:create_vm");
     logf("jvm: creating VM (t=%.0fms)", mono_ms() - t0);
     jint jrc = create_vm(&vm, (void **)&env, &args);
     logf("jvm: JNI_CreateJavaVM rc=%d vm=%p env=%p (t=%.0fms)", (int)jrc, (void *)vm, (void *)env, mono_ms() - t0);
@@ -467,6 +472,7 @@ int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
         snprintf(err, err_sz, "JNI_CreateJavaVM failed %d", (int)jrc);
         return -1;
     }
+    startup_timeline_mark("jvm:setup");
 
     {
         DiagnosticsSettings diag;
@@ -631,12 +637,14 @@ int jvm_run(const char *jre_dir, const char *cwd, const char *tmp_dir,
         }
     }
     logf("jvm: invoking %s.main (t=%.0fms)", main_class, mono_ms() - t0);
+    startup_timeline_mark("jvm:start_main");
     // Minecraft (and its mods) creates profile game folders/files at launch.
     // A permissive umask makes those dirs 0777 and files 0666 for FTP access.
     // Keep it scoped to Main.main so launcher/JVM log files retain their modes.
     mode_t old_umask = umask(0);
     env->CallStaticVoidMethod(cls, mid, jargv);
     umask(old_umask);
+    startup_timeline_mark("jvm:main_return");
     bool threw = env->ExceptionCheck() != 0;
     if (threw) {
         env->ExceptionDescribe();

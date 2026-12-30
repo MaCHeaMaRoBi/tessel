@@ -27,6 +27,7 @@
 #include "text_render.h"
 #include <cstdlib>
 #include "log.h"
+#include "startup_timeline.h"
 #include "async_job.h"
 #include "http.h"
 #include "auth.h"
@@ -1622,6 +1623,7 @@ static void poll_update_check(char *status, size_t status_sz) {
 
 static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D **scene_ptr,
                                LauncherUI *ui, char *status, size_t status_sz) {
+    startup_timeline_mark("launch:prepare");
     McAccount acct;
     McLaunchSpec spec;
     char err[192] = "";
@@ -1710,6 +1712,7 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
             logf("crash: could not write launch marker");
     }
     logf("play: profile=%s version=%s gameDir=%s", ap->name, ap->version, launch_game_dir);
+    startup_timeline_mark("launch:loading");
     in->stop();
     if (in->fd >= 0) {
         scePadClose(in->fd);
@@ -2141,6 +2144,7 @@ static void poll_installed_check(Input *in, FT_Face *face, Scene2D **scene_ptr,
 static void start_play_flow(bool offline, Input *in, FT_Face *face,
                             Scene2D **scene_ptr, LauncherUI *ui,
                             char *status, size_t status_sz) {
+    startup_timeline_mark("launch:request");
     const LaunchProfile *ap = profiles_active(&g_profiles);
     if (ap) {
         // Check the install marker/layout and Fabric files on a worker; the
@@ -2163,6 +2167,8 @@ static void start_play_flow(bool offline, Input *in, FT_Face *face,
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     log_init();
+    startup_timeline_begin();
+    startup_timeline_mark("launcher:init");
     // Detect prior launcher state before the sync calls below write/update
     // their version stamps (which would otherwise look like an existing
     // install on a fresh current-version launch).
@@ -2315,6 +2321,7 @@ int main(void) {
         }
     }
 
+    startup_timeline_mark("launcher:ui");
     Scene2D *scene = new Scene2D(W, H, 4);
     tessel_scene2d_prepare(scene, 2);  // sample ctor leaves count/index uninitialized
     if (!scene->Init(0xC000000, 2)) die("Scene2D init failed");
@@ -2332,6 +2339,7 @@ int main(void) {
     ui.render_backdrop();
     scene->SetActiveFrameBuffer(0);
 
+    startup_timeline_mark("launcher:input");
     OrbisUserServiceInitializeParams up;
     up.priority = ORBIS_KERNEL_PRIO_FIFO_LOWEST;
     sceUserServiceInitialize(&up);
@@ -2350,6 +2358,7 @@ int main(void) {
     in.start();
     LauncherIme ime;
     update_check_start_quiet();
+    startup_timeline_mark("launcher:loop");
     logf("entering loop");
 
     Page page = g_crash_auto_open ? P_CRASH_REPORT

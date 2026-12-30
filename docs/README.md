@@ -16,6 +16,7 @@ disclaimer. The detailed material lives here.
 | [BUILDING.md](BUILDING.md) | Host checks, toolchain requirements and the LWJGL 2 compatibility jar |
 | [RELEASES.md](RELEASES.md) | Current status, historical release notes and all What's New entries |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | Detailed engineering notes and source map |
+| [PROFILING.md](PROFILING.md) | Host launcher flamegraph and PS4 startup timeline tools |
 | [history/README.md](history/README.md) | Round-by-round history diaries and early release notes |
 | [native/README.md](../native/README.md) | Native PRX stack, ABI notes and build/link recipes |
 | [HANDOFF.md](../HANDOFF.md) | Current hardware test state, environment, known issues and next steps |

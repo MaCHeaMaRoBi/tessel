@@ -30,3 +30,7 @@ pkg.gp4
 /assets/lib*.so*
 /assets/tessel-lwjgl2-compat.jar
 /assets/jre-runtime.bundle
+
+# Python bytecode
+__pycache__/
+*.pyc

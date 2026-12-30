@@ -15,6 +15,8 @@ make check-version # VERSION and release-marker/confirmed-list consistency
 - `make test` is serial and self-contained; CI (`.github/workflows/host-tests.yml`) runs `make test` and `python3 tools/check_version.py` on push, pull request and manual dispatch.
 - Keep changes minimal and run `make test` plus `make check-version` before sending changes. Do not commit build outputs, `.pkg`/`gp4` files, game files, `kernel.bin`, credentials/`client_id`, or third-party checkouts; PRX binaries and `assets/jre-runtime.bundle` are gitignored.
 
+Profiling tools (host launcher flamegraph and PS4 startup timeline) are documented in [`PROFILING.md`](PROFILING.md).
+
 ### Requirements
 
 - Linux host with `clang`/`clang++`, `python3`, `git`, and the OpenOrbis toolchain v0.5.4 at `~/ps4/OpenOrbis/PS4Toolchain`.

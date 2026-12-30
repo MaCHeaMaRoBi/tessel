@@ -1,5 +1,6 @@
 #include "loading_screen.h"
 #include "log.h"
+#include "startup_timeline.h"
 
 #include <cstdio>
 #include <cstring>
@@ -115,6 +116,7 @@ void LoadingScreen::watch_for_game_display() {
     watcher_ = std::thread([this]() {
         while (!stop_.load(std::memory_order_relaxed)) {
             if (game_display_loaded()) {
+                startup_timeline_mark("game:display_ready");
                 logf("loading: Minecraft display module loaded, releasing loading screen");
                 release();
                 return;

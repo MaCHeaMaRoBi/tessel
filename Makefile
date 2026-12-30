@@ -56,7 +56,7 @@ LWJGL2_COMPAT_SOURCES := \
     java/org/tessel/compat/TesselToolkit.java
 LWJGL2_COMPAT_JAR := $(INTDIR)/tessel-lwjgl2-compat.jar
 
-OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/http.o $(INTDIR)/http_policy.o $(INTDIR)/async_job.o \
+OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/startup_timeline.o $(INTDIR)/http.o $(INTDIR)/http_policy.o $(INTDIR)/async_job.o \
               $(INTDIR)/auth.o $(INTDIR)/auth_codec.o $(INTDIR)/auth_refresh.o $(INTDIR)/sha1.o $(INTDIR)/mc_version.o \
               $(INTDIR)/mc_download.o $(INTDIR)/mc_install.o $(INTDIR)/cJSON.o $(INTDIR)/graphics.o \
               $(INTDIR)/text_render.o $(INTDIR)/controls.o $(INTDIR)/profiles.o \
@@ -372,6 +372,9 @@ test:
 	clang++ $(HOST_CXXFLAGS) -DTESSEL_HOST_TEST -Isrc -o $(INTDIR)/test_relaunch \
 		tests/relaunch_test.cpp src/relaunch.cpp
 	./$(INTDIR)/test_relaunch
+	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_startup_timeline \
+		tests/startup_timeline_test.cpp src/startup_timeline.cpp
+	./$(INTDIR)/test_startup_timeline
 	clang++ $(HOST_CXXFLAGS) -DLAUNCHER_HOST_PREVIEW -Isrc -o $(INTDIR)/test_text_utf8 \
 		tests/text_render_utf8_test.cpp
 	./$(INTDIR)/test_text_utf8
@@ -415,6 +418,8 @@ test:
 	python3 tests/round16_fixes_test.py
 	python3 tests/round17_features_test.py
 	python3 tests/round18_icons_test.py
+	python3 tests/flamegraph_test.py
+	python3 tests/startup_timeline_test.py
 	python3 tests/scene2d_state_test.py
 	python3 tests/musl_libc_abi.py
 	python3 tests/version_check_test.py
