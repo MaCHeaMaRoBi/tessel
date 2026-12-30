@@ -149,6 +149,51 @@ int main(void) {
     assert(!mc_account_load(badpath.c_str(), &a, err, sizeof(err)));
     assert(strstr(err, "unreadable") != NULL);
 
+    // Preflight classification: user-fixable launch failures are guided in
+    // the launcher instead of opening a crash report; real runtime failures
+    // remain on the normal crash/launch-failure path.
+    assert(mc_preflight_action_for_error(NULL) == MC_PREFLIGHT_NONE);
+    assert(mc_preflight_action_for_error("") == MC_PREFLIGHT_NONE);
+    assert(mc_preflight_action_for_error("no saved account; sign in first") ==
+           MC_PREFLIGHT_ACCOUNT);
+    assert(mc_preflight_action_for_error("account.json invalid; sign in again") ==
+           MC_PREFLIGHT_ACCOUNT);
+    assert(mc_preflight_action_for_error("account.json unreadable") ==
+           MC_PREFLIGHT_ACCOUNT);
+    assert(mc_preflight_action_for_error("offline profile not loaded") ==
+           MC_PREFLIGHT_OFFLINE_ACCOUNT);
+    assert(mc_preflight_action_for_error("no launch profile selected") ==
+           MC_PREFLIGHT_PROFILE);
+    assert(mc_preflight_action_for_error("profile game folder invalid") ==
+           MC_PREFLIGHT_PROFILE);
+    assert(mc_preflight_action_for_error("could not create profile mods folder: denied") ==
+           MC_PREFLIGHT_PROFILE);
+    assert(mc_preflight_action_for_error("Fabric library missing; reinstall Fabric") ==
+           MC_PREFLIGHT_FABRIC);
+    assert(mc_preflight_action_for_error("Fabric profile JSON invalid") ==
+           MC_PREFLIGHT_FABRIC);
+    assert(mc_preflight_action_for_error("client.jar missing for this version") ==
+           MC_PREFLIGHT_INSTALL);
+    assert(mc_preflight_action_for_error("missing library: foo/bar.jar") ==
+           MC_PREFLIGHT_INSTALL);
+    assert(mc_preflight_action_for_error("Minecraft 26.4.1 native files are missing - reinstall package") ==
+           MC_PREFLIGHT_INSTALL);
+    assert(mc_preflight_action_for_error("version asset index missing; reinstall version") ==
+           MC_PREFLIGHT_INSTALL);
+    assert(mc_preflight_action_for_error("JNI_CreateJavaVM failed 1") ==
+           MC_PREFLIGHT_NONE);
+    assert(mc_preflight_action_for_error("Minecraft exited with an error") ==
+           MC_PREFLIGHT_NONE);
+    assert(strstr(mc_preflight_status_message(MC_PREFLIGHT_ACCOUNT),
+                  "Play offline") != NULL);
+    for (int pa = MC_PREFLIGHT_ACCOUNT; pa <= MC_PREFLIGHT_INSTALL; pa++) {
+        const char *msg = mc_preflight_status_message((McPreflightAction)pa);
+        assert(msg && msg[0]);
+        assert(strstr(msg, "crash") == NULL);
+        assert(strstr(msg, "Crash") == NULL);
+    }
+    assert(mc_preflight_status_message(MC_PREFLIGHT_NONE)[0] == '\0');
+
     // Classpath scan: includes nested jars, drops *-natives-*.jar and non-jars,
     // and puts client.jar first so Main lookup finds it immediately.
     std::string libs = std::string(BASE) + "/libs";

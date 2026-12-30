@@ -150,6 +150,58 @@ void mc_account_clear(McAccount *a) {
     if (a) memset(a, 0, sizeof(*a));
 }
 
+static bool preflight_contains(const char *s, const char *needle) {
+    return s && needle && strstr(s, needle) != NULL;
+}
+
+McPreflightAction mc_preflight_action_for_error(const char *error) {
+    if (!error || !error[0]) return MC_PREFLIGHT_NONE;
+    if (preflight_contains(error, "no saved account") ||
+        preflight_contains(error, "account.json unreadable") ||
+        preflight_contains(error, "account.json invalid") ||
+        preflight_contains(error, "account.json path missing"))
+        return MC_PREFLIGHT_ACCOUNT;
+    if (preflight_contains(error, "offline profile not loaded"))
+        return MC_PREFLIGHT_OFFLINE_ACCOUNT;
+    if (preflight_contains(error, "no launch profile selected") ||
+        preflight_contains(error, "profile game folder") ||
+        preflight_contains(error, "could not create profile"))
+        return MC_PREFLIGHT_PROFILE;
+    if (preflight_contains(error, "Fabric "))
+        return MC_PREFLIGHT_FABRIC;
+    if (preflight_contains(error, "libraries directory missing") ||
+        preflight_contains(error, "client.jar missing") ||
+        preflight_contains(error, "missing library:") ||
+        preflight_contains(error, "no library jars") ||
+        preflight_contains(error, "version JSON") ||
+        preflight_contains(error, "version asset index") ||
+        preflight_contains(error, "asset index missing") ||
+        preflight_contains(error, "asset index invalid") ||
+        preflight_contains(error, "assets directory missing") ||
+        preflight_contains(error, "version launch metadata") ||
+        preflight_contains(error, "native files are missing") ||
+        preflight_contains(error, "could not prepare legacy resources"))
+        return MC_PREFLIGHT_INSTALL;
+    return MC_PREFLIGHT_NONE;
+}
+
+const char *mc_preflight_status_message(McPreflightAction action) {
+    switch (action) {
+    case MC_PREFLIGHT_ACCOUNT:
+        return "Saved account unavailable - choose Play offline.";
+    case MC_PREFLIGHT_OFFLINE_ACCOUNT:
+        return "Offline account unavailable - open Accounts and rename it, then try Play.";
+    case MC_PREFLIGHT_PROFILE:
+        return "No valid launch profile - select one in Profiles.";
+    case MC_PREFLIGHT_FABRIC:
+        return "Fabric install incomplete - reinstall Fabric in Settings.";
+    case MC_PREFLIGHT_INSTALL:
+        return "Game files incomplete - reinstall this version, then try Play.";
+    default:
+        return "";
+    }
+}
+
 static bool ends_with(const char *s, const char *suffix) {
     size_t n = strlen(s), m = strlen(suffix);
     return n >= m && strcmp(s + n - m, suffix) == 0;

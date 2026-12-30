@@ -22,6 +22,23 @@ bool mc_account_parse(const char *json, McAccount *out);
 bool mc_account_load(const char *path, McAccount *out, char *err, size_t err_sz);
 void mc_account_clear(McAccount *a);
 
+// Classifies pre-JVM launch failures that have a clear user action in the
+// launcher. The UI shows guided status/page navigation for these instead of
+// opening a crash report, so a missing account/profile or incomplete install
+// is never presented as a Minecraft crash. Unknown/internal errors return
+// MC_PREFLIGHT_NONE and keep the normal launch-failure report path.
+enum McPreflightAction {
+    MC_PREFLIGHT_NONE = 0,
+    MC_PREFLIGHT_ACCOUNT,         // saved online account missing/unreadable
+    MC_PREFLIGHT_OFFLINE_ACCOUNT, // local offline profile failed to load
+    MC_PREFLIGHT_PROFILE,         // no valid launch profile / game folder
+    MC_PREFLIGHT_FABRIC,          // Fabric install incomplete
+    MC_PREFLIGHT_INSTALL          // game/native install incomplete
+};
+
+McPreflightAction mc_preflight_action_for_error(const char *error);
+const char *mc_preflight_status_message(McPreflightAction action);
+
 // Recursively collects *.jar under libs_dir (excluding *-natives-*.jar),
 // prepends client_jar, and returns the ':'-separated Java classpath.
 bool mc_classpath_build(const char *libs_dir, const char *client_jar,

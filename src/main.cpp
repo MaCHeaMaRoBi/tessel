@@ -275,6 +275,54 @@ static char g_crash_pending_game_dir[256] = "";
 static char g_crash_pending_profile[CRASH_PROFILE_MAX] = "";
 static char g_crash_pending_version[CRASH_VERSION_MAX] = "";
 
+// Pre-JVM, user-fixable launch failures (missing account/profile, incomplete
+// Fabric/game install) get guided status/navigation instead of a crash report.
+enum PreflightNav {
+    PREFLIGHT_NAV_NONE = 0,
+    PREFLIGHT_NAV_OFFLINE_CONFIRM,
+    PREFLIGHT_NAV_ACCOUNTS_OFFLINE,
+    PREFLIGHT_NAV_PROFILES,
+    PREFLIGHT_NAV_SETTINGS_FABRIC
+};
+static PreflightNav g_preflight_nav = PREFLIGHT_NAV_NONE;
+static bool g_preflight_auto_open = false;
+static char g_preflight_startup_status[256] = "";
+
+static McPreflightAction preflight_apply_error(const char *error,
+                                               char *status,
+                                               size_t status_sz) {
+    McPreflightAction action = mc_preflight_action_for_error(error);
+    if (action == MC_PREFLIGHT_NONE) return action;
+    const char *msg = mc_preflight_status_message(action);
+    if (status && status_sz)
+        snprintf(status, status_sz, "Play: %s", msg);
+    else
+        snprintf(g_preflight_startup_status, sizeof(g_preflight_startup_status),
+                 "%s", msg);
+    switch (action) {
+    case MC_PREFLIGHT_ACCOUNT:
+        g_preflight_nav = PREFLIGHT_NAV_OFFLINE_CONFIRM;
+        break;
+    case MC_PREFLIGHT_OFFLINE_ACCOUNT:
+        g_preflight_nav = PREFLIGHT_NAV_ACCOUNTS_OFFLINE;
+        break;
+    case MC_PREFLIGHT_PROFILE:
+        g_preflight_nav = PREFLIGHT_NAV_PROFILES;
+        break;
+    case MC_PREFLIGHT_FABRIC:
+        g_preflight_nav = PREFLIGHT_NAV_SETTINGS_FABRIC;
+        break;
+    default:
+        g_preflight_nav = PREFLIGHT_NAV_NONE;
+        break;
+    }
+    g_crash_open_requested = false;
+    g_crash_pending_error[0] = '\0';
+    logf("play: preflight issue handled (action=%d, page=%d): %s",
+         (int)action, (int)g_preflight_nav, error ? error : "");
+    return action;
+}
+
 // Screenshot viewer state: listing/display are UI-thread owned; the worker
 // decodes into g_shot_result and the UI swaps it into g_shot_image after poll
 // joins the worker. Request tokens reject stale completions after leave/switch.
@@ -1686,6 +1734,11 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
     if (!ok) {
         if (!err[0]) snprintf(err, sizeof(err), "launch failed");
         logf("play: %s", err);
+        if (preflight_apply_error(err, status, status_sz) !=
+            MC_PREFLIGHT_NONE) {
+            mc_account_clear(&acct);
+            return;
+        }
         snprintf(status, status_sz, "Play: %s", err);
         g_crash_open_requested = true;
         snprintf(g_crash_pending_error, sizeof(g_crash_pending_error), "%s", err);
@@ -2296,15 +2349,24 @@ int main(void) {
             if (!prof[0] && ap) prof = ap->name;
             if (!ver[0] && ap) ver = ap->version;
             bool failed = cm.state == CRASH_LAUNCH_FAILED;
-            crash_load_for_ui(gd, prof, ver, failed ? cm.error : NULL,
-                              cm.prev_crash, &ca, &g_crash_view);
-            if (failed || g_crash_view.has_crash_evidence) {
-                g_crash_auto_open = true;
-                logf("crash: previous launch %s; report ready (%d lines)",
-                     failed ? "failed" : "left crash evidence",
-                     g_crash_view.line_count);
+            McPreflightAction pa = failed
+                ? mc_preflight_action_for_error(cm.error)
+                : MC_PREFLIGHT_NONE;
+            if (pa != MC_PREFLIGHT_NONE) {
+                g_preflight_auto_open = true;
+                (void)preflight_apply_error(cm.error, NULL, 0);
+                logf("crash: previous preflight issue ignored: %s", cm.error);
             } else {
-                logf("crash: previous unclean launch marker had no crash evidence");
+                crash_load_for_ui(gd, prof, ver, failed ? cm.error : NULL,
+                                  cm.prev_crash, &ca, &g_crash_view);
+                if (failed || g_crash_view.has_crash_evidence) {
+                    g_crash_auto_open = true;
+                    logf("crash: previous launch %s; report ready (%d lines)",
+                         failed ? "failed" : "left crash evidence",
+                         g_crash_view.line_count);
+                } else {
+                    logf("crash: previous unclean launch marker had no crash evidence");
+                }
             }
         }
     }
@@ -2323,9 +2385,10 @@ int main(void) {
             else
                 logf("whats_new: could not save seen version %s", TESSEL_VERSION);
         } else if (wd == WHATS_NEW_SHOW) {
-            if (g_crash_auto_open) {
-                // Crash report takes priority; leave the seen marker unwritten
-                // so What's new appears on the next normal launcher start.
+            if (g_crash_auto_open || g_preflight_auto_open) {
+                // Crash report or preflight guidance takes priority; leave the
+                // seen marker unwritten so What's new appears on the next
+                // normal launcher start.
                 logf("whats_new: deferred while crash report is open");
             } else {
                 whats_new_auto_open = true;
@@ -2381,7 +2444,8 @@ int main(void) {
     logf("entering loop");
 
     Page page = g_crash_auto_open ? P_CRASH_REPORT
-                                  : (whats_new_auto_open ? P_WHATS_NEW : P_HOME);
+               : (g_preflight_auto_open ? P_HOME
+                  : (whats_new_auto_open ? P_WHATS_NEW : P_HOME));
     int sel = 0;
     int detail_idx = -1;
     int modrinth_profile_idx = -1;
@@ -2402,6 +2466,11 @@ int main(void) {
     char status[256] = "D-pad or left stick to move, Cross to select, Circle to go back.";
     if (g_crash_auto_open)
         snprintf(status, sizeof(status), "Previous launch problem - crash report opened.");
+    else if (g_preflight_auto_open || g_preflight_startup_status[0])
+        snprintf(status, sizeof(status), "Play: %s",
+                 g_preflight_startup_status[0]
+                     ? g_preflight_startup_status
+                     : "Check the selected account or profile.");
     else if (whats_new_auto_open)
         snprintf(status, sizeof(status), "What's new in Tessel %s opened.",
                  TESSEL_VERSION);
@@ -4135,6 +4204,29 @@ int main(void) {
         }
 
 drawn:
+        if (g_preflight_nav != PREFLIGHT_NAV_NONE) {
+            if (g_preflight_nav == PREFLIGHT_NAV_OFFLINE_CONFIRM) {
+                page = P_PLAY_OFFLINE_CONFIRM;
+                sel = 0;
+            } else if (g_preflight_nav == PREFLIGHT_NAV_ACCOUNTS_OFFLINE) {
+                page = P_ACCOUNTS;
+                sel = 1;
+            } else if (g_preflight_nav == PREFLIGHT_NAV_PROFILES) {
+                int pidx = g_profiles.active;
+                if (pidx < 0 || pidx >= g_profiles.count) pidx = 0;
+                detail_idx = -1;
+                page = P_PROFILES;
+                sel = pidx;
+            } else if (g_preflight_nav == PREFLIGHT_NAV_SETTINGS_FABRIC) {
+                page = P_SETTINGS;
+                sel = 4;
+            }
+            logf("play: preflight guidance opened (page=%d sel=%d)",
+                 (int)page, sel);
+            g_preflight_nav = PREFLIGHT_NAV_NONE;
+            g_preflight_auto_open = false;
+            g_preflight_startup_status[0] = '\0';
+        }
         if (g_crash_open_requested) {
             g_crash_open_requested = false;
             AuthStatus ca;
