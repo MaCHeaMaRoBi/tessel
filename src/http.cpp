@@ -46,6 +46,13 @@ static const uint32_t HTTP_TIMEOUT_CONNECT_US = 10 * 1000 * 1000;
 static const uint32_t HTTP_TIMEOUT_SEND_US = 15 * 1000 * 1000;
 static const uint32_t HTTP_TIMEOUT_RECV_US = 30 * 1000 * 1000;
 
+struct HttpTimeouts {
+    uint32_t resolve_us;
+    uint32_t connect_us;
+    uint32_t send_us;
+    uint32_t recv_us;
+};
+
 // libSceHttp/libSceNet and the keep-alive/template state below are not
 // re-entrant or safe for concurrent requests. Serialize every public HTTP
 // entry point; recursive so http_get/http_request may call http_init while
@@ -83,18 +90,22 @@ static void http_cleanup(void) {
 // OpenOrbis declares sceHttpSetRecvTimeOut/sceHttpSetAutoRedirect as void()
 // stubs, but libSceHttp exports the real functions. Call them through typed
 // pointers matching the PS4 ABI.
-static int configure_template(int tpl) {
+static int configure_template(int tpl, const HttpTimeouts *to) {
+    uint32_t resolve_us = to ? to->resolve_us : HTTP_TIMEOUT_RESOLVE_US;
+    uint32_t connect_us = to ? to->connect_us : HTTP_TIMEOUT_CONNECT_US;
+    uint32_t send_us = to ? to->send_us : HTTP_TIMEOUT_SEND_US;
+    uint32_t recv_us = to ? to->recv_us : HTTP_TIMEOUT_RECV_US;
     int32_t rc;
-    if ((rc = sceHttpSetResolveTimeOut(tpl, HTTP_TIMEOUT_RESOLVE_US)) < 0)
+    if ((rc = sceHttpSetResolveTimeOut(tpl, resolve_us)) < 0)
         return rc;
-    if ((rc = sceHttpSetConnectTimeOut(tpl, HTTP_TIMEOUT_CONNECT_US)) < 0)
+    if ((rc = sceHttpSetConnectTimeOut(tpl, connect_us)) < 0)
         return rc;
-    if ((rc = sceHttpSetSendTimeOut(tpl, HTTP_TIMEOUT_SEND_US)) < 0)
+    if ((rc = sceHttpSetSendTimeOut(tpl, send_us)) < 0)
         return rc;
     SceHttpTimeoutFn recv =
         reinterpret_cast<SceHttpTimeoutFn>(sceHttpSetRecvTimeOut);
     if (!recv) return HTTP_ERR_IO;
-    if ((rc = recv(tpl, HTTP_TIMEOUT_RECV_US)) < 0) return rc;
+    if ((rc = recv(tpl, recv_us)) < 0) return rc;
     // Never follow redirects automatically: a 3xx must fail so an allowlisted
     // URL cannot bounce the request to another host.
     SceHttpRedirectFn redirect =
@@ -281,7 +292,7 @@ static int http_get_impl(const char *url, const char *out_path, int *status,
         } else {
             tpl = sceHttpCreateTemplate(g_http_ctx, http_user_agent(), ORBIS_HTTP_VERSION_1_1, 1);
             if (tpl < 0) { local_err = tpl; goto done; }
-            rc = configure_template(tpl);
+            rc = configure_template(tpl, NULL);
             if (rc < 0) {
                 sceHttpDeleteTemplate(tpl);
                 tpl = -1;
@@ -508,7 +519,8 @@ int http_modrinth_get(const char *url, const char *out_path, int *status,
 static int http_request_impl(bool post, const char *url, const char *body,
                              const char *const *headers, int nheaders,
                              char **out_body, size_t *out_bytes, int *status,
-                             int *err, bool modrinth_scope,
+                             int *err, const HttpTimeouts *timeouts,
+                             bool modrinth_scope,
                              HttpRateLimit *rate_limit,
                              unsigned long long *retry_after) {
     std::lock_guard<std::recursive_mutex> lock(g_http_mutex);
@@ -537,7 +549,7 @@ static int http_request_impl(bool post, const char *url, const char *body,
 
     tpl = sceHttpCreateTemplate(g_http_ctx, http_user_agent(), ORBIS_HTTP_VERSION_1_1, 1);
     if (tpl < 0) { logf("http template failed 0x%08x", (unsigned)tpl); local_err = tpl; goto done; }
-    rc = configure_template(tpl);
+    rc = configure_template(tpl, timeouts);
     if (rc < 0) {
         logf("http template config failed 0x%08x", (unsigned)rc);
         local_err = rc;
@@ -623,7 +635,27 @@ int http_request(bool post, const char *url, const char *body,
                  const char *const *headers, int nheaders,
                  char **out_body, size_t *out_bytes, int *status, int *err) {
     return http_request_impl(post, url, body, headers, nheaders, out_body,
-                             out_bytes, status, err, false, NULL, NULL);
+                             out_bytes, status, err, NULL, false, NULL, NULL);
+}
+
+int http_services_probe_get(const char *url, int timeout_ms, char **out_body,
+                            size_t *out_bytes, int *status, int *err) {
+    if (out_body) *out_body = NULL;
+    if (out_bytes) *out_bytes = 0;
+    if (status) *status = 0;
+    if (err) *err = 0;
+    if (!http_url_services_probe_allowed(url)) {
+        if (err) *err = HTTP_ERR_POLICY;
+        return -1;
+    }
+    if (timeout_ms <= 0) timeout_ms = 5000;
+    if (timeout_ms < 1000) timeout_ms = 1000;
+    if (timeout_ms > 10000) timeout_ms = 10000;
+    HttpTimeouts to;
+    to.resolve_us = to.connect_us = to.send_us = to.recv_us =
+        (uint32_t)timeout_ms * 1000u;
+    return http_request_impl(false, url, NULL, NULL, 0, out_body, out_bytes,
+                             status, err, &to, false, NULL, NULL);
 }
 
 int http_modrinth_request(const char *url, char **out_body, size_t *out_bytes,
@@ -639,5 +671,5 @@ int http_modrinth_request(const char *url, char **out_body, size_t *out_bytes,
         return -1;
     }
     return http_request_impl(false, url, NULL, NULL, 0, out_body, out_bytes,
-                             status, err, true, rate_limit, retry_after);
+                             status, err, NULL, true, rate_limit, retry_after);
 }

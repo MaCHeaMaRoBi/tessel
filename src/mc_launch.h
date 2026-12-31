@@ -64,13 +64,18 @@ struct McLaunchSpec {
 // after the base options and before launcher-required classpath/path options.
 // graphics_backend is 0 (default Vulkan/unchanged) or 1 (opt-in OpenGL for
 // mc_version_id_opengl_backend_viable versions, currently 26.4.1 only).
+// online_skins is 0 (default, byte-identical to 1.27) or 1; when 1 on an exact
+// checked version (currently 1.21.11 and 26.4.1), an offline launch omits
+// --offlineDeveloperMode so Minecraft can load Services public keys. The
+// caller performs the background Mojang reachability check first; unsupported
+// versions always keep --offlineDeveloperMode. Online launches are unchanged.
 void mc_launch_spec(const McAccount *acct, const char *version_id,
                     const char *asset_index, const char *classpath,
                     const char *game_dir, const char *assets_dir,
                     const char *natives_dir, const char *tmp_dir,
                     McLaunchSpec *out, bool offline_mode,
                     int ram_mb = 0, const char *profile_jvm_args = NULL,
-                    int graphics_backend = 0);
+                    int graphics_backend = 0, int online_skins = 0);
 
 // Selects the assets directory passed to the game: regular assets root, or
 // <assets_root>/virtual/<asset_index_id> for an asset index with virtual:true.

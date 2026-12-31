@@ -24,7 +24,10 @@ attached to the release). It is launcher-only and **hardware-tested on PS4**
 (exact package confirmed working; fresh no-account/offline-profile preflight
 flow tested, individual preflight branches host-tested only), uploaded to
 `/data/pkg/` with matching readback. No native PRX changed, and the staged
-assets are the same set used by v1.24/v1.25/v1.26 for package version **1.27**.
+assets are the same set used by v1.24/v1.25/v1.26 for the 1.27 release.
+The current test package is **v1.28** on branch `online-skins` (not merged,
+pushed or released; launcher-only per-profile Online skins, no native PRX
+changes). Its staged assets are the same set used by v1.24–v1.27 for package version **1.28**; build/upload details are recorded in `HANDOFF.md`.
 The previous release is **v1.26** (Round 19, tag `v1.26`, branch
 `perf-profiling` merged and deleted; GitHub release; package SHA-256
 `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451`;
@@ -134,6 +137,9 @@ not marked hardware-confirmed). Release history by round:
   or staged asset changed (staged assets are the same set used by
   v1.24/v1.25/v1.26). Adds guided handling for user-fixable pre-launch errors
   instead of crash reports.
+- **Online-skins branch (1.28 test package, unreleased):** launcher-only; no
+  native PRX or staged asset changed. Adds per-profile Online skins for
+  offline 1.21.11/26.4.1 with a background Mojang reachability probe.
 - **Round 18 (1.25, untested release):** launcher-only; no native PRX
   or staged asset changed (staged assets are the same set used by v1.24).
 - **Round 16 (1.23, released):** rebuilt only

@@ -89,7 +89,19 @@ hardware-tested build.
   token list; heap/classpath/library/OS/module-reserved flags rejected), shows
   **Screenshots**, renames the profile, or deletes it with confirmation. Settings
   persist in `/data/tessel/launch_profiles.cfg` (`ram=<name>|<mb>`,
-  `jvm_args=<name>|<args>`). Renaming moves the profile's game folder safely
+  `jvm_args=<name>|<args>`). The per-profile **Online skins (needs internet)**
+  setting is Off by default and persisted as `online_skins=<name>|<off|on>`
+  (Off omitted); it is shown only for exact checked versions `1.21.11` and
+  `26.4.1`. When enabled for an offline launch, `main.cpp` runs an AsyncJob
+  probe (`src/online_skins.{cpp,h}`) against the exact official Services
+  endpoints (`api.minecraftservices.com/publickeys` for 1.21.11,
+  `discovery.minecraftservices.com/minecraft/client` for 26.4.1) using
+  unauthenticated `http_services_probe_get` (5 s per-operation timeout, strict
+  probe allowlist in `http_policy.cpp`, no auth headers/tokens). Reachable
+  omits `--offlineDeveloperMode` via `mc_launch_spec(..., online_skins=1)`;
+  unreachable/cancelled/failed keeps the flag and shows a loading-screen
+  notice. Setting Off/other versions pass `online_skins=0` and keep 1.27
+  arguments byte-identical. Renaming moves the profile's game folder safely
   (refuses to merge into an existing folder); deleting removes only the profile
   config, keeps worlds/saves/mods/screenshots on disk, cannot remove the last
   profile, and writes a `noauto=<version>` tombstone so auto-sync does not
@@ -163,9 +175,15 @@ rebuild/relink is required (the staged 1.10 native set is reused).
   the viewer never reads `account.json`, `settings.cfg`, `launcher.log` or
   `java.log`. A small atomic launch outcome marker at
   `/data/tessel/last_launch.cfg` (0644, profile/version/game dir/previous
-  crash filename/error only, no secrets) survives the fresh-process relaunch;
-  the report opens automatically after a launch failure or an unclean launch
-  with crash evidence. Source files are read only from `<game_dir>/logs` and
+  crash filename/error plus `offline`/`online_skins` launch-context flags, no
+  secrets) survives the fresh-process relaunch; the report opens automatically
+  after a launch failure or an unclean launch with crash evidence. When the
+  marker records an offline launch with Online skins active, `crash_report.cpp`
+  ignores only the exact handled multiline `Failed to retrieve profile key pair`
+  `401` block (`MinecraftClientHttpException: Status: 401` for 1.21.11, or
+  authlib 13's `MinecraftClientHttpException[type=HTTP_ERROR, status=401, ...]`
+  wording for 26.4.1) and leaves any other crash/exception block in the same
+  log as evidence. Source files are read only from `<game_dir>/logs` and
   `<game_dir>/crash-reports` with symlink/name validation.
 - **Background world manager and backups**: **Profiles → profile → Worlds**
   lists direct world folders under `<game_dir>/saves` (up to 64, newest first,
@@ -740,8 +758,14 @@ Known limitations:
   migration cache and legacy-layout SHA-1 migration; corrupt markers never
   repaired
 - `src/mc_launch.cpp` — account parser, classpath builders (including version-aware
-  library selection), JVM/game args, plan-aware PS4 performance `options.txt`
-  profile (fast clouds/filtering; Vulkan for modern/legacy, OpenGL for GLFW)
+  library selection), JVM/game args (including the checked-version opt-in to
+  omit `--offlineDeveloperMode` for Online skins), plan-aware PS4 performance
+  `options.txt` profile (fast clouds/filtering; Vulkan for modern/legacy,
+  OpenGL for GLFW)
+- `src/online_skins.{cpp,h}` — background unauthenticated Mojang Services
+  reachability probe for the per-profile Online skins setting (checked
+  versions only; exact probe URLs; 5 s timeouts; AsyncJob/cancel/stop;
+  host-testable)
 - `src/jvm_runner.cpp` — loads the Orbis JDK `libjvm.prx` and invokes
   `net.minecraft.client.main.Main`
 - `src/profiles.cpp`, `src/profiles.h` — launch profiles (name, Minecraft
@@ -761,7 +785,8 @@ Known limitations:
 - `src/profile_jvm.h` — shared per-profile RAM/JVM-argument validation and
   reserved-flag rejection (host-testable)
 - `src/settings_backup.{cpp,h}` — allowlisted controls/diagnostics/profiles
-  backup encode/decode (including profile colors as `profile.color=`), atomic
+  backup encode/decode (including profile colors as `profile.color=` and
+  Online skins as `profile.online_skins=`), atomic
   `/data/tessel/settings_backup.cfg` read/write and rollback-safe apply
   (host-testable)
 - `src/crash_report.{cpp,h}` — bounded crash-report/latest-log reader,
@@ -859,12 +884,13 @@ Known limitations:
   `diagnostics_test.cpp`, `natives_sync_test.cpp`, `runtime_sync_test.cpp`,
   `fabric_codec_test.cpp`, `fabric_api_test.cpp`, `screenshots_test.cpp`,
   `resource_packs_test.cpp`, `crash_report_test.cpp`, `whats_new_test.cpp`,
-  `update_checker_test.cpp`, `world_level_test.cpp`, `worlds_test.cpp`,
+  `update_checker_test.cpp`, `online_skins_test.cpp`, `world_level_test.cpp`, `worlds_test.cpp`,
   `world_manager_test.cpp`, `fs_util_test.cpp`, `native_diag_test.cpp`,
   `loading_screen_test.cpp`, `relaunch_test.cpp`, `text_render_utf8_test.cpp`,
   `runtime_bundle_tool_test.py`, `exit_hook_class_test.py`,
   `native_ime_trigger_test.py`, `musl_libc_abi.py`,
-  `version_check_test.py`, plus `openal_fake.c` with `OPENAL_HOST_TEST`
+  `round21_online_skins_source_test.py`, `version_check_test.py`, plus
+  `openal_fake.c` with `OPENAL_HOST_TEST`
   (including 3D panning/cone/HRTF/API checks). Round 5 extends the mc_version/
   version_sweep/natives_sync/mc_launch/profiles/settings_backup/worlds/
   world_manager tests for GLFW classification/native sets,

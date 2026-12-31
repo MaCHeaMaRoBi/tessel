@@ -75,6 +75,15 @@ void http_rate_limit_header(HttpRateLimit *rl, const char *name,
 bool http_retry_after_parse(const char *value,
                             unsigned long long *out_seconds);
 
+// Online-skins reachability probes: two exact official Mojang Services
+// endpoints over HTTPS port 443 with no auth token. Deliberately separate from
+// the download allowlist so probing never widens what downloads may fetch.
+#define TESSEL_SERVICES_PUBLIC_KEYS_URL \
+    "https://api.minecraftservices.com/publickeys"
+#define TESSEL_SERVICES_DISCOVERY_URL \
+    "https://discovery.minecraftservices.com/minecraft/client"
+bool http_url_services_probe_allowed(const char *url);
+
 // Update-checker allowlist. Deliberately separate from the download allowlist
 // so GitHub API access never widens what the installer/downloader may fetch.
 // Exact case-insensitive host api.github.com on HTTPS port 443, and the exact

@@ -65,6 +65,7 @@
 #include "world_manager.h"
 #include "whats_new.h"
 #include "update_checker.h"
+#include "online_skins.h"
 #include "modrinth.h"
 #include "sodium_iris.h"
 #include "fs_util.h"
@@ -177,6 +178,13 @@ static char g_net_result[256] = "";
 static int g_net_rc = -1;
 static bool g_net_active = false;
 
+// Background Mojang Services reachability probe for the opt-in per-profile
+// Online skins setting. Only offline launches on checked versions wait here.
+static OnlineSkinsChecker g_online_skins_checker;
+static bool g_online_skins_pending_launch = false;
+static bool g_online_skins_pending_offline = false;
+static char g_online_skins_pending_version[PROFILE_VERSION_MAX] = "";
+
 static void filter_versions_for_ui(void) {
     int kept = 0;
     for (int i = 0; i < g_manifest_version_count && kept < MAX_LOADED_VERSIONS; i++) {
@@ -268,12 +276,18 @@ static void refresh_overrides(bool log_it, const char *where) {
 
 static const char OPTIONS_PATCH_NOTICE[] =
     "Couldn't apply performance options. The game may use heavy settings and run out of memory.";
+static const char ONLINE_SKINS_UNREACHABLE_NOTICE[] =
+    "Mojang services unreachable - online skins skipped; launched in offline mode.";
 static bool g_crash_auto_open = false;
 static bool g_crash_open_requested = false;
 static char g_crash_pending_error[CRASH_ERROR_MAX] = "";
 static char g_crash_pending_game_dir[256] = "";
 static char g_crash_pending_profile[CRASH_PROFILE_MAX] = "";
 static char g_crash_pending_version[CRASH_VERSION_MAX] = "";
+static bool g_crash_last_ignore_key_pair = false;
+static char g_crash_last_game_dir[256] = "";
+static char g_crash_last_profile[CRASH_PROFILE_MAX] = "";
+static char g_crash_last_version[CRASH_VERSION_MAX] = "";
 
 // Pre-JVM, user-fixable launch failures (missing account/profile, incomplete
 // Fabric/game install) get guided status/navigation instead of a crash report.
@@ -770,6 +784,13 @@ static const char *item_label(Page page, int i, int profile_index, char *buf,
                      profiles_performance_label(perf));
             return buf;
         }
+        if (item == 15 && p) {
+            int enabled = profiles_valid_online_skins((int)p->online_skins)
+                              ? (int)p->online_skins : 0;
+            snprintf(buf, sz, "Online skins (needs internet): %s",
+                     profiles_online_skins_label(enabled));
+            return buf;
+        }
         return PROFILE_DETAIL_ITEMS[item].label;
     }
     if (i < 0 || i >= PAGE_NITEMS[page]) {
@@ -1235,7 +1256,8 @@ static bool resolve_native_set(const char *version_id, ResolvedNativeSet *out,
 }
 
 static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
-                           bool offline, McLaunchSpec *spec, char *err,
+                           bool offline, bool online_skins,
+                           McLaunchSpec *spec, char *err,
                            size_t err_sz, bool *options_failed) {
     if (options_failed) *options_failed = false;
     if (!profile || !profile->version[0]) {
@@ -1432,7 +1454,10 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
         mc_launch_spec(acct, version_id, asset_index, cp_str.c_str(),
                        game_dir, assets_dir, natives_dir, tmp_dir, spec, offline,
                        profile->ram_mb, profile->jvm_args,
-                       profile->graphics_backend);
+                       profile->graphics_backend, online_skins ? 1 : 0);
+        if (offline && online_skins)
+            logf("play: online skins enabled for %s (offlineDeveloperMode omitted)",
+                 version_id);
     }
     if (is_fabric) {
         spec->main_class = fabric_profile.main_class;
@@ -1515,6 +1540,10 @@ static void stop_all_background_jobs(void) {
     g_download_job.stop();
     g_check_job.stop();
     g_net_job.stop();
+    g_online_skins_checker.stop();
+    g_online_skins_pending_launch = false;
+    g_online_skins_pending_offline = false;
+    g_online_skins_pending_version[0] = '\0';
     g_update_checker.stop();
     g_update_check_manual = false;
     g_update_ui.busy = false;
@@ -1557,13 +1586,15 @@ static int crash_collect_literals(const AuthStatus *a, const char *out[4]) {
 static bool crash_load_for_ui(const char *game_dir, const char *profile,
                               const char *version, const char *error,
                               const char *prev_crash, const AuthStatus *auth,
-                              CrashReportView *out) {
+                              CrashReportView *out,
+                              bool ignore_online_skins_key_pair = false) {
     const char *lits[4];
     int n = crash_collect_literals(auth, lits);
     std::string summary = overrides_summary(g_overrides);
     const char *ov = g_overrides.any() ? summary.c_str() : NULL;
     bool loaded = crash_report_load(game_dir, profile, version, error,
-                                    prev_crash, lits, n, out, ov);
+                                    prev_crash, lits, n, out, ov,
+                                    ignore_online_skins_key_pair);
     if (out) {
         if (!crash_build_issue_url(out, TESSEL_VERSION, g_crash_issue_url,
                                    sizeof(g_crash_issue_url), ov))
@@ -1571,6 +1602,15 @@ static bool crash_load_for_ui(const char *game_dir, const char *profile,
                      BUG_REPORT_URL);
     }
     return loaded;
+}
+
+static bool crash_last_launch_ignores_key_pair(const char *game_dir,
+                                               const char *profile,
+                                               const char *version) {
+    return g_crash_last_ignore_key_pair && game_dir && profile && version &&
+           strcmp(g_crash_last_game_dir, game_dir) == 0 &&
+           strcmp(g_crash_last_profile, profile) == 0 &&
+           strcmp(g_crash_last_version, version) == 0;
 }
 
 static void update_check_start_quiet(void) {
@@ -1678,7 +1718,10 @@ static void poll_update_check(char *status, size_t status_sz) {
 }
 
 static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D **scene_ptr,
-                               LauncherUI *ui, char *status, size_t status_sz) {
+                               LauncherUI *ui, char *status, size_t status_sz,
+                               bool online_skins_checked = false,
+                               bool online_skins_ok = false,
+                               const char *online_skins_notice = NULL) {
     startup_timeline_mark("launch:prepare");
     McAccount acct;
     McLaunchSpec spec;
@@ -1690,6 +1733,7 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
     char prev_crash[CRASH_NAME_MAX] = "";
     bool ok = true;
     bool options_failed = false;
+    bool use_online_skins = false;
     if (!ap) {
         ok = false;
         snprintf(err, sizeof(err), "no launch profile selected");
@@ -1717,19 +1761,52 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
         snprintf(status, status_sz, "Play: refreshing sign-in, please wait...");
         return;
     }
+    if (ok && offline && ap && ap->online_skins == 1) {
+        if (!mc_version_id_supports_online_skins(ap->version)) {
+            logf("play: online skins ignored for unsupported version %s",
+                 ap->version);
+        } else if (!online_skins_checked) {
+            if (g_online_skins_checker.busy()) {
+                snprintf(status, status_sz,
+                         "Checking Mojang services for online skins...");
+                return;
+            }
+            if (g_online_skins_checker.start(ap->version)) {
+                g_online_skins_pending_launch = true;
+                g_online_skins_pending_offline = offline;
+                snprintf(g_online_skins_pending_version,
+                         sizeof(g_online_skins_pending_version), "%s",
+                         ap->version);
+                snprintf(status, status_sz,
+                         "Checking Mojang services for online skins...");
+                logf("online skins: checking Mojang services for %s before launch",
+                     ap->version);
+                return;
+            }
+            logf("online skins: probe could not start for %s; keeping offline mode",
+                 ap->version);
+            online_skins_notice = ONLINE_SKINS_UNREACHABLE_NOTICE;
+            snprintf(status, status_sz,
+                     "Mojang services check failed - keeping offline mode.");
+        } else {
+            use_online_skins = online_skins_ok;
+            if (!use_online_skins)
+                logf("online skins: Mojang services unreachable; keeping --offlineDeveloperMode");
+        }
+    }
     if (ok) {
         stop_all_background_jobs();
         refresh_overrides(true, "launch");
     }
     if (ok && !offline) {
         ok = mc_account_load("/data/tessel/account.json", &acct, err, sizeof(err));
-        if (ok) ok = prepare_launch(ap, &acct, false, &spec, err, sizeof(err),
-                                    &options_failed);
+        if (ok) ok = prepare_launch(ap, &acct, false, false, &spec, err,
+                                    sizeof(err), &options_failed);
     } else if (ok) {
         ok = auth_load_offline_profile(&acct);
         if (!ok && !err[0]) snprintf(err, sizeof(err), "offline profile not loaded");
-        if (ok) ok = prepare_launch(ap, &acct, true, &spec, err, sizeof(err),
-                                    &options_failed);
+        if (ok) ok = prepare_launch(ap, &acct, true, use_online_skins, &spec,
+                                    err, sizeof(err), &options_failed);
     }
     if (!ok) {
         if (!err[0]) snprintf(err, sizeof(err), "launch failed");
@@ -1769,6 +1846,8 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
         snprintf(lm.version, sizeof(lm.version), "%s", launch_profile_version);
         snprintf(lm.game_dir, sizeof(lm.game_dir), "%s", launch_game_dir);
         snprintf(lm.prev_crash, sizeof(lm.prev_crash), "%s", prev_crash);
+        lm.offline = offline ? 1 : 0;
+        lm.online_skins = (offline && use_online_skins) ? 1 : 0;
         if (!crash_marker_write(CRASH_MARKER_PATH, &lm))
             logf("crash: could not write launch marker");
     }
@@ -1783,8 +1862,10 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
     // Paint a full loading frame, take a small copy for the persistent scan-out,
     // then release Scene2D (192 MiB direct memory + video-out) before the JVM.
     (*scene_ptr)->SetActiveFrameBuffer(0);
-    ui->draw_loading(ap->name, ap->version, offline,
-                     options_failed ? OPTIONS_PATCH_NOTICE : NULL);
+    const char *launch_notice =
+        options_failed ? OPTIONS_PATCH_NOTICE : NULL;
+    ui->draw_loading(ap->name, ap->version, offline, launch_notice,
+                     online_skins_notice);
     LoadingScreen loading;
     bool loading_frame_ready = false;
     if (loading.allocate(W, H)) {
@@ -1853,6 +1934,8 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
         snprintf(lm.game_dir, sizeof(lm.game_dir), "%s", launch_game_dir);
         snprintf(lm.prev_crash, sizeof(lm.prev_crash), "%s", prev_crash);
         snprintf(lm.error, sizeof(lm.error), "%s", err);
+        lm.offline = offline ? 1 : 0;
+        lm.online_skins = (offline && use_online_skins) ? 1 : 0;
         if (!crash_marker_write(CRASH_MARKER_PATH, &lm))
             logf("crash: could not write failed launch marker");
     }
@@ -2134,6 +2217,44 @@ static bool begin_fabric_job(const char *version, const char *profile_name,
     return true;
 }
 
+static void poll_online_skins(Input *in, FT_Face *face, Scene2D **scene_ptr,
+                              LauncherUI *ui, char *status, size_t status_sz) {
+    int t = g_online_skins_checker.tick();
+    if (t == 1) {
+        if (g_online_skins_pending_launch)
+            snprintf(status, status_sz,
+                     "Checking Mojang services for online skins...");
+        return;
+    }
+    if (t != 2 || !g_online_skins_pending_launch) return;
+    OnlineSkinsCheckPhase ph = g_online_skins_checker.phase();
+    bool reachable = ph == ONLINE_SKINS_CHECK_REACHABLE;
+    bool offline = g_online_skins_pending_offline;
+    char checked_version[PROFILE_VERSION_MAX];
+    snprintf(checked_version, sizeof(checked_version), "%s",
+             g_online_skins_pending_version);
+    g_online_skins_pending_launch = false;
+    g_online_skins_pending_offline = false;
+    g_online_skins_pending_version[0] = '\0';
+    const LaunchProfile *ap = profiles_active(&g_profiles);
+    bool same_profile = ap && ap->online_skins == 1 &&
+                        strcmp(ap->version, checked_version) == 0;
+    if (reachable) {
+        logf("online skins: Mojang services reachable for %s", checked_version);
+        snprintf(status, status_sz,
+                 "Mojang services reachable - launching with online skins.");
+    } else {
+        logf("online skins: probe phase=%d for %s; keeping offline mode",
+             (int)ph, checked_version);
+        snprintf(status, status_sz,
+                 "Mojang services unreachable - keeping offline mode.");
+    }
+    launch_profile_now(offline, in, face, scene_ptr, ui, status, status_sz,
+                       same_profile, same_profile && reachable,
+                       (!reachable && same_profile)
+                           ? ONLINE_SKINS_UNREACHABLE_NOTICE : NULL);
+}
+
 static void poll_installed_check(Input *in, FT_Face *face, Scene2D **scene_ptr,
                                  LauncherUI *ui, char *status, size_t status_sz) {
     if (!g_check_active) return;
@@ -2348,6 +2469,14 @@ int main(void) {
             if (!gd[0]) snprintf(gd, sizeof(gd), "/data/tessel/game");
             if (!prof[0] && ap) prof = ap->name;
             if (!ver[0] && ap) ver = ap->version;
+            g_crash_last_ignore_key_pair =
+                cm.offline != 0 && cm.online_skins != 0;
+            snprintf(g_crash_last_game_dir, sizeof(g_crash_last_game_dir),
+                     "%s", gd);
+            snprintf(g_crash_last_profile, sizeof(g_crash_last_profile), "%s",
+                     prof ? prof : "");
+            snprintf(g_crash_last_version, sizeof(g_crash_last_version), "%s",
+                     ver ? ver : "");
             bool failed = cm.state == CRASH_LAUNCH_FAILED;
             McPreflightAction pa = failed
                 ? mc_preflight_action_for_error(cm.error)
@@ -2358,7 +2487,8 @@ int main(void) {
                 logf("crash: previous preflight issue ignored: %s", cm.error);
             } else {
                 crash_load_for_ui(gd, prof, ver, failed ? cm.error : NULL,
-                                  cm.prev_crash, &ca, &g_crash_view);
+                                  cm.prev_crash, &ca, &g_crash_view,
+                                  g_crash_last_ignore_key_pair);
                 if (failed || g_crash_view.has_crash_evidence) {
                     g_crash_auto_open = true;
                     logf("crash: previous launch %s; report ready (%d lines)",
@@ -2512,6 +2642,7 @@ int main(void) {
         poll_update_check(status, sizeof(status));
         poll_modrinth(status, sizeof(status));
         poll_net_test(status, sizeof(status));
+        poll_online_skins(&in, &face, &scene, &ui, status, sizeof(status));
         poll_manifest(status, sizeof(status));
         poll_download(status, sizeof(status), &auto_launch_pending, &auto_launch_offline);
         int itick = install_tick();
@@ -3446,6 +3577,22 @@ int main(void) {
                                  "Failed to save profile performance setting");
                     }
                 } else if (detail_item == 15) {
+                    int nv = profiles_next_online_skins((int)pp.online_skins);
+                    ProfileStore next = g_profiles;
+                    if (profiles_set_online_skins(&next, detail_idx, nv) &&
+                        profiles_save(PROFILE_CFG, &next)) {
+                        g_profiles = next;
+                        snprintf(status, sizeof(status),
+                                 "Online skins (needs internet): %s",
+                                 profiles_online_skins_label(nv));
+                        logf("profile online skins: %s -> %s",
+                             g_profiles.items[detail_idx].name,
+                             profiles_online_skins_name(nv));
+                    } else {
+                        snprintf(status, sizeof(status),
+                                 "Failed to save online skins setting");
+                    }
+                } else if (detail_item == 16) {
                     page = P_PROFILES;
                     sel = detail_idx;
                 } else if (sel == 0) {
@@ -4106,7 +4253,9 @@ int main(void) {
                     AuthStatus ca;
                     auth_snapshot(&ca);
                     crash_load_for_ui(gd, pname, pver, NULL, NULL, &ca,
-                                      &g_crash_view);
+                                      &g_crash_view,
+                                      crash_last_launch_ignores_key_pair(
+                                          gd, pname, pver));
                     crash_return_page = P_SETTINGS;
                     crash_return_sel = sel;
                     crash_scroll = 0;

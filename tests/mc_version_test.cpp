@@ -452,6 +452,16 @@ int main(void) {
         assert(!mc_version_id_opengl_backend_viable("1.20.1"));
         assert(!mc_version_id_opengl_backend_viable(""));
         assert(!mc_version_id_opengl_backend_viable(NULL));
+        // Online skins offline support is limited to checked exact versions.
+        assert(mc_version_id_supports_online_skins("1.21.11"));
+        assert(mc_version_id_supports_online_skins("26.4.1"));
+        assert(!mc_version_id_supports_online_skins("26.4"));
+        assert(!mc_version_id_supports_online_skins("26.4.2"));
+        assert(!mc_version_id_supports_online_skins("26.3"));
+        assert(!mc_version_id_supports_online_skins("1.21.1"));
+        assert(!mc_version_id_supports_online_skins("1.21.11-rc1"));
+        assert(!mc_version_id_supports_online_skins(""));
+        assert(!mc_version_id_supports_online_skins(NULL));
         // Non-matching lwjgl-vulkan rules are ignored for Linux x86_64.
         assert(version_native_classify(
             "{\"libraries\":[{\"name\":\"org.lwjgl:lwjgl:3.4.1\"},"

@@ -39,7 +39,7 @@
 #include "sodium_iris.h"
 
 #ifndef TESSEL_VERSION
-#define TESSEL_VERSION "1.27"
+#define TESSEL_VERSION "1.28"
 #endif
 
 // ---------------------------------------------------------------------------
@@ -72,7 +72,8 @@ enum Action {
     A_PROFILE_INSTALL_SODIUM_IRIS, A_SODIUM_IRIS_CONFIRM,
     A_PROFILE_RESOLUTION_CYCLE, A_PROFILE_GRAPHICS_CYCLE,
     A_DISABLE_OVERRIDES, A_DISABLE_OVERRIDES_CONFIRM,
-    A_PROFILE_PERFORMANCE_CYCLE, A_PLAY_OFFLINE_CONFIRM
+    A_PROFILE_PERFORMANCE_CYCLE, A_PLAY_OFFLINE_CONFIRM,
+    A_PROFILE_ONLINE_SKINS_CYCLE
 };
 
 static const char BUG_REPORT_URL[] = CRASH_ISSUE_URL;
@@ -113,13 +114,16 @@ static const Item PROFILE_DETAIL_ITEMS[] = {
     {"Resolution", A_PROFILE_RESOLUTION_CYCLE},
     {"Graphics backend", A_PROFILE_GRAPHICS_CYCLE},
     {"Performance", A_PROFILE_PERFORMANCE_CYCLE},
+    {"Online skins (needs internet)", A_PROFILE_ONLINE_SKINS_CYCLE},
     {"Back", A_BACK},
 };
 
 // The Graphics backend row (index 13) is shown only for versions where the
 // opt-in OpenGL backend is viable (currently 26.4.1). The Resolution row
 // (index 12) is hidden for LWJGL 2 and pre-1.6 profiles because that setting
-// only applies to LWJGL 3 profiles (those stay at 1080p).
+// only applies to LWJGL 3 profiles (those stay at 1080p). The Online skins row
+// (index 15) is shown only for versions whose offline Services key loading was
+// checked (currently exact 1.21.11 and 26.4.1).
 static inline bool profile_graphics_backend_available(const LaunchProfile *p) {
     return p && mc_version_id_opengl_backend_viable(p->version);
 }
@@ -130,12 +134,17 @@ static inline bool profile_resolution_available(const LaunchProfile *p) {
     return mc_native_plan_uses_lwjgl3(plan);
 }
 
+static inline bool profile_online_skins_available(const LaunchProfile *p) {
+    return p && mc_version_id_supports_online_skins(p->version);
+}
+
 static inline int profile_detail_row_count(const LaunchProfile *p) {
     const int n = (int)(sizeof(PROFILE_DETAIL_ITEMS) /
                         sizeof(PROFILE_DETAIL_ITEMS[0]));
     int count = n;
     if (!profile_resolution_available(p)) count--;
     if (!profile_graphics_backend_available(p)) count--;
+    if (!profile_online_skins_available(p)) count--;
     return count;
 }
 
@@ -145,10 +154,12 @@ static inline int profile_detail_row_item(int row, const LaunchProfile *p) {
     if (row < 0) return -1;
     bool show_resolution = profile_resolution_available(p);
     bool show_graphics = profile_graphics_backend_available(p);
+    bool show_online_skins = profile_online_skins_available(p);
     int out = 0;
     for (int item = 0; item < n; item++) {
         if (item == 12 && !show_resolution) continue;
         if (item == 13 && !show_graphics) continue;
+        if (item == 15 && !show_online_skins) continue;
         if (out == row) return item;
         out++;
     }
@@ -253,7 +264,7 @@ static const Item *PAGE_ITEMS[P_COUNT] = {
     PROFILE_SODIUM_IRIS_ITEMS, OVERRIDE_DISABLE_ITEMS,
     PLAY_OFFLINE_CONFIRM_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {5, 3, 1, 1, 16, 2, 2, 1, 1, 12, 10, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2, 2, 2};
+static const int PAGE_NITEMS[P_COUNT] = {5, 3, 1, 1, 17, 2, 2, 1, 1, 12, 10, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2, 2, 2};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
     "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls",
@@ -339,7 +350,7 @@ public:
     void draw_dynamic(const UiModel &m);
     // Full-frame loading screen shown while the JVM/Minecraft starts.
     void draw_loading(const char *profile, const char *version, bool offline,
-                      const char *notice = NULL);
+                      const char *notice = NULL, const char *notice2 = NULL);
 
 private:
     enum {
@@ -1020,6 +1031,7 @@ private:
         case A_DISABLE_OVERRIDES: return LUCIDE_WRENCH;
         case A_DISABLE_OVERRIDES_CONFIRM: return LUCIDE_WRENCH;
         case A_PROFILE_PERFORMANCE_CYCLE: return LUCIDE_GAUGE;
+        case A_PROFILE_ONLINE_SKINS_CYCLE: return LUCIDE_GLOBE;
         default: return LUCIDE_PLAY;
         }
     }
@@ -1592,6 +1604,13 @@ private:
                            ? (int)p->performance : PROFILE_PERF_BALANCED;
             snprintf(buf, sz, "Performance: %s",
                      profiles_performance_label(perf));
+            return buf;
+        }
+        if (i == 15 && p) {
+            int enabled = profiles_valid_online_skins((int)p->online_skins)
+                              ? (int)p->online_skins : 0;
+            snprintf(buf, sz, "Online skins (needs internet): %s",
+                     profiles_online_skins_label(enabled));
             return buf;
         }
         return PROFILE_DETAIL_ITEMS[i].label;
@@ -3513,6 +3532,14 @@ private:
         text(when, ix, PANEL_Y + 602, 24, accent_hi());
         text("Play count", c3, PANEL_Y + 566, 18, dim());
         text(playtxt, c3, PANEL_Y + 602, 24, text());
+        if (profile_online_skins_available(&p)) {
+            int enabled = profiles_valid_online_skins((int)p.online_skins)
+                              ? (int)p.online_skins : 0;
+            text("Online skins (needs internet)", c4, PANEL_Y + 566, 17,
+                 dim());
+            text_fit(enabled ? "On" : "Off (default)", c4, PANEL_Y + 602, 24,
+                     enabled ? accent_hi() : text(), 360);
+        }
 
         const char *hint = "Cross  Select option";
         int item = profile_detail_row_item(m.sel, &p);
@@ -3533,7 +3560,9 @@ private:
         else if (item == 13 && profile_graphics_backend_available(&p))
             hint = "Cross  Cycle graphics backend (Vulkan/OpenGL)";
         else if (item == 14) hint = "Cross  Cycle performance (Low/Balanced/Far/Keep)";
-        else if (item == 15) hint = "Cross  Back to profiles";
+        else if (item == 15)
+            hint = "Cross  Toggle online skins (checks Mojang, needs internet)";
+        else if (item == 16) hint = "Cross  Back to profiles";
         glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
         text_vc(hint, ix + 42, PANEL_Y + 656, 21, accent_hi());
     }
@@ -4486,7 +4515,8 @@ inline void LauncherUI::draw_dynamic(const UiModel &m) {
 }
 
 inline void LauncherUI::draw_loading(const char *profile, const char *version,
-                                     bool offline, const char *notice) {
+                                     bool offline, const char *notice,
+                                     const char *notice2) {
     draw_backdrop();
     int cx = UI_W / 2;
 
@@ -4523,9 +4553,18 @@ inline void LauncherUI::draw_loading(const char *profile, const char *version,
         text_center("Loading the Java runtime and game files.", cx, 686, 24, dim());
     }
     text_center("This can take up to a minute.", cx, 722, 24, dim());
-    if (notice && notice[0]) {
+    bool have_notice = notice && notice[0];
+    bool have_notice2 = notice2 && notice2[0];
+    if (have_notice && have_notice2) {
+        char fitnotice[512], fitnotice2[512];
+        fit_text(notice, 20, 1180, fitnotice, sizeof(fitnotice));
+        text_center(fitnotice, cx, 746, 20, warning());
+        fit_text(notice2, 20, 1180, fitnotice2, sizeof(fitnotice2));
+        text_center(fitnotice2, cx, 774, 20, warning());
+    } else if (have_notice || have_notice2) {
         char fitnotice[512];
-        fit_text(notice, 22, 1180, fitnotice, sizeof(fitnotice));
+        fit_text(have_notice ? notice : notice2, 22, 1180, fitnotice,
+                 sizeof(fitnotice));
         text_center(fitnotice, cx, 764, 22, warning());
     }
 

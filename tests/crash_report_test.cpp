@@ -495,6 +495,98 @@ static void test_benign_log_noise(const char *root) {
     assert(!view_contains(v, "Could not authorize you"));
 }
 
+static void test_online_skins_key_pair_noise(const char *root) {
+    char game[512], logdir[600], p[800];
+    snprintf(game, sizeof(game), "%s/online_skins_game", root);
+    snprintf(logdir, sizeof(logdir), "%s/logs", game);
+    mkdir_p(logdir);
+    snprintf(p, sizeof(p), "%s/latest.log", logdir);
+
+    // Real 1.21.11 lines from an offline Online-skins launch (clean exit).
+    write_file(p,
+        "[11:57:05] [Render thread/INFO]: Connecting to 192.168.0.117, 25565\n"
+        "[11:57:05] [Download-1/ERROR]: Failed to retrieve profile key pair\n"
+        "com.mojang.authlib.exceptions.MinecraftClientHttpException: Status: 401\n"
+        "\tat knot//com.mojang.authlib.minecraft.client.MinecraftClient.readInputStream(MinecraftClient.java:103)\n"
+        "\tat knot//com.mojang.authlib.minecraft.client.MinecraftClient.post(MinecraftClient.java:64)\n"
+        "\tat knot//com.mojang.authlib.yggdrasil.YggdrasilUserApiService.getKeyPair(YggdrasilUserApiService.java:61)\n"
+        "\tat knot//net.minecraft.class_7434.method_43605(class_7434.java:128)\n"
+        "\tat knot//net.minecraft.class_7434.method_44291(class_7434.java:77)\n"
+        "\tat java.base@25.0.4/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1789)\n"
+        "\tat java.base@25.0.4/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090)\n"
+        "\tat java.base@25.0.4/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)\n"
+        "\tat java.base@25.0.4/java.lang.Thread.run(Thread.java:1474)\n"
+        "[11:58:07] [Render thread/INFO]: Stopping!\n");
+
+    // Without the offline+Online-skins launch context it still triggers.
+    assert(crash_has_latest_crash_signature(game));
+    CrashReportView v;
+    assert(crash_report_load(game, "Fabric 1.21.11", "1.21.11", NULL, NULL,
+                             NULL, 0, &v));
+    assert(v.has_crash_evidence == 1);
+    assert(view_contains(v, "Failed to retrieve profile key pair"));
+
+    // Only the handled 401 block is ignored when the launch context allows it.
+    assert(!crash_has_latest_crash_signature(game, true));
+    assert(crash_report_load(game, "Fabric 1.21.11", "1.21.11", NULL, NULL,
+                             NULL, 0, &v, NULL, true));
+    assert(v.has_crash_evidence == 0);
+    assert(!view_contains(v, "Failed to retrieve profile key pair"));
+    assert(!view_contains(v, "MinecraftClientHttpException"));
+    assert(!view_contains(v, "getKeyPair"));
+
+    // 26.4.1 uses the same header and authlib 13's exception wording.
+    write_file(p,
+        "[12:06:25] [Render thread/INFO]: Connecting to 192.168.0.117, 25565\n"
+        "[12:06:25] [Download-2/ERROR]: Failed to retrieve profile key pair\n"
+        "com.mojang.authlib.exceptions.MinecraftClientHttpException[type=HTTP_ERROR, status=401, response=null]\n"
+        "\tat knot//com.mojang.authlib.minecraft.client.MinecraftClient.readServiceResponse(MinecraftClient.java:167)\n"
+        "\tat knot//com.mojang.authlib.minecraft.client.MinecraftClient.post(MinecraftClient.java:64)\n"
+        "\tat knot//com.mojang.authlib.services.MinecraftServicesUserApiService.getKeyPair(MinecraftServicesUserApiService.java:55)\n"
+        "\tat knot//net.minecraft.client.multiplayer.AccountProfileKeyPairManager.fetchProfileKeyPair(AccountProfileKeyPairManager.java:128)\n"
+        "\tat java.base@25.0.4/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1789)\n"
+        "[12:08:09] [Render thread/INFO]: Stopping!\n");
+    assert(crash_has_latest_crash_signature(game));
+    assert(!crash_has_latest_crash_signature(game, true));
+    assert(crash_report_load(game, "Fabric 26.4.1", "26.4.1", NULL, NULL,
+                             NULL, 0, &v, NULL, true));
+    assert(v.has_crash_evidence == 0);
+    assert(!view_contains(v, "Failed to retrieve profile key pair"));
+
+    // A real crash in the same log must still show with the ignore enabled.
+    write_file(p,
+        "[11:57:05] [Render thread/INFO]: Connecting to 192.168.0.117, 25565\n"
+        "[11:57:05] [Download-1/ERROR]: Failed to retrieve profile key pair\n"
+        "com.mojang.authlib.exceptions.MinecraftClientHttpException: Status: 401\n"
+        "\tat knot//com.mojang.authlib.minecraft.client.MinecraftClient.readInputStream(MinecraftClient.java:103)\n"
+        "\tat knot//com.mojang.authlib.minecraft.client.MinecraftClient.post(MinecraftClient.java:64)\n"
+        "\tat knot//com.mojang.authlib.yggdrasil.YggdrasilUserApiService.getKeyPair(YggdrasilUserApiService.java:61)\n"
+        "\tat java.base@25.0.4/java.lang.Thread.run(Thread.java:1474)\n"
+        "[11:58:04] [Render thread/ERROR]: Ticking entity\n"
+        "java.lang.IllegalStateException: real crash boom\n"
+        "\tat net.minecraft.client.Main.tick(Main.java:42)\n"
+        "[11:58:07] [Render thread/INFO]: Stopping!\n");
+    assert(crash_has_latest_crash_signature(game, true));
+    assert(crash_report_load(game, "Fabric 1.21.11", "1.21.11", NULL, NULL,
+                             NULL, 0, &v, NULL, true));
+    assert(v.has_crash_evidence == 1);
+    assert(view_contains(v, "IllegalStateException: real crash boom"));
+    assert(view_contains(v, "net.minecraft.client.Main.tick"));
+    assert(!view_contains(v, "Failed to retrieve profile key pair"));
+
+    // A different status under the same header is not the handled 401 block.
+    write_file(p,
+        "[11:57:05] [Download-1/ERROR]: Failed to retrieve profile key pair\n"
+        "com.mojang.authlib.exceptions.MinecraftClientHttpException: Status: 500\n"
+        "\tat knot//com.mojang.authlib.yggdrasil.YggdrasilUserApiService.getKeyPair(YggdrasilUserApiService.java:61)\n"
+        "[11:58:07] [Render thread/INFO]: Stopping!\n");
+    assert(crash_has_latest_crash_signature(game, true));
+    assert(crash_report_load(game, "Fabric 1.21.11", "1.21.11", NULL, NULL,
+                             NULL, 0, &v, NULL, true));
+    assert(v.has_crash_evidence == 1);
+    assert(view_contains(v, "Status: 500"));
+}
+
 static void test_marker(const char *root) {
     char marker_dir[512], path[600];
     snprintf(marker_dir, sizeof(marker_dir), "%s/marker", root);
@@ -521,15 +613,22 @@ static void test_marker(const char *root) {
     assert(strcmp(r.game_dir, "/data/tessel/game") == 0);
     assert(strcmp(r.prev_crash, "crash-2024-01-01_10.00.00-client.txt") == 0);
     assert(r.error[0] == '\0');
+    assert(r.offline == 0);
+    assert(r.online_skins == 0);
 
-    // Failed marker sanitizes newlines and redacts token patterns.
+    // Failed marker sanitizes newlines and redacts token patterns; launch
+    // context flags survive the marker round trip.
     m.state = CRASH_LAUNCH_FAILED;
+    m.offline = 1;
+    m.online_skins = 1;
     snprintf(m.error, sizeof(m.error),
              "JNI_CreateJavaVM failed\naccessToken=should_not_leak");
     snprintf(m.game_dir, sizeof(m.game_dir), "/data/tessel/games/My_Profile");
     assert(crash_marker_write(path, &m));
     assert(crash_marker_read(path, &r));
     assert(r.state == CRASH_LAUNCH_FAILED);
+    assert(r.offline == 1);
+    assert(r.online_skins == 1);
     assert(strcmp(r.game_dir, "/data/tessel/games/My_Profile") == 0);
     assert(!contains(r.error, "should_not_leak"));
     assert(contains(r.error, "<redacted>"));
@@ -542,6 +641,12 @@ static void test_marker(const char *root) {
     m.state = CRASH_LAUNCH_STARTED;
     snprintf(m.game_dir, sizeof(m.game_dir), "/data/tessel/game");
     assert(crash_marker_write(path, &m));
+
+    // Old markers without launch-context fields default to normal handling.
+    write_file(path, "state=started\ngame_dir=/data/tessel/game\n");
+    assert(crash_marker_read(path, &r));
+    assert(r.offline == 0);
+    assert(r.online_skins == 0);
 
     // Corrupt / oversized / unknown-state markers fail read safely.
     write_file(path, "state=bogus\ngame_dir=/data/tessel/game\n");
@@ -883,6 +988,7 @@ int main(void) {
     test_load_latest_and_crash(root);
     test_latest_tail_and_truncation(root);
     test_benign_log_noise(root);
+    test_online_skins_key_pair_noise(root);
     test_marker(root);
     test_issue_url();
     test_overrides();

@@ -76,6 +76,8 @@ struct CrashLaunchMarker {
     char game_dir[256];
     char prev_crash[CRASH_NAME_MAX];
     char error[CRASH_ERROR_MAX];
+    int offline;
+    int online_skins;
 };
 
 // Strict launcher game-dir validation used when consuming marker files:
@@ -110,9 +112,11 @@ bool crash_report_load(const char *game_dir, const char *profile,
                        const char *prev_crash,
                        const char *const *literals, int n_literals,
                        CrashReportView *out,
-                       const char *overrides_summary = NULL);
+                       const char *overrides_summary = NULL,
+                       bool ignore_online_skins_key_pair = false);
 
-bool crash_has_latest_crash_signature(const char *game_dir);
+bool crash_has_latest_crash_signature(
+    const char *game_dir, bool ignore_online_skins_key_pair = false);
 
 // Launch outcome marker persistence (atomic temp+rename, mode 0644).
 bool crash_marker_write(const char *path, const CrashLaunchMarker *m);

@@ -19,20 +19,36 @@ diaries and historical release notes.
 
 `main` holds the latest release **v1.27** (hardware-tested on PS4; exact
 package confirmed working via the fresh no-saved-account/offline-profile flow,
-with individual preflight error branches host-tested only) and the
-current launcher/package version is **1.27** (Round 20 on `main`/tag `v1.27`,
-`preflight-errors` merged and deleted; launcher-only, no native PRX changes;
-SHA-256 `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0`; exact copy preserved at
-`.work/release-v1.27/IV0000-TESS00001_00-TESSEL0000000000.pkg` and
+with individual preflight error branches host-tested only). The current launcher/package version is **1.28** (test package on branch `online-skins`,
+not merged, pushed or released; launcher-only, no native PRX changes; SHA-256
+`44926dacc9359e09f0898bab883611fe7887866ca7ca7c327172f0ef2fcdb4cb`; exact copy
+`.work/v1.28_test_package.pkg`, readback `.work/v1.28_test_readback.pkg`,
+uploaded to `/data/pkg/` with matching readback; awaiting PS4 confirmation).
+The 1.28 test
+package adds the per-profile **Online skins (needs internet)** setting, off by
+default and shown for exact checked versions **1.21.11** and **26.4.1**. When
+enabled for an offline launch, Tessel runs a short background unauthenticated
+HTTPS check against Mojang Services; if reachable, `--offlineDeveloperMode` is
+omitted so Minecraft can load Services public keys and validate skins; if
+unreachable or the probe fails, the flag is kept and a loading-screen notice
+tells the user. With the setting off, launch arguments are identical to 1.27;
+auth/signature checks are unchanged and no account token is sent. The launch
+marker records the offline/Online-skins context; after a clean 1.21.11 exit the
+crash detector ignores only the handled profile-key-pair `401` block (checked
+for 1.21.11 and 26.4.1 wording) while real crashes in the same log still show.
+`make test` and `make check-version` pass.
+Release **v1.27** (Round 20 on `main`/tag `v1.27`, `preflight-errors` merged
+and deleted; launcher-only, no native PRX changes; SHA-256
+`237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0`; exact copy
+preserved at `.work/release-v1.27/IV0000-TESS00001_00-TESSEL0000000000.pkg` and
 `.work/v1.27_test_package.pkg`, readback `.work/v1.27_test_readback.pkg`,
 uploaded to `/data/pkg/` with matching readback and attached to GitHub release
-`v1.27`). Round 20 adds guided handling for user-fixable pre-launch errors:
-missing saved account offers Play offline, offline-profile errors open
-Accounts, invalid profiles open Profiles, incomplete Fabric opens Settings →
-Install Fabric, and incomplete game/native files show repair guidance; these
-no longer open crash reports or write launch-failure markers, and old preflight
-failure markers are ignored on startup. `make test` and `make check-version`
-pass; a fresh rebuild's extracted contents matched the tested package.
+`v1.27`) adds guided handling for user-fixable pre-launch errors: missing
+saved account offers Play offline, offline-profile errors open Accounts,
+invalid profiles open Profiles, incomplete Fabric opens Settings → Install
+Fabric, and incomplete game/native files show repair guidance; these no longer
+open crash reports or write launch-failure markers, and old preflight failure
+markers are ignored on startup.
 Previous release **v1.26** (Round 19 on `main`/tag `v1.26`, `perf-profiling`
 merged and deleted; launcher-only, no native PRX changes; SHA-256
 `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451`; exact copy
@@ -183,6 +199,27 @@ commit `2ca9e845...` -> `f58898f2...`), `THIRD_PARTY_NOTICES.md`, and
 generated `PUBTOOLINFO c_date` rollover); all other 51 extracted files and
 `icon0.png` are identical.
 
+**Online-skins branch (v1.28 test package, unreleased):**
+`online-skins` from `main`; launcher-only (no native PRX changes; staged assets
+unchanged from v1.24–v1.27). Adds the per-profile **Online skins (needs
+internet)** setting, off by default and shown for exact checked versions
+1.21.11 and 26.4.1. When enabled for an offline launch, a short background
+unauthenticated HTTPS probe checks the version's official Mojang Services
+endpoint (5 s timeouts; strict probe allowlist; no account token). If
+reachable, the launch omits `--offlineDeveloperMode`; if unreachable/cancelled/
+failed, the flag stays and a loading-screen notice tells the user. Setting off
+keeps launch arguments byte-identical to 1.27; settings backup and profile
+config preserve the setting; no signature checks or auth changed. The
+crash-detector follow-up records `offline`/`online_skins` in the launch marker
+and ignores only the exact handled `Failed to retrieve profile key pair`
+`401` block for offline Online-skins launches (1.21.11 `Status: 401` and
+26.4.1 authlib 13 `[... status=401 ...]` wording); a real crash in the same log
+still shows. `make test` and `make check-version` pass. Built test package SHA-256
+`44926dacc9359e09f0898bab883611fe7887866ca7ca7c327172f0ef2fcdb4cb`; uploaded
+to `/data/pkg/` with matching FTP readback; exact copy
+`.work/v1.28_test_package.pkg`, readback `.work/v1.28_test_readback.pkg`;
+awaiting PS4 confirmation. Not merged, pushed or released.
+
 **Round 20 (v1.27, released and PS4-tested):**
 `preflight-errors` from `main`, merged into `main`, tagged `v1.27`, published as
 a GitHub release (latest) and branch deleted. User tested the exact v1.27
@@ -314,6 +351,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
+| **v1.28 test** | 21 | `44926dacc9359e09f0898bab883611fe7887866ca7ca7c327172f0ef2fcdb4cb` | `.work/v1.28_test_package.pkg` / `.work/v1.28_test_readback.pkg`; test package on branch `online-skins` (per-profile Online skins for offline 1.21.11/26.4.1 with background Mojang probe, offline fallback, and handled key-pair `401` crash-detector filtering only for offline Online-skins launches; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; not merged/pushed/released; awaiting PS4 confirmation. |
 | **v1.27** | 20 | `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0` | `.work/release-v1.27/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.27_test_package.pkg` / `.work/v1.27_test_readback.pkg`; released from `main` (Round 20 guided pre-launch error handling; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.27`; user-confirmed package passed on PS4 (fresh no-account/offline-profile preflight flow tested; individual preflight branches host-tested only). Fresh rebuild extracted contents identical. |
 | **v1.26** | 19 | `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451` | `.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.26_release_package.pkg`; released from `main` and hardware-tested on PS4 (Fabric 26.4.1 Low preset with 1024 MB RAM; 60 FPS, p98 56 / p99.5 51, launcher init→loop ~93 ms on relaunch), attached to GitHub release `v1.26`; not uploaded to `/data/pkg/` (console offline). Launcher-only, no native PRX changes; fresh rebuild extracted contents matched. |
 | **v1.25** | 18 | `7a26c49d46a75461845bd835261e86ded4eda0afbcd3c4d5c41e3e69a1207921` | `.work/release-v1.25/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.25_test_package.pkg`; untested GitHub release from `round18` (Lucide icon refresh; launcher-only, no native PRX changes), attached to release `v1.25`; not uploaded to `/data/pkg/` and not yet tested on a PS4. Fresh rebuild extracted contents identical. Previous tested release remains v1.24. |

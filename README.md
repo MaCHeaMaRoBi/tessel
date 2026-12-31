@@ -49,7 +49,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 > [!NOTE]
 > Packages bundle the owned native PRX shims and Orbis OpenJDK 25 runtime; game files download from Mojang's official servers when needed. Full steps and package notes: [Install guide](docs/INSTALL.md). Microsoft sign-in setup is kept in [Sign-in setup](docs/SIGNIN.md) for when it works again.
 
-**Current status:** **v1.27** is the latest release and **has been tested on a PS4**. If something breaks, use [v1.24](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24). Full history and hashes: [Status & release notes](docs/RELEASES.md).
+**Current status:** **v1.27** is the latest release and **has been tested on a PS4**. If something breaks, use [v1.24](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24). A **v1.28 test package** with the optional per-profile **Online skins (needs internet)** setting is in testing on branch `online-skins` (not merged, pushed or released; uploaded to `/data/pkg/` with matching readback). Full history and hashes: [Status & release notes](docs/RELEASES.md).
 
 ### 🆕 What's new in 1.23
 
@@ -86,6 +86,16 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 - **Guided launch errors:** user-fixable pre-launch problems no longer open a crash report. Missing saved accounts offer **Play offline**; offline-profile errors open **Accounts**; invalid profiles open **Profiles**; incomplete Fabric installs open **Settings → Install Fabric**; missing game/native files show repair guidance.
 - **No false crashes:** these pre-launch failures no longer write crash markers or prefilled bug reports, and an old preflight failure marker is ignored on startup.
 - **Scope:** launcher-only; no native PRX changes; controls, paths, launch arguments and confirmed versions unchanged.
+
+### 🆕 What's new in 1.28
+
+- **Note:** Test package on branch `online-skins`; not merged, pushed or released yet.
+- **Online skins (needs internet):** a new per-profile setting, **Off by default**. It appears for exact checked versions **1.21.11** and **26.4.1**.
+- **When On:** before an offline launch, Tessel checks Mojang's services in the background. If reachable, the launch omits `--offlineDeveloperMode` so Minecraft can load Services public keys and validate skins.
+- **When unreachable:** Tessel keeps `--offlineDeveloperMode`, launches in offline mode and shows a notice.
+- **Safety:** with the setting Off, launch arguments are identical to 1.27; signature checks and auth are unchanged, and the probe sends no account token.
+- **Crash detector:** for offline Online skins launches on 1.21.11/26.4.1, only the handled profile-key-pair `401` error block is ignored; real crashes in the same log still show.
+- **Scope:** launcher-only; no native PRX changes; confirmed versions unchanged.
 
 ## 🎮 Basic controls
 

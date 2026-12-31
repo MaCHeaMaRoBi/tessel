@@ -61,6 +61,7 @@ struct LaunchProfile {
     unsigned char color;                           // ProfileColorId, default blue
     unsigned char graphics_backend;                // ProfileGraphicsBackend, default Vulkan
     unsigned char performance;                     // ProfilePerformance, default Balanced
+    unsigned char online_skins;                    // 0 off (default), 1 on
 };
 
 struct ProfileStore {
@@ -144,6 +145,15 @@ const char *profiles_performance_label(int performance); // Low/Balanced/Far/Kee
 int profiles_performance_from_name(const char *name);    // -1 if invalid
 int profiles_next_performance(int current);              // cycle Low/Balanced/Far/Keep
 bool profiles_set_performance(ProfileStore *s, int index, int performance);
+
+// Per-profile opt-in "Online skins (needs internet)" setting, persisted as
+// online_skins=<name>|<off|on> (default off omitted; old configs default off).
+bool profiles_valid_online_skins(int enabled);
+const char *profiles_online_skins_name(int enabled);  // "off"/"on"
+const char *profiles_online_skins_label(int enabled); // "Off"/"On"
+int profiles_online_skins_from_name(const char *name); // -1 if invalid
+int profiles_next_online_skins(int current);           // Off <-> On
+bool profiles_set_online_skins(ProfileStore *s, int index, int enabled);
 
 // Rename/delete profile metadata. Renaming does not touch disk folders by
 // itself; callers validate/mutate a copy then use profiles_move_game_dir()

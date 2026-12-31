@@ -216,6 +216,42 @@ static void test_update_allowlist(void) {
         "tessel"));
 }
 
+static void test_services_probe_allowlist(void) {
+    assert(http_url_services_probe_allowed(TESSEL_SERVICES_PUBLIC_KEYS_URL));
+    assert(http_url_services_probe_allowed(TESSEL_SERVICES_DISCOVERY_URL));
+    assert(http_url_services_probe_allowed(
+        "HTTPS://API.MINECRAFTSERVICES.COM/publickeys"));
+    assert(http_url_services_probe_allowed(
+        "https://discovery.minecraftservices.com:443/minecraft/client"));
+    // Probe hosts must never widen the download/update allowlists.
+    assert(!http_url_download_allowed(TESSEL_SERVICES_PUBLIC_KEYS_URL));
+    assert(!http_url_download_allowed(TESSEL_SERVICES_DISCOVERY_URL));
+    assert(!http_url_mojang_allowed(TESSEL_SERVICES_PUBLIC_KEYS_URL));
+    assert(!http_url_update_allowed(TESSEL_SERVICES_PUBLIC_KEYS_URL));
+    const char *bad_probe[] = {
+        "http://api.minecraftservices.com/publickeys",
+        "https://api.minecraftservices.com:8443/publickeys",
+        "https://user@api.minecraftservices.com/publickeys",
+        "https://api.minecraftservices.com@evil.example/publickeys",
+        "https://api.minecraftservices.com.evil.example/publickeys",
+        "https://api.minecraftservices.com/publickeys?x=1",
+        "https://api.minecraftservices.com/publickeys#x",
+        "https://api.minecraftservices.com/",
+        "https://api.minecraftservices.com/player/attributes",
+        "https://discovery.minecraftservices.com/minecraft/other",
+        "https://discovery.microsoft.com/minecraft/client",
+        "https://api.minecraftservices.com/minecraft/client",
+        "https://discovery.minecraftservices.com/publickeys",
+        "http://discovery.minecraftservices.com/minecraft/client",
+        "https://127.0.0.1/publickeys",
+        "",
+        NULL,
+    };
+    for (size_t i = 0; i < sizeof(bad_probe) / sizeof(bad_probe[0]); i++) {
+        assert(!http_url_services_probe_allowed(bad_probe[i]));
+    }
+}
+
 static void test_modrinth_policy_and_headers(void) {
     // Separate Modrinth API/CDN allowlist only.
     assert(http_modrinth_api_host_allowed("api.modrinth.com"));
@@ -422,6 +458,7 @@ static void test_temp_policy(void) {
 int main(void) {
     test_urls();
     test_update_allowlist();
+    test_services_probe_allowlist();
     test_modrinth_policy_and_headers();
     test_content_range();
     test_resume_decisions();

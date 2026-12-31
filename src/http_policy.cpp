@@ -214,6 +214,26 @@ bool http_url_modrinth_download_allowed(const char *url) {
     return url_path_prefix_safe(url, "/data/");
 }
 
+static bool services_probe_url_exact(const char *url, const char *host,
+                                     const char *path) {
+    char parsed_host[128];
+    int port = 0;
+    if (!http_url_parse(url, parsed_host, sizeof(parsed_host), &port))
+        return false;
+    if (port != 443) return false;
+    if (strcasecmp(parsed_host, host) != 0) return false;
+    const char *p = url_path_part(url);
+    return p && strcmp(p, path) == 0;
+}
+
+bool http_url_services_probe_allowed(const char *url) {
+    if (!url) return false;
+    return services_probe_url_exact(
+               url, "api.minecraftservices.com", "/publickeys") ||
+           services_probe_url_exact(
+               url, "discovery.minecraftservices.com", "/minecraft/client");
+}
+
 bool http_user_agent_build(const char *version, char *out, size_t out_sz) {
     if (!out || out_sz == 0) return false;
     out[0] = '\0';

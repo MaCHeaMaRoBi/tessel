@@ -2,7 +2,7 @@
 # Requires OO_PS4_TOOLCHAIN pointing at the OpenOrbis v0.5.4 tree.
 
 TITLE      := TESSEL
-VERSION    := 1.27
+VERSION    := 1.28
 TITLE_ID   := TESS00001
 CONTENT_ID := IV0000-TESS00001_00-TESSEL0000000000
 
@@ -71,6 +71,7 @@ OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/startup_timeline.o $(IN
               $(INTDIR)/jvm_runner.o $(INTDIR)/mc_launch.o \
               $(INTDIR)/loading_screen.o $(INTDIR)/scene2d_dtor.o $(INTDIR)/relaunch.o \
               $(INTDIR)/crash_report.o $(INTDIR)/qr_code.o $(INTDIR)/whats_new.o $(INTDIR)/update_checker.o \
+              $(INTDIR)/online_skins.o \
               $(INTDIR)/overrides.o \
               $(INTDIR)/sha512.o $(INTDIR)/modrinth_codec.o \
               $(INTDIR)/modrinth_manifest.o $(INTDIR)/modrinth.o \
@@ -106,7 +107,7 @@ prepare:
 sce_sys/icon0.png: assets/icon0.png | prepare
 	cp $< $@
 
-$(INTDIR)/main.o: src/main.cpp Makefile $(INTDIR)/native_manifest.h src/launcher_ui.h src/play_mode.h src/lucide_icons.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/profile_perms.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h src/crash_report.h src/qr_code.h src/worlds.h src/world_manager.h src/whats_new.h src/update_checker.h src/modrinth.h src/modrinth_codec.h src/modrinth_manifest.h src/sodium_iris.h src/overrides.h src/scene2d_ext.h | prepare
+$(INTDIR)/main.o: src/main.cpp Makefile $(INTDIR)/native_manifest.h src/launcher_ui.h src/play_mode.h src/lucide_icons.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/profile_perms.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h src/crash_report.h src/qr_code.h src/worlds.h src/world_manager.h src/whats_new.h src/update_checker.h src/online_skins.h src/modrinth.h src/modrinth_codec.h src/modrinth_manifest.h src/sodium_iris.h src/overrides.h src/scene2d_ext.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 # Package-build fingerprint of every bundled native asset. Used by the native
@@ -149,6 +150,9 @@ $(INTDIR)/whats_new.o: src/whats_new.cpp src/whats_new.h src/fs_util.h Makefile 
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/update_checker.o: src/update_checker.cpp src/update_checker.h src/http_policy.h src/async_job.h src/http.h src/fs_util.h src/log.h third_party/cJSON.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/online_skins.o: src/online_skins.cpp src/online_skins.h src/mc_version.h src/http_policy.h src/http.h src/async_job.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/sha512.o: src/sha512.cpp src/sha512.h Makefile | prepare
@@ -311,6 +315,10 @@ test:
 	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -pthread -o $(INTDIR)/test_update_checker \
 		tests/update_checker_test.cpp src/update_checker.cpp src/http_policy.cpp src/async_job.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_update_checker
+	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -pthread -o $(INTDIR)/test_online_skins \
+		tests/online_skins_test.cpp src/online_skins.cpp src/mc_version.cpp src/http_policy.cpp \
+		src/async_job.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
+	./$(INTDIR)/test_online_skins
 	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_world_level \
 		tests/world_level_test.cpp src/world_level.cpp
 	./$(INTDIR)/test_world_level
@@ -427,6 +435,7 @@ test:
 	python3 tests/round16_fixes_test.py
 	python3 tests/round17_features_test.py
 	python3 tests/round18_icons_test.py
+	python3 tests/round21_online_skins_source_test.py
 	python3 tests/flamegraph_test.py
 	python3 tests/startup_timeline_test.py
 	python3 tests/scene2d_state_test.py

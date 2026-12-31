@@ -683,6 +683,90 @@ static bool line_is_known_benign(const char *s) {
            strstr(s, "Error while loading the narrator");
 }
 
+// A normal 1.21.11 offline launch with Online skins on omits
+// --offlineDeveloperMode. When joining a server the game tries to fetch a
+// profile key pair without an account token; the handled 401 block below is
+// logged even though the game exits cleanly. 1.21.11 logs
+// "MinecraftClientHttpException: Status: 401"; 26.4.1 uses the same header
+// with authlib 13's "MinecraftClientHttpException[type=HTTP_ERROR, status=401,
+// ...]" wording. Only that exact block is ignored, and only when the launch
+// marker records an offline Online-skins launch.
+static bool line_is_online_skins_keypair_401(const char *s) {
+    if (!s) return false;
+    const char *t = trim_left(s);
+    if (!strstr(t, "MinecraftClientHttpException")) return false;
+    return strstr(t, "Status: 401") != NULL || strstr(t, "status=401") != NULL;
+}
+
+static bool online_skins_keypair_block_end(
+    const std::vector<std::string> &lines, int start, int *end_out) {
+    if (!end_out || start < 0 || start >= (int)lines.size()) return false;
+    const char *header = lines[(size_t)start].c_str();
+    if (!line_has_timestamp_prefix(header) ||
+        !strstr(header, "/ERROR]: Failed to retrieve profile key pair"))
+        return false;
+    int i = start + 1;
+    while (i < (int)lines.size()) {
+        const char *raw = lines[(size_t)i].c_str();
+        if (line_has_timestamp_prefix(raw)) return false;
+        if (trim_left(raw)[0] != '\0') break;
+        i++;
+    }
+    if (i >= (int)lines.size()) return false;
+    if (!line_is_online_skins_keypair_401(lines[(size_t)i].c_str()))
+        return false;
+    bool saw_get_key_pair = false;
+    int end = i;
+    for (i++; i < (int)lines.size(); i++) {
+        const char *raw = lines[(size_t)i].c_str();
+        if (line_has_timestamp_prefix(raw)) break;
+        const char *t = trim_left(raw);
+        if (!t[0]) continue;
+        if (starts_with(t, "at ")) {
+            if (strstr(t, "getKeyPair(")) saw_get_key_pair = true;
+            end = i;
+            continue;
+        }
+        if (starts_with(t, "...")) {
+            end = i;
+            continue;
+        }
+        // Anything else is not the known handled block; keep it visible.
+        return false;
+    }
+    if (!saw_get_key_pair) return false;
+    *end_out = end;
+    return true;
+}
+
+// Marks handled log blocks to omit from crash extraction: existing benign
+// headers, plus (when the launch context allows it) the exact Online-skins
+// profile-key-pair 401 block. A malformed or different exception block is
+// never marked.
+static void build_log_skip_map(const std::vector<std::string> &lines,
+                               bool ignore_online_skins_key_pair,
+                               std::vector<bool> *skip) {
+    if (!skip) return;
+    skip->assign(lines.size(), false);
+    bool benign = false;
+    for (int i = 0; i < (int)lines.size(); i++) {
+        const char *s = lines[(size_t)i].c_str();
+        if (line_has_timestamp_prefix(s)) {
+            benign = line_is_benign_log_block_start(s);
+            if (!benign && ignore_online_skins_key_pair) {
+                int end = -1;
+                if (online_skins_keypair_block_end(lines, i, &end)) {
+                    for (int k = i; k <= end; k++)
+                        (*skip)[(size_t)k] = true;
+                    i = end;
+                    continue;
+                }
+            }
+        }
+        if (benign) (*skip)[(size_t)i] = true;
+    }
+}
+
 static bool line_is_info_or_warn_log(const char *s) {
     if (!s) return false;
     return strstr(s, "/INFO]:") || strstr(s, "/WARN]:");
@@ -731,6 +815,7 @@ struct ExtractedSection {
 };
 
 static void extract_latest_log(const std::string &data, bool file_truncated,
+                               bool ignore_online_skins_key_pair,
                                ExtractedSection *out) {
     if (!out) return;
     out->strong = false;
@@ -739,15 +824,14 @@ static void extract_latest_log(const std::string &data, bool file_truncated,
     out->entries.clear();
     std::vector<std::string> lines;
     split_lines(data, &lines);
+    std::vector<bool> skip;
+    build_log_skip_map(lines, ignore_online_skins_key_pair, &skip);
     int last_header = -1;
     int last_exception = -1;
     int last_strong = -1;
-    bool skip_block = false;
     for (int i = 0; i < (int)lines.size(); i++) {
+        if (skip[(size_t)i]) continue;
         const char *s = lines[(size_t)i].c_str();
-        if (line_has_timestamp_prefix(s))
-            skip_block = line_is_benign_log_block_start(s);
-        if (skip_block) continue;
         if (line_has_crash_header(s)) last_header = i;
         if (line_is_strong_crash(s)) {
             last_strong = i;
@@ -774,12 +858,9 @@ static void extract_latest_log(const std::string &data, bool file_truncated,
     }
     char red[2048];
     bool got_summary = false;
-    skip_block = false;
     for (int i = start; i < end; i++) {
+        if (skip[(size_t)i]) continue;
         const char *raw = lines[(size_t)i].c_str();
-        if (line_has_timestamp_prefix(raw))
-            skip_block = line_is_benign_log_block_start(raw);
-        if (skip_block) continue;
         if (!raw[0] || line_is_known_benign(raw)) continue;
         if (!tail_mode && out->strong && !line_is_summary_relevant(raw))
             continue;
@@ -877,7 +958,8 @@ static void extract_crash_report(const std::string &data, bool file_truncated,
     }
 }
 
-bool crash_has_latest_crash_signature(const char *game_dir) {
+bool crash_has_latest_crash_signature(const char *game_dir,
+                                      bool ignore_online_skins_key_pair) {
     char path[CRASH_PATH_MAX];
     if (!crash_latest_log_path(game_dir, path, sizeof(path))) return false;
     std::string data;
@@ -887,13 +969,11 @@ bool crash_has_latest_crash_signature(const char *game_dir) {
     (void)trunc;
     std::vector<std::string> lines;
     split_lines(data, &lines);
-    bool skip_block = false;
-    for (const std::string &l : lines) {
-        const char *s = l.c_str();
-        if (line_has_timestamp_prefix(s))
-            skip_block = line_is_benign_log_block_start(s);
-        if (skip_block) continue;
-        if (line_is_strong_crash(s)) return true;
+    std::vector<bool> skip;
+    build_log_skip_map(lines, ignore_online_skins_key_pair, &skip);
+    for (int i = 0; i < (int)lines.size(); i++) {
+        if (skip[(size_t)i]) continue;
+        if (line_is_strong_crash(lines[(size_t)i].c_str())) return true;
     }
     return false;
 }
@@ -902,7 +982,8 @@ bool crash_report_load(const char *game_dir, const char *profile,
                        const char *version, const char *explicit_error,
                        const char *prev_crash,
                        const char *const *literals, int n_literals,
-                       CrashReportView *out, const char *overrides_summary) {
+                       CrashReportView *out, const char *overrides_summary,
+                       bool ignore_online_skins_key_pair) {
     if (!out) return false;
     memset(out, 0, sizeof(*out));
     snprintf(out->profile, sizeof(out->profile), "%s", profile ? profile : "");
@@ -1013,7 +1094,7 @@ bool crash_report_load(const char *game_dir, const char *profile,
                 data.find("SPVC_ERROR_OUT_OF_MEMORY") != std::string::npos)
                 out->opengl_fallback_hint = 1;
             ExtractedSection sec;
-            extract_latest_log(data, trunc, &sec);
+            extract_latest_log(data, trunc, ignore_online_skins_key_pair, &sec);
             latest_strong = sec.strong;
             if (!have_report || sec.strong || out->line_count == 0) {
                 view_add_wrapped(out, CRASH_LINE_HEADER, "Latest log");
@@ -1410,6 +1491,8 @@ bool crash_marker_write(const char *path, const CrashLaunchMarker *m) {
     if (ok) ok = fprintf(f, "game_dir=%s\n", game_dir) > 0;
     if (ok) ok = fprintf(f, "prev_crash=%s\n", prev) > 0;
     if (ok) ok = fprintf(f, "error=%s\n", err) > 0;
+    if (ok) ok = fprintf(f, "offline=%d\n", m->offline ? 1 : 0) > 0;
+    if (ok) ok = fprintf(f, "online_skins=%d\n", m->online_skins ? 1 : 0) > 0;
     if (ok && fflush(f) != 0) ok = false;
     if (fclose(f) != 0) ok = false;
     if (!ok || rename(tmp, path) != 0) {
@@ -1476,6 +1559,10 @@ bool crash_marker_read(const char *path, CrashLaunchMarker *out) {
                 char clean[CRASH_ERROR_MAX * 2];
                 crash_redact_line(v, NULL, 0, clean, sizeof(clean));
                 single_line(clean, out->error, sizeof(out->error));
+            } else if (key == "offline") {
+                out->offline = strcmp(v, "1") == 0 ? 1 : 0;
+            } else if (key == "online_skins") {
+                out->online_skins = strcmp(v, "1") == 0 ? 1 : 0;
             }
         }
         if (nl == std::string::npos) break;

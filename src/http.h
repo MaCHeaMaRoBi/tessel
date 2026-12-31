@@ -26,6 +26,13 @@ int http_request(bool post, const char *url, const char *body,
                  const char *const *headers, int nheaders,
                  char **out_body, size_t *out_bytes, int *status, int *err);
 
+// Short unauthenticated HTTPS GET for the exact Mojang Services reachability
+// probe URLs (http_url_services_probe_allowed). Uses at most timeout_ms
+// (clamped to 1..10 s) per operation, sends no auth headers, buffers a small
+// response and returns 0 only on a clean 2xx read.
+int http_services_probe_get(const char *url, int timeout_ms, char **out_body,
+                            size_t *out_bytes, int *status, int *err);
+
 // Modrinth-scoped GET helpers. They enforce the separate Modrinth API/CDN
 // allowlist internally (never the Mojang/Fabric download allowlist), send the
 // descriptive Tessel User-Agent, keep automatic redirects disabled, and copy

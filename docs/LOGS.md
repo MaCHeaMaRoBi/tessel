@@ -34,7 +34,7 @@ Note: `native/src/orbis_crashlog.c` exists as unbuilt legacy source and is not l
 | `/data/tessel/games/<profile>/` | Other profile game folders (`saves/`, `screenshots/`, `mods/`, `resourcepacks/`, `options.txt`) |
 | `/data/tessel/tmp/lwjgl2-unsealed/` | Derived unsealed LWJGL 2 jar classpath copies (official jars stay unchanged) |
 | `/data/tessel/backups/` | World backups and automatic safety backups |
-| `/data/tessel/launch_profiles.cfg` | Profiles, RAM/resolution/JVM settings, play stats and colors |
+| `/data/tessel/launch_profiles.cfg` | Profiles, RAM/resolution/JVM/online-skins settings, play stats and colors |
 | `/data/tessel/controls.cfg` | Controller settings |
 | `/data/tessel/diagnostics.cfg` | Diagnostic logging toggle |
 | `/data/tessel/update_check.cfg` | Quiet startup update-check setting |
@@ -42,7 +42,7 @@ Note: `native/src/orbis_crashlog.c` exists as unbuilt legacy source and is not l
 | `/data/tessel/settings_backup.cfg` | Exported launcher settings |
 | `/data/tessel/account.json` | Saved account and refresh token (mode `0600`, never logged) |
 | `/data/tessel/settings.cfg` | Your Microsoft Entra public client ID (never in the repo) |
-| `/data/tessel/last_launch.cfg` | Launch-outcome marker for crash detection |
+| `/data/tessel/last_launch.cfg` | Launch-outcome marker for crash detection (includes offline/Online-skins context flags) |
 | `/data/tessel/launch_env.cfg` | Per-launch native shim settings (profile resolution / SDL window sizing) applied inside each PRX's own environment |
 
 Temporary directories under `/data/tessel/tmp/` are tightened to mode `0700`; downloads use `.part` files for resume.

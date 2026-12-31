@@ -18,7 +18,7 @@
 #include <unistd.h>
 
 #ifndef TESSEL_VERSION
-#define TESSEL_VERSION "1.27"
+#define TESSEL_VERSION "1.28"
 #endif
 
 static bool version_id_is_262(const char *version_id);
@@ -742,7 +742,7 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
                     const char *natives_dir, const char *tmp_dir,
                     McLaunchSpec *out, bool offline_mode,
                     int ram_mb, const char *profile_jvm_args,
-                    int graphics_backend) {
+                    int graphics_backend, int online_skins) {
     if (!acct || !out) return;
     out->main_class = "net.minecraft.client.main.Main";
     out->jvm_opts.clear();
@@ -817,7 +817,13 @@ void mc_launch_spec(const McAccount *acct, const char *version_id,
     add_pair(g, "--versionType", offline_mode ? "offline" : "release");
     // Offline mode must not touch the services API: without this, Minecraft
     // blocks the render thread on the discovery-service fetch and black-screens.
-    if (offline_mode) g.push_back("--offlineDeveloperMode");
+    // The opt-in online-skins path (caller already checked Mojang reachability)
+    // omits it only on versions whose offline Services key loading was checked.
+    bool omit_offline_developer_mode =
+        offline_mode && online_skins == 1 &&
+        mc_version_id_supports_online_skins(version_id);
+    if (offline_mode && !omit_offline_developer_mode)
+        g.push_back("--offlineDeveloperMode");
     if (acct->client_id[0]) add_pair(g, "--clientId", acct->client_id);
     if (acct->xuid[0]) add_pair(g, "--xuid", acct->xuid);
     add_pair(g, "--width", "1920");

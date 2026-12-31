@@ -1038,6 +1038,93 @@ int main(void) {
         rmdir(croot);
     }
 
+    // Per-profile Online skins (needs internet) setting: off by default,
+    // non-default-only persistence, strict tokens, last valid line wins.
+    {
+        assert(strcmp(profiles_online_skins_name(0), "off") == 0);
+        assert(strcmp(profiles_online_skins_name(1), "on") == 0);
+        assert(strcmp(profiles_online_skins_name(-1), "") == 0);
+        assert(strcmp(profiles_online_skins_name(2), "") == 0);
+        assert(strcmp(profiles_online_skins_label(0), "Off") == 0);
+        assert(strcmp(profiles_online_skins_label(1), "On") == 0);
+        assert(strcmp(profiles_online_skins_label(99), "Off") == 0);
+        assert(profiles_online_skins_from_name("off") == 0);
+        assert(profiles_online_skins_from_name("on") == 1);
+        assert(profiles_online_skins_from_name("true") == -1);
+        assert(profiles_online_skins_from_name("") == -1);
+        assert(profiles_online_skins_from_name(NULL) == -1);
+        assert(profiles_valid_online_skins(0) && profiles_valid_online_skins(1));
+        assert(!profiles_valid_online_skins(-1) &&
+               !profiles_valid_online_skins(2));
+        assert(profiles_next_online_skins(0) == 1);
+        assert(profiles_next_online_skins(1) == 0);
+        assert(profiles_next_online_skins(99) == 0);
+
+        ProfileStore os;
+        profiles_defaults(&os);
+        assert(os.items[0].online_skins == 0);
+        assert(profiles_add(&os, "Online 1.21.11", "1.21.11"));
+        assert(os.items[1].online_skins == 0);
+        assert(profiles_set_online_skins(&os, 1, 1));
+        assert(os.items[1].online_skins == 1);
+        assert(!profiles_set_online_skins(&os, 1, 2));
+        assert(!profiles_set_online_skins(&os, 99, 1));
+        assert(!profiles_set_online_skins(NULL, 0, 1));
+        char oscfg[256];
+        snprintf(oscfg, sizeof(oscfg), "%s/online_profiles.cfg", ROOT);
+        assert(profiles_save(oscfg, &os));
+        char osbuf[4096];
+        FILE *osf = fopen(oscfg, "rb");
+        assert(osf);
+        size_t osn = fread(osbuf, 1, sizeof(osbuf) - 1, osf);
+        fclose(osf);
+        osbuf[osn] = '\0';
+        assert(strstr(osbuf, "online_skins=Online 1.21.11|on\n") != NULL);
+        assert(strstr(osbuf, "online_skins=26.4.1|") == NULL);
+        ProfileStore osr;
+        assert(profiles_load(oscfg, &osr));
+        assert(osr.count == 2);
+        assert(osr.items[0].online_skins == 0);
+        assert(osr.items[1].online_skins == 1);
+        // Upsert preserves the valid setting and repairs invalid memory values.
+        osr.items[1].online_skins = 1;
+        assert(profiles_upsert_ex(&osr, "Online 1.21.11", "1.21.11", "fabric",
+                                  "0.20.1", NULL));
+        assert(osr.items[1].online_skins == 1);
+        osr.items[1].online_skins = 99;
+        assert(profiles_upsert_ex(&osr, "Online 1.21.11", "1.21.11", "vanilla",
+                                  "", NULL));
+        assert(osr.items[1].online_skins == 0);
+        // Invalid tokens are ignored (safe default Off); last valid line wins.
+        char osmix[256];
+        snprintf(osmix, sizeof(osmix), "%s/online_mix.cfg", ROOT);
+        write_file(osmix,
+            "online_skins=one|on\n"
+            "online_skins=one|true\n"
+            "online_skins=missing|on\n"
+            "active=one\n"
+            "profile=one|1.21.11\n"
+            "online_skins=one|off\n"
+            "online_skins=one|on\n"
+            "online_skins=one|bad\n");
+        ProfileStore osm;
+        assert(profiles_load(osmix, &osm));
+        assert(osm.count == 1 && osm.items[0].online_skins == 1);
+        write_file(osmix, "active=one\nprofile=one|26.4.1\nonline_skins=one|true\n");
+        assert(profiles_load(osmix, &osm));
+        assert(osm.items[0].online_skins == 0);
+        // Default-off saves stay byte-identical (no online_skins line).
+        ProfileStore ooff;
+        profiles_defaults(&ooff);
+        assert(profiles_save(osmix, &ooff));
+        osf = fopen(osmix, "rb");
+        assert(osf);
+        osn = fread(osbuf, 1, sizeof(osbuf) - 1, osf);
+        fclose(osf);
+        osbuf[osn] = '\0';
+        assert(strstr(osbuf, "online_skins=") == NULL);
+    }
+
     printf("profiles_test OK\n");
     return 0;
 }

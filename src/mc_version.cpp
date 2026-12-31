@@ -262,6 +262,10 @@ bool mc_version_id_opengl_backend_viable(const char *id) {
     return id && strcmp(id, "26.4.1") == 0;
 }
 
+bool mc_version_id_supports_online_skins(const char *id) {
+    return id && (strcmp(id, "1.21.11") == 0 || strcmp(id, "26.4.1") == 0);
+}
+
 bool version_native_classify(const char *json, McNativeClassification *out) {
     if (!out) return false;
     memset(out, 0, sizeof(*out));

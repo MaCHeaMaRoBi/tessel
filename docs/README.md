@@ -35,6 +35,7 @@ Tessel is an independent community project and is not affiliated with, endorsed 
 ## 🗂️ Branches & further reading
 
 - `main` — latest release **v1.27** (tag `v1.27`, Round 20: guided pre-launch error prompts instead of crash reports; exact package hardware-tested on PS4; launcher-only, no native PRX changes); `preflight-errors` was merged and deleted, `perf-profiling` was merged and deleted, and `round17`/`round18` were merged and deleted earlier.
+- `online-skins` — current **v1.28 test package** (per-profile Online skins (needs internet) for offline 1.21.11/26.4.1 with background Mojang check and offline fallback; not merged, pushed or released yet).
 - `v1.26` — previous release (Round 19: PS4 performance/JIT tuning, fast graphics defaults, faster launcher startup, profiling tools; functional changes hardware-tested via test builds).
 - `v1.24` — older tested release (Round 17: single Play button with online/offline choice, per-profile performance presets).
 - `v1.23` — older release (Round 16: D-pad Left in-game pick block, high-memory warning, screenshot viewer race fix, shorter README/docs).

@@ -320,7 +320,7 @@ int main(void) {
     assert(has_opt(spec.jvm_opts, "--enable-native-access=ALL-UNNAMED"));
     assert(has_opt(spec.jvm_opts, "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"));
     assert(has_opt(spec.jvm_opts, "-Dminecraft.launcher.brand=tessel"));
-    assert(has_opt(spec.jvm_opts, "-Dminecraft.launcher.version=1.27"));
+    assert(has_opt(spec.jvm_opts, "-Dminecraft.launcher.version=1.28"));
 
     assert(spec.game_args.size() % 2 == 0);
     assert(strcmp(arg_val(spec.game_args, "--username"), "Steve") == 0);
@@ -501,6 +501,57 @@ int main(void) {
         assert(has_offline_flag);
         for (auto &a : spec.game_args)
             assert(a != "--offlineDeveloperMode");
+    }
+
+    // Online skins (needs internet): off/default stays byte-identical to 1.27;
+    // enabling omits ONLY --offlineDeveloperMode, and only on checked versions.
+    {
+        static const char *const checked[] = {"1.21.11", "26.4.1"};
+        static const char *const unchecked[] = {
+            "26.4", "26.3", "1.21.1", "1.21.10", "1.20.1", "26.4.2"
+        };
+        for (size_t i = 0; i < sizeof(checked) / sizeof(checked[0]); i++) {
+            McLaunchSpec off, on;
+            mc_launch_spec(&offline_acct, checked[i], "36", "/cp", "/game",
+                           "/assets", "/natives", "/tmp", &off, true);
+            assert(has_opt(off.game_args, "--offlineDeveloperMode"));
+            McLaunchSpec explicit_off;
+            mc_launch_spec(&offline_acct, checked[i], "36", "/cp", "/game",
+                           "/assets", "/natives", "/tmp", &explicit_off, true,
+                           0, NULL, 0, 0);
+            assert(explicit_off.game_args == off.game_args);
+            assert(explicit_off.jvm_opts == off.jvm_opts);
+            mc_launch_spec(&offline_acct, checked[i], "36", "/cp", "/game",
+                           "/assets", "/natives", "/tmp", &on, true,
+                           0, NULL, 0, 1);
+            assert(!has_opt(on.game_args, "--offlineDeveloperMode"));
+            assert(on.jvm_opts == off.jvm_opts);
+            std::vector<std::string> expected;
+            for (size_t a = 0; a < off.game_args.size(); a++)
+                if (off.game_args[a] != "--offlineDeveloperMode")
+                    expected.push_back(off.game_args[a]);
+            assert(on.game_args == expected);
+            McLaunchSpec online;
+            mc_launch_spec(&offline_acct, checked[i], "36", "/cp", "/game",
+                           "/assets", "/natives", "/tmp", &online, false,
+                           0, NULL, 0, 1);
+            McLaunchSpec online_off;
+            mc_launch_spec(&offline_acct, checked[i], "36", "/cp", "/game",
+                           "/assets", "/natives", "/tmp", &online_off, false);
+            assert(online.game_args == online_off.game_args);
+            assert(online.jvm_opts == online_off.jvm_opts);
+        }
+        for (size_t i = 0; i < sizeof(unchecked) / sizeof(unchecked[0]); i++) {
+            McLaunchSpec off, on;
+            mc_launch_spec(&offline_acct, unchecked[i], "36", "/cp", "/game",
+                           "/assets", "/natives", "/tmp", &off, true);
+            mc_launch_spec(&offline_acct, unchecked[i], "36", "/cp", "/game",
+                           "/assets", "/natives", "/tmp", &on, true,
+                           0, NULL, 0, 1);
+            assert(has_opt(on.game_args, "--offlineDeveloperMode"));
+            assert(on.game_args == off.game_args);
+            assert(on.jvm_opts == off.jvm_opts);
+        }
     }
 
     // Optional clientId/xuid are passed when present.
@@ -837,7 +888,7 @@ int main(void) {
             "-Dorbis.awt.graphicsenv=org.tessel.compat.TesselGraphicsEnvironment"));
         assert(!has_opt(l2.jvm_opts, "-Djava.awt.headless=true"));
         assert(has_opt(l2.jvm_opts, "-Dminecraft.launcher.brand=tessel"));
-        assert(has_opt(l2.jvm_opts, "-Dminecraft.launcher.version=1.27"));
+        assert(has_opt(l2.jvm_opts, "-Dminecraft.launcher.version=1.28"));
         assert(strcmp(arg_val(l2.game_args, "--username"), "L2Player") == 0);
         assert(strcmp(arg_val(l2.game_args, "--session"),
                       "token:SECRET-L2:uuid-l2") == 0);

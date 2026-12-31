@@ -20,18 +20,19 @@ struct RawNote {
 // runtime via the {VERSION} placeholder (never hard-coded here).
 static const RawNote kNotes[] = {
     {WHATS_NEW_HEADING, "What's new in Tessel {VERSION}"},
-    {WHATS_NEW_BODY, "Guided messages for user-fixable launch problems instead of crash reports."},
+    {WHATS_NEW_BODY, "Per-profile Online skins (needs internet), off by default."},
     {WHATS_NEW_BLANK, ""},
-    {WHATS_NEW_HEADING, "Clearer launch errors"},
-    {WHATS_NEW_BULLET, "Missing account: offers Play offline instead of a crash report."},
-    {WHATS_NEW_BULLET, "Offline profile problem: opens Accounts to rename or reset it."},
-    {WHATS_NEW_BULLET, "Invalid profile: opens Profiles to pick a valid one."},
-    {WHATS_NEW_BULLET, "Incomplete Fabric or game files: points to the right repair step."},
-    {WHATS_NEW_BULLET, "No crash marker or prefilled bug report for these pre-launch cases."},
+    {WHATS_NEW_HEADING, "Online skins (needs internet)"},
+    {WHATS_NEW_BULLET, "Profiles > profile > Online skins: Off by default; 1.21.11 and 26.4.1 only."},
+    {WHATS_NEW_BULLET, "Off keeps all v1.27 launch arguments unchanged, including --offlineDeveloperMode."},
+    {WHATS_NEW_BULLET, "On checks Mojang services in the background before an offline launch."},
+    {WHATS_NEW_BULLET, "If reachable, the offline launch omits --offlineDeveloperMode for skins."},
+    {WHATS_NEW_BULLET, "If unreachable, Tessel keeps the offline flag and shows a notice."},
     {WHATS_NEW_BLANK, ""},
     {WHATS_NEW_HEADING, "Notes"},
     {WHATS_NEW_BULLET, "Launcher-only: no native PRX changes; confirmed versions unchanged."},
-    {WHATS_NEW_BULLET, "Includes the v1.26 performance tuning and v1.25 Lucide icon refresh."},
+    {WHATS_NEW_BULLET, "No signature checks or auth were patched; the check sends no account token."},
+    {WHATS_NEW_BULLET, "Includes v1.27 guided launch errors and earlier performance/icon updates."},
     {WHATS_NEW_BULLET, "Microsoft sign-in is unavailable; Play uses offline when no account is saved."},
 };
 
