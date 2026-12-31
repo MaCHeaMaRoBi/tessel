@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cctype>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -158,6 +159,65 @@ bool crash_newest_report(const char *game_dir, char *name, size_t name_sz,
               [](const std::string &a, const std::string &b) { return a > b; });
     if (name && name_sz)
         snprintf(name, name_sz, "%s", found[0].c_str());
+    return true;
+}
+
+static bool crash_valid_hs_err_name(const char *name) {
+    if (!name) return false;
+    static const char prefix[] = "hs_err_";
+    static const char suffix[] = ".log";
+    size_t plen = sizeof(prefix) - 1;
+    size_t slen = sizeof(suffix) - 1;
+    size_t n = strlen(name);
+    if (n <= plen + slen || n >= CRASH_NAME_MAX) return false;
+    if (strncmp(name, prefix, plen) != 0 ||
+        strcmp(name + n - slen, suffix) != 0)
+        return false;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)name[i];
+        if (c < 0x20 || c == 0x7f || c == '/' || c == '\\') return false;
+    }
+    return true;
+}
+
+bool crash_hs_err_snapshot(const char *dir, char *out, size_t out_sz) {
+    if (!out || out_sz == 0) return false;
+    out[0] = '\0';
+    if (!crash_safe_game_dir(dir)) return false;
+    DIR *d = opendir(dir);
+    if (!d) return false;
+    std::vector<std::string> found;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (!crash_valid_hs_err_name(e->d_name)) continue;
+        char full[800];
+        int fn = snprintf(full, sizeof(full), "%s/%s", dir, e->d_name);
+        if (fn <= 0 || (size_t)fn >= sizeof(full)) continue;
+        if (!is_regular_nofollow(full)) continue;
+        if (found.size() < 256) found.push_back(e->d_name);
+    }
+    closedir(d);
+    std::sort(found.begin(), found.end());
+    uint64_t h = 1469598103934665603ULL;
+    auto mix = [&h](const char *p, size_t n) {
+        for (size_t i = 0; i < n; i++) {
+            h ^= (unsigned char)p[i];
+            h *= 1099511628211ULL;
+        }
+    };
+    char countbuf[32];
+    int cn = snprintf(countbuf, sizeof(countbuf), "%zu:", found.size());
+    if (cn > 0) mix(countbuf, (size_t)cn);
+    for (const std::string &name : found) {
+        mix(name.data(), name.size());
+        char sep = '\0';
+        mix(&sep, 1);
+    }
+    char buf[24];
+    int n = snprintf(buf, sizeof(buf), "%016llx",
+                     (unsigned long long)h);
+    if (n <= 0 || (size_t)n >= out_sz) return false;
+    memcpy(out, buf, (size_t)n + 1);
     return true;
 }
 
@@ -645,126 +705,13 @@ static bool line_has_timestamp_prefix(const char *s) {
     return s && s[0] == '[' && strstr(s, "] [") != NULL;
 }
 
-// Some Minecraft/OSHI warnings are logged as handled multiline Java stacks
-// (a timestamped WARN/ERROR line followed by unprefixed exception/stack lines).
-// Treat the whole block as benign noise rather than crash evidence; otherwise a
-// normal shutdown-hook relaunch (e.g. 1.20.1) would open a false crash page for
-// the JNA version-check / offline-auth / narrator warnings.
-static bool line_is_benign_log_block_start(const char *s) {
+static bool line_is_minecraft_stopping(const char *s) {
     if (!line_has_timestamp_prefix(s)) return false;
-    return strstr(s, "Incompatible Java and native library versions detected.") ||
-           strstr(s, "Unsupported JNI version detected, this may result in a crash.") ||
-           strstr(s, "Could not authorize you against Realms server:") ||
-           strstr(s, "Failed retrieving info for group ") ||
-           strstr(s, "Failed retrieving storage space for ") ||
-           strstr(s, "Failed to verify authentication") ||
-           strstr(s, "Failed to fetch user properties") ||
-           strstr(s, "Couldn't connect to realms") ||
-           strstr(s, "Couldn't open url '") ||
-           strstr(s, "Error while loading the narrator");
-}
-
-static bool line_is_known_benign(const char *s) {
-    if (!s) return false;
-    // Known non-fatal noise from supported configurations:
-    //  - LWJGL 3.2.2/3.3 on Orbis JDK 25 prints version-mismatch/JNI warnings.
-    //  - Realms notification auth failures are handled INFO log lines.
-    //  - OSHI hardware-info/JNA version warnings, offline auth 401 warnings and
-    //    the unsupported FreeBSD narrator are handled and non-fatal.
-    return strstr(s, "Incompatible Java and native library versions detected.") ||
-           strstr(s, "Unsupported JNI version detected, this may result in a crash.") ||
-           strstr(s, "Could not authorize you against Realms server:") ||
-           strstr(s, "Failed retrieving info for group ") ||
-           strstr(s, "Failed retrieving storage space for ") ||
-           strstr(s, "Failed to verify authentication") ||
-           strstr(s, "Failed to fetch user properties") ||
-           strstr(s, "Couldn't connect to realms") ||
-           strstr(s, "Couldn't open url '") ||
-           strstr(s, "Error while loading the narrator");
-}
-
-// A normal 1.21.11 offline launch with Online skins on omits
-// --offlineDeveloperMode. When joining a server the game tries to fetch a
-// profile key pair without an account token; the handled 401 block below is
-// logged even though the game exits cleanly. 1.21.11 logs
-// "MinecraftClientHttpException: Status: 401"; 26.4.1 uses the same header
-// with authlib 13's "MinecraftClientHttpException[type=HTTP_ERROR, status=401,
-// ...]" wording. Only that exact block is ignored, and only when the launch
-// marker records an offline Online-skins launch.
-static bool line_is_online_skins_keypair_401(const char *s) {
-    if (!s) return false;
-    const char *t = trim_left(s);
-    if (!strstr(t, "MinecraftClientHttpException")) return false;
-    return strstr(t, "Status: 401") != NULL || strstr(t, "status=401") != NULL;
-}
-
-static bool online_skins_keypair_block_end(
-    const std::vector<std::string> &lines, int start, int *end_out) {
-    if (!end_out || start < 0 || start >= (int)lines.size()) return false;
-    const char *header = lines[(size_t)start].c_str();
-    if (!line_has_timestamp_prefix(header) ||
-        !strstr(header, "/ERROR]: Failed to retrieve profile key pair"))
-        return false;
-    int i = start + 1;
-    while (i < (int)lines.size()) {
-        const char *raw = lines[(size_t)i].c_str();
-        if (line_has_timestamp_prefix(raw)) return false;
-        if (trim_left(raw)[0] != '\0') break;
-        i++;
-    }
-    if (i >= (int)lines.size()) return false;
-    if (!line_is_online_skins_keypair_401(lines[(size_t)i].c_str()))
-        return false;
-    bool saw_get_key_pair = false;
-    int end = i;
-    for (i++; i < (int)lines.size(); i++) {
-        const char *raw = lines[(size_t)i].c_str();
-        if (line_has_timestamp_prefix(raw)) break;
-        const char *t = trim_left(raw);
-        if (!t[0]) continue;
-        if (starts_with(t, "at ")) {
-            if (strstr(t, "getKeyPair(")) saw_get_key_pair = true;
-            end = i;
-            continue;
-        }
-        if (starts_with(t, "...")) {
-            end = i;
-            continue;
-        }
-        // Anything else is not the known handled block; keep it visible.
-        return false;
-    }
-    if (!saw_get_key_pair) return false;
-    *end_out = end;
-    return true;
-}
-
-// Marks handled log blocks to omit from crash extraction: existing benign
-// headers, plus (when the launch context allows it) the exact Online-skins
-// profile-key-pair 401 block. A malformed or different exception block is
-// never marked.
-static void build_log_skip_map(const std::vector<std::string> &lines,
-                               bool ignore_online_skins_key_pair,
-                               std::vector<bool> *skip) {
-    if (!skip) return;
-    skip->assign(lines.size(), false);
-    bool benign = false;
-    for (int i = 0; i < (int)lines.size(); i++) {
-        const char *s = lines[(size_t)i].c_str();
-        if (line_has_timestamp_prefix(s)) {
-            benign = line_is_benign_log_block_start(s);
-            if (!benign && ignore_online_skins_key_pair) {
-                int end = -1;
-                if (online_skins_keypair_block_end(lines, i, &end)) {
-                    for (int k = i; k <= end; k++)
-                        (*skip)[(size_t)k] = true;
-                    i = end;
-                    continue;
-                }
-            }
-        }
-        if (benign) (*skip)[(size_t)i] = true;
-    }
+    const char *p = strstr(s, "/INFO]: Stopping!");
+    if (!p) return false;
+    p += strlen("/INFO]: Stopping!");
+    while (*p == ' ' || *p == '\t' || *p == '\r') p++;
+    return *p == '\0';
 }
 
 static bool line_is_info_or_warn_log(const char *s) {
@@ -774,12 +721,11 @@ static bool line_is_info_or_warn_log(const char *s) {
 
 static bool line_is_strong_crash(const char *s) {
     if (line_has_crash_header(s) || line_has_fatal_marker(s)) return true;
-    if (line_is_known_benign(s)) return false;
     if (strstr(s, "Exception in thread") || strstr(s, "Uncaught exception") ||
         strstr(s, "Caused by:"))
         return true;
-    // Handled exceptions and logging details inside INFO/WARN messages (for
-    // example Realms notification failures) are normal log noise, not a crash.
+    // Exception class names embedded in a single INFO/WARN message line are
+    // handled log messages, not standalone crash lines.
     if (line_is_info_or_warn_log(s)) return false;
     return line_has_exception_class(s);
 }
@@ -792,7 +738,7 @@ static bool line_has_error_log_tag(const char *s) {
 }
 
 static bool line_is_summary_relevant(const char *s) {
-    if (!s || line_is_known_benign(s)) return false;
+    if (!s) return false;
     const char *t = trim_left(s);
     if (starts_with(t, "Description:") || starts_with(t, "at ") ||
         starts_with(t, "Supplied") || starts_with(t, "Stacktrace") ||
@@ -809,29 +755,28 @@ static bool line_is_summary_relevant(const char *s) {
 struct ExtractedSection {
     bool strong = false;
     bool truncated = false;
+    bool stopping = false;
     char summary[CRASH_SUMMARY_MAX];
     // (kind, raw line) pairs to be redacted/wrapped by the caller.
     std::vector<std::pair<unsigned char, std::string>> entries;
 };
 
 static void extract_latest_log(const std::string &data, bool file_truncated,
-                               bool ignore_online_skins_key_pair,
                                ExtractedSection *out) {
     if (!out) return;
     out->strong = false;
     out->truncated = file_truncated;
+    out->stopping = false;
     out->summary[0] = '\0';
     out->entries.clear();
     std::vector<std::string> lines;
     split_lines(data, &lines);
-    std::vector<bool> skip;
-    build_log_skip_map(lines, ignore_online_skins_key_pair, &skip);
     int last_header = -1;
     int last_exception = -1;
     int last_strong = -1;
     for (int i = 0; i < (int)lines.size(); i++) {
-        if (skip[(size_t)i]) continue;
         const char *s = lines[(size_t)i].c_str();
+        if (line_is_minecraft_stopping(s)) out->stopping = true;
         if (line_has_crash_header(s)) last_header = i;
         if (line_is_strong_crash(s)) {
             last_strong = i;
@@ -859,9 +804,8 @@ static void extract_latest_log(const std::string &data, bool file_truncated,
     char red[2048];
     bool got_summary = false;
     for (int i = start; i < end; i++) {
-        if (skip[(size_t)i]) continue;
         const char *raw = lines[(size_t)i].c_str();
-        if (!raw[0] || line_is_known_benign(raw)) continue;
+        if (!raw[0]) continue;
         if (!tail_mode && out->strong && !line_is_summary_relevant(raw))
             continue;
         if (!crash_redact_line(raw, NULL, 0, red, sizeof(red))) continue;
@@ -958,8 +902,7 @@ static void extract_crash_report(const std::string &data, bool file_truncated,
     }
 }
 
-bool crash_has_latest_crash_signature(const char *game_dir,
-                                      bool ignore_online_skins_key_pair) {
+bool crash_has_latest_crash_signature(const char *game_dir) {
     char path[CRASH_PATH_MAX];
     if (!crash_latest_log_path(game_dir, path, sizeof(path))) return false;
     std::string data;
@@ -969,11 +912,8 @@ bool crash_has_latest_crash_signature(const char *game_dir,
     (void)trunc;
     std::vector<std::string> lines;
     split_lines(data, &lines);
-    std::vector<bool> skip;
-    build_log_skip_map(lines, ignore_online_skins_key_pair, &skip);
-    for (int i = 0; i < (int)lines.size(); i++) {
-        if (skip[(size_t)i]) continue;
-        if (line_is_strong_crash(lines[(size_t)i].c_str())) return true;
+    for (const std::string &line : lines) {
+        if (line_is_strong_crash(line.c_str())) return true;
     }
     return false;
 }
@@ -983,13 +923,15 @@ bool crash_report_load(const char *game_dir, const char *profile,
                        const char *prev_crash,
                        const char *const *literals, int n_literals,
                        CrashReportView *out, const char *overrides_summary,
-                       bool ignore_online_skins_key_pair) {
+                       const char *hs_err_dir, const char *prev_hs_err,
+                       bool normal_jvm_exit) {
     if (!out) return false;
     memset(out, 0, sizeof(*out));
     snprintf(out->profile, sizeof(out->profile), "%s", profile ? profile : "");
     snprintf(out->version, sizeof(out->version), "%s", version ? version : "");
     bool have_error = explicit_error && explicit_error[0];
     out->launch_failed = have_error ? 1 : 0;
+    out->normal_jvm_exit = normal_jvm_exit ? 1 : 0;
     if (overrides_summary && overrides_summary[0]) {
         char clean[512];
         crash_redact_line(overrides_summary, literals, n_literals, clean,
@@ -1080,12 +1022,23 @@ bool crash_report_load(const char *game_dir, const char *profile,
         }
     }
 
+    bool hs_err_is_new = false;
+    if (hs_err_dir && hs_err_dir[0] && prev_hs_err && prev_hs_err[0]) {
+        char now_snap[CRASH_HS_ERR_SNAPSHOT_MAX] = "";
+        if (crash_hs_err_snapshot(hs_err_dir, now_snap, sizeof(now_snap)) &&
+            strcmp(prev_hs_err, now_snap) != 0)
+            hs_err_is_new = true;
+    }
+
     bool latest_strong = false;
+    bool latest_stopping = false;
+    bool latest_read = false;
     if (out->latest_log_path[0]) {
         std::string data;
         bool trunc = false;
         if (read_regular_text(out->latest_log_path, CRASH_LATEST_MAX_BYTES, true,
                               &data, &trunc)) {
+            latest_read = true;
             if (data.find("VK_ERROR_OUT_OF_DEVICE_MEMORY") != std::string::npos ||
                 data.find("Failed to allocate descriptor pool") != std::string::npos)
                 out->vulkan_oom_hint = 1;
@@ -1094,8 +1047,9 @@ bool crash_report_load(const char *game_dir, const char *profile,
                 data.find("SPVC_ERROR_OUT_OF_MEMORY") != std::string::npos)
                 out->opengl_fallback_hint = 1;
             ExtractedSection sec;
-            extract_latest_log(data, trunc, ignore_online_skins_key_pair, &sec);
+            extract_latest_log(data, trunc, &sec);
             latest_strong = sec.strong;
+            latest_stopping = sec.stopping;
             if (!have_report || sec.strong || out->line_count == 0) {
                 view_add_wrapped(out, CRASH_LINE_HEADER, "Latest log");
                 char raw[2048];
@@ -1122,7 +1076,14 @@ bool crash_report_load(const char *game_dir, const char *profile,
         view_add_wrapped(out, CRASH_LINE_DIM,
                          "No crash report or log exception was found yet.");
     }
-    out->has_crash_evidence = (report_is_new || latest_strong) ? 1 : 0;
+    out->new_crash_report = report_is_new ? 1 : 0;
+    out->new_hs_err = hs_err_is_new ? 1 : 0;
+    out->log_stopping = latest_stopping ? 1 : 0;
+    bool clean_exit = !have_error && normal_jvm_exit && latest_read &&
+                      latest_stopping && !report_is_new && !hs_err_is_new;
+    out->clean_exit = clean_exit ? 1 : 0;
+    out->has_crash_evidence =
+        (report_is_new || hs_err_is_new || (!clean_exit && latest_strong)) ? 1 : 0;
     return out->line_count > 0 || have_error;
 }
 
@@ -1478,10 +1439,12 @@ bool crash_marker_write(const char *path, const CrashLaunchMarker *m) {
     }
     char profile[CRASH_PROFILE_MAX], version[CRASH_VERSION_MAX];
     char game_dir[256], prev[CRASH_NAME_MAX], err[CRASH_ERROR_MAX];
+    char prev_hs_err[CRASH_HS_ERR_SNAPSHOT_MAX];
     single_line(m->profile, profile, sizeof(profile));
     single_line(m->version, version, sizeof(version));
     single_line(m->game_dir, game_dir, sizeof(game_dir));
     single_line(m->prev_crash, prev, sizeof(prev));
+    single_line(m->prev_hs_err, prev_hs_err, sizeof(prev_hs_err));
     crash_redact_line(m->error, NULL, 0, err, sizeof(err));
     single_line(err, err, sizeof(err));
     bool ok = fprintf(f, "state=%s\n",
@@ -1490,9 +1453,10 @@ bool crash_marker_write(const char *path, const CrashLaunchMarker *m) {
     if (ok) ok = fprintf(f, "version=%s\n", version) > 0;
     if (ok) ok = fprintf(f, "game_dir=%s\n", game_dir) > 0;
     if (ok) ok = fprintf(f, "prev_crash=%s\n", prev) > 0;
+    if (ok) ok = fprintf(f, "prev_hs_err=%s\n", prev_hs_err) > 0;
     if (ok) ok = fprintf(f, "error=%s\n", err) > 0;
-    if (ok) ok = fprintf(f, "offline=%d\n", m->offline ? 1 : 0) > 0;
-    if (ok) ok = fprintf(f, "online_skins=%d\n", m->online_skins ? 1 : 0) > 0;
+    if (ok) ok = fprintf(f, "normal_jvm_exit=%d\n",
+                         m->normal_jvm_exit ? 1 : 0) > 0;
     if (ok && fflush(f) != 0) ok = false;
     if (fclose(f) != 0) ok = false;
     if (!ok || rename(tmp, path) != 0) {
@@ -1555,14 +1519,14 @@ bool crash_marker_read(const char *path, CrashLaunchMarker *out) {
                     out->prev_crash[0] = '\0';
                 else if (crash_valid_report_name(clean))
                     snprintf(out->prev_crash, sizeof(out->prev_crash), "%s", clean);
+            } else if (key == "prev_hs_err") {
+                single_line(v, out->prev_hs_err, sizeof(out->prev_hs_err));
             } else if (key == "error") {
                 char clean[CRASH_ERROR_MAX * 2];
                 crash_redact_line(v, NULL, 0, clean, sizeof(clean));
                 single_line(clean, out->error, sizeof(out->error));
-            } else if (key == "offline") {
-                out->offline = strcmp(v, "1") == 0 ? 1 : 0;
-            } else if (key == "online_skins") {
-                out->online_skins = strcmp(v, "1") == 0 ? 1 : 0;
+            } else if (key == "normal_jvm_exit") {
+                out->normal_jvm_exit = strcmp(v, "1") == 0 ? 1 : 0;
             }
         }
         if (nl == std::string::npos) break;
@@ -1576,6 +1540,15 @@ bool crash_marker_consume(const char *path, CrashLaunchMarker *out) {
     bool ok = crash_marker_read(path, out);
     if (path && path[0]) unlink(path);
     return ok;
+}
+
+bool crash_marker_mark_normal_jvm_exit(const char *path) {
+    CrashLaunchMarker m;
+    if (!crash_marker_read(path, &m)) return false;
+    if (m.state != CRASH_LAUNCH_STARTED) return false;
+    if (m.normal_jvm_exit) return true;
+    m.normal_jvm_exit = 1;
+    return crash_marker_write(path, &m);
 }
 
 bool crash_marker_clear(const char *path) {

@@ -227,7 +227,7 @@ $(INTDIR)/%.o: src/%.cpp Makefile | prepare
 $(INTDIR)/cJSON.o: third_party/cJSON.c third_party/cJSON.h Makefile | prepare
 	$(CC) $(CFLAGS) -o $@ $<
 
-$(INTDIR)/jvm_runner.o: src/jvm_runner.cpp src/jvm_runner.h src/log.h src/diagnostics.h Makefile | prepare
+$(INTDIR)/jvm_runner.o: src/jvm_runner.cpp src/jvm_runner.h src/log.h src/diagnostics.h src/crash_report.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -I$(JNI_INC) -I$(JNI_INC)/linux -o $@ $<
 
 $(INTDIR)/graphics.o: $(COMMONDIR)/graphics.cpp $(COMMONDIR)/graphics.h Makefile | prepare

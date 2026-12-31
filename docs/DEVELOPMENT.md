@@ -175,16 +175,19 @@ rebuild/relink is required (the staged 1.10 native set is reused).
   the viewer never reads `account.json`, `settings.cfg`, `launcher.log` or
   `java.log`. A small atomic launch outcome marker at
   `/data/tessel/last_launch.cfg` (0644, profile/version/game dir/previous
-  crash filename/error plus `offline`/`online_skins` launch-context flags, no
-  secrets) survives the fresh-process relaunch; the report opens automatically
-  after a launch failure or an unclean launch with crash evidence. When the
-  marker records an offline launch with Online skins active, `crash_report.cpp`
-  ignores only the exact handled multiline `Failed to retrieve profile key pair`
-  `401` block (`MinecraftClientHttpException: Status: 401` for 1.21.11, or
-  authlib 13's `MinecraftClientHttpException[type=HTTP_ERROR, status=401, ...]`
-  wording for 26.4.1) and leaves any other crash/exception block in the same
-  log as evidence. Source files are read only from `<game_dir>/logs` and
-  `<game_dir>/crash-reports` with symlink/name validation.
+  crash filename/previous `hs_err` snapshot/error plus a normal-JVM-exit flag,
+  no secrets) survives the fresh-process relaunch; the shutdown hook and normal
+  `run_jvm` return record the normal JVM exit, and the launcher snapshots
+  `/data/tessel/hs_err_*.log` before launch. The report opens automatically
+  after a launch/startup failure, a new crash report or `hs_err` file from that
+  launch, or crash evidence after a non-clean exit. It does not auto-open after
+  a clean exit: a timestamped `Stopping!` line, normal JVM exit, and no new
+  crash report or `hs_err` snapshot change. Handled error blocks are not
+  individually filtered; new crash reports still open even if `Stopping!` is
+  logged afterward. The log remains viewable from **Settings → Crash report**.
+  Source files are read only from `<game_dir>/logs` and
+  `<game_dir>/crash-reports` (plus `hs_err_*.log` in `/data/tessel`) with
+  symlink/name validation.
 - **Background world manager and backups**: **Profiles → profile → Worlds**
   lists direct world folders under `<game_dir>/saves` (up to 64, newest first,
   bounded gzip-NBT `level.dat` parsing of `LevelName`/`LastPlayed`, seek-based
@@ -344,12 +347,12 @@ byte-identical to the released package across all 44 files).
   compiled only into `liblwjgl316.so`. `THIRD_PARTY_NOTICES.md` records the
   external LWJGL 3.1.6/3.2.1/3.3.1–3.3.3, dyncall and GLFW 3.3/3.4 ABI
   notices.
-- **PS4-testing crash-viewer and audio fixes**: `src/crash_report.cpp` now
-  skips known handled timestamped multiline warning blocks and their stack
-  continuation lines (JNA/OSHI hardware info, offline auth 401, Realms
-  connection failures, unsupported FreeBSD narrator, LWJGL version warnings),
-  preventing false crash/error pages after normal exits on 1.20.1/1.20.4/
-  1.21.11 while still detecting real exceptions/crashes in
+- **PS4-testing crash-viewer and audio fixes**: `src/crash_report.cpp`
+  originally skipped known handled timestamped multiline warning blocks (JNA/
+  OSHI hardware info, offline auth 401, Realms connection failures, FreeBSD
+  narrator, LWJGL version warnings) to avoid false pages after normal exits;
+  in 1.28 that per-error filtering was replaced by the clean-exit gate
+  (`Stopping!` + normal JVM exit + no new crash report/`hs_err`), covered in
   `tests/crash_report_test.cpp`. `native/src/openal_fake.c` raises the software
   mixer thread to `ORBIS_KERNEL_PRIO_FIFO_HIGHEST` so heavy frames/FPS drops do
   not starve the 512-frame `sceAudioOutOutput` pacing (audible distortion on all

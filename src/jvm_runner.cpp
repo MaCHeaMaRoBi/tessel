@@ -4,6 +4,7 @@
 #include "log.h"
 #include "startup_timeline.h"
 #include "relaunch.h"
+#include "crash_report.h"
 #include "tessel_exit_hook_class.h"
 
 #include <cstdio>
@@ -48,6 +49,8 @@ static void JNICALL tessel_exit_hook_run(JNIEnv *env, jobject self) {
     (void)env;
     (void)self;
     for (int i = 0; i < 20; i++) sceKernelUsleep(10000);
+    if (!crash_marker_mark_normal_jvm_exit(CRASH_MARKER_PATH))
+        logf("app: could not record normal JVM exit in launch marker");
     for (int attempt = 1; attempt <= TESSEL_RELAUNCH_MAX_ATTEMPTS; attempt++) {
         if (attempt > 1) sceKernelUsleep(60000);
         logf("app: JVM exit requested; relaunching launcher via %s (attempt %d/%d)",

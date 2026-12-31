@@ -367,142 +367,57 @@ static void test_latest_tail_and_truncation(const char *root) {
     assert(crash_has_latest_crash_signature("/tmp/tessel_crash_no_such_dir") == false);
 }
 
-static void test_benign_log_noise(const char *root) {
-    char game[512], logdir[600], crdir[600], p[800];
-    snprintf(game, sizeof(game), "%s/noise_game", root);
+static void test_clean_exit_gate(const char *root) {
+    char game[512], logdir[600], crdir[600], p[900];
+    char hsdir[512];
+    snprintf(game, sizeof(game), "%s/clean_game", root);
     snprintf(logdir, sizeof(logdir), "%s/logs", game);
     snprintf(crdir, sizeof(crdir), "%s/crash-reports", game);
+    snprintf(hsdir, sizeof(hsdir), "%s/hs_err_root", root);
     mkdir_p(logdir);
+    mkdir_p(crdir);
+    mkdir_p(hsdir);
     snprintf(p, sizeof(p), "%s/latest.log", logdir);
+
+    // Real 1.21.11 Realms feature-flags failure block (SignedJWT: 0).
     write_file(p,
-        "[21:49:20] [Render thread/INFO]: Environment: name='PROD'\n"
-        "[21:49:24] [Render thread/INFO]: Setting user: TestPlayer\n"
-        "[21:49:24] [Render thread/INFO]: [STDERR]: [LWJGL] [ERROR] "
-        "Incompatible Java and native library versions detected.\n"
-        "Possible reasons:\n"
-        "[21:49:27] [Render thread/INFO]: [STDERR]: [LWJGL] [ThreadLocalUtil] "
-        "Unsupported JNI version detected, this may result in a crash. Please "
-        "inform LWJGL developers.\n"
-        "[21:49:32] [Realms Notification Availability checker #1/INFO]: "
-        "Could not authorize you against Realms server: "
-        "java.lang.RuntimeException: Failed to parse into SignedJWT: 0\n"
-        "[21:49:56] [Render thread/INFO]: Sound engine started\n"
-        "[21:51:01] [Render thread/INFO]: Stopping!\n");
+        "[12:22:25] [Download-2/INFO]: Could not authorize you against Realms server: java.lang.RuntimeException: Failed to parse into SignedJWT: 0\n"
+        "[12:22:25] [Download-2/ERROR]: Failed to fetch Realms feature flags\n"
+        "net.minecraft.class_4355: Realms authentication error with message 'java.lang.RuntimeException: Failed to parse into SignedJWT: 0'\n"
+        "\tat knot//net.minecraft.class_4341.method_20998(class_4341.java:526)\n"
+        "\tat knot//net.minecraft.class_4341.method_68466(class_4341.java:186)\n"
+        "\tat java.base@25.0.4/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1789)\n"
+        "\tat java.base@25.0.4/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)\n"
+        "\tat java.base@25.0.4/java.lang.Thread.run(Thread.java:1474)\n"
+        "[12:24:04] [Render thread/INFO]: Stopping!\n");
+
+    char hs_snap[CRASH_HS_ERR_SNAPSHOT_MAX];
+    assert(crash_hs_err_snapshot(hsdir, hs_snap, sizeof(hs_snap)));
 
     CrashReportView v;
-    // The known 1.16.5 LWJGL 3.2.2 warnings and Realms INFO failure are not
-    // crash evidence and are filtered out of the viewer's log excerpts.
-    assert(!crash_has_latest_crash_signature(game));
-    assert(crash_report_load(game, "1.16.5", "1.16.5", NULL, NULL, NULL, 0,
-                             &v));
-    assert(v.has_crash_evidence == 0);
-    assert(!view_contains(v, "Incompatible Java"));
-    assert(!view_contains(v, "Unsupported JNI"));
-    assert(!view_contains(v, "Could not authorize you"));
-    assert(!view_contains(v, "SignedJWT"));
-
-    // A pre-existing crash report whose filename matches the pre-launch
-    // snapshot is not new evidence either.
-    mkdir_p(crdir);
-    snprintf(p, sizeof(p), "%s/crash-2026-12-20_16.24.08-client.txt", crdir);
-    write_file(p,
-        "---- Minecraft Crash Report ----\n"
-        "Description: Initializing game\n"
-        "java.lang.UnsatisfiedLinkError: old failure\n");
-    assert(crash_report_load(game, "1.16.5", "1.16.5", NULL,
-                             "crash-2026-12-20_16.24.08-client.txt", NULL, 0,
-                             &v));
-    assert(v.has_crash_evidence == 0);
-    assert(!view_contains(v, "Incompatible Java"));
-    assert(!view_contains(v, "Could not authorize you"));
-
-    // Handled multiline warnings from 1.20.1 (JNA/OSHI hardware info, offline
-    // auth 401, FreeBSD narrator) are benign blocks and must not trigger a
-    // false crash page after a shutdown-hook relaunch.
-    snprintf(p, sizeof(p), "%s/latest.log", logdir);
-    write_file(p,
-        "[23:53:05] [main/WARN]: Failed retrieving info for group processor\n"
-        "java.lang.Error: \n"
-        "There is an incompatible JNA native library installed on this system\n"
-        "\tat com.sun.jna.Native.<clinit>(Native.java:230)\n"
-        "Caused by: java.lang.ExceptionInInitializerError: boom\n"
-        "[23:53:05] [main/WARN]: Failed retrieving info for group virtual memory\n"
-        "java.lang.NoClassDefFoundError: Could not initialize class com.sun.jna.Native\n"
-        "[00:05:04] [main/WARN]: Failed retrieving storage space for jna.tmpdir\n"
-        "java.io.IOException: Mount point not found in fstab\n"
-        "\tat oshi.hardware.platform.unix.FreeBsdGlobalMemory.queryPhysMem(SourceFile:61)\n"
-        "[23:53:26] [Render thread/ERROR]: Failed to verify authentication\n"
-        "com.mojang.authlib.exceptions.InvalidCredentialsException: Status: 401\n"
-        "[00:05:29] [Download-2/ERROR]: Failed to fetch user properties\n"
-        "com.mojang.authlib.exceptions.InvalidCredentialsException: Status: 401\n"
-        "\tat com.mojang.authlib.yggdrasil.YggdrasilUserApiService.fetchProperties(SourceFile:150)\n"
-        "[00:05:53] [IO-Worker-1/ERROR]: Couldn't connect to realms\n"
-        "ese: Realms authentication error with message 'Failed to parse into SignedJWT: 0'\n"
-        "\tat com.mojang.authlib.yggdrasil.YggdrasilUserApiService.<init>(SourceFile:55)\n"
-        "Caused by: com.mojang.authlib.minecraft.MinecraftClientHttpException: Status: 401\n"
-        "[23:53:28] [Render thread/INFO]: [STDERR]: [LWJGL] [ThreadLocalUtil] "
-        "Unsupported JNI version detected, this may result in a crash. Please inform LWJGL developers.\n"
-        "[23:53:31] [Render thread/ERROR]: Error while loading the narrator\n"
-        "com.mojang.text2speech.Narrator$InitializeException: Unsupported platform FreeBSD\n"
-        "\tat com.mojang.text2speech.Narrator.getNarrator(Narrator.java:44)\n"
-        // Iris \"Open Shader Pack Folder\" logs a handled ERROR + stack when
-        // xdg-open cannot run on Orbis; a clean exit must not open a crash page.
-        "[19:29:11] [ForkJoinPool.commonPool-worker-2/ERROR]: Couldn't open url "
-        "'file:/data/tessel/games/Fabric_1.20.1/shaderpacks/'\n"
-        "java.security.PrivilegedActionException: null\n"
-        "\tat java.security.AccessController.wrapException(AccessController.java:394) ~[?:?]\n"
-        "\tat net.minecraft.class_156$class_158.method_669(class_156.java:313) ~[?:?]\n"
-        "Caused by: java.io.IOException: Cannot run program \"xdg-open\": "
-        "Process creation is not supported on Orbis\n"
-        "\tat java.lang.ProcessBuilder.start(ProcessBuilder.java:1112) ~[?:?]\n"
-        "\tat java.lang.Runtime.exec(Runtime.java:605) ~[?:?]\n"
-        "\t... 9 more\n"
-        "[23:57:12] [Render thread/INFO]: Stopping!\n");
-    assert(!crash_has_latest_crash_signature(game));
-    assert(crash_report_load(game, "1.20.1", "1.20.1", NULL,
-                             "crash-2026-12-20_16.24.08-client.txt", NULL, 0, &v));
-    assert(v.has_crash_evidence == 0);
-    assert(!view_contains(v, "Couldn't open url"));
-    assert(!view_contains(v, "xdg-open"));
-    assert(!view_contains(v, "Process creation is not supported"));
-    assert(!view_contains(v, "incompatible JNA"));
-    assert(!view_contains(v, "Failed to verify authentication"));
-    assert(!view_contains(v, "Failed to fetch user properties"));
-    assert(!view_contains(v, "Failed retrieving storage space"));
-    assert(!view_contains(v, "Couldn't connect to realms"));
-    assert(!view_contains(v, "Mount point not found"));
-    assert(!view_contains(v, "narrator"));
-    assert(!view_contains(v, "NoClassDefFoundError"));
-
-    // A real uncaught crash after the same noise is still detected and shown.
-    snprintf(p, sizeof(p), "%s/latest.log", logdir);
-    write_file(p,
-        "[21:49:24] [Render thread/INFO]: [STDERR]: [LWJGL] [ERROR] "
-        "Incompatible Java and native library versions detected.\n"
-        "[21:49:32] [Realms Notification Availability checker #1/INFO]: "
-        "Could not authorize you against Realms server: "
-        "java.lang.RuntimeException: Failed to parse into SignedJWT: 0\n"
-        "[21:50:00] [Render thread/ERROR]: Something broke\n"
-        "java.lang.IllegalStateException: real crash boom\n"
-        "    at net.minecraft.client.Main.tick(Main.java:42)\n");
+    // Error blocks are no longer individually filtered from crash evidence.
     assert(crash_has_latest_crash_signature(game));
-    assert(crash_report_load(game, "1.16.5", "1.16.5", NULL,
-                             "crash-2026-12-20_16.24.08-client.txt", NULL, 0,
-                             &v));
+    // Manual view (no clean-exit context) still shows the real error block.
+    assert(crash_report_load(game, "Fabric 1.21.11", "1.21.11", NULL, NULL,
+                             NULL, 0, &v));
     assert(v.has_crash_evidence == 1);
-    assert(view_contains(v, "IllegalStateException: real crash boom"));
-    assert(!view_contains(v, "Incompatible Java"));
-    assert(!view_contains(v, "Could not authorize you"));
-}
+    assert(v.clean_exit == 0);
+    assert(view_contains(v, "Failed to fetch Realms feature flags"));
+    assert(view_contains(v, "SignedJWT: 0"));
 
-static void test_online_skins_key_pair_noise(const char *root) {
-    char game[512], logdir[600], p[800];
-    snprintf(game, sizeof(game), "%s/online_skins_game", root);
-    snprintf(logdir, sizeof(logdir), "%s/logs", game);
-    mkdir_p(logdir);
-    snprintf(p, sizeof(p), "%s/latest.log", logdir);
+    // Clean exit: Stopping! + normal JVM exit + no new crash report/hs_err.
+    assert(crash_report_load(game, "Fabric 1.21.11", "1.21.11", NULL, NULL,
+                             NULL, 0, &v, NULL, hsdir, hs_snap, true));
+    assert(v.clean_exit == 1);
+    assert(v.log_stopping == 1);
+    assert(v.normal_jvm_exit == 1);
+    assert(v.new_crash_report == 0);
+    assert(v.new_hs_err == 0);
+    assert(v.has_crash_evidence == 0);
+    assert(v.line_count > 0);
+    assert(view_contains(v, "Failed to fetch Realms feature flags"));
 
-    // Real 1.21.11 lines from an offline Online-skins launch (clean exit).
+    // Real 1.21.11 profile-key-pair 401 block (no special-case filter).
     write_file(p,
         "[11:57:05] [Render thread/INFO]: Connecting to 192.168.0.117, 25565\n"
         "[11:57:05] [Download-1/ERROR]: Failed to retrieve profile key pair\n"
@@ -517,74 +432,105 @@ static void test_online_skins_key_pair_noise(const char *root) {
         "\tat java.base@25.0.4/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)\n"
         "\tat java.base@25.0.4/java.lang.Thread.run(Thread.java:1474)\n"
         "[11:58:07] [Render thread/INFO]: Stopping!\n");
-
-    // Without the offline+Online-skins launch context it still triggers.
     assert(crash_has_latest_crash_signature(game));
-    CrashReportView v;
     assert(crash_report_load(game, "Fabric 1.21.11", "1.21.11", NULL, NULL,
                              NULL, 0, &v));
     assert(v.has_crash_evidence == 1);
     assert(view_contains(v, "Failed to retrieve profile key pair"));
-
-    // Only the handled 401 block is ignored when the launch context allows it.
-    assert(!crash_has_latest_crash_signature(game, true));
+    assert(view_contains(v, "Status: 401"));
+    assert(view_contains(v, "getKeyPair"));
     assert(crash_report_load(game, "Fabric 1.21.11", "1.21.11", NULL, NULL,
-                             NULL, 0, &v, NULL, true));
+                             NULL, 0, &v, NULL, hsdir, hs_snap, true));
+    assert(v.clean_exit == 1);
     assert(v.has_crash_evidence == 0);
-    assert(!view_contains(v, "Failed to retrieve profile key pair"));
-    assert(!view_contains(v, "MinecraftClientHttpException"));
-    assert(!view_contains(v, "getKeyPair"));
+    assert(view_contains(v, "Failed to retrieve profile key pair"));
 
-    // 26.4.1 uses the same header and authlib 13's exception wording.
-    write_file(p,
-        "[12:06:25] [Render thread/INFO]: Connecting to 192.168.0.117, 25565\n"
-        "[12:06:25] [Download-2/ERROR]: Failed to retrieve profile key pair\n"
-        "com.mojang.authlib.exceptions.MinecraftClientHttpException[type=HTTP_ERROR, status=401, response=null]\n"
-        "\tat knot//com.mojang.authlib.minecraft.client.MinecraftClient.readServiceResponse(MinecraftClient.java:167)\n"
-        "\tat knot//com.mojang.authlib.minecraft.client.MinecraftClient.post(MinecraftClient.java:64)\n"
-        "\tat knot//com.mojang.authlib.services.MinecraftServicesUserApiService.getKeyPair(MinecraftServicesUserApiService.java:55)\n"
-        "\tat knot//net.minecraft.client.multiplayer.AccountProfileKeyPairManager.fetchProfileKeyPair(AccountProfileKeyPairManager.java:128)\n"
-        "\tat java.base@25.0.4/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1789)\n"
-        "[12:08:09] [Render thread/INFO]: Stopping!\n");
-    assert(crash_has_latest_crash_signature(game));
-    assert(!crash_has_latest_crash_signature(game, true));
-    assert(crash_report_load(game, "Fabric 26.4.1", "26.4.1", NULL, NULL,
-                             NULL, 0, &v, NULL, true));
-    assert(v.has_crash_evidence == 0);
-    assert(!view_contains(v, "Failed to retrieve profile key pair"));
+    // Clean exit fails without normal JVM exit (e.g. killed/unclean process).
+    assert(crash_report_load(game, "Fabric 1.21.11", "1.21.11", NULL, NULL,
+                             NULL, 0, &v, NULL, hsdir, hs_snap, false));
+    assert(v.clean_exit == 0);
+    assert(v.has_crash_evidence == 1);
 
-    // A real crash in the same log must still show with the ignore enabled.
+    // A new crash report still opens even when the log says Stopping! and the
+    // JVM exited normally.
+    snprintf(p, sizeof(p), "%s/crash-2026-12-31_12.00.00-client.txt", crdir);
     write_file(p,
-        "[11:57:05] [Render thread/INFO]: Connecting to 192.168.0.117, 25565\n"
-        "[11:57:05] [Download-1/ERROR]: Failed to retrieve profile key pair\n"
-        "com.mojang.authlib.exceptions.MinecraftClientHttpException: Status: 401\n"
-        "\tat knot//com.mojang.authlib.minecraft.client.MinecraftClient.readInputStream(MinecraftClient.java:103)\n"
-        "\tat knot//com.mojang.authlib.minecraft.client.MinecraftClient.post(MinecraftClient.java:64)\n"
-        "\tat knot//com.mojang.authlib.yggdrasil.YggdrasilUserApiService.getKeyPair(YggdrasilUserApiService.java:61)\n"
-        "\tat java.base@25.0.4/java.lang.Thread.run(Thread.java:1474)\n"
-        "[11:58:04] [Render thread/ERROR]: Ticking entity\n"
+        "---- Minecraft Crash Report ----\n"
+        "Description: Ticking entity\n"
         "java.lang.IllegalStateException: real crash boom\n"
-        "\tat net.minecraft.client.Main.tick(Main.java:42)\n"
-        "[11:58:07] [Render thread/INFO]: Stopping!\n");
-    assert(crash_has_latest_crash_signature(game, true));
-    assert(crash_report_load(game, "Fabric 1.21.11", "1.21.11", NULL, NULL,
-                             NULL, 0, &v, NULL, true));
+        "\tat net.minecraft.client.Main.tick(Main.java:42)\n");
+    snprintf(p, sizeof(p), "%s/latest.log", logdir);
+    assert(crash_report_load(game, "Fabric 1.21.11", "1.21.11", NULL,
+                             "crash-2026-12-31_10.00.00-client.txt", NULL, 0,
+                             &v, NULL, hsdir, hs_snap, true));
+    assert(v.clean_exit == 0);
+    assert(v.new_crash_report == 1);
+    assert(v.has_crash_evidence == 1);
+    assert(view_contains(v, "Description: Ticking entity"));
+    assert(view_contains(v, "IllegalStateException: real crash boom"));
+    // That same crash report is not new evidence on the following clean launch.
+    assert(crash_report_load(game, "Fabric 1.21.11", "1.21.11", NULL,
+                             "crash-2026-12-31_12.00.00-client.txt", NULL, 0,
+                             &v, NULL, hsdir, hs_snap, true));
+    assert(v.clean_exit == 1);
+    assert(v.new_crash_report == 0);
+    assert(v.has_crash_evidence == 0);
+
+    // New hs_err file from this launch also opens despite Stopping! + normal
+    // exit. Old unchanged hs_err files do not.
+    char hs_game[512], hs_logdir[600], hs_log[700];
+    snprintf(hs_game, sizeof(hs_game), "%s/hs_clean_game", root);
+    snprintf(hs_logdir, sizeof(hs_logdir), "%s/logs", hs_game);
+    snprintf(hs_log, sizeof(hs_log), "%s/latest.log", hs_logdir);
+    mkdir_p(hs_logdir);
+    write_file(hs_log,
+        "[12:00:00] [Render thread/INFO]: Starting Minecraft\n"
+        "[12:00:05] [Render thread/INFO]: Stopping!\n");
+    char p1[700];
+    snprintf(p1, sizeof(p1), "%s/hs_err_100.log", hsdir);
+    write_file(p1, "# old hs_err\n");
+    char hs_old[CRASH_HS_ERR_SNAPSHOT_MAX];
+    assert(crash_hs_err_snapshot(hsdir, hs_old, sizeof(hs_old)));
+    assert(strcmp(hs_old, hs_snap) != 0);
+    assert(crash_report_load(hs_game, "Fabric 1.21.11", "1.21.11", NULL, NULL,
+                             NULL, 0, &v, NULL, hsdir, hs_old, true));
+    assert(v.clean_exit == 1);
+    assert(v.new_hs_err == 0);
+    assert(v.has_crash_evidence == 0);
+    char p2[700];
+    snprintf(p2, sizeof(p2), "%s/hs_err_200.log", hsdir);
+    write_file(p2, "# fatal error\n");
+    assert(crash_report_load(hs_game, "Fabric 1.21.11", "1.21.11", NULL, NULL,
+                             NULL, 0, &v, NULL, hsdir, hs_old, true));
+    assert(v.clean_exit == 0);
+    assert(v.new_hs_err == 1);
+    assert(v.has_crash_evidence == 1);
+
+    // Non-clean launch with an uncaught log crash (no Stopping!) still opens.
+    char bad_game[512], bad_logdir[600], bad_log[700];
+    snprintf(bad_game, sizeof(bad_game), "%s/nonclean_game", root);
+    snprintf(bad_logdir, sizeof(bad_logdir), "%s/logs", bad_game);
+    snprintf(bad_log, sizeof(bad_log), "%s/latest.log", bad_logdir);
+    mkdir_p(bad_logdir);
+    write_file(bad_log,
+        "[21:50:00] [Render thread/ERROR]: Something broke\n"
+        "java.lang.IllegalStateException: real crash boom\n"
+        "\tat net.minecraft.client.Main.tick(Main.java:42)\n");
+    assert(crash_report_load(bad_game, "Fabric 1.21.11", "1.21.11", NULL, NULL,
+                             NULL, 0, &v, NULL, hsdir, hs_old, true));
+    assert(v.clean_exit == 0);
+    assert(v.log_stopping == 0);
     assert(v.has_crash_evidence == 1);
     assert(view_contains(v, "IllegalStateException: real crash boom"));
-    assert(view_contains(v, "net.minecraft.client.Main.tick"));
-    assert(!view_contains(v, "Failed to retrieve profile key pair"));
 
-    // A different status under the same header is not the handled 401 block.
-    write_file(p,
-        "[11:57:05] [Download-1/ERROR]: Failed to retrieve profile key pair\n"
-        "com.mojang.authlib.exceptions.MinecraftClientHttpException: Status: 500\n"
-        "\tat knot//com.mojang.authlib.yggdrasil.YggdrasilUserApiService.getKeyPair(YggdrasilUserApiService.java:61)\n"
-        "[11:58:07] [Render thread/INFO]: Stopping!\n");
-    assert(crash_has_latest_crash_signature(game, true));
-    assert(crash_report_load(game, "Fabric 1.21.11", "1.21.11", NULL, NULL,
-                             NULL, 0, &v, NULL, true));
-    assert(v.has_crash_evidence == 1);
-    assert(view_contains(v, "Status: 500"));
+    // Startup failures (explicit launch error / failed marker) still open and
+    // are never classified as a clean exit.
+    assert(crash_report_load(hs_game, "Fabric 1.21.11", "1.21.11",
+                             "JNI_CreateJavaVM failed 1", NULL, NULL, 0, &v,
+                             NULL, hsdir, hs_old, true));
+    assert(v.launch_failed == 1);
+    assert(v.clean_exit == 0);
+    assert(view_contains(v, "JNI_CreateJavaVM failed 1"));
 }
 
 static void test_marker(const char *root) {
@@ -601,6 +547,7 @@ static void test_marker(const char *root) {
     snprintf(m.game_dir, sizeof(m.game_dir), "/data/tessel/game");
     snprintf(m.prev_crash, sizeof(m.prev_crash),
              "crash-2024-01-01_10.00.00-client.txt");
+    snprintf(m.prev_hs_err, sizeof(m.prev_hs_err), "0123456789abcdef");
     assert(crash_marker_write(path, &m));
     struct stat st;
     assert(stat(path, &st) == 0 && (st.st_mode & 0777) == 0644);
@@ -612,23 +559,27 @@ static void test_marker(const char *root) {
     assert(strcmp(r.version, "26.4.1") == 0);
     assert(strcmp(r.game_dir, "/data/tessel/game") == 0);
     assert(strcmp(r.prev_crash, "crash-2024-01-01_10.00.00-client.txt") == 0);
+    assert(strcmp(r.prev_hs_err, "0123456789abcdef") == 0);
     assert(r.error[0] == '\0');
-    assert(r.offline == 0);
-    assert(r.online_skins == 0);
+    assert(r.normal_jvm_exit == 0);
 
-    // Failed marker sanitizes newlines and redacts token patterns; launch
-    // context flags survive the marker round trip.
+    // Normal JVM-exit marker update only applies to a started launch marker.
+    assert(crash_marker_mark_normal_jvm_exit(path));
+    assert(crash_marker_read(path, &r));
+    assert(r.normal_jvm_exit == 1);
+    assert(r.prev_hs_err[0] == '0');
+
+    // Failed marker sanitizes newlines and redacts token patterns.
     m.state = CRASH_LAUNCH_FAILED;
-    m.offline = 1;
-    m.online_skins = 1;
+    m.normal_jvm_exit = 0;
     snprintf(m.error, sizeof(m.error),
              "JNI_CreateJavaVM failed\naccessToken=should_not_leak");
     snprintf(m.game_dir, sizeof(m.game_dir), "/data/tessel/games/My_Profile");
     assert(crash_marker_write(path, &m));
+    assert(!crash_marker_mark_normal_jvm_exit(path));
     assert(crash_marker_read(path, &r));
     assert(r.state == CRASH_LAUNCH_FAILED);
-    assert(r.offline == 1);
-    assert(r.online_skins == 1);
+    assert(r.normal_jvm_exit == 0);
     assert(strcmp(r.game_dir, "/data/tessel/games/My_Profile") == 0);
     assert(!contains(r.error, "should_not_leak"));
     assert(contains(r.error, "<redacted>"));
@@ -642,11 +593,11 @@ static void test_marker(const char *root) {
     snprintf(m.game_dir, sizeof(m.game_dir), "/data/tessel/game");
     assert(crash_marker_write(path, &m));
 
-    // Old markers without launch-context fields default to normal handling.
+    // Old markers without new fields default to no normal-exit/hs_err context.
     write_file(path, "state=started\ngame_dir=/data/tessel/game\n");
     assert(crash_marker_read(path, &r));
-    assert(r.offline == 0);
-    assert(r.online_skins == 0);
+    assert(r.normal_jvm_exit == 0);
+    assert(r.prev_hs_err[0] == '\0');
 
     // Corrupt / oversized / unknown-state markers fail read safely.
     write_file(path, "state=bogus\ngame_dir=/data/tessel/game\n");
@@ -987,8 +938,7 @@ int main(void) {
     test_newest_report(root);
     test_load_latest_and_crash(root);
     test_latest_tail_and_truncation(root);
-    test_benign_log_noise(root);
-    test_online_skins_key_pair_noise(root);
+    test_clean_exit_gate(root);
     test_marker(root);
     test_issue_url();
     test_overrides();

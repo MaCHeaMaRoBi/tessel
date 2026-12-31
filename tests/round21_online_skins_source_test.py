@@ -42,14 +42,24 @@ def main():
     assert "poll_online_skins" in main_cpp
     assert "ONLINE_SKINS_UNREACHABLE_NOTICE" in main_cpp
     assert "online_skins_checked" in main_cpp
-    assert "lm.offline = offline ? 1 : 0" in main_cpp
-    assert "lm.online_skins = (offline && use_online_skins) ? 1 : 0" in main_cpp
-    assert "cm.offline != 0 && cm.online_skins != 0" in main_cpp
-    assert "ignore_online_skins_key_pair" in main_cpp
+    assert "crash_hs_err_snapshot" in main_cpp
+    assert "prev_hs_err" in main_cpp
+    assert "normal_jvm_exit" in main_cpp
+    assert "crash_marker_mark_normal_jvm_exit" in main_cpp
+    assert "ignore_online_skins_key_pair" not in main_cpp
+    assert "lm.offline" not in main_cpp
+    jvm_runner = read("src/jvm_runner.cpp")
+    assert "crash_marker_mark_normal_jvm_exit" in jvm_runner
     crash_report = read("src/crash_report.cpp")
-    assert "Failed to retrieve profile key pair" in crash_report
-    assert "ignore_online_skins_key_pair" in crash_report
-    assert "out->offline" in crash_report and "out->online_skins" in crash_report
+    assert "line_is_minecraft_stopping" in crash_report
+    assert "clean_exit" in crash_report
+    assert "new_hs_err" in crash_report
+    assert "Failed to retrieve profile key pair" not in crash_report
+    assert "online_skins_keypair" not in crash_report
+    assert "line_is_known_benign" not in crash_report
+    assert "line_is_benign_log_block_start" not in crash_report
+    assert "ignore_online_skins_key_pair" not in crash_report
+    assert "out->offline" not in crash_report and "out->online_skins" not in crash_report
     assert "prepare_launch(ap, &acct, false, false" in main_cpp
     assert "profiles_set_online_skins" in main_cpp
     assert "profiles_next_online_skins" in main_cpp

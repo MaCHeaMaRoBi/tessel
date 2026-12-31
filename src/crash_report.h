@@ -24,6 +24,8 @@
 
 #define CRASH_LATEST_MAX_BYTES (256 * 1024)
 #define CRASH_REPORT_MAX_BYTES (512 * 1024)
+#define CRASH_HS_ERR_SNAPSHOT_MAX 32
+#define CRASH_MARKER_PATH "/data/tessel/last_launch.cfg"
 
 #define CRASH_ISSUE_URL "https://github.com/MaCHeaMaRoBi/tessel/issues/new"
 #define CRASH_ISSUE_URL_MAX 1800
@@ -47,6 +49,11 @@ struct CrashLine {
 struct CrashReportView {
     int launch_failed;
     int has_crash_evidence;
+    int clean_exit;
+    int new_crash_report;
+    int new_hs_err;
+    int log_stopping;
+    int normal_jvm_exit;
     int overrides_active;
     int vulkan_oom_hint;
     int opengl_fallback_hint;
@@ -75,9 +82,9 @@ struct CrashLaunchMarker {
     char version[CRASH_VERSION_MAX];
     char game_dir[256];
     char prev_crash[CRASH_NAME_MAX];
+    char prev_hs_err[CRASH_HS_ERR_SNAPSHOT_MAX];
     char error[CRASH_ERROR_MAX];
-    int offline;
-    int online_skins;
+    int normal_jvm_exit;
 };
 
 // Strict launcher game-dir validation used when consuming marker files:
@@ -113,15 +120,21 @@ bool crash_report_load(const char *game_dir, const char *profile,
                        const char *const *literals, int n_literals,
                        CrashReportView *out,
                        const char *overrides_summary = NULL,
-                       bool ignore_online_skins_key_pair = false);
+                       const char *hs_err_dir = NULL,
+                       const char *prev_hs_err = NULL,
+                       bool normal_jvm_exit = false);
 
-bool crash_has_latest_crash_signature(
-    const char *game_dir, bool ignore_online_skins_key_pair = false);
+bool crash_has_latest_crash_signature(const char *game_dir);
+
+// Compact snapshot of direct regular hs_err_*.log files in an existing
+// directory (for example /data/tessel). Changes when a new hs_err appears.
+bool crash_hs_err_snapshot(const char *dir, char *out, size_t out_sz);
 
 // Launch outcome marker persistence (atomic temp+rename, mode 0644).
 bool crash_marker_write(const char *path, const CrashLaunchMarker *m);
 bool crash_marker_read(const char *path, CrashLaunchMarker *out);
 bool crash_marker_consume(const char *path, CrashLaunchMarker *out);
+bool crash_marker_mark_normal_jvm_exit(const char *path);
 bool crash_marker_clear(const char *path);
 
 // Scroll clamp for the viewer (offset in logical display lines).

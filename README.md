@@ -94,7 +94,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 - **When On:** before an offline launch, Tessel checks Mojang's services in the background. If reachable, the launch omits `--offlineDeveloperMode` so Minecraft can load Services public keys and validate skins.
 - **When unreachable:** Tessel keeps `--offlineDeveloperMode`, launches in offline mode and shows a notice.
 - **Safety:** with the setting Off, launch arguments are identical to 1.27; signature checks and auth are unchanged, and the probe sends no account token.
-- **Crash detector:** for offline Online skins launches on 1.21.11/26.4.1, only the handled profile-key-pair `401` error block is ignored; real crashes in the same log still show.
+- **Clean-exit crash detection:** the crash page no longer auto-opens after a clean exit — `Stopping!` in the log, a normal JVM exit, and no new crash report or `hs_err` file from that launch. Real crashes (including `Stopping!` after a crash report), `hs_err` files and startup failures still open it; **Settings → Crash report** still shows the log.
 - **Scope:** launcher-only; no native PRX changes; confirmed versions unchanged.
 
 ## 🎮 Basic controls

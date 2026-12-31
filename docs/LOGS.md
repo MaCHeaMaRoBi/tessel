@@ -42,7 +42,7 @@ Note: `native/src/orbis_crashlog.c` exists as unbuilt legacy source and is not l
 | `/data/tessel/settings_backup.cfg` | Exported launcher settings |
 | `/data/tessel/account.json` | Saved account and refresh token (mode `0600`, never logged) |
 | `/data/tessel/settings.cfg` | Your Microsoft Entra public client ID (never in the repo) |
-| `/data/tessel/last_launch.cfg` | Launch-outcome marker for crash detection (includes offline/Online-skins context flags) |
+| `/data/tessel/last_launch.cfg` | Launch-outcome marker for crash detection (prior crash/`hs_err` snapshots and normal-JVM-exit flag) |
 | `/data/tessel/launch_env.cfg` | Per-launch native shim settings (profile resolution / SDL window sizing) applied inside each PRX's own environment |
 
 Temporary directories under `/data/tessel/tmp/` are tightened to mode `0700`; downloads use `.part` files for resume.

@@ -224,7 +224,6 @@ static UpdateCheckUiState g_update_ui = {};
 // Crash/log viewer state. The launch outcome marker survives the fresh-process
 // relaunch after jvm_run(); it contains only profile/path/error metadata (never
 // tokens or account data). g_crash_view is owned by the UI thread.
-static const char CRASH_MARKER_PATH[] = "/data/tessel/last_launch.cfg";
 static const char LAUNCH_ENV_CFG[] = "/data/tessel/launch_env.cfg";
 
 // The eboot and each loaded PRX have separate static-musl `environ` copies,
@@ -284,10 +283,6 @@ static char g_crash_pending_error[CRASH_ERROR_MAX] = "";
 static char g_crash_pending_game_dir[256] = "";
 static char g_crash_pending_profile[CRASH_PROFILE_MAX] = "";
 static char g_crash_pending_version[CRASH_VERSION_MAX] = "";
-static bool g_crash_last_ignore_key_pair = false;
-static char g_crash_last_game_dir[256] = "";
-static char g_crash_last_profile[CRASH_PROFILE_MAX] = "";
-static char g_crash_last_version[CRASH_VERSION_MAX] = "";
 
 // Pre-JVM, user-fixable launch failures (missing account/profile, incomplete
 // Fabric/game install) get guided status/navigation instead of a crash report.
@@ -1587,14 +1582,16 @@ static bool crash_load_for_ui(const char *game_dir, const char *profile,
                               const char *version, const char *error,
                               const char *prev_crash, const AuthStatus *auth,
                               CrashReportView *out,
-                              bool ignore_online_skins_key_pair = false) {
+                              const char *hs_err_dir = NULL,
+                              const char *prev_hs_err = NULL,
+                              bool normal_jvm_exit = false) {
     const char *lits[4];
     int n = crash_collect_literals(auth, lits);
     std::string summary = overrides_summary(g_overrides);
     const char *ov = g_overrides.any() ? summary.c_str() : NULL;
     bool loaded = crash_report_load(game_dir, profile, version, error,
-                                    prev_crash, lits, n, out, ov,
-                                    ignore_online_skins_key_pair);
+                                    prev_crash, lits, n, out, ov, hs_err_dir,
+                                    prev_hs_err, normal_jvm_exit);
     if (out) {
         if (!crash_build_issue_url(out, TESSEL_VERSION, g_crash_issue_url,
                                    sizeof(g_crash_issue_url), ov))
@@ -1602,15 +1599,6 @@ static bool crash_load_for_ui(const char *game_dir, const char *profile,
                      BUG_REPORT_URL);
     }
     return loaded;
-}
-
-static bool crash_last_launch_ignores_key_pair(const char *game_dir,
-                                               const char *profile,
-                                               const char *version) {
-    return g_crash_last_ignore_key_pair && game_dir && profile && version &&
-           strcmp(g_crash_last_game_dir, game_dir) == 0 &&
-           strcmp(g_crash_last_profile, profile) == 0 &&
-           strcmp(g_crash_last_version, version) == 0;
 }
 
 static void update_check_start_quiet(void) {
@@ -1838,6 +1826,10 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
     int crash_count = 0;
     (void)crash_newest_report(launch_game_dir, prev_crash, sizeof(prev_crash),
                               &crash_count);
+    char prev_hs_err[CRASH_HS_ERR_SNAPSHOT_MAX] = "";
+    if (!crash_hs_err_snapshot("/data/tessel", prev_hs_err,
+                               sizeof(prev_hs_err)))
+        prev_hs_err[0] = '\0';
     {
         CrashLaunchMarker lm;
         memset(&lm, 0, sizeof(lm));
@@ -1846,8 +1838,7 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
         snprintf(lm.version, sizeof(lm.version), "%s", launch_profile_version);
         snprintf(lm.game_dir, sizeof(lm.game_dir), "%s", launch_game_dir);
         snprintf(lm.prev_crash, sizeof(lm.prev_crash), "%s", prev_crash);
-        lm.offline = offline ? 1 : 0;
-        lm.online_skins = (offline && use_online_skins) ? 1 : 0;
+        snprintf(lm.prev_hs_err, sizeof(lm.prev_hs_err), "%s", prev_hs_err);
         if (!crash_marker_write(CRASH_MARKER_PATH, &lm))
             logf("crash: could not write launch marker");
     }
@@ -1923,6 +1914,7 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
     loading.stop();
     mc_account_clear(&acct);
     if (jrc == 0) {
+        (void)crash_marker_mark_normal_jvm_exit(CRASH_MARKER_PATH);
         if (!crash_marker_clear(CRASH_MARKER_PATH))
             logf("crash: could not clear launch marker");
     } else {
@@ -1933,9 +1925,8 @@ static void launch_profile_now(bool offline, Input *in, FT_Face *face, Scene2D *
         snprintf(lm.version, sizeof(lm.version), "%s", launch_profile_version);
         snprintf(lm.game_dir, sizeof(lm.game_dir), "%s", launch_game_dir);
         snprintf(lm.prev_crash, sizeof(lm.prev_crash), "%s", prev_crash);
+        snprintf(lm.prev_hs_err, sizeof(lm.prev_hs_err), "%s", prev_hs_err);
         snprintf(lm.error, sizeof(lm.error), "%s", err);
-        lm.offline = offline ? 1 : 0;
-        lm.online_skins = (offline && use_online_skins) ? 1 : 0;
         if (!crash_marker_write(CRASH_MARKER_PATH, &lm))
             logf("crash: could not write failed launch marker");
     }
@@ -2469,14 +2460,6 @@ int main(void) {
             if (!gd[0]) snprintf(gd, sizeof(gd), "/data/tessel/game");
             if (!prof[0] && ap) prof = ap->name;
             if (!ver[0] && ap) ver = ap->version;
-            g_crash_last_ignore_key_pair =
-                cm.offline != 0 && cm.online_skins != 0;
-            snprintf(g_crash_last_game_dir, sizeof(g_crash_last_game_dir),
-                     "%s", gd);
-            snprintf(g_crash_last_profile, sizeof(g_crash_last_profile), "%s",
-                     prof ? prof : "");
-            snprintf(g_crash_last_version, sizeof(g_crash_last_version), "%s",
-                     ver ? ver : "");
             bool failed = cm.state == CRASH_LAUNCH_FAILED;
             McPreflightAction pa = failed
                 ? mc_preflight_action_for_error(cm.error)
@@ -2488,12 +2471,15 @@ int main(void) {
             } else {
                 crash_load_for_ui(gd, prof, ver, failed ? cm.error : NULL,
                                   cm.prev_crash, &ca, &g_crash_view,
-                                  g_crash_last_ignore_key_pair);
+                                  "/data/tessel", cm.prev_hs_err,
+                                  cm.normal_jvm_exit != 0);
                 if (failed || g_crash_view.has_crash_evidence) {
                     g_crash_auto_open = true;
                     logf("crash: previous launch %s; report ready (%d lines)",
                          failed ? "failed" : "left crash evidence",
                          g_crash_view.line_count);
+                } else if (g_crash_view.clean_exit) {
+                    logf("crash: previous launch exited cleanly; report not opened");
                 } else {
                     logf("crash: previous unclean launch marker had no crash evidence");
                 }
@@ -4253,9 +4239,7 @@ int main(void) {
                     AuthStatus ca;
                     auth_snapshot(&ca);
                     crash_load_for_ui(gd, pname, pver, NULL, NULL, &ca,
-                                      &g_crash_view,
-                                      crash_last_launch_ignores_key_pair(
-                                          gd, pname, pver));
+                                      &g_crash_view);
                     crash_return_page = P_SETTINGS;
                     crash_return_sel = sel;
                     crash_scroll = 0;
