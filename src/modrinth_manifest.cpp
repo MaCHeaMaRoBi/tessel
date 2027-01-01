@@ -226,6 +226,16 @@ bool modrinth_manifest_parse(const char *json, size_t json_len,
                             &e.installed_utc))
                 ok = false;
         }
+        if (ok) {
+            const cJSON *uf = cJSON_GetObjectItemCaseSensitive(it,
+                                                               "user_file");
+            if (uf && !cJSON_IsNull(uf)) {
+                if (!cJSON_IsBool(uf))
+                    ok = false;
+                else
+                    e.user_file = cJSON_IsTrue(uf);
+            }
+        }
         if (!ok || !modrinth_manifest_entry_validate(&e)) {
             cJSON_Delete(root);
             modrinth_manifest_init(out);
@@ -274,6 +284,7 @@ bool modrinth_manifest_serialize(const ModrinthManifest *m, char **out,
         if (e.sha1[0]) cJSON_AddStringToObject(o, "sha1", e.sha1);
         cJSON_AddNumberToObject(o, "size", (double)e.size);
         cJSON_AddNumberToObject(o, "installed_utc", (double)e.installed_utc);
+        if (e.user_file) cJSON_AddBoolToObject(o, "user_file", true);
         cJSON_AddItemToArray(files, o);
     }
     char *txt = cJSON_PrintUnformatted(root);
@@ -591,6 +602,18 @@ bool modrinth_remove_manifest_entry(const char *game_dir, ModrinthManifest *m,
         (int)sizeof(target)) {
         set_err(err, err_sz, "Manifest file path too long");
         return false;
+    }
+    if (e.user_file) {
+        // Adopted user-added file: only forget the manifest entry, never unlink.
+        if (!modrinth_manifest_remove_at(m, index)) {
+            set_err(err, err_sz, "Could not update manifest");
+            return false;
+        }
+        char mpath[700];
+        if (!modrinth_manifest_path(game_dir, mpath, sizeof(mpath)) ||
+            !modrinth_manifest_save_file(mpath, m, err, err_sz))
+            return false;
+        return true;
     }
     unsigned short tmode = 0;
     bool target_exists = tessel_lstat_mode(target, &tmode);

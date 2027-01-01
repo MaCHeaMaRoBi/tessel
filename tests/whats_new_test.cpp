@@ -92,6 +92,7 @@ int main(void) {
     assert(v.line_count > 0 && v.line_count <= WHATS_NEW_MAX_LINES);
     bool saw_brief = false, saw_online = false, saw_scope = false;
     bool saw_native = false, saw_signin = false, saw_noauth = false;
+    bool saw_modrinth = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -118,9 +119,11 @@ int main(void) {
             saw_signin = true;
         if (strstr(ln.text, "No signature checks or auth were patched") != NULL)
             saw_noauth = true;
+        if (strstr(ln.text, "Modrinth reuses identical existing files") != NULL)
+            saw_modrinth = true;
     }
     assert(saw_brief && saw_online && saw_scope);
-    assert(saw_native && saw_signin && saw_noauth);
+    assert(saw_native && saw_signin && saw_noauth && saw_modrinth);
     WhatsNewView v2;
     whats_new_build_view(NULL, &v2);
     assert(v2.line_count > 0);

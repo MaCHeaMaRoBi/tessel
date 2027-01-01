@@ -25,6 +25,9 @@ struct ModrinthManifestEntry {
     char sha1[41]; // optional ("" when absent)
     long long size;
     long long installed_utc;
+    // True when an identical pre-existing user file was adopted as already
+    // installed. Removing the manifest entry must never unlink such a file.
+    bool user_file;
 };
 
 struct ModrinthManifest {

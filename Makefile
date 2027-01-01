@@ -413,6 +413,11 @@ test:
 		src/modrinth_codec.cpp src/sodium_iris.cpp src/http_policy.cpp src/sha512.cpp \
 		src/sha1.cpp src/async_job.cpp src/mc_version.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_modrinth_cancel
+	clang++ $(HOST_CXXFLAGS) -DTESSEL_HOST_TEST -Isrc -Ithird_party -pthread -o $(INTDIR)/test_modrinth_install \
+		tests/modrinth_install_test.cpp src/modrinth.cpp src/modrinth_manifest.cpp \
+		src/modrinth_codec.cpp src/sodium_iris.cpp src/http_policy.cpp src/sha512.cpp \
+		src/sha1.cpp src/async_job.cpp src/mc_version.cpp $(INTDIR)/cJSON_host.o
+	./$(INTDIR)/test_modrinth_install
 	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -o $(INTDIR)/test_sodium_iris \
 		tests/sodium_iris_test.cpp src/sodium_iris.cpp src/mc_version.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_sodium_iris

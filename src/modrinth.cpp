@@ -611,6 +611,7 @@ struct InstallPlanItem {
     char part[1030];
     bool already;
     bool committed;
+    bool adopt_user_file;
 };
 
 static int plan_find_path(const InstallPlanItem *plan, int n,
@@ -769,6 +770,133 @@ static bool pinned_jar_conflict_check(const char *mods_dir,
     }
     closedir(d);
     return ok;
+}
+
+static SodiumIrisJarKind managed_jar_kind_for_project(
+    const char *project_id) {
+    if (!project_id) return SODIUM_IRIS_JAR_NONE;
+    if (strcmp(project_id, SODIUM_IRIS_FABRIC_API_PROJECT_ID) == 0)
+        return SODIUM_IRIS_JAR_FABRIC_API;
+    if (strcmp(project_id, SODIUM_IRIS_SODIUM_PROJECT_ID) == 0)
+        return SODIUM_IRIS_JAR_SODIUM;
+    if (strcmp(project_id, SODIUM_IRIS_IRIS_PROJECT_ID) == 0)
+        return SODIUM_IRIS_JAR_IRIS;
+    return SODIUM_IRIS_JAR_NONE;
+}
+
+// Best-effort mod-family prefix: filename text up to the first '-'/'_' token
+// that starts with a digit. Examples: "fabric-api-0.170.1+26.4.1.jar" ->
+// "fabric-api-", "BiomesOPlenty-fabric-26.4.1-26.3.0.0.34.jar" ->
+// "BiomesOPlenty-fabric-". Used only to ask about an existing different
+// filename in the same profile instead of silently adding a duplicate.
+static bool modrinth_filename_family(const char *filename, char *out,
+                                     size_t out_sz) {
+    if (!filename || !filename[0] || !out || out_sz < 2) return false;
+    size_t n = strlen(filename);
+    for (size_t i = 0; i < n;) {
+        size_t start = i;
+        while (i < n && filename[i] != '-' && filename[i] != '_') i++;
+        size_t toklen = i - start;
+        if (toklen > 0 && filename[start] >= '0' &&
+            filename[start] <= '9') {
+            if (start < 3 || start >= out_sz) return false;
+            memcpy(out, filename, start);
+            out[start] = '\0';
+            return true;
+        }
+        if (i < n) i++;
+    }
+    return false;
+}
+
+static bool plan_has_filename(const InstallPlanItem *plan, int plan_count,
+                              const char *filename) {
+    for (int i = 0; i < plan_count; i++)
+        if (strcmp(plan[i].file.filename, filename) == 0) return true;
+    return false;
+}
+
+// Finds an existing regular file in dir that appears to be another version of
+// the planned mod/dependency under a different filename. Never deletes or
+// overwrites anything; caller only reports the named conflict.
+static bool find_other_mod_version_file(const InstallPlanItem *plan,
+                                        int plan_count,
+                                        const InstallPlanItem *item,
+                                        char *other, size_t other_sz) {
+    if (!item || !other || other_sz == 0) return false;
+    other[0] = '\0';
+    SodiumIrisJarKind known =
+        managed_jar_kind_for_project(item->version.project_id);
+    char planned_family[256] = "";
+    bool have_family = false;
+    if (known == SODIUM_IRIS_JAR_NONE) {
+        have_family = modrinth_filename_family(item->file.filename,
+                                                planned_family,
+                                                sizeof(planned_family));
+    }
+    DIR *d = opendir(item->dir_path);
+    if (!d) return false;
+    bool found = false;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        if (!e->d_name[0] || strcmp(e->d_name, ".") == 0 ||
+            strcmp(e->d_name, "..") == 0)
+            continue;
+        if (strcmp(e->d_name, item->file.filename) == 0) continue;
+        if (plan_has_filename(plan, plan_count, e->d_name)) continue;
+        char full[1100];
+        if (snprintf(full, sizeof(full), "%s/%s", item->dir_path,
+                     e->d_name) >= (int)sizeof(full))
+            continue;
+        unsigned short mode = 0;
+        if (!tessel_lstat_mode(full, &mode) ||
+            !S_ISREG((mode_t)mode))
+            continue;
+        bool match = false;
+        if (known != SODIUM_IRIS_JAR_NONE) {
+            match = sodium_iris_jar_kind(e->d_name) == known;
+        } else if (have_family) {
+            char family[256] = "";
+            if (modrinth_filename_family(e->d_name, family,
+                                         sizeof(family)) &&
+                strcmp(family, planned_family) == 0)
+                match = true;
+        }
+        if (match) {
+            copy_bounded(other, other_sz, e->d_name);
+            found = true;
+            break;
+        }
+    }
+    closedir(d);
+    return found;
+}
+
+static bool fill_manifest_entry_from_plan(const InstallPlanItem *it,
+                                          long long installed_utc,
+                                          ModrinthManifestEntry *e) {
+    if (!it || !e) return false;
+    memset(e, 0, sizeof(*e));
+    copy_bounded(e->type, sizeof(e->type),
+                 modrinth_type_api_name(it->type));
+    copy_bounded(e->project_id, sizeof(e->project_id),
+                 it->version.project_id);
+    copy_bounded(e->slug, sizeof(e->slug), it->slug);
+    copy_bounded(e->title, sizeof(e->title),
+                 it->title[0] ? it->title : it->version.project_id);
+    copy_bounded(e->version_id, sizeof(e->version_id), it->version.id);
+    copy_bounded(e->version_number, sizeof(e->version_number),
+                 it->version.version_number[0] ? it->version.version_number
+                                               : it->version.id);
+    copy_bounded(e->relative_path, sizeof(e->relative_path),
+                 it->relative_path);
+    copy_bounded(e->filename, sizeof(e->filename), it->file.filename);
+    copy_bounded(e->sha512, sizeof(e->sha512), it->file.sha512);
+    copy_bounded(e->sha1, sizeof(e->sha1), it->file.sha1);
+    e->size = it->file.size;
+    e->installed_utc = installed_utc;
+    e->user_file = it->adopt_user_file;
+    return modrinth_manifest_entry_validate(e);
 }
 
 static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
@@ -1044,9 +1172,11 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
     }
     (void)manifest_exists;
 
-    // Preflight every file before downloading anything. Never overwrite an
-    // existing file (even one previously installed by Tessel): a different
-    // version with the same filename must be removed first.
+    // Preflight every file before downloading anything. An identical existing
+    // file (same SHA-512/size) counts as already installed and is adopted as a
+    // user-owned entry (never deleted). A different version at the same path,
+    // or the same project/dependency under another filename, is refused with
+    // the conflicting filename named so the user can remove/rename it first.
     existing_manifest_entries = manifest->count;
     for (int i = 0; i < install_count; i++) {
         if (cancelled(job, gen)) {
@@ -1113,6 +1243,23 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
             set_err(err, err_sz, "Modrinth destination path too long");
             goto cleanup;
         }
+        // Another version of the same project is tracked under a different
+        // filename: do not add a second copy silently.
+        for (int mj = 0; mj < manifest->count; mj++) {
+            const ModrinthManifestEntry &me = manifest->entries[mj];
+            if (strcmp(me.type, modrinth_type_api_name(type)) == 0 &&
+                strcmp(me.project_id, v->project_id) == 0 &&
+                strcmp(me.relative_path, it.relative_path) != 0) {
+                char msg[240];
+                snprintf(msg, sizeof(msg),
+                         "Different version already installed: %.160s. Please remove or rename it first.",
+                         me.filename);
+                set_err(err, err_sz, msg);
+                logf("modrinth: conflict profile=%s existing=%s planned=%s reason=different-version",
+                     ctx->profile_name, me.filename, pf.filename);
+                goto cleanup;
+            }
+        }
         int mi = modrinth_manifest_find(manifest, it.relative_path);
         bool target_exists = false;
         unsigned short tmode = 0;
@@ -1140,8 +1287,13 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
                 // no new manifest slot is needed.
                 existing_manifest_entries--;
             } else if (!same) {
-                set_err(err, err_sz,
-                        "A different version is already installed with this filename; remove it first");
+                char msg[240];
+                snprintf(msg, sizeof(msg),
+                         "Different version already installed: %.160s. Please remove or rename it first.",
+                         pf.filename);
+                set_err(err, err_sz, msg);
+                logf("modrinth: conflict profile=%s existing=%s planned=%s reason=manifest-version",
+                     ctx->profile_name, pf.filename, pf.filename);
                 goto cleanup;
             } else {
                 long long actual = 0;
@@ -1150,28 +1302,76 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
                 if (!modrinth_file_verify(it.target, me.sha512, me.sha1,
                                           me.size, &actual, cancel_cb, &cc,
                                           verr, sizeof(verr))) {
-                    result = cancelled(job, gen) ? WR_CANCELLED : WR_ERROR;
-                    set_err(err, err_sz,
-                            verr[0] ? verr
-                                    : "Installed file changed; refusing to overwrite");
+                    if (cancelled(job, gen)) {
+                        result = WR_CANCELLED;
+                        set_err(err, err_sz, "Cancelled");
+                    } else {
+                        char msg[240];
+                        snprintf(msg, sizeof(msg),
+                                 "Installed %.160s was modified. Please remove or rename it first.",
+                                 pf.filename);
+                        set_err(err, err_sz, msg);
+                        logf("modrinth: conflict profile=%s existing=%s planned=%s reason=modified",
+                             ctx->profile_name, pf.filename, pf.filename);
+                    }
                     goto cleanup;
                 }
                 it.already = true;
             }
         } else {
             if (target_exists) {
-                set_err(err, err_sz,
-                        "A file with this name already exists in the profile; refusing to overwrite");
-                goto cleanup;
+                long long actual = 0;
+                CancelCtx cc = {&job, gen};
+                char verr[160] = "";
+                bool identical = modrinth_file_verify(
+                    it.target, pf.sha512, pf.sha1, pf.size, &actual,
+                    cancel_cb, &cc, verr, sizeof(verr));
+                if (cancelled(job, gen)) {
+                    result = WR_CANCELLED;
+                    set_err(err, err_sz, "Cancelled");
+                    goto cleanup;
+                }
+                if (!identical) {
+                    char msg[240];
+                    snprintf(msg, sizeof(msg),
+                             "Different version already in profile: %.160s. Please remove or rename it first.",
+                             pf.filename);
+                    set_err(err, err_sz, msg);
+                    logf("modrinth: conflict profile=%s existing=%s planned=%s reason=unmanaged-file",
+                         ctx->profile_name, pf.filename, pf.filename);
+                    goto cleanup;
+                }
+                // Identical pre-existing file: reuse it and remember that the
+                // user supplied it so removal never unlinks it.
+                it.already = true;
+                it.adopt_user_file = true;
+                new_manifest_entries++;
+            } else {
+                it.already = false;
+                to_download++;
+                new_manifest_entries++;
             }
-            it.already = false;
-            to_download++;
-            new_manifest_entries++;
         }
         if (!it.already) total_bytes += (unsigned long long)pf.size;
         plan_count++;
     }
     (void)existing_manifest_entries;
+    if (!pinned) {
+        for (int i = 0; i < plan_count; i++) {
+            char other[192] = "";
+            if (find_other_mod_version_file(plan, plan_count, &plan[i], other,
+                                            sizeof(other))) {
+                char msg[240];
+                snprintf(msg, sizeof(msg),
+                         "Different version already in profile: %.160s. Please remove or rename it first.",
+                         other);
+                set_err(err, err_sz, msg);
+                logf("modrinth: conflict profile=%s existing=%s planned=%s reason=other-filename",
+                     ctx->profile_name, other, plan[i].file.filename);
+                goto cleanup;
+            }
+        }
+    }
     if (pinned &&
         !pinned_jar_conflict_check(mods_dir, plan, plan_count,
                                    keep_existing_fabric_api, err, err_sz))
@@ -1182,6 +1382,23 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
         goto cleanup;
     }
     if (to_download == 0) {
+        bool manifest_changed = false;
+        now = time(NULL);
+        installed_utc = now > 0 ? (long long)now : 0;
+        for (int i = 0; i < plan_count; i++) {
+            InstallPlanItem &it = plan[i];
+            if (!it.adopt_user_file) continue;
+            ModrinthManifestEntry e;
+            if (!fill_manifest_entry_from_plan(&it, installed_utc, &e) ||
+                !modrinth_manifest_upsert(manifest, &e)) {
+                set_err(err, err_sz, "Could not update Modrinth manifest");
+                goto cleanup;
+            }
+            manifest_changed = true;
+        }
+        if (manifest_changed &&
+            !modrinth_manifest_save_file(mpath, manifest, err, err_sz))
+            goto cleanup;
         fill_installed(&g_work, manifest);
         g_work.phase = MODRINTH_PHASE_INSTALLED;
         if (pinned && pin) {
@@ -1275,29 +1492,10 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
     installed_utc = now > 0 ? (long long)now : 0;
     for (int i = 0; i < plan_count; i++) {
         InstallPlanItem &it = plan[i];
-        if (it.already) continue;
+        if (it.already && !it.adopt_user_file) continue;
         ModrinthManifestEntry e;
-        memset(&e, 0, sizeof(e));
-        copy_bounded(e.type, sizeof(e.type),
-                     modrinth_type_api_name(it.type));
-        copy_bounded(e.project_id, sizeof(e.project_id),
-                     it.version.project_id);
-        copy_bounded(e.slug, sizeof(e.slug), it.slug);
-        copy_bounded(e.title, sizeof(e.title),
-                     it.title[0] ? it.title : it.version.project_id);
-        copy_bounded(e.version_id, sizeof(e.version_id), it.version.id);
-        copy_bounded(e.version_number, sizeof(e.version_number),
-                     it.version.version_number[0]
-                         ? it.version.version_number
-                         : it.version.id);
-        copy_bounded(e.relative_path, sizeof(e.relative_path),
-                     it.relative_path);
-        copy_bounded(e.filename, sizeof(e.filename), it.file.filename);
-        copy_bounded(e.sha512, sizeof(e.sha512), it.file.sha512);
-        copy_bounded(e.sha1, sizeof(e.sha1), it.file.sha1);
-        e.size = it.file.size;
-        e.installed_utc = installed_utc;
-        if (!modrinth_manifest_upsert(manifest, &e)) {
+        if (!fill_manifest_entry_from_plan(&it, installed_utc, &e) ||
+            !modrinth_manifest_upsert(manifest, &e)) {
             set_err(err, err_sz, "Could not update Modrinth manifest");
             goto rollback_manifest;
         }

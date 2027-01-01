@@ -111,8 +111,13 @@ def main():
                 "modrinth.o"):
         assert obj in makefile
     for test in ("test_sha512", "test_modrinth_codec",
-                 "test_modrinth_manifest"):
+                 "test_modrinth_manifest", "test_modrinth_install"):
         assert test in makefile
+    assert "tests/modrinth_install_test.cpp" in makefile
+    assert "user_file" in read("src/modrinth_manifest.h")
+    assert "adopt_user_file" in mod
+    assert "Please remove or rename it first." in mod
+    assert "find_other_mod_version_file" in mod
     print("modrinth_source_test: ok")
 
 

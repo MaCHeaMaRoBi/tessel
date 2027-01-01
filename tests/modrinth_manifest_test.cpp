@@ -105,6 +105,17 @@ static void test_validation_roundtrip(void) {
     // Duplicate relative path rejected.
     assert(modrinth_manifest_upsert(m, &e));
     assert(m->count == 1);
+    ModrinthManifestEntry adopted = e;
+    adopted.user_file = true;
+    snprintf(adopted.filename, sizeof(adopted.filename), "%s", "adopted.jar");
+    snprintf(adopted.relative_path, sizeof(adopted.relative_path), "%s",
+             "mods/adopted.jar");
+    assert(modrinth_manifest_upsert(m, &adopted));
+    assert(m->count == 2);
+    assert(modrinth_manifest_upsert(m, &adopted));
+    assert(m->count == 2);
+    assert(modrinth_manifest_remove_at(m, 1));
+    assert(m->count == 1);
     ModrinthManifestEntry second = e;
     snprintf(second.filename, sizeof(second.filename), "%s", "other.jar");
     snprintf(second.relative_path, sizeof(second.relative_path), "%s",
@@ -115,6 +126,9 @@ static void test_validation_roundtrip(void) {
     assert(!modrinth_manifest_upsert(m, &second));
     assert(m->count == 2);
     assert(modrinth_manifest_find(m, "mods/sodium.jar") == 0);
+    adopted.user_file = true;
+    assert(modrinth_manifest_upsert(m, &adopted));
+    assert(m->count == 3);
 
     char *json = NULL;
     size_t len = 0;
@@ -124,11 +138,14 @@ static void test_validation_roundtrip(void) {
         (ModrinthManifest *)calloc(1, sizeof(ModrinthManifest));
     assert(parsed);
     assert(modrinth_manifest_parse(json, len, parsed));
-    assert(parsed->count == 2);
+    assert(parsed->count == 3);
     assert(strcmp(parsed->entries[0].sha512, SHA512_HELLO) == 0);
     assert(strcmp(parsed->entries[0].sha1, SHA1_HELLO) == 0);
     assert(parsed->entries[0].size == 5);
     assert(strcmp(parsed->entries[1].filename, "other.jar") == 0);
+    assert(!parsed->entries[1].user_file);
+    assert(strcmp(parsed->entries[2].filename, "adopted.jar") == 0);
+    assert(parsed->entries[2].user_file);
     // Malformed/trailing/embedded NUL/unknown version/traversal rejected.
     assert(!modrinth_manifest_parse(json, len - 1, parsed));
     char *trailing = (char *)malloc(len + 8);
@@ -312,6 +329,21 @@ static void test_filesystem_safety(void) {
     assert(exists && tmp->count == 0);
     // Unowned user file untouched.
     assert(tessel_lstat_mode(user, &mode) && S_ISREG((mode_t)mode));
+
+    // Adopted user_file manifest entry: removing forgets it but never unlinks
+    // the user's file.
+    ModrinthManifestEntry user_e;
+    make_entry(&user_e, "mod", "user.jar", "mods/user.jar");
+    user_e.user_file = true;
+    assert(modrinth_manifest_upsert(loaded, &user_e));
+    int user_idx = modrinth_manifest_find(loaded, "mods/user.jar");
+    assert(user_idx >= 0);
+    assert(modrinth_remove_manifest_entry(game, loaded, user_idx, NULL, NULL,
+                                          err, sizeof(err)));
+    assert(loaded->count == 0);
+    assert(tessel_lstat_mode(user, &mode) && S_ISREG((mode_t)mode));
+    assert(remove(user) == 0);
+    write_file(user, "user");
 
     // Missing manifest-owned file: prunes entry without deleting anything else.
     ModrinthManifestEntry miss_e;

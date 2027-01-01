@@ -188,6 +188,16 @@ rebuild/relink is required (the staged 1.10 native set is reused).
   Source files are read only from `<game_dir>/logs` and
   `<game_dir>/crash-reports` (plus `hs_err_*.log` in `/data/tessel`) with
   symlink/name validation.
+- **Modrinth conflict handling**: Browse Modrinth preflights every planned
+  file before downloading. An existing unmanaged file whose SHA-512/SHA-1/size
+  matches the planned file is adopted into `.tessel-modrinth.json` with
+  `user_file: true` and counted as already installed (no download); removal
+  forgets that entry without unlinking the user's file. A different version of
+  the same project (manifest entry at another path, same filename with another
+  hash, or another filename with the same managed/project family) is refused
+  with the conflicting filename named and never overwritten, duplicated or
+  deleted; `tests/modrinth_install_test.cpp` reproduces the Sodium/Biomes O'
+  Plenty Fabric API dependency case.
 - **Background world manager and backups**: **Profiles → profile → Worlds**
   lists direct world folders under `<game_dir>/saves` (up to 64, newest first,
   bounded gzip-NBT `level.dat` parsing of `LevelName`/`LastPlayed`, seek-based

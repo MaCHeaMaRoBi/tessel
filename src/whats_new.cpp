@@ -32,6 +32,7 @@ static const RawNote kNotes[] = {
     {WHATS_NEW_HEADING, "Notes"},
     {WHATS_NEW_BULLET, "Launcher-only: no native PRX changes; confirmed versions unchanged."},
     {WHATS_NEW_BULLET, "No signature checks or auth were patched; the check sends no account token."},
+    {WHATS_NEW_BULLET, "Modrinth reuses identical existing files; other versions are refused by name."},
     {WHATS_NEW_BULLET, "Includes v1.27 guided launch errors and earlier performance/icon updates."},
     {WHATS_NEW_BULLET, "Microsoft sign-in is unavailable; Play uses offline when no account is saved."},
 };
