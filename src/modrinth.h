@@ -32,6 +32,7 @@ enum ModrinthPhase {
     MODRINTH_PHASE_DOWNLOADING,
     MODRINTH_PHASE_VERIFYING,
     MODRINTH_PHASE_COMMITTING,
+    MODRINTH_PHASE_CONFIRM_REPLACE,
     MODRINTH_PHASE_INSTALLED,
     MODRINTH_PHASE_REMOVING,
     MODRINTH_PHASE_REMOVED,
@@ -126,6 +127,12 @@ int modrinth_sodium_iris_begin(const char *profile_name, const char *mc_version,
 // True while the current phase may still be cancelled. Once the final
 // verified-file install (COMMITTING) starts, cancellation is not offered or
 // accepted; the commit completes atomically with respect to cancel.
+// After a normal install reports MODRINTH_PHASE_CONFIRM_REPLACE, confirms
+// replacing the named Tessel-installed files with the required newer version.
+// User-added files are never offered for replacement.
+int modrinth_confirm_replace_begin(char *err, size_t err_sz);
+void modrinth_dismiss_replace_prompt(void);
+
 bool modrinth_phase_cancellable(ModrinthPhase phase);
 
 // Non-blocking poll: 0 idle, 1 busy, 2 once on terminal transition.

@@ -44,6 +44,7 @@ struct ModrinthJobCtx {
     char title[128];
     char version_id[32];
     char relative_path[300];
+    bool allow_replace;
     HttpRateLimit rate_limit;
 };
 
@@ -51,6 +52,7 @@ enum Wr {
     WR_OK = 0,
     WR_ERROR = 1,
     WR_CANCELLED = 2,
+    WR_CONFIRM_REPLACE = 3,
 };
 
 struct FetchCtx {
@@ -69,6 +71,9 @@ static std::mutex g_mu;
 static ModrinthSnapshot g_pub;
 static bool g_event_pending = false;
 static AsyncJob g_job;
+static ModrinthJobCtx g_pending_replace;
+static bool g_pending_replace_valid = false;
+
 
 #ifdef TESSEL_HOST_TEST
 extern "C" void modrinth_host_test_after_commit_begin(void);
@@ -612,6 +617,11 @@ struct InstallPlanItem {
     bool already;
     bool committed;
     bool adopt_user_file;
+    bool replace_existing_target;
+    bool replace_old_file;
+    bool backup_moved;
+    char replace_old_path[1100];
+    char backup_path[1150];
 };
 
 static int plan_find_path(const InstallPlanItem *plan, int n,
@@ -816,6 +826,123 @@ static bool plan_has_filename(const InstallPlanItem *plan, int plan_count,
     return false;
 }
 
+static void add_work_note(const char *fmt, ...)
+    __attribute__((format(printf, 1, 2)));
+static void add_work_note(const char *fmt, ...) {
+    if (g_work.warning_count >= MODRINTH_UI_WARNINGS) return;
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(g_work.warnings[g_work.warning_count],
+              sizeof(g_work.warnings[g_work.warning_count]), fmt, ap);
+    va_end(ap);
+    g_work.warning_count++;
+}
+
+static bool dependency_requires_exact_version(const ModrinthResolvedSet *set,
+                                               const ModrinthVersion *target) {
+    if (!set || !target || !target->project_id[0]) return false;
+    for (int i = 0; i < set->count; i++) {
+        const ModrinthVersion &v = set->items[i];
+        for (int d = 0; d < v.n_deps; d++) {
+            const ModrinthDependency &dep = v.deps[d];
+            if (strcmp(dep.dependency_type, "required") != 0) continue;
+            if (!dep.version_id[0]) continue;
+            if (dep.project_id[0]) {
+                if (strcmp(dep.project_id, target->project_id) == 0)
+                    return true;
+            } else if (strcmp(dep.version_id, target->id) == 0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static int manifest_find_project(const ModrinthManifest *manifest,
+                                 const char *type_api,
+                                 const char *project_id) {
+    if (!manifest || !type_api || !project_id) return -1;
+    for (int i = 0; i < manifest->count; i++) {
+        if (strcmp(manifest->entries[i].type, type_api) == 0 &&
+            strcmp(manifest->entries[i].project_id, project_id) == 0)
+            return i;
+    }
+    return -1;
+}
+
+static int manifest_find_other_project_entry(
+    const ModrinthManifest *manifest, const char *type_api,
+    const char *project_id, const char *relative_path) {
+    if (!manifest || !type_api || !project_id || !relative_path) return -1;
+    for (int i = 0; i < manifest->count; i++) {
+        if (strcmp(manifest->entries[i].type, type_api) == 0 &&
+            strcmp(manifest->entries[i].project_id, project_id) == 0 &&
+            strcmp(manifest->entries[i].relative_path, relative_path) != 0)
+            return i;
+    }
+    return -1;
+}
+
+static bool manifest_entry_path(const char *game_dir,
+                                const ModrinthManifestEntry *e, char *out,
+                                size_t out_sz) {
+    if (!game_dir || !e || !out || out_sz == 0) return false;
+    ModrinthProjectType type;
+    if (!modrinth_type_from_label(e->type, &type)) return false;
+    char dir[700];
+    char derr[160] = "";
+    if (!modrinth_game_subdir(game_dir, modrinth_type_dir(type), false, dir,
+                              sizeof(dir), derr, sizeof(derr)))
+        return false;
+    int n = snprintf(out, out_sz, "%s/%s", dir, e->filename);
+    return n > 0 && (size_t)n < out_sz;
+}
+
+static bool manifest_entry_file_regular(const char *game_dir,
+                                        const ModrinthManifestEntry *e,
+                                        char *path, size_t path_sz,
+                                        bool *exists) {
+    if (exists) *exists = false;
+    if (!path || path_sz == 0) return false;
+    path[0] = '\0';
+    if (!manifest_entry_path(game_dir, e, path, path_sz)) return false;
+    unsigned short mode = 0;
+    if (!tessel_lstat_mode(path, &mode)) return errno == ENOENT;
+    if (!S_ISREG((mode_t)mode)) return false;
+    if (exists) *exists = true;
+    return true;
+}
+
+static Wr ask_replace_tessel_file(const char *old_name, const char *new_name,
+                                  const char *project, char *err,
+                                  size_t err_sz) {
+    char msg[256];
+    if (old_name && new_name && strcmp(old_name, new_name) != 0) {
+        snprintf(msg, sizeof(msg),
+                 "Newer %s required: replace Tessel-installed %.90s with %.90s? Press Cross to replace or Circle to cancel.",
+                 project && project[0] ? project : "file", old_name, new_name);
+    } else {
+        snprintf(msg, sizeof(msg),
+                 "Newer %s required: replace Tessel-installed %.120s? Press Cross to replace or Circle to cancel.",
+                 project && project[0] ? project : "file",
+                 old_name ? old_name : "file");
+    }
+    set_err(err, err_sz, msg);
+    return WR_CONFIRM_REPLACE;
+}
+
+static bool plan_is_scheduled_old_replacement(const InstallPlanItem *plan,
+                                              int plan_count,
+                                              const char *full_path) {
+    if (!full_path) return false;
+    for (int i = 0; i < plan_count; i++) {
+        if (plan[i].replace_old_file &&
+            strcmp(plan[i].replace_old_path, full_path) == 0)
+            return true;
+    }
+    return false;
+}
+
 // Finds an existing regular file in dir that appears to be another version of
 // the planned mod/dependency under a different filename. Never deletes or
 // overwrites anything; caller only reports the named conflict.
@@ -851,6 +978,8 @@ static bool find_other_mod_version_file(const InstallPlanItem *plan,
         unsigned short mode = 0;
         if (!tessel_lstat_mode(full, &mode) ||
             !S_ISREG((mode_t)mode))
+            continue;
+        if (plan_is_scheduled_old_replacement(plan, plan_count, full))
             continue;
         bool match = false;
         if (known != SODIUM_IRIS_JAR_NONE) {
@@ -899,6 +1028,23 @@ static bool fill_manifest_entry_from_plan(const InstallPlanItem *it,
     return modrinth_manifest_entry_validate(e);
 }
 
+static void rollback_plan_files(InstallPlanItem *plan, int plan_count) {
+    if (!plan) return;
+    for (int i = 0; i < plan_count; i++) {
+        InstallPlanItem &it = plan[i];
+        if (it.committed) {
+            unlink(it.target);
+            it.committed = false;
+        }
+        if (it.backup_moved) {
+            if (rename(it.backup_path, it.target) != 0)
+                unlink(it.backup_path);
+            it.backup_moved = false;
+        }
+        if (!it.already) unlink(it.part);
+    }
+}
+
 static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
                      char *err, size_t err_sz) {
     Wr result = WR_ERROR;
@@ -939,7 +1085,6 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
     int existing_manifest_entries = 0;
     unsigned long long total_bytes = 0;
     int downloaded_count = 0;
-    int committed = 0;
     bool commit_cancelled = false;
     time_t now = 0;
     long long installed_utc = 0;
@@ -1172,6 +1317,66 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
     }
     (void)manifest_exists;
 
+    // For a required dependency without an exact version, keep an already
+    // installed compatible Tessel-installed version instead of downloading
+    // the newest one. User-added files are never auto-managed.
+    if (!pinned) {
+        for (int i = 1; i < install_count; i++) {
+            if (cancelled(job, gen)) {
+                result = WR_CANCELLED;
+                set_err(err, err_sz, "Cancelled");
+                goto cleanup;
+            }
+            ModrinthVersion *selected = &set->items[i];
+            if (dependency_requires_exact_version(set, selected)) continue;
+            ModrinthProjectType dtype = set->types[i];
+            int mi = manifest_find_project(manifest,
+                                           modrinth_type_api_name(dtype),
+                                           selected->project_id);
+            if (mi < 0) continue;
+            const ModrinthManifestEntry me = manifest->entries[mi];
+            if (me.user_file) continue;
+            if (strcmp(me.version_id, selected->id) == 0) continue;
+            char existing_path[1100] = "";
+            bool existing_exists = false;
+            if (!manifest_entry_file_regular(gd, &me, existing_path,
+                                             sizeof(existing_path),
+                                             &existing_exists) ||
+                !existing_exists)
+                continue;
+            ModrinthVersion cand;
+            memset(&cand, 0, sizeof(cand));
+            char ferr[160] = "";
+            if (!fetch_version_cb(me.version_id, &cand, &fc, ferr,
+                                  sizeof(ferr))) {
+                logf("modrinth: could not verify existing dependency %s version=%s: %s",
+                     me.project_id, me.version_id,
+                     ferr[0] ? ferr : "fetch failed");
+                continue;
+            }
+            if (strcmp(cand.project_id, selected->project_id) != 0) continue;
+            if (!modrinth_version_compatible(&cand, ctx->mc_version, dtype,
+                                             ctx->is_fabric))
+                continue;
+            if (cand.environment[0] &&
+                !modrinth_environment_client_supported(cand.environment))
+                continue;
+            ModrinthFile cf;
+            if (!modrinth_pick_primary_file(&cand, &cf) ||
+                strcmp(cf.filename, me.filename) != 0 ||
+                strcmp(cf.sha512, me.sha512) != 0 || cf.size != me.size ||
+                (me.sha1[0] && strcmp(cf.sha1, me.sha1) != 0))
+                continue;
+            *selected = cand;
+            const char *label = me.title[0] ? me.title : me.filename;
+            add_work_note("Kept existing %s %s (compatible).", label,
+                          me.version_number);
+            logf("modrinth: keeping existing %s file=%s version=%s for unpinned dependency of %s",
+                 label, me.filename, me.version_number,
+                 ctx->title[0] ? ctx->title : ctx->slug);
+        }
+    }
+
     // Preflight every file before downloading anything. An identical existing
     // file (same SHA-512/size) counts as already installed and is adopted as a
     // user-owned entry (never deleted). A different version at the same path,
@@ -1244,21 +1449,71 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
             goto cleanup;
         }
         // Another version of the same project is tracked under a different
-        // filename: do not add a second copy silently.
-        for (int mj = 0; mj < manifest->count; mj++) {
-            const ModrinthManifestEntry &me = manifest->entries[mj];
-            if (strcmp(me.type, modrinth_type_api_name(type)) == 0 &&
-                strcmp(me.project_id, v->project_id) == 0 &&
-                strcmp(me.relative_path, it.relative_path) != 0) {
+        // filename. Only a Tessel-installed file may be replaced and only
+        // after an explicit confirmation; user-added files stay untouched.
+        int other_mi = manifest_find_other_project_entry(
+            manifest, modrinth_type_api_name(type), v->project_id,
+            it.relative_path);
+        if (other_mi >= 0) {
+            ModrinthManifestEntry other = manifest->entries[other_mi];
+            if (other.user_file) {
                 char msg[240];
                 snprintf(msg, sizeof(msg),
                          "Different version already installed: %.160s. Please remove or rename it first.",
-                         me.filename);
+                         other.filename);
                 set_err(err, err_sz, msg);
-                logf("modrinth: conflict profile=%s existing=%s planned=%s reason=different-version",
-                     ctx->profile_name, me.filename, pf.filename);
+                logf("modrinth: conflict profile=%s existing=%s planned=%s reason=user-added",
+                     ctx->profile_name, other.filename, pf.filename);
                 goto cleanup;
             }
+            char old_path[1100] = "";
+            bool old_exists = false;
+            if (!manifest_entry_file_regular(gd, &other, old_path,
+                                             sizeof(old_path), &old_exists)) {
+                char msg[240];
+                snprintf(msg, sizeof(msg),
+                         "Existing Tessel-installed %.160s cannot be inspected. Please remove or rename it first.",
+                         other.filename);
+                set_err(err, err_sz, msg);
+                goto cleanup;
+            }
+            if (old_exists) {
+                long long actual = 0;
+                CancelCtx cc = {&job, gen};
+                char verr[160] = "";
+                if (!modrinth_file_verify(old_path, other.sha512, other.sha1,
+                                          other.size, &actual, cancel_cb, &cc,
+                                          verr, sizeof(verr))) {
+                    if (cancelled(job, gen)) {
+                        result = WR_CANCELLED;
+                        set_err(err, err_sz, "Cancelled");
+                    } else {
+                        char msg[240];
+                        snprintf(msg, sizeof(msg),
+                                 "Installed %.160s was modified. Please remove or rename it first.",
+                                 other.filename);
+                        set_err(err, err_sz, msg);
+                        logf("modrinth: conflict profile=%s existing=%s planned=%s reason=modified-old",
+                             ctx->profile_name, other.filename, pf.filename);
+                    }
+                    goto cleanup;
+                }
+                if (!ctx->allow_replace) {
+                    result = ask_replace_tessel_file(
+                        other.filename, pf.filename,
+                        other.title[0] ? other.title : v->project_id, err,
+                        err_sz);
+                    goto cleanup;
+                }
+                it.replace_old_file = true;
+                snprintf(it.replace_old_path, sizeof(it.replace_old_path),
+                         "%s", old_path);
+            }
+            if (!modrinth_manifest_remove_at(manifest, other_mi)) {
+                set_err(err, err_sz, "Could not update Modrinth manifest");
+                goto cleanup;
+            }
+            existing_manifest_entries--;
         }
         int mi = modrinth_manifest_find(manifest, it.relative_path);
         bool target_exists = false;
@@ -1287,14 +1542,59 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
                 // no new manifest slot is needed.
                 existing_manifest_entries--;
             } else if (!same) {
-                char msg[240];
-                snprintf(msg, sizeof(msg),
-                         "Different version already installed: %.160s. Please remove or rename it first.",
-                         pf.filename);
-                set_err(err, err_sz, msg);
-                logf("modrinth: conflict profile=%s existing=%s planned=%s reason=manifest-version",
-                     ctx->profile_name, pf.filename, pf.filename);
-                goto cleanup;
+                if (me.user_file) {
+                    char msg[240];
+                    snprintf(msg, sizeof(msg),
+                             "Different version already installed: %.160s. Please remove or rename it first.",
+                             pf.filename);
+                    set_err(err, err_sz, msg);
+                    logf("modrinth: conflict profile=%s existing=%s planned=%s reason=user-added",
+                         ctx->profile_name, pf.filename, pf.filename);
+                    goto cleanup;
+                }
+                long long actual = 0;
+                CancelCtx cc = {&job, gen};
+                char verr[160] = "";
+                if (!modrinth_file_verify(it.target, me.sha512, me.sha1,
+                                          me.size, &actual, cancel_cb, &cc,
+                                          verr, sizeof(verr))) {
+                    if (cancelled(job, gen)) {
+                        result = WR_CANCELLED;
+                        set_err(err, err_sz, "Cancelled");
+                    } else {
+                        char msg[240];
+                        snprintf(msg, sizeof(msg),
+                                 "Installed %.160s was modified. Please remove or rename it first.",
+                                 pf.filename);
+                        set_err(err, err_sz, msg);
+                        logf("modrinth: conflict profile=%s existing=%s planned=%s reason=modified",
+                             ctx->profile_name, pf.filename, pf.filename);
+                    }
+                    goto cleanup;
+                }
+                if (!ctx->allow_replace) {
+                    result = ask_replace_tessel_file(
+                        pf.filename, pf.filename,
+                        me.title[0] ? me.title : v->project_id, err, err_sz);
+                    goto cleanup;
+                }
+                if (snprintf(it.backup_path, sizeof(it.backup_path),
+                             "%s.tessel-old", it.target) >=
+                    (int)sizeof(it.backup_path)) {
+                    set_err(err, err_sz,
+                            "Modrinth replacement backup path too long");
+                    goto cleanup;
+                }
+                unsigned short bmode = 0;
+                if (tessel_lstat_mode(it.backup_path, &bmode)) {
+                    set_err(err, err_sz,
+                            "Replacement backup file already exists");
+                    goto cleanup;
+                }
+                it.replace_existing_target = true;
+                it.already = false;
+                to_download++;
+                existing_manifest_entries--;
             } else {
                 long long actual = 0;
                 CancelCtx cc = {&job, gen};
@@ -1477,12 +1777,18 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
     for (int i = 0; i < plan_count; i++) {
         InstallPlanItem &it = plan[i];
         if (it.already) continue;
+        if (it.replace_existing_target) {
+            if (rename(it.target, it.backup_path) != 0) {
+                set_err(err, err_sz, "Could not prepare replacement backup");
+                goto rollback_commit;
+            }
+            it.backup_moved = true;
+        }
         if (rename(it.part, it.target) != 0) {
             set_err(err, err_sz, "Could not finalize verified file");
             goto rollback_commit;
         }
         it.committed = true;
-        committed++;
     }
     for (int i = 0; i < plan_count; i++) {
         if (!plan[i].already) fsync_parent_dir(plan[i].dir_path);
@@ -1502,6 +1808,23 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
     }
     if (!modrinth_manifest_save_file(mpath, manifest, err, err_sz))
         goto rollback_manifest;
+    for (int i = 0; i < plan_count; i++) {
+        InstallPlanItem &it = plan[i];
+        if (it.backup_moved) {
+            if (unlink(it.backup_path) != 0)
+                logf("modrinth: could not remove replacement backup %s",
+                     it.backup_path);
+            it.backup_moved = false;
+        }
+        if (it.replace_old_file) {
+            if (unlink(it.replace_old_path) != 0)
+                logf("modrinth: could not remove replaced Tessel file %s",
+                     it.replace_old_path);
+            else
+                fsync_parent_dir(it.replace_old_path);
+            it.replace_old_file = false;
+        }
+    }
     fill_installed(&g_work, manifest);
     g_work.phase = MODRINTH_PHASE_INSTALLED;
     if (pinned && pin) {
@@ -1533,31 +1856,18 @@ static Wr do_install(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
     goto cleanup;
 
 rollback_manifest:
-    for (int i = 0; i < plan_count; i++) {
-        if (plan[i].committed) {
-            unlink(plan[i].target);
-            plan[i].committed = false;
-        }
-        if (!plan[i].already) unlink(plan[i].part);
-    }
+    rollback_plan_files(plan, plan_count);
     if (result == WR_ERROR && err && err_sz && !err[0])
         set_err(err, err_sz, "Could not install Modrinth files");
     goto cleanup;
 
 rollback_commit:
-    for (int i = 0; i < committed && i < plan_count; i++) {
-        if (plan[i].committed) {
-            unlink(plan[i].target);
-            plan[i].committed = false;
-        }
-    }
+    rollback_plan_files(plan, plan_count);
     result = WR_ERROR;
-    goto cleanup_parts;
+    goto cleanup;
 
 cleanup_parts:
-    for (int i = 0; i < plan_count; i++) {
-        if (!plan[i].already) unlink(plan[i].part);
-    }
+    rollback_plan_files(plan, plan_count);
     if (result == WR_OK) result = WR_ERROR;
 cleanup:
     free(root);
@@ -1648,7 +1958,7 @@ static Wr do_remove(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen,
 }
 
 static void modrinth_worker(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen) {
-    char err[200] = "";
+    char err[256] = "";
     Wr r = WR_ERROR;
     switch (ctx->op) {
     case MR_OP_REFRESH: r = do_refresh(ctx, job, gen, err, sizeof(err)); break;
@@ -1667,6 +1977,17 @@ static void modrinth_worker(ModrinthJobCtx *ctx, AsyncJob &job, uint64_t gen) {
                      "Modrinth operation cancelled.");
         logf("modrinth: cancelled op=%d profile=%s", (int)ctx->op,
              ctx->profile_name);
+    } else if (r == WR_CONFIRM_REPLACE) {
+        {
+            std::lock_guard<std::mutex> lk(g_mu);
+            g_pending_replace = *ctx;
+            g_pending_replace_valid = true;
+            g_work.phase = MODRINTH_PHASE_CONFIRM_REPLACE;
+            copy_bounded(g_work.message, sizeof(g_work.message),
+                         err[0] ? err : "Confirm replacing Tessel-installed files?");
+        }
+        logf("modrinth: confirm replace op=%d profile=%s: %s", (int)ctx->op,
+             ctx->profile_name, err[0] ? err : "replacement required");
     } else if (r != WR_OK) {
         g_work.phase = MODRINTH_PHASE_ERROR;
         copy_bounded(g_work.message, sizeof(g_work.message),
@@ -1713,6 +2034,7 @@ static int begin_common(ModrinthJobCtx *ctx, ModrinthOp op,
         ctx->rate_limit.reset_seconds = 0;
     {
         std::lock_guard<std::mutex> lk(g_mu);
+        g_pending_replace_valid = false;
         g_work = *empty_work;
         // Preserve lists that remain relevant across operations so the UI can
         // switch between results/versions/installed without losing data.
@@ -1959,6 +2281,54 @@ int modrinth_remove_begin(const char *profile_name, const char *mc_version,
     return begin_common(ctx, MR_OP_REMOVE, &g_init_snap, err, err_sz);
 }
 
+int modrinth_confirm_replace_begin(char *err, size_t err_sz) {
+    if (err && err_sz) err[0] = '\0';
+    if (modrinth_busy()) {
+        set_err(err, err_sz, "Modrinth operation already in progress");
+        return -1;
+    }
+    ModrinthJobCtx *ctx = (ModrinthJobCtx *)calloc(1, sizeof(ModrinthJobCtx));
+    if (!ctx) {
+        set_err(err, err_sz, "Out of memory confirming Modrinth replacement");
+        return -1;
+    }
+    {
+        std::lock_guard<std::mutex> lk(g_mu);
+        if (!g_pending_replace_valid) {
+            set_err(err, err_sz, "No Modrinth replacement is awaiting confirmation");
+            free(ctx);
+            return -1;
+        }
+        *ctx = g_pending_replace;
+        g_pending_replace_valid = false;
+    }
+    ctx->allow_replace = true;
+    prepare_snapshot(ctx->filter, ctx->profile_name, ctx->mc_version,
+                     ctx->is_fabric, "", MODRINTH_PHASE_RESOLVING,
+                     "Replacing Tessel-installed files and installing...");
+    copy_bounded(g_init_snap.project_id, sizeof(g_init_snap.project_id),
+                 ctx->project_id);
+    copy_bounded(g_init_snap.project_slug, sizeof(g_init_snap.project_slug),
+                 ctx->slug);
+    copy_bounded(g_init_snap.project_title, sizeof(g_init_snap.project_title),
+                 ctx->title);
+    copy_bounded(g_init_snap.version_id, sizeof(g_init_snap.version_id),
+                 ctx->version_id);
+    logf("modrinth: confirmed replace project=%s version=%s profile=%s",
+         ctx->project_id, ctx->version_id, ctx->profile_name);
+    return begin_common(ctx, ctx->op, &g_init_snap, err, err_sz);
+}
+
+void modrinth_dismiss_replace_prompt(void) {
+    std::lock_guard<std::mutex> lk(g_mu);
+    g_pending_replace_valid = false;
+    if (g_pub.phase == MODRINTH_PHASE_CONFIRM_REPLACE) {
+        g_pub.phase = MODRINTH_PHASE_VERSIONS_READY;
+        copy_bounded(g_pub.message, sizeof(g_pub.message),
+                     "Replacement cancelled; existing files kept.");
+    }
+}
+
 int modrinth_tick(void) {
     g_job.poll();
     if (g_job.active()) return 1;
@@ -1998,5 +2368,6 @@ void modrinth_stop(void) {
     g_job.stop();
     std::lock_guard<std::mutex> lk(g_mu);
     g_event_pending = false;
+    g_pending_replace_valid = false;
     g_pub.phase = MODRINTH_PHASE_IDLE;
 }

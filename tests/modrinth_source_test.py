@@ -118,6 +118,10 @@ def main():
     assert "adopt_user_file" in mod
     assert "Please remove or rename it first." in mod
     assert "find_other_mod_version_file" in mod
+    assert "MODRINTH_PHASE_CONFIRM_REPLACE" in read("src/modrinth.h")
+    assert "modrinth_confirm_replace_begin" in mod
+    assert "ask_replace_tessel_file" in mod
+    assert "Kept existing" in mod
     print("modrinth_source_test: ok")
 
 

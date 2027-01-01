@@ -192,12 +192,21 @@ rebuild/relink is required (the staged 1.10 native set is reused).
   file before downloading. An existing unmanaged file whose SHA-512/SHA-1/size
   matches the planned file is adopted into `.tessel-modrinth.json` with
   `user_file: true` and counted as already installed (no download); removal
-  forgets that entry without unlinking the user's file. A different version of
-  the same project (manifest entry at another path, same filename with another
-  hash, or another filename with the same managed/project family) is refused
-  with the conflicting filename named and never overwritten, duplicated or
-  deleted; `tests/modrinth_install_test.cpp` reproduces the Sodium/Biomes O'
-  Plenty Fabric API dependency case.
+  forgets that entry without unlinking the user's file. For a required
+  dependency without an exact `version_id`, if a Tessel-installed manifest
+  version of that project is already present, fetches its version metadata and
+  verifies it is compatible with the profile's Minecraft version and Fabric:
+  compatible versions are kept with a short note and the install continues.
+  If a newer/required version is needed, the worker stops in
+  `MODRINTH_PHASE_CONFIRM_REPLACE` naming the old/new files; the UI asks with
+  Cross to confirm (`modrinth_confirm_replace_begin`) or Circle to cancel.
+  Confirmed replacements only touch Tessel-installed files (`user_file=false`),
+  with same-path backup/rollback safety and old-file cleanup after the manifest
+  saves. Conflicting `user_file` or unmanaged files are always refused with
+  the filename named and never overwritten, duplicated or deleted;
+  `tests/modrinth_install_test.cpp` reproduces the Sodium/Biomes O' Plenty
+  Fabric API dependency case, an older compatible Fabric API being kept, and
+  the ask-before-replace/user-added refusal paths.
 - **Background world manager and backups**: **Profiles → profile → Worlds**
   lists direct world folders under `<game_dir>/saves` (up to 64, newest first,
   bounded gzip-NBT `level.dat` parsing of `LevelName`/`LastPlayed`, seek-based

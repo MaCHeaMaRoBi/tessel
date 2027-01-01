@@ -1838,6 +1838,7 @@ private:
         case MODRINTH_PHASE_DOWNLOADING: return "Downloading";
         case MODRINTH_PHASE_VERIFYING: return "Verifying hashes";
         case MODRINTH_PHASE_COMMITTING: return "Installing";
+        case MODRINTH_PHASE_CONFIRM_REPLACE: return "Confirm replacement";
         case MODRINTH_PHASE_INSTALLED: return "Installed";
         case MODRINTH_PHASE_REMOVING: return "Removing";
         case MODRINTH_PHASE_REMOVED: return "Removed";
@@ -1939,7 +1940,9 @@ private:
             text_fit(count, ix, y, 20, dim(), 1000);
         }
         const char *hint = "Cross  Select option";
-        if (m.modrinth_mode == 2)
+        if (sn && sn->phase == MODRINTH_PHASE_CONFIRM_REPLACE)
+            hint = "Cross  Replace Tessel-installed files / Circle cancel";
+        else if (m.modrinth_mode == 2)
             hint = "Cross twice on an installed file  Remove (Tessel-owned only)";
         else if (m.modrinth_mode == 1)
             hint = "Cross twice on a version  Install with required dependencies";

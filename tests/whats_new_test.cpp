@@ -119,7 +119,7 @@ int main(void) {
             saw_signin = true;
         if (strstr(ln.text, "No signature checks or auth were patched") != NULL)
             saw_noauth = true;
-        if (strstr(ln.text, "Modrinth reuses identical existing files") != NULL)
+        if (strstr(ln.text, "Modrinth keeps compatible dependencies") != NULL)
             saw_modrinth = true;
     }
     assert(saw_brief && saw_online && saw_scope);

@@ -3119,7 +3119,14 @@ int main(void) {
                 snprintf(status, sizeof(status), "Play cancelled.");
                 logf("play: offline prompt cancelled");
             } else if (page == P_MODRINTH) {
-                if (modrinth_busy() &&
+                if (g_modrinth_view.phase ==
+                    MODRINTH_PHASE_CONFIRM_REPLACE) {
+                    modrinth_dismiss_replace_prompt();
+                    modrinth_snapshot(&g_modrinth_view);
+                    snprintf(status, sizeof(status),
+                             "Replacement cancelled; existing files kept.");
+                    logf("modrinth: replacement prompt dismissed");
+                } else if (modrinth_busy() &&
                     modrinth_phase_cancellable(g_modrinth_view.phase)) {
                     if (modrinth_cancel()) {
                         snprintf(status, sizeof(status),
@@ -3151,6 +3158,27 @@ int main(void) {
                              modrinth_phase_cancellable(g_modrinth_view.phase)
                                  ? "Modrinth operation in progress - Circle cancels"
                                  : "Installing verified files - please wait...");
+                    goto drawn;
+                }
+                if (g_modrinth_view.phase ==
+                    MODRINTH_PHASE_CONFIRM_REPLACE) {
+                    char aerr[160] = "";
+                    if (modrinth_confirm_replace_begin(aerr,
+                                                       sizeof(aerr)) != 0) {
+                        snprintf(status, sizeof(status), "Modrinth: %s",
+                                 aerr[0] ? aerr
+                                         : "could not confirm replacement");
+                        logf("modrinth: replace confirm failed: %s", status);
+                    } else {
+                        modrinth_confirm_version[0] = '\0';
+                        modrinth_confirm_path[0] = '\0';
+                        modrinth_snapshot(&g_modrinth_view);
+                        snprintf(status, sizeof(status), "%s",
+                                 g_modrinth_view.message[0]
+                                     ? g_modrinth_view.message
+                                     : "Replacing Tessel-installed files...");
+                        logf("modrinth: replacement confirmed");
+                    }
                     goto drawn;
                 }
                 if (modrinth_profile_idx < 0 ||
