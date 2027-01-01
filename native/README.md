@@ -16,19 +16,20 @@ auto-created by the OpenOrbis `create-gp4` CLI, so keep the staged files flat
 in `assets/`. No PRX binaries, compatibility jar, runtime bundle or staged
 assets are tracked in git.
 
-The latest release is **v1.27** (Round 20, tag `v1.27`, branch `preflight-errors`
+The latest release is **v1.28** (Round 21, tag `v1.28`, branch `online-skins`
 merged and deleted; GitHub release; package SHA-256
+`1a43eb7ae6eb85d11f77a149ef64103b68eea7786a7c07b1d3053bf0fd1c0406`;
+exact copy `.work/release-v1.28/IV0000-TESS00001_00-TESSEL0000000000.pkg`
+attached to the release). It is launcher-only and **hardware-tested on PS4**
+(exact package confirmed working), uploaded to `/data/pkg/` with matching
+readback. No native PRX changed, and the staged assets are the same set used by
+v1.24–v1.27 for package version **1.28**.
+The previous release is **v1.27** (Round 20, tag `v1.27`, branch
+`preflight-errors` merged and deleted; GitHub release; package SHA-256
 `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0`;
 exact copy `.work/release-v1.27/IV0000-TESS00001_00-TESSEL0000000000.pkg`
-attached to the release). It is launcher-only and **hardware-tested on PS4**
-(exact package confirmed working; fresh no-account/offline-profile preflight
-flow tested, individual preflight branches host-tested only), uploaded to
-`/data/pkg/` with matching readback. No native PRX changed, and the staged
-assets are the same set used by v1.24/v1.25/v1.26 for the 1.27 release.
-The current test package is **v1.28** on branch `online-skins` (not merged,
-pushed or released; launcher-only per-profile Online skins, no native PRX
-changes). Its staged assets are the same set used by v1.24–v1.27 for package version **1.28**; build/upload details are recorded in `HANDOFF.md`.
-The previous release is **v1.26** (Round 19, tag `v1.26`, branch
+attached to the release; launcher-only, exact package confirmed working on
+PS4). Earlier release **v1.26** (Round 19, tag `v1.26`, branch
 `perf-profiling` merged and deleted; GitHub release; package SHA-256
 `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451`;
 exact copy `.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg`
@@ -137,9 +138,11 @@ not marked hardware-confirmed). Release history by round:
   or staged asset changed (staged assets are the same set used by
   v1.24/v1.25/v1.26). Adds guided handling for user-fixable pre-launch errors
   instead of crash reports.
-- **Online-skins branch (1.28 test package, unreleased):** launcher-only; no
-  native PRX or staged asset changed. Adds per-profile Online skins for
-  offline 1.21.11/26.4.1 with a background Mojang reachability probe.
+- **Round 21 (1.28, released and PS4-tested):** launcher-only; no native PRX
+  or staged asset changed (staged assets are the same set used by
+  v1.24–v1.27). Adds the per-profile Online skins (needs internet) setting for
+  offline play on 1.21.11/26.4.1, no crash page after a normal exit, and better
+  Modrinth dependency conflict handling.
 - **Round 18 (1.25, untested release):** launcher-only; no native PRX
   or staged asset changed (staged assets are the same set used by v1.24).
 - **Round 16 (1.23, released):** rebuilt only

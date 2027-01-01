@@ -10,8 +10,8 @@
 
 **A native PS4 launcher and runtime for Minecraft: Java Edition.**
 
-[![Latest release](assets/badges/latest_release-v1.27.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.27)
-[![Previous release](assets/badges/previous_release-v1.26.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.26)
+[![Latest release](assets/badges/latest_release-v1.28.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.28)
+[![Previous release](assets/badges/previous_release-v1.27.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.27)
 [![Platform](assets/badges/platform-PS4_Orbis.svg)](#-install)
 [![License](assets/badges/license-GPL-3.0-only.svg)](LICENSE)
 
@@ -37,7 +37,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 ## 🚀 Install
 
 1. **Prepare the PS4:** GoldHEN active (target: PS4 Slim, firmware 9.00, GoldHEN 2.4b18.14), FTP access on port 2121, and internet access.
-2. **Get the package:** use the latest **v1.27** release, `IV0000-TESS00001_00-TESSEL0000000000.pkg`. It has been tested on a PS4; if something breaks, use the [v1.24 release](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24).
+2. **Get the package:** use the latest **v1.28** release, `IV0000-TESS00001_00-TESSEL0000000000.pkg`. It has been tested on a PS4; if something breaks, use the [v1.24 release](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24).
 3. **Upload it to the console** (replace `<PS4_IP>`):
 
    ```sh
@@ -49,7 +49,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 > [!NOTE]
 > Packages bundle the owned native PRX shims and Orbis OpenJDK 25 runtime; game files download from Mojang's official servers when needed. Full steps and package notes: [Install guide](docs/INSTALL.md). Microsoft sign-in setup is kept in [Sign-in setup](docs/SIGNIN.md) for when it works again.
 
-**Current status:** **v1.27** is the latest release and **has been tested on a PS4**. If something breaks, use [v1.24](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24). A **v1.28 test package** with the optional per-profile **Online skins (needs internet)** setting is in testing on branch `online-skins` (not merged, pushed or released; uploaded to `/data/pkg/` with matching readback). Full history and hashes: [Status & release notes](docs/RELEASES.md).
+**Current status:** **v1.28** is the latest release and **has been tested on a PS4**. If something breaks, use [v1.24](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24). Full history and hashes: [Status & release notes](docs/RELEASES.md).
 
 ### 🆕 What's new in 1.23
 
@@ -89,13 +89,10 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 
 ### 🆕 What's new in 1.28
 
-- **Note:** Test package on branch `online-skins`; not merged, pushed or released yet.
-- **Online skins (needs internet):** a new per-profile setting, **Off by default**. It appears for exact checked versions **1.21.11** and **26.4.1**.
-- **When On:** before an offline launch, Tessel checks Mojang's services in the background. If reachable, the launch omits `--offlineDeveloperMode` so Minecraft can load Services public keys and validate skins.
-- **When unreachable:** Tessel keeps `--offlineDeveloperMode`, launches in offline mode and shows a notice.
-- **Safety:** with the setting Off, launch arguments are identical to 1.27; signature checks and auth are unchanged, and the probe sends no account token.
-- **Modrinth installs:** an identical existing file (same hash) counts as already installed; an older compatible dependency is kept with a short note when no exact version is required; a newer required version asks before replacing only Tessel-installed files. User-added files are never deleted and are named when refused.
-- **Clean-exit crash detection:** the crash page no longer auto-opens after a clean exit — `Stopping!` in the log, a normal JVM exit, and no new crash report or `hs_err` file from that launch. Real crashes (including `Stopping!` after a crash report), `hs_err` files and startup failures still open it; **Settings → Crash report** still shows the log.
+- **Tested on PS4:** the exact v1.28 package was confirmed working on PS4.
+- **Online skins (needs internet):** an optional per-profile setting for offline play on **1.21.11** and **26.4.1**; **Off by default** and needs internet.
+- **Clean exit:** a normal Exit Game no longer opens the crash page.
+- **Modrinth dependency conflicts:** better handling when a required dependency is already in the profile.
 - **Scope:** launcher-only; no native PRX changes; confirmed versions unchanged.
 
 ## 🎮 Basic controls
