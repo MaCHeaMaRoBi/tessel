@@ -23,14 +23,16 @@ package** is being prepared on branch `native-controller` (not merged, pushed,
 tagged or released): the current launcher/package version is **1.29** (Round 22,
 per-profile Experimental **Native controller (mods)** for exact `1.21.11` only,
 Legacy4J on Fabric, off by default; writes `TESSEL_NATIVE_PAD` fresh per launch;
-includes the Legacy4J fullscreen fix in `libglfw340.so`; rebuilds only
-`libSDL3.so` and `libglfw340.so`; host-tested, PS4 confirmation pending).
+includes the Legacy4J fullscreen fix in `libglfw340.so` and disables Legacy4J's
+`saveCache` before each launch; rebuilds only `libSDL3.so` and
+`libglfw340.so`; host-tested, PS4 confirmation pending).
 `make test` and `make check-version` pass; the package was built and uploaded
 to `/data/pkg/` with matching readback, SHA-256
-`f7eb017ec14b78c3fde6ad26b7a36c9637410c5bedca2567b4d025a19a49f0ba`
+`58c74e3e95fa549d05eb2b6fc70842d36bbb5c73f435b46597907934d4af9c5c`
 (exact copy `.work/v1.29_test_package.pkg`, readback
-`.work/v1.29_test_readback.pkg`; previous pre-windowfix test package preserved
-as `.work/v1.29_test_package_first.pkg`). **v1.28** remains the latest release
+`.work/v1.29_test_readback.pkg`; previous fullscreen-fix test package
+`.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix
+`.work/v1.29_test_package_first.pkg`). **v1.28** remains the latest release
 (Round 21 on `main`/tag `v1.28`, `online-skins` merged and deleted;
 launcher-only, no native PRX changes; SHA-256
 `1a43eb7ae6eb85d11f77a149ef64103b68eea7786a7c07b1d3053bf0fd1c0406`; exact copy
@@ -223,7 +225,29 @@ SHA-256: `libSDL3.so`
 `2a3027afab8050e3d70a84d307c505367bb025d1eb79b51cdd2f67cd56bdf40c`
 (Legacy4J fullscreen fix; previous asset in
 `.work/native_controller_windowfix_old/`).
-Legacy4J fullscreen fix cause: Legacy4J's `OptionsMixin` sets vanilla
+- **Legacy4J save-cache fix (launcher, 1.29):** `src/legacy4j_compat.{h,cpp}`
+  runs in `prepare_launch()` before every launch (online and offline) and, when
+  a Legacy4J `.jar` is installed in `<gameDir>/mods`, forces only
+  `"saveCache": false` in `config/legacy/client_options.json`. Existing
+  settings are preserved; if the file is missing on first launch it creates
+  `config/legacy/client_options.json` with `{"saveCache": false}` (dir 0777,
+  file 0666, atomic write). It never touches `saves/` or `current-world/`.
+  This avoids Legacy4J's `LegacySaveCache` `FileUtils.copyDirectory`, whose
+  timestamp update fails on Orbis because libc `utimensat`/`futimesat` are
+  `ENOSYS` stubs (`IOException: Cannot set the file time.`). Verified in
+  Legacy4J 1.21.11-1.9.1 bytecode: `LegacySaveCache.getLevelStorageSource()`
+  returns normal `saves/` when `saveCache=false`; `CreationList` creates and
+  imports via it; `SaveRenderableList`/`LoadSaveScreen` skip the current-world
+  copy; `ClientMinecraftServerMixin` `saveLevel()` runs only when
+  `isCurrentWorldSource()` is true, so saves go straight to `saves/`.
+  Host test `tests/legacy4j_compat_test.cpp` and source test
+  `tests/legacy4j_savecache_source_test.py` added. Console recovery completed
+  before this fix without deleting anything: partial `saves/New World (1)`
+  moved to `<gameDir>/legacy4j_world_recovery_backup/New World (1)-partial-saves/`;
+  complete `current-world/New World (1)` moved to `saves/New World (1)`
+  (verified 35 files including `level.dat`). Only the partial
+  `current-world/New World` remains in `current-world/`, untouched.
+- **Legacy4J fullscreen fix cause:** Legacy4J's `OptionsMixin` sets vanilla
 `overrideWidth=720` / `overrideHeight=408` when unset (`options.txt`), and
 Minecraft fullscreen passes those to `glfwCreateWindow(..., monitor, ...)`.
 Real GLFW ignores the requested size for a monitor/fullscreen window and uses
@@ -235,10 +259,12 @@ apply the monitor video mode (`tessel_fullscreen_window_size`) and resize the
 SDL window in native mode; off/other versions keep the old path. `make test`
 and `make check-version` pass; package built serially with `make` and uploaded
 to `/data/pkg/` with matching readback, SHA-256
-`f7eb017ec14b78c3fde6ad26b7a36c9637410c5bedca2567b4d025a19a49f0ba`
+`58c74e3e95fa549d05eb2b6fc70842d36bbb5c73f435b46597907934d4af9c5c`
 (`.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
+fullscreen-fix package `.work/v1.29_test_package_fullscreenfix.pkg`,
 pre-windowfix package `.work/v1.29_test_package_first.pkg`).
-PS4 confirmation pending. No other PRX or staged asset changed.
+PS4 confirmation pending. Launcher-only saveCache change (no PRX/staged asset
+change); console world recovery recorded above without deleting anything.
 
 **Round 21 (v1.28, released and PS4-tested):**
 `online-skins` from `main`, fast-forward merged into `main`, tagged `v1.28`,
@@ -389,7 +415,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.29 test package** | 22 | `f7eb017ec14b78c3fde6ad26b7a36c9637410c5bedca2567b4d025a19a49f0ba` | `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg` (pre-windowfix build `.work/v1.29_test_package_first.pkg`); unreleased test package on branch `native-controller` (not merged, pushed, tagged or released; per-profile Experimental Native controller (mods) for exact 1.21.11, Legacy4J on Fabric, off by default; rebuilt only `libSDL3.so` `8c0e51b3...` -> `178ac288...` and `libglfw340.so` `088e6306...` -> `234a48c4...` -> `2a3027af...` fullscreen fix), built serially and uploaded to `/data/pkg/` with matching readback; host-tested, PS4 confirmation pending. |
+| **v1.29 test package** | 22 | `58c74e3e95fa549d05eb2b6fc70842d36bbb5c73f435b46597907934d4af9c5c` | `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg` (previous fullscreen-fix `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix `.work/v1.29_test_package_first.pkg`); unreleased test package on branch `native-controller` (not merged, pushed, tagged or released; per-profile Experimental Native controller (mods) for exact 1.21.11, Legacy4J on Fabric, off by default; rebuilt only `libSDL3.so` `8c0e51b3...` -> `178ac288...` and `libglfw340.so` `088e6306...` -> `234a48c4...` -> `2a3027af...` fullscreen fix; launcher `prepare_launch()` disables Legacy4J `saveCache` on every launch), built serially and uploaded to `/data/pkg/` with matching readback; host-tested, PS4 confirmation pending. |
 | **v1.28** | 21 | `1a43eb7ae6eb85d11f77a149ef64103b68eea7786a7c07b1d3053bf0fd1c0406` | `.work/release-v1.28/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.28_test_package.pkg` / `.work/v1.28_test_readback.pkg`; released from `main` (Round 21 Online skins for offline 1.21.11/26.4.1, no crash page after normal exit, Modrinth dependency conflict handling; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.28`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical (outer PKG metadata hash differs). |
 | **v1.27** | 20 | `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0` | `.work/release-v1.27/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.27_test_package.pkg` / `.work/v1.27_test_readback.pkg`; released from `main` (Round 20 guided pre-launch error handling; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.27`; user-confirmed package passed on PS4 (fresh no-account/offline-profile preflight flow tested; individual preflight branches host-tested only). Fresh rebuild extracted contents identical. |
 | **v1.26** | 19 | `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451` | `.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.26_release_package.pkg`; released from `main` and hardware-tested on PS4 (Fabric 26.4.1 Low preset with 1024 MB RAM; 60 FPS, p98 56 / p99.5 51, launcher init→loop ~93 ms on relaunch), attached to GitHub release `v1.26`; not uploaded to `/data/pkg/` (console offline). Launcher-only, no native PRX changes; fresh rebuild extracted contents matched. |

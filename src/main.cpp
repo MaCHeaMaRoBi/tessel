@@ -49,6 +49,7 @@
 #include "controls.h"
 #include "profiles.h"
 #include "profile_perms.h"
+#include "legacy4j_compat.h"
 #include "diagnostics.h"
 #include "settings_backup.h"
 #include "launcher_ime.h"
@@ -1409,6 +1410,20 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
             return false;
         }
     }
+    char l4j_err[192] = "";
+    int l4j_res = legacy4j_disable_save_cache("/data/tessel", game_dir,
+                                              l4j_err, sizeof(l4j_err));
+    if (l4j_res == LEGACY4J_SAVECACHE_CREATED)
+        logf("legacy4j: created config with saveCache=false for %s",
+             profile->name);
+    else if (l4j_res == LEGACY4J_SAVECACHE_UPDATED)
+        logf("legacy4j: disabled saveCache for %s", profile->name);
+    else if (l4j_res == LEGACY4J_SAVECACHE_UNCHANGED)
+        logf("legacy4j: saveCache already false for %s", profile->name);
+    else if (l4j_res == LEGACY4J_SAVECACHE_ERROR)
+        logf("legacy4j: saveCache config failed for %s: %s", profile->name,
+             l4j_err[0] ? l4j_err : "unknown error");
+
     char opt_path[320];
     char opt_err[192] = "";
     bool options_ok = true;

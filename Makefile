@@ -60,7 +60,7 @@ OBJS       := $(INTDIR)/main.o $(INTDIR)/log.o $(INTDIR)/startup_timeline.o $(IN
               $(INTDIR)/auth.o $(INTDIR)/auth_codec.o $(INTDIR)/auth_refresh.o $(INTDIR)/sha1.o $(INTDIR)/mc_version.o \
               $(INTDIR)/mc_download.o $(INTDIR)/mc_install.o $(INTDIR)/cJSON.o $(INTDIR)/graphics.o \
               $(INTDIR)/text_render.o $(INTDIR)/controls.o $(INTDIR)/profiles.o \
-              $(INTDIR)/profile_perms.o \
+              $(INTDIR)/profile_perms.o $(INTDIR)/legacy4j_compat.o \
               $(INTDIR)/diagnostics.o $(INTDIR)/settings_backup.o $(INTDIR)/launcher_ime.o $(INTDIR)/natives_sync.o \
               $(INTDIR)/runtime_sync.o $(INTDIR)/fabric_codec.o $(INTDIR)/fabric.o \
               $(INTDIR)/fabric_api.o \
@@ -107,7 +107,7 @@ prepare:
 sce_sys/icon0.png: assets/icon0.png | prepare
 	cp $< $@
 
-$(INTDIR)/main.o: src/main.cpp Makefile $(INTDIR)/native_manifest.h src/launcher_ui.h src/play_mode.h src/lucide_icons.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/profile_perms.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h src/crash_report.h src/qr_code.h src/worlds.h src/world_manager.h src/whats_new.h src/update_checker.h src/online_skins.h src/modrinth.h src/modrinth_codec.h src/modrinth_manifest.h src/sodium_iris.h src/overrides.h src/scene2d_ext.h | prepare
+$(INTDIR)/main.o: src/main.cpp Makefile $(INTDIR)/native_manifest.h src/launcher_ui.h src/play_mode.h src/lucide_icons.h src/text_render.h src/loading_screen.h src/controls.h src/profiles.h src/profile_perms.h src/legacy4j_compat.h src/diagnostics.h src/settings_backup.h src/launcher_ime.h src/natives_sync.h src/runtime_sync.h src/relaunch.h src/fabric.h src/fabric_api.h src/fabric_codec.h src/fs_util.h src/profile_jvm.h src/screenshots.h src/screenshot_image.h src/resource_packs.h src/crash_report.h src/qr_code.h src/worlds.h src/world_manager.h src/whats_new.h src/update_checker.h src/online_skins.h src/modrinth.h src/modrinth_codec.h src/modrinth_manifest.h src/sodium_iris.h src/overrides.h src/scene2d_ext.h | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 # Package-build fingerprint of every bundled native asset. Used by the native
@@ -132,6 +132,9 @@ $(INTDIR)/profiles.o: src/profiles.cpp src/profiles.h src/profile_jvm.h src/prof
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/profile_perms.o: src/profile_perms.cpp src/profile_perms.h src/fs_util.h Makefile | prepare
+	$(CC) $(CXXFLAGS) -o $@ $<
+
+$(INTDIR)/legacy4j_compat.o: src/legacy4j_compat.cpp src/legacy4j_compat.h src/profile_perms.h src/fs_util.h third_party/cJSON.h Makefile | prepare
 	$(CC) $(CXXFLAGS) -o $@ $<
 
 $(INTDIR)/screenshots.o: src/screenshots.cpp src/screenshots.h src/fs_util.h Makefile | prepare
@@ -374,6 +377,9 @@ test:
 	clang++ $(HOST_CXXFLAGS) -Isrc -o $(INTDIR)/test_profile_perms \
 		tests/profile_perms_test.cpp src/profile_perms.cpp
 	./$(INTDIR)/test_profile_perms
+	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -o $(INTDIR)/test_legacy4j_compat \
+		tests/legacy4j_compat_test.cpp src/legacy4j_compat.cpp src/profile_perms.cpp $(INTDIR)/cJSON_host.o
+	./$(INTDIR)/test_legacy4j_compat
 	clang++ $(HOST_CXXFLAGS) -Inative/src -Isrc -o $(INTDIR)/test_native_diag \
 		tests/native_diag_test.cpp src/diagnostics.cpp
 	./$(INTDIR)/test_native_diag
@@ -432,6 +438,7 @@ test:
 	python3 tests/jvm_diag_source_test.py
 	python3 tests/native_usb_hid_test.py
 	python3 tests/native_controller_source_test.py
+	python3 tests/legacy4j_savecache_source_test.py
 	python3 tests/brand_wordmark_test.py
 	python3 tests/lwjgl2_compat_test.py
 	python3 tests/round14_ui_test.py

@@ -29,8 +29,9 @@ merged, pushed or released): per-profile Experimental Native controller (mods)
 for exact `1.21.11`, rebuilding only `assets/libSDL3.so` and
 `assets/libglfw340.so` for package version **1.29** (host-tested; package
 uploaded to `/data/pkg/` with matching readback, SHA-256
-`f7eb017ec14b78c3fde6ad26b7a36c9637410c5bedca2567b4d025a19a49f0ba`,
+`58c74e3e95fa549d05eb2b6fc70842d36bbb5c73f435b46597907934d4af9c5c`,
 copy `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
+fullscreen-fix package `.work/v1.29_test_package_fullscreenfix.pkg`,
 pre-windowfix package `.work/v1.29_test_package_first.pkg`; PS4 confirmation
 pending).
 The previous release is **v1.27** (Round 20, tag `v1.27`, branch
