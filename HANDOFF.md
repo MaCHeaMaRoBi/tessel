@@ -23,14 +23,15 @@ package** is being prepared on branch `native-controller` (not merged, pushed,
 tagged or released): the current launcher/package version is **1.29** (Round 22,
 per-profile Experimental **Native controller (mods)** for exact `1.21.11` only,
 Legacy4J on Fabric, off by default; writes `TESSEL_NATIVE_PAD` fresh per launch;
-includes the Legacy4J fullscreen fix in `libglfw340.so` and disables Legacy4J's
-`saveCache` before each launch; rebuilds only `libSDL3.so` and
+includes the Legacy4J fullscreen flag fix in `libglfw340.so` and disables
+Legacy4J's `saveCache` before each launch; rebuilds only `libSDL3.so` and
 `libglfw340.so`; host-tested, PS4 confirmation pending).
 `make test` and `make check-version` pass; the package was built and uploaded
 to `/data/pkg/` with matching readback, SHA-256
-`154896a6c7c461c0123514a62996aa9bf9a09bc6defaa68810fc14fd7b2b4f29`
+`f68c3a60cba866a8531d0bf286fbe21a4eda94bf0cdebdddada21f51c99beb38`
 (exact copy `.work/v1.29_test_package.pkg`, readback
-`.work/v1.29_test_readback.pkg`; previous save-cache build
+`.work/v1.29_test_readback.pkg`; previous complete-world-warning build
+`.work/v1.29_test_package_warning.pkg`, save-cache
 `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix
 `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix
 `.work/v1.29_test_package_first.pkg`). **v1.28** remains the latest release
@@ -222,10 +223,13 @@ SHA-256: `libSDL3.so`
 `088e6306eac88b68ddf6cd5a77d7be02f119f24a3140578c0f295dc4741d9e6f` ->
 `234a48c4202dd6f6ea86baddfa68b5b0c81dc1073c5e310af15309d1fec0eeee`
 (native controller joystick/gamepad 0; backed up in
-`.work/native_controller_old/`) -> final
+`.work/native_controller_old/`) ->
 `2a3027afab8050e3d70a84d307c505367bb025d1eb79b51cdd2f67cd56bdf40c`
-(Legacy4J fullscreen fix; previous asset in
-`.work/native_controller_windowfix_old/`).
+(Legacy4J fullscreen fix, Native-controller-gated; previous asset in
+`.work/native_controller_windowfix_old/`) -> final
+`7e12dca49421aa851dd645c32c8eaf49349131a940098dae1a5db28da34f9d9f`
+(separate `TESSEL_LEGACY4J_FULLSCREEN` flag whenever Legacy4J is installed;
+previous asset in `.work/legacy4j_fullscreen_old/`).
 - **Legacy4J save-cache fix (launcher, 1.29):** `src/legacy4j_compat.{h,cpp}`
   runs in `prepare_launch()` before every launch (online and offline) and, when
   a Legacy4J `.jar` is installed in `<gameDir>/mods`, forces only
@@ -257,20 +261,26 @@ Minecraft fullscreen passes those to `glfwCreateWindow(..., monitor, ...)`.
 Real GLFW ignores the requested size for a monitor/fullscreen window and uses
 the monitor video mode, but our shim forwarded 720x408 to SDL/GLFW while EGL
 scan-out stayed 1920x1080, so Minecraft drew a 720x408 framebuffer in the
-bottom-left. Profile Resolution and `libSDL3.so` were correct. Gated to
-`TESSEL_NATIVE_PAD=1` only: `glfwCreateWindow` and `glfwSetWindowMonitor` now
-apply the monitor video mode (`tessel_fullscreen_window_size`) and resize the
-SDL window in native mode; off/other versions keep the old path. `make test`
+bottom-left. Profile Resolution and `libSDL3.so` were correct. The launcher now
+writes a separate `TESSEL_LEGACY4J_FULLSCREEN=1|0` flag fresh into
+`launch_env.cfg` on every launch, set from `legacy4j_installed(game_dir)` and
+independent of the Native controller setting/version; profiles without
+Legacy4J get `0` and keep the old path. `libglfw340.so` reads that flag in
+`legacy4j_fullscreen_fix_enabled()`; when set, `glfwCreateWindow` and
+`glfwSetWindowMonitor` apply the monitor video mode
+(`tessel_fullscreen_window_size`) and resize the SDL window. `make test`
 and `make check-version` pass; package built serially with `make` and uploaded
 to `/data/pkg/` with matching readback, SHA-256
-`154896a6c7c461c0123514a62996aa9bf9a09bc6defaa68810fc14fd7b2b4f29`
+`f68c3a60cba866a8531d0bf286fbe21a4eda94bf0cdebdddada21f51c99beb38`
 (`.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
-save-cache package `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix
-package `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix package
+warning package `.work/v1.29_test_package_warning.pkg`, save-cache package
+`.work/v1.29_test_package_savecache.pkg`, fullscreen-fix package
+`.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix package
 `.work/v1.29_test_package_first.pkg`).
-PS4 confirmation pending. Launcher-only saveCache + complete-world warning
-change (no PRX/staged asset change); console world recovery recorded above
-without deleting anything.
+PS4 confirmation pending. This build rebuilds only `libglfw340.so` (fullscreen
+fix enabled by separate `TESSEL_LEGACY4J_FULLSCREEN` flag whenever Legacy4J is
+installed, independent of Native controller; profiles without Legacy4J keep
+the old path) and launcher `eboot.bin`; no other PRX/staged asset changed.
 
 **Round 21 (v1.28, released and PS4-tested):**
 `online-skins` from `main`, fast-forward merged into `main`, tagged `v1.28`,
@@ -421,7 +431,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.29 test package** | 22 | `154896a6c7c461c0123514a62996aa9bf9a09bc6defaa68810fc14fd7b2b4f29` | `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg` (previous save-cache `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix `.work/v1.29_test_package_first.pkg`); unreleased test package on branch `native-controller` (not merged, pushed, tagged or released; per-profile Experimental Native controller (mods) for exact 1.21.11, Legacy4J on Fabric, off by default; rebuilt only `libSDL3.so` `8c0e51b3...` -> `178ac288...` and `libglfw340.so` `088e6306...` -> `234a48c4...` -> `2a3027af...` fullscreen fix; launcher `prepare_launch()` disables Legacy4J `saveCache` on every launch and Home warns read-only about complete worlds left in `current-world/`), built serially and uploaded to `/data/pkg/` with matching readback; host-tested, PS4 confirmation pending. |
+| **v1.29 test package** | 22 | `f68c3a60cba866a8531d0bf286fbe21a4eda94bf0cdebdddada21f51c99beb38` | `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg` (previous warning `.work/v1.29_test_package_warning.pkg`, save-cache `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix `.work/v1.29_test_package_first.pkg`); unreleased test package on branch `native-controller` (not merged, pushed, tagged or released; per-profile Experimental Native controller (mods) for exact 1.21.11, Legacy4J on Fabric, off by default; rebuilt only `libSDL3.so` `8c0e51b3...` -> `178ac288...` and `libglfw340.so` `088e6306...` -> `234a48c4...` -> `2a3027af...` -> `7e12dca4...` (Legacy4J fullscreen flag independent of Native controller); launcher writes `TESSEL_LEGACY4J_FULLSCREEN=1|0` fresh per launch, disables Legacy4J `saveCache` on every launch and Home warns read-only about complete worlds left in `current-world/`), built serially and uploaded to `/data/pkg/` with matching readback; host-tested, PS4 confirmation pending. |
 | **v1.28** | 21 | `1a43eb7ae6eb85d11f77a149ef64103b68eea7786a7c07b1d3053bf0fd1c0406` | `.work/release-v1.28/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.28_test_package.pkg` / `.work/v1.28_test_readback.pkg`; released from `main` (Round 21 Online skins for offline 1.21.11/26.4.1, no crash page after normal exit, Modrinth dependency conflict handling; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.28`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical (outer PKG metadata hash differs). |
 | **v1.27** | 20 | `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0` | `.work/release-v1.27/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.27_test_package.pkg` / `.work/v1.27_test_readback.pkg`; released from `main` (Round 20 guided pre-launch error handling; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.27`; user-confirmed package passed on PS4 (fresh no-account/offline-profile preflight flow tested; individual preflight branches host-tested only). Fresh rebuild extracted contents identical. |
 | **v1.26** | 19 | `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451` | `.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.26_release_package.pkg`; released from `main` and hardware-tested on PS4 (Fabric 26.4.1 Low preset with 1024 MB RAM; 60 FPS, p98 56 / p99.5 51, launcher init→loop ~93 ms on relaunch), attached to GitHub release `v1.26`; not uploaded to `/data/pkg/` (console offline). Launcher-only, no native PRX changes; fresh rebuild extracted contents matched. |
@@ -1193,7 +1203,7 @@ history files.
 | `assets/liblwjgl333.so` | external LWJGL 3.3.3 source + glue/TLS/contract | `6d4bbe74f2810fc16b723c6e064b22b160240875e993d463ecbdb0062d9f55ea` | LWJGL 3.3.3 core |
 | `assets/liblwjgl_opengl333.so` | external LWJGL 3.3.3 native sources | `85484fb07f6b87ba424d4ffe91b42e10929d7fb1d5df690cca836d6a23ae58f2` | LWJGL 3.3.3 OpenGL support |
 | `assets/liblwjgl_stb333.so` | external LWJGL 3.3.3 native sources | `d5423fcfb86d4bb25dbb05f3fab7ddcb209fef8da49df123e45b32f2cd860fb1` | LWJGL 3.3.3 STB support |
-| `assets/libglfw340.so` | `native/src/glfw_shim.c` with `-DTESSEL_GLFW_EXTENDED`, `pad_state.h` and `display_modes.h` (Round 22 native controller + fullscreen fix) | `2a3027afab8050e3d70a84d307c505367bb025d1eb79b51cdd2f67cd56bdf40c` | GLFW 3.3+/3.4 ABI shim (reports 3.4.0) for 3.3.1/3.3.2/3.3.3 sets; skips duplicate char synthesis for USB keys; when `TESSEL_NATIVE_PAD=1` exposes raw PS4 pad as standard gamepad/joystick 0 (no joystick when off) and uses the monitor video mode for fullscreen/`glfwSetWindowMonitor` (fixes Legacy4J 720x408 bottom-left) |
+| `assets/libglfw340.so` | `native/src/glfw_shim.c` with `-DTESSEL_GLFW_EXTENDED`, `pad_state.h` and `display_modes.h` (Round 22 native controller + Legacy4J fullscreen flag) | `7e12dca49421aa851dd645c32c8eaf49349131a940098dae1a5db28da34f9d9f` | GLFW 3.3+/3.4 ABI shim (reports 3.4.0) for 3.3.1/3.3.2/3.3.3 sets; skips duplicate char synthesis for USB keys; when `TESSEL_NATIVE_PAD=1` exposes raw PS4 pad as standard gamepad/joystick 0 (no joystick when off); when `TESSEL_LEGACY4J_FULLSCREEN=1` uses the monitor video mode for fullscreen/`glfwSetWindowMonitor` (fixes Legacy4J 720x408 bottom-left regardless of Native controller) |
 | `assets/liblwjgl_tinyfd33.so` | `native/src/tinyfd_shim.c` with `-DTESSEL_TINYFD_33` | `00e53a5fc99c93f260d13c1cdb65342eed0a9ac8c9d5a94c4580ce7fc2d716e2` | LWJGL 3.3+ TinyFileDialogs JNI surface for 3.3.1–3.3.3 and 3.4.1 |
 | `assets/liblwjgl341.so` | external LWJGL tag 3.4.1 (`b800ccffab14396fc529ddb6c931b7c5c5226763`) + current glue/TLS/contract/libffi 3.5.2 | `327d937e82c6be45fd6bd7109d679363cf75740a4478258b3cd40d03f53def26` | LWJGL 3.4.1 core (26.1/26.2) |
 | `assets/liblwjgl_opengl341.so` | external LWJGL 3.4.1 native sources | `5b4acb5253aa5ed405d557ce4a5709cacb4b18916cb58ae7cf40efc0e9c2954e` | LWJGL 3.4.1 OpenGL support |

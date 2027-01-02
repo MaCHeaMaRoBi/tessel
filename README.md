@@ -100,7 +100,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 - **Note:** Test package on branch `native-controller`; not merged, pushed or released yet.
 - **Native controller (mods):** Experimental per-profile setting, **Off by default**, shown only for exact **1.21.11** profiles. When On, GLFW exposes the raw PS4 pad and Tessel stops turning it into mouse and keyboard; it needs a controller mod such as Legacy4J on Fabric, or the pad will not work in game.
 - **Safe fallback:** the setting is written fresh for each launch and never carries over to another launch or profile. Touchpad still opens the PS4 keyboard.
-- **Legacy4J fullscreen fix:** with Native controller On, fullscreen uses the profile resolution instead of Legacy4J's 720x408 override window size; Off and other versions are unchanged.
+- **Legacy4J fullscreen fix:** whenever Legacy4J is installed, fullscreen uses the profile resolution instead of Legacy4J's 720x408 override window size, regardless of the Native controller setting; profiles without Legacy4J are unchanged.
 - **Legacy4J save fix:** when Legacy4J is installed, Tessel sets its `saveCache` option to `false` before each launch (including first launch) so worlds save and load straight from `saves/`; other Legacy4J settings are kept and `current-world/` is never modified. If a complete world (with `level.dat`) is left in `current-world/`, Home warns with its name and location without moving or deleting anything.
 - **Unchanged when Off:** controls, launch arguments and behavior are unchanged on every profile.
 - **Native scope:** only `libSDL3.so` and `libglfw340.so` were rebuilt (old/new hashes in `HANDOFF.md` and `native/README.md`); confirmed versions unchanged.

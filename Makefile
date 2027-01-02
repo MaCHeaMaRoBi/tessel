@@ -439,6 +439,7 @@ test:
 	python3 tests/native_usb_hid_test.py
 	python3 tests/native_controller_source_test.py
 	python3 tests/legacy4j_savecache_source_test.py
+	python3 tests/legacy4j_fullscreen_source_test.py
 	python3 tests/brand_wordmark_test.py
 	python3 tests/lwjgl2_compat_test.py
 	python3 tests/round14_ui_test.py

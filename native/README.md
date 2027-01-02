@@ -29,10 +29,11 @@ merged, pushed or released): per-profile Experimental Native controller (mods)
 for exact `1.21.11`, rebuilding only `assets/libSDL3.so` and
 `assets/libglfw340.so` for package version **1.29** (host-tested; package
 uploaded to `/data/pkg/` with matching readback, SHA-256
-`154896a6c7c461c0123514a62996aa9bf9a09bc6defaa68810fc14fd7b2b4f29`,
+`f68c3a60cba866a8531d0bf286fbe21a4eda94bf0cdebdddada21f51c99beb38`,
 copy `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
-save-cache package `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix
-package `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix package
+warning package `.work/v1.29_test_package_warning.pkg`, save-cache package
+`.work/v1.29_test_package_savecache.pkg`, fullscreen-fix package
+`.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix package
 `.work/v1.29_test_package_first.pkg`; PS4 confirmation pending).
 The previous release is **v1.27** (Round 20, tag `v1.27`, branch
 `preflight-errors` merged and deleted; GitHub release; package SHA-256
@@ -159,17 +160,22 @@ not marked hardware-confirmed). Release history by round:
   state while IME owns the pad). `libglfw340.so`: old
   `088e6306eac88b68ddf6cd5a77d7be02f119f24a3140578c0f295dc4741d9e6f`
   -> native controller `234a48c4202dd6f6ea86baddfa68b5b0c81dc1073c5e310af15309d1fec0eeee`
-  -> final `2a3027afab8050e3d70a84d307c505367bb025d1eb79b51cdd2f67cd56bdf40c`
+  -> Legacy4J fullscreen `2a3027afab8050e3d70a84d307c505367bb025d1eb79b51cdd2f67cd56bdf40c`
+  -> final `7e12dca49421aa851dd645c32c8eaf49349131a940098dae1a5db28da34f9d9f`
   (exposes GLFW joystick/gamepad 0 from that snapshot in native mode; returns
   no joystick when off). The final rebuild also fixes Legacy4J's
-  `overrideWidth=720` / `overrideHeight=408` fullscreen window: in native mode
-  only, `glfwCreateWindow` and `glfwSetWindowMonitor` use the monitor video
-  mode instead of the requested size (matching real GLFW) and resize the SDL
-  window, so the 1920x1080 scan-out is filled instead of drawing 720x408 in
-  the bottom-left. With `TESSEL_NATIVE_PAD=0` or other versions the old path
-  is unchanged. No other PRX or staged asset changed. Old assets backed up in
-  `.work/native_controller_old/` and `.work/native_controller_windowfix_old/`.
-  Host-tested only; PS4 confirmation pending.
+  `overrideWidth=720` / `overrideHeight=408` fullscreen window whenever
+  Legacy4J is installed (separate `TESSEL_LEGACY4J_FULLSCREEN=1|0` per-launch
+  flag, independent of Native controller mode): `glfwCreateWindow` and
+  `glfwSetWindowMonitor` use the monitor video mode instead of the requested
+  size (matching real GLFW) and resize the SDL window, so the 1920x1080
+  scan-out is filled instead of drawing 720x408 in the bottom-left. Profiles
+  without Legacy4J receive `0` and keep the old path. Only `libglfw340.so`
+  was rebuilt again; no other PRX or staged asset changed. Old assets backed
+  up in `.work/native_controller_old/`,
+  `.work/native_controller_windowfix_old/` and
+  `.work/legacy4j_fullscreen_old/`. Host-tested only; PS4 confirmation
+  pending.
 - **Round 21 (1.28, released and PS4-tested):** launcher-only; no native PRX
   or staged asset changed (staged assets are the same set used by
   v1.24–v1.27). Adds the per-profile Online skins (needs internet) setting for

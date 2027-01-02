@@ -130,6 +130,7 @@ static bool g_sdl_loaded;
 static int32_t g_sdl_mod = -1;
 
 static bool native_pad_enabled(void);
+static bool legacy4j_fullscreen_fix_enabled(void);
 static void native_pad_poll_connection(void);
 
 #define LOAD_SDL(name) do { \
@@ -866,7 +867,7 @@ GLFWwindow *glfwCreateWindow(int width, int height, const char *title, GLFWmonit
     if (g_hints.resizable == GLFW_TRUE) flags |= SDL_WINDOW_RESIZABLE;
     if (monitor) flags |= SDL_WINDOW_FULLSCREEN;
     int create_w = width, create_h = height;
-    if (monitor && native_pad_enabled()) {
+    if (monitor && legacy4j_fullscreen_fix_enabled()) {
         const GLFWvidmode *mode = glfwGetVideoMode(monitor);
         if (mode)
             tessel_fullscreen_window_size(1, mode->width, mode->height,
@@ -1100,8 +1101,8 @@ void glfwSetWindowMonitor(GLFWwindow *window, GLFWmonitor *monitor, int xpos, in
     GWindow *w = as_gw(window);
     if (!w || !w->sdl) return;
     int target_w = width, target_h = height;
-    const int native_fs = monitor != NULL && native_pad_enabled();
-    if (native_fs) {
+    const int legacy4j_fs = monitor != NULL && legacy4j_fullscreen_fix_enabled();
+    if (legacy4j_fs) {
         const GLFWvidmode *mode = glfwGetVideoMode(monitor);
         if (mode)
             tessel_fullscreen_window_size(1, mode->width, mode->height,
@@ -1109,7 +1110,7 @@ void glfwSetWindowMonitor(GLFWwindow *window, GLFWmonitor *monitor, int xpos, in
     }
     w->monitor = monitor;
     sdl.SDL_SetWindowFullscreen(w->sdl, monitor != NULL);
-    if (native_fs && target_w > 0 && target_h > 0 && sdl.SDL_SetWindowSize) {
+    if (legacy4j_fs && target_w > 0 && target_h > 0 && sdl.SDL_SetWindowSize) {
         sdl.SDL_SetWindowSize(w->sdl, target_w, target_h);
         size_cb_invoke(w);
     } else if (width > 0 && height > 0) {
@@ -1559,6 +1560,20 @@ static bool native_pad_enabled(void) {
     if (cached < 0) {
         tessel_launch_env_apply();
         const char *v = getenv("TESSEL_NATIVE_PAD");
+        cached = (v && strcmp(v, "1") == 0) ? 1 : 0;
+    }
+    return cached != 0;
+}
+
+/* Separate per-launch flag: Legacy4J's overrideWidth/Height 720x408 needs
+ * fullscreen monitor-mode sizing whenever Legacy4J is installed, even with
+ * Native controller Off. Profiles without Legacy4J receive 0 and keep the
+ * old path. */
+static bool legacy4j_fullscreen_fix_enabled(void) {
+    static int cached = -1;
+    if (cached < 0) {
+        tessel_launch_env_apply();
+        const char *v = getenv("TESSEL_LEGACY4J_FULLSCREEN");
         cached = (v && strcmp(v, "1") == 0) ? 1 : 0;
     }
     return cached != 0;

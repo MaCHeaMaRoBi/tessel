@@ -88,20 +88,21 @@ def main():
     assert "static void native_pad_poll_connection(void)" in glfw
     assert "native_pad_poll_connection();" in glfw
 
-    # Native mode on 1.21.11 + Legacy4J: fullscreen GLFW must use the monitor
-    # video mode (profile resolution) rather than Legacy4J's overrideWidth/
-    # overrideHeight 720x408, which otherwise draws in a 720x408 corner. The
-    # off path keeps the previous behavior.
+    # Legacy4J fullscreen sizing uses a separate per-launch flag (installed
+    # status), independent of Native controller mode; see
+    # tests/legacy4j_fullscreen_source_test.py for the full contract.
     create_block = between(glfw, "GLFWwindow *glfwCreateWindow(", "void glfwDestroyWindow(")
-    assert "if (monitor && native_pad_enabled())" in create_block
+    assert "if (monitor && legacy4j_fullscreen_fix_enabled())" in create_block
     assert "tessel_fullscreen_window_size(1, mode->width, mode->height," in create_block
     assert 'sdl.SDL_CreateWindow(title ? title : "", create_w, create_h, flags)' in create_block
+    assert "native_pad_enabled()" not in create_block
     monitor_block = between(glfw, "void glfwSetWindowMonitor(", "int glfwGetWindowAttrib(")
-    assert "const int native_fs = monitor != NULL && native_pad_enabled();" in monitor_block
+    assert "const int legacy4j_fs = monitor != NULL && legacy4j_fullscreen_fix_enabled();" in monitor_block
     assert "tessel_fullscreen_window_size(1, mode->width, mode->height," in monitor_block
     assert "sdl.SDL_SetWindowSize(w->sdl, target_w, target_h);" in monitor_block
     assert "size_cb_invoke(w);" in monitor_block
     assert "w->width = width;\n        w->height = height;" in monitor_block
+    assert "native_pad_enabled()" not in monitor_block
 
     # Launcher UI: exact 1.21.11 only, Experimental, off by default, warning.
     assert "A_PROFILE_NATIVE_CONTROLLER_CYCLE" in ui

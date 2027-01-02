@@ -232,7 +232,8 @@ static const char LAUNCH_ENV_CFG[] = "/data/tessel/launch_env.cfg";
 // shim variables to a file the PRXs apply to their own environment before
 // reading ORBIS_EGL_MODE / TESSEL_* settings.
 static void write_launch_env(bool lwjgl3, int width, int height,
-                             bool modern_sdl, bool native_pad) {
+                             bool modern_sdl, bool native_pad,
+                             bool legacy4j_fullscreen) {
     FILE *f = fopen(LAUNCH_ENV_CFG, "wb");
     if (!f) {
         /* Never leave a previous launch's shim settings behind. */
@@ -246,9 +247,12 @@ static void write_launch_env(bool lwjgl3, int width, int height,
         fputs("TESSEL_SDL_WINDOW_SIZE=1\n", f);
         if (modern_sdl) fputs("TESSEL_SDL_RESOLUTION_MODES=1\n", f);
     }
-    /* Always written so an off profile/launch can never inherit a previous
-     * launch's native controller mode. */
+    /* Always written so a disabled feature can never inherit a previous
+     * launch's mode; Legacy4J fullscreen sizing is independent of Native
+     * controller mode and follows whether Legacy4J is installed. */
     fprintf(f, "TESSEL_NATIVE_PAD=%d\n", native_pad ? 1 : 0);
+    fprintf(f, "TESSEL_LEGACY4J_FULLSCREEN=%d\n",
+            legacy4j_fullscreen ? 1 : 0);
     bool ok = fflush(f) == 0;
     if (fclose(f) != 0) ok = false;
     if (ok) {
@@ -1411,6 +1415,7 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
         }
     }
     char l4j_err[192] = "";
+    bool legacy4j_present = legacy4j_installed(game_dir);
     int l4j_res = legacy4j_disable_save_cache("/data/tessel", game_dir,
                                               l4j_err, sizeof(l4j_err));
     if (l4j_res == LEGACY4J_SAVECACHE_CREATED)
@@ -1520,8 +1525,10 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
     bool native_pad = profile->native_controller == 1 &&
                       mc_version_id_supports_native_controller(version_id);
     write_launch_env(lwjgl3, resolution_w, resolution_h, modern_sdl,
-                     native_pad);
+                     native_pad, legacy4j_present);
     logf("play: resolution=%dx%d", resolution_w, resolution_h);
+    if (legacy4j_present)
+        logf("play: legacy4j fullscreen fix enabled for %s", version_id);
     if (native_pad)
         logf("play: native controller enabled for %s (requires a controller mod in game)",
              version_id);
