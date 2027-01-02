@@ -445,6 +445,45 @@ static void test_clean_exit_gate(const char *root) {
     assert(v.has_crash_evidence == 0);
     assert(view_contains(v, "Failed to retrieve profile key pair"));
 
+    // Real 26.4.1 narrator init failure on FreeBSD/Orbis (issue #25): this is
+    // a handled startup failure logged by Minecraft, not crash evidence, and
+    // must not appear as the crash summary.
+    write_file(p,
+        "[07:35:10] [Render thread/ERROR]: Error while loading the narrator\n"
+        "com.mojang.text2speech.Narrator$InitializeException: Unsupported platform FreeBSD\n"
+        "\tat knot//com.mojang.text2speech.Narrator.getNarrator(Narrator.java:44)\n"
+        "\tat knot//net.minecraft.client.GameNarrator.<init>(GameNarrator.java:20)\n"
+        "\tat knot//net.minecraft.client.Minecraft.<init>(Minecraft.java:743)\n"
+        "\tat knot//net.minecraft.client.main.Main.main(Main.java:276)\n"
+        "[07:35:20] [Render thread/INFO]: Stopping!\n");
+    assert(!crash_has_latest_crash_signature(game));
+    assert(crash_report_load(game, "Fabric 1.21.11", "1.21.11", NULL, NULL,
+                             NULL, 0, &v, NULL, hsdir, hs_snap, false));
+    assert(v.has_crash_evidence == 0);
+    assert(v.clean_exit == 0);
+    assert(!view_contains(v, "Error while loading the narrator"));
+    assert(!view_contains(v, "Narrator$InitializeException"));
+
+    // A real failure after the narrator warning is still detected, while the
+    // benign narrator block stays hidden from the extracted log.
+    write_file(p,
+        "[07:35:10] [Render thread/ERROR]: Error while loading the narrator\n"
+        "com.mojang.text2speech.Narrator$InitializeException: Unsupported platform FreeBSD\n"
+        "\tat knot//com.mojang.text2speech.Narrator.getNarrator(Narrator.java:44)\n"
+        "\tat knot//net.minecraft.client.GameNarrator.<init>(GameNarrator.java:20)\n"
+        "[07:35:20] [Render thread/ERROR]: Something broke\n"
+        "java.lang.IllegalStateException: real crash boom\n"
+        "\tat knot//net.minecraft.client.Main.tick(Main.java:42)\n"
+        "[07:35:21] [Render thread/INFO]: Stopping!\n");
+    assert(crash_has_latest_crash_signature(game));
+    assert(crash_report_load(game, "Fabric 1.21.11", "1.21.11", NULL, NULL,
+                             NULL, 0, &v, NULL, hsdir, hs_snap, false));
+    assert(v.has_crash_evidence == 1);
+    assert(view_contains(v, "Something broke"));
+    assert(view_contains(v, "IllegalStateException: real crash boom"));
+    assert(!view_contains(v, "Error while loading the narrator"));
+    assert(!view_contains(v, "Narrator$InitializeException"));
+
     // Clean exit fails without normal JVM exit (e.g. killed/unclean process).
     assert(crash_report_load(game, "Fabric 1.21.11", "1.21.11", NULL, NULL,
                              NULL, 0, &v, NULL, hsdir, hs_snap, false));

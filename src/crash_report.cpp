@@ -737,6 +737,44 @@ static bool line_has_error_log_tag(const char *s) {
            strstr(s, "ERROR:") || strstr(s, "FATAL:");
 }
 
+// Minecraft's text-to-speech/narrator Library can fail during startup on
+// FreeBSD/Orbis (Unsupported platform FreeBSD) even when the narrator option is
+// off. Minecraft catches and logs this itself; it is not a crash and must not
+// become crash evidence or occupy the crash summary.
+static bool line_is_narrator_error_log(const char *s) {
+    if (!line_has_timestamp_prefix(s)) return false;
+    if (!strstr(s, "/ERROR]") && !strstr(s, "[ERROR]")) return false;
+    return strstr(s, "Error while loading the narrator") != NULL;
+}
+
+static bool line_is_narrator_exception(const char *s) {
+    if (!s) return false;
+    if (strstr(s, "Narrator$InitializeException") != NULL) return true;
+    return strstr(s, "com.mojang.text2speech.Narrator") != NULL &&
+           (strstr(s, "Exception") != NULL ||
+            strstr(s, "Unsupported platform") != NULL);
+}
+
+static void mark_narrator_init_blocks(const std::vector<std::string> &lines,
+                                      std::vector<unsigned char> *skip) {
+    if (!skip) return;
+    skip->assign(lines.size(), 0);
+    for (size_t i = 0; i < lines.size(); i++) {
+        if (!line_is_narrator_error_log(lines[i].c_str())) continue;
+        size_t j = i + 1;
+        bool saw_exception = false;
+        while (j < lines.size() &&
+               !line_has_timestamp_prefix(lines[j].c_str())) {
+            if (line_is_narrator_exception(lines[j].c_str()))
+                saw_exception = true;
+            j++;
+        }
+        if (!saw_exception) continue;
+        for (size_t k = i; k < j; k++) (*skip)[k] = 1;
+        i = j > 0 ? j - 1 : i;
+    }
+}
+
 static bool line_is_summary_relevant(const char *s) {
     if (!s) return false;
     const char *t = trim_left(s);
@@ -771,10 +809,13 @@ static void extract_latest_log(const std::string &data, bool file_truncated,
     out->entries.clear();
     std::vector<std::string> lines;
     split_lines(data, &lines);
+    std::vector<unsigned char> skip;
+    mark_narrator_init_blocks(lines, &skip);
     int last_header = -1;
     int last_exception = -1;
     int last_strong = -1;
     for (int i = 0; i < (int)lines.size(); i++) {
+        if (skip[(size_t)i]) continue;
         const char *s = lines[(size_t)i].c_str();
         if (line_is_minecraft_stopping(s)) out->stopping = true;
         if (line_has_crash_header(s)) last_header = i;
@@ -804,6 +845,7 @@ static void extract_latest_log(const std::string &data, bool file_truncated,
     char red[2048];
     bool got_summary = false;
     for (int i = start; i < end; i++) {
+        if (skip[(size_t)i]) continue;
         const char *raw = lines[(size_t)i].c_str();
         if (!raw[0]) continue;
         if (!tail_mode && out->strong && !line_is_summary_relevant(raw))
@@ -912,8 +954,11 @@ bool crash_has_latest_crash_signature(const char *game_dir) {
     (void)trunc;
     std::vector<std::string> lines;
     split_lines(data, &lines);
-    for (const std::string &line : lines) {
-        if (line_is_strong_crash(line.c_str())) return true;
+    std::vector<unsigned char> skip;
+    mark_narrator_init_blocks(lines, &skip);
+    for (size_t i = 0; i < lines.size(); i++) {
+        if (skip[i]) continue;
+        if (line_is_strong_crash(lines[i].c_str())) return true;
     }
     return false;
 }

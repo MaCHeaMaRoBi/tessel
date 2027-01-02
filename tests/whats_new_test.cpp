@@ -94,7 +94,7 @@ int main(void) {
     bool saw_native = false, saw_touchpad = false, saw_hashes = false;
     bool saw_safe = false, saw_not_released = false;
     bool saw_remap = false, saw_protected = false, saw_lan = false;
-    bool saw_offline = false, saw_stop = false;
+    bool saw_offline = false, saw_stop = false, saw_narrator = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -132,11 +132,14 @@ int main(void) {
             saw_offline = true;
         if (strstr(ln.text, "online-mode servers still reject offline identities") != NULL)
             saw_stop = true;
+        if (strstr(ln.text, "Handled FreeBSD narrator library startup error") != NULL)
+            saw_narrator = true;
     }
     assert(saw_brief && saw_scope && saw_legacy);
     assert(saw_native && saw_touchpad && saw_hashes);
     assert(saw_safe && saw_not_released);
-    assert(saw_remap && saw_protected && saw_lan && saw_offline && saw_stop);
+    assert(saw_remap && saw_protected && saw_lan && saw_offline && saw_stop &&
+           saw_narrator);
     WhatsNewView v2;
     whats_new_build_view(NULL, &v2);
     assert(v2.line_count > 0);
