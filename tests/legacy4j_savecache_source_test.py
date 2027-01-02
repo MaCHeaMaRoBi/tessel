@@ -41,9 +41,12 @@ def main():
     assert 'legacy4j_installed' in cpp
     assert 'ci_contains(e->d_name, "legacy4j")' in cpp
     assert 'ci_ends_with(e->d_name, ".jar")' in cpp
-    # Implementation never references or modifies current-world/saves.
-    assert "current-world" not in cpp
-    assert '"/saves' not in cpp and '"saves/' not in cpp
+    # The config-writing function never references or modifies current-world/saves.
+    cfg_start = cpp.index("int legacy4j_disable_save_cache(")
+    scan_pos_early = cpp.index("int legacy4j_find_complete_current_world(")
+    cfg_only = cpp[cfg_start:scan_pos_early]
+    assert "current-world" not in cfg_only
+    assert '"/saves' not in cfg_only and '"saves/' not in cfg_only
 
     # Called on every prepare_launch (both online and offline paths) before
     # the launch spec is built; no native-pad or version condition gates it.
@@ -61,6 +64,28 @@ def main():
     assert 'logf("legacy4j: disabled saveCache for %s"' in main_cpp
     assert 'legacy4j: saveCache already false for %s' in main_cpp
     assert 'legacy4j: saveCache config failed for %s' in main_cpp
+
+    # Complete-world leftover warning: read-only scan in legacy4j_compat and
+    # visible Home warning with the world name + full location.
+    assert "legacy4j_find_complete_current_world" in hdr
+    assert "regular level.dat" in hdr
+    scan_pos = cpp.index("int legacy4j_find_complete_current_world(")
+    scan = cpp[scan_pos:]
+    assert '/level.dat"' in scan
+    assert "S_ISREG" in scan
+    assert "opendir" in scan and "closedir" in scan
+    assert "rename" not in scan and "unlink" not in scan and "remove(" not in scan
+    assert "legacy4j_find_complete_current_world(" in main_cpp
+    assert "model.current_world_name" in main_cpp
+    assert "model.current_world_path" in main_cpp
+    assert "model.current_world_count" in main_cpp
+    ui = read("src/launcher_ui.h")
+    assert "current_world_name" in ui and "current_world_path" in ui
+    assert "Complete world left in current-world: %s" in ui
+    assert 'snprintf(wpath, sizeof(wpath), "Location: %s",' in ui
+    assert "text_fit(wname, ix, top + 614, 19, warning(), 520);" in ui
+    assert "text_fit(wpath, ix, top + 644, 17, warning(), 520);" in ui
+    assert "tests/legacy4j_compat_test.cpp" in makefile
 
     # Unit test + test wiring.
     assert "tests/legacy4j_compat_test.cpp" in makefile

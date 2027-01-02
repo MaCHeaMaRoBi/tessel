@@ -4478,6 +4478,17 @@ drawn:
         install_snapshot(&install_view);
         fabric_snapshot(&fabric_view);
         fabric_api_snapshot(&fabric_api_view);
+        char leftover_world_name[160] = "";
+        char leftover_world_path[512] = "";
+        int leftover_world_count = 0;
+        const LaunchProfile *home_profile = profiles_active(&g_profiles);
+        char home_gd[256];
+        if (home_profile && profiles_game_dir(home_profile, home_gd,
+                                              sizeof(home_gd))) {
+            leftover_world_count = legacy4j_find_complete_current_world(
+                home_gd, leftover_world_name, sizeof(leftover_world_name),
+                leftover_world_path, sizeof(leftover_world_path));
+        }
         UiModel model;
         model.page = page;
         model.sel = sel;
@@ -4492,6 +4503,9 @@ drawn:
         model.status = status;
         model.controls = &controls;
         model.profiles = &g_profiles;
+        model.current_world_name = leftover_world_name;
+        model.current_world_path = leftover_world_path;
+        model.current_world_count = leftover_world_count;
         model.overrides = &g_overrides;
         model.diagnostics = &diagnostics;
         model.fabric = &fabric_view;

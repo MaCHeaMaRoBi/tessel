@@ -215,3 +215,53 @@ int legacy4j_disable_save_cache(const char *data_root, const char *game_dir,
     }
     return created ? LEGACY4J_SAVECACHE_CREATED : LEGACY4J_SAVECACHE_UPDATED;
 }
+
+int legacy4j_find_complete_current_world(const char *game_dir, char *name,
+                                         size_t name_sz, char *path,
+                                         size_t path_sz) {
+    if (name && name_sz) name[0] = '\0';
+    if (path && path_sz) path[0] = '\0';
+    if (!game_dir || !game_dir[0]) return 0;
+    char cw[kMaxPath];
+    int n = snprintf(cw, sizeof(cw), "%s/current-world", game_dir);
+    if (n <= 0 || (size_t)n >= sizeof(cw)) return 0;
+    DIR *d = opendir(cw);
+    if (!d) return 0;
+    int count = 0;
+    char best_name[256] = "";
+    char best_path[kMaxPath] = "";
+    bool have_best = false;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (e->d_name[0] == '.') continue;
+        size_t nl = strlen(e->d_name);
+        if (nl == 0 || nl >= sizeof(best_name)) continue;
+        char dir_path[kMaxPath];
+        int pn = snprintf(dir_path, sizeof(dir_path), "%s/%s", cw, e->d_name);
+        if (pn <= 0 || (size_t)pn >= sizeof(dir_path)) continue;
+        unsigned short dmode = 0;
+        if (!tessel_lstat_mode(dir_path, &dmode) ||
+            !S_ISDIR((mode_t)dmode))
+            continue;
+        char level_path[kMaxPath];
+        int ln = snprintf(level_path, sizeof(level_path), "%s/level.dat",
+                          dir_path);
+        if (ln <= 0 || (size_t)ln >= sizeof(level_path)) continue;
+        unsigned short lmode = 0;
+        if (!tessel_lstat_mode(level_path, &lmode) ||
+            !S_ISREG((mode_t)lmode))
+            continue;
+        count++;
+        if (!have_best || strcmp(e->d_name, best_name) < 0) {
+            snprintf(best_name, sizeof(best_name), "%s", e->d_name);
+            snprintf(best_path, sizeof(best_path), "%s", dir_path);
+            have_best = true;
+        }
+    }
+    closedir(d);
+    if (count > 0 && have_best) {
+        if (name && name_sz) snprintf(name, name_sz, "%s", best_name);
+        if (path && path_sz) snprintf(path, path_sz, "%s", best_path);
+    }
+    return count;
+}

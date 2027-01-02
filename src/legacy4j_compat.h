@@ -40,4 +40,13 @@ bool legacy4j_installed(const char *game_dir);
 int legacy4j_disable_save_cache(const char *data_root, const char *game_dir,
                                 char *err, size_t err_sz);
 
+// Read-only scan for complete worlds left in <game_dir>/current-world/:
+// a direct real subdirectory containing a regular level.dat file. Copies the
+// first (lexicographically smallest) name and full path for a launcher warning
+// and returns the total number found (0 when none or the folder is absent).
+// Never moves, renames or deletes anything.
+int legacy4j_find_complete_current_world(const char *game_dir, char *name,
+                                         size_t name_sz, char *path,
+                                         size_t path_sz);
+
 #endif

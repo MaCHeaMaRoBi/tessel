@@ -29,11 +29,11 @@ merged, pushed or released): per-profile Experimental Native controller (mods)
 for exact `1.21.11`, rebuilding only `assets/libSDL3.so` and
 `assets/libglfw340.so` for package version **1.29** (host-tested; package
 uploaded to `/data/pkg/` with matching readback, SHA-256
-`58c74e3e95fa549d05eb2b6fc70842d36bbb5c73f435b46597907934d4af9c5c`,
+`154896a6c7c461c0123514a62996aa9bf9a09bc6defaa68810fc14fd7b2b4f29`,
 copy `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
-fullscreen-fix package `.work/v1.29_test_package_fullscreenfix.pkg`,
-pre-windowfix package `.work/v1.29_test_package_first.pkg`; PS4 confirmation
-pending).
+save-cache package `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix
+package `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix package
+`.work/v1.29_test_package_first.pkg`; PS4 confirmation pending).
 The previous release is **v1.27** (Round 20, tag `v1.27`, branch
 `preflight-errors` merged and deleted; GitHub release; package SHA-256
 `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0`;

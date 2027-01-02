@@ -297,6 +297,10 @@ struct UiModel {
     const char *status;
     const ControlSettings *controls;
     const ProfileStore *profiles;
+    // Complete world(s) left by Legacy4J in the active profile's current-world.
+    const char *current_world_name;
+    const char *current_world_path;
+    int current_world_count;
     const DiagnosticsSettings *diagnostics;
     const FabricStatus *fabric;
     const FabricApiStatus *fabric_api;
@@ -2254,17 +2258,35 @@ private:
             text_vc(cp.hint, ix + 42, top + 556, 21, accent_hi());
         }
 
-        // Launch warning.
-        McVersionStatus active_status = mc_version_status_for_id(ap_ver, NULL);
-        if (active_status == MC_VERSION_STATUS_EXPERIMENTAL) {
-            char warn[192];
-            if (mc_version_experimental_warning(ap_ver, warn, sizeof(warn)))
-                text_fit(warn, ix, top + 614, 20,
-                         version_status_color(active_status), 520);
+        // Launch warning / leftover complete-world warning.
+        if (m.current_world_count > 0 && m.current_world_name &&
+            m.current_world_name[0] && m.current_world_path &&
+            m.current_world_path[0]) {
+            char wname[256], wpath[640];
+            if (m.current_world_count > 1)
+                snprintf(wname, sizeof(wname),
+                         "Complete world left in current-world: %s (+%d more)",
+                         m.current_world_name, m.current_world_count - 1);
+            else
+                snprintf(wname, sizeof(wname),
+                         "Complete world left in current-world: %s",
+                         m.current_world_name);
+            snprintf(wpath, sizeof(wpath), "Location: %s",
+                     m.current_world_path);
+            text_fit(wname, ix, top + 614, 19, warning(), 520);
+            text_fit(wpath, ix, top + 644, 17, warning(), 520);
         } else {
-            text("Game loading may take up to a minute.", ix, top + 614, 20, error());
+            McVersionStatus active_status = mc_version_status_for_id(ap_ver, NULL);
+            if (active_status == MC_VERSION_STATUS_EXPERIMENTAL) {
+                char warn[192];
+                if (mc_version_experimental_warning(ap_ver, warn, sizeof(warn)))
+                    text_fit(warn, ix, top + 614, 20,
+                             version_status_color(active_status), 520);
+            } else {
+                text("Game loading may take up to a minute.", ix, top + 614, 20, error());
+            }
+            text("A loading screen is shown while Minecraft starts.", ix, top + 644, 20, error());
         }
-        text("A loading screen is shown while Minecraft starts.", ix, top + 644, 20, error());
 
         // Game tile.
         int tile = 352;

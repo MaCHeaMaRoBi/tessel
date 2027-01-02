@@ -28,9 +28,10 @@ includes the Legacy4J fullscreen fix in `libglfw340.so` and disables Legacy4J's
 `libglfw340.so`; host-tested, PS4 confirmation pending).
 `make test` and `make check-version` pass; the package was built and uploaded
 to `/data/pkg/` with matching readback, SHA-256
-`58c74e3e95fa549d05eb2b6fc70842d36bbb5c73f435b46597907934d4af9c5c`
+`154896a6c7c461c0123514a62996aa9bf9a09bc6defaa68810fc14fd7b2b4f29`
 (exact copy `.work/v1.29_test_package.pkg`, readback
-`.work/v1.29_test_readback.pkg`; previous fullscreen-fix test package
+`.work/v1.29_test_readback.pkg`; previous save-cache build
+`.work/v1.29_test_package_savecache.pkg`, fullscreen-fix
 `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix
 `.work/v1.29_test_package_first.pkg`). **v1.28** remains the latest release
 (Round 21 on `main`/tag `v1.28`, `online-skins` merged and deleted;
@@ -246,7 +247,10 @@ SHA-256: `libSDL3.so`
   moved to `<gameDir>/legacy4j_world_recovery_backup/New World (1)-partial-saves/`;
   complete `current-world/New World (1)` moved to `saves/New World (1)`
   (verified 35 files including `level.dat`). Only the partial
-  `current-world/New World` remains in `current-world/`, untouched.
+  `current-world/New World` remains in `current-world/`, untouched. The
+  Home/Play screen also scans the active profile's `current-world/` read-only
+  and warns with the complete world's name and full path when a direct real
+  folder contains a regular `level.dat` (never moves/deletes anything).
 - **Legacy4J fullscreen fix cause:** Legacy4J's `OptionsMixin` sets vanilla
 `overrideWidth=720` / `overrideHeight=408` when unset (`options.txt`), and
 Minecraft fullscreen passes those to `glfwCreateWindow(..., monitor, ...)`.
@@ -259,12 +263,14 @@ apply the monitor video mode (`tessel_fullscreen_window_size`) and resize the
 SDL window in native mode; off/other versions keep the old path. `make test`
 and `make check-version` pass; package built serially with `make` and uploaded
 to `/data/pkg/` with matching readback, SHA-256
-`58c74e3e95fa549d05eb2b6fc70842d36bbb5c73f435b46597907934d4af9c5c`
+`154896a6c7c461c0123514a62996aa9bf9a09bc6defaa68810fc14fd7b2b4f29`
 (`.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
-fullscreen-fix package `.work/v1.29_test_package_fullscreenfix.pkg`,
-pre-windowfix package `.work/v1.29_test_package_first.pkg`).
-PS4 confirmation pending. Launcher-only saveCache change (no PRX/staged asset
-change); console world recovery recorded above without deleting anything.
+save-cache package `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix
+package `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix package
+`.work/v1.29_test_package_first.pkg`).
+PS4 confirmation pending. Launcher-only saveCache + complete-world warning
+change (no PRX/staged asset change); console world recovery recorded above
+without deleting anything.
 
 **Round 21 (v1.28, released and PS4-tested):**
 `online-skins` from `main`, fast-forward merged into `main`, tagged `v1.28`,
@@ -415,7 +421,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.29 test package** | 22 | `58c74e3e95fa549d05eb2b6fc70842d36bbb5c73f435b46597907934d4af9c5c` | `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg` (previous fullscreen-fix `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix `.work/v1.29_test_package_first.pkg`); unreleased test package on branch `native-controller` (not merged, pushed, tagged or released; per-profile Experimental Native controller (mods) for exact 1.21.11, Legacy4J on Fabric, off by default; rebuilt only `libSDL3.so` `8c0e51b3...` -> `178ac288...` and `libglfw340.so` `088e6306...` -> `234a48c4...` -> `2a3027af...` fullscreen fix; launcher `prepare_launch()` disables Legacy4J `saveCache` on every launch), built serially and uploaded to `/data/pkg/` with matching readback; host-tested, PS4 confirmation pending. |
+| **v1.29 test package** | 22 | `154896a6c7c461c0123514a62996aa9bf9a09bc6defaa68810fc14fd7b2b4f29` | `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg` (previous save-cache `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix `.work/v1.29_test_package_first.pkg`); unreleased test package on branch `native-controller` (not merged, pushed, tagged or released; per-profile Experimental Native controller (mods) for exact 1.21.11, Legacy4J on Fabric, off by default; rebuilt only `libSDL3.so` `8c0e51b3...` -> `178ac288...` and `libglfw340.so` `088e6306...` -> `234a48c4...` -> `2a3027af...` fullscreen fix; launcher `prepare_launch()` disables Legacy4J `saveCache` on every launch and Home warns read-only about complete worlds left in `current-world/`), built serially and uploaded to `/data/pkg/` with matching readback; host-tested, PS4 confirmation pending. |
 | **v1.28** | 21 | `1a43eb7ae6eb85d11f77a149ef64103b68eea7786a7c07b1d3053bf0fd1c0406` | `.work/release-v1.28/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.28_test_package.pkg` / `.work/v1.28_test_readback.pkg`; released from `main` (Round 21 Online skins for offline 1.21.11/26.4.1, no crash page after normal exit, Modrinth dependency conflict handling; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.28`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical (outer PKG metadata hash differs). |
 | **v1.27** | 20 | `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0` | `.work/release-v1.27/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.27_test_package.pkg` / `.work/v1.27_test_readback.pkg`; released from `main` (Round 20 guided pre-launch error handling; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.27`; user-confirmed package passed on PS4 (fresh no-account/offline-profile preflight flow tested; individual preflight branches host-tested only). Fresh rebuild extracted contents identical. |
 | **v1.26** | 19 | `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451` | `.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.26_release_package.pkg`; released from `main` and hardware-tested on PS4 (Fabric 26.4.1 Low preset with 1024 MB RAM; 60 FPS, p98 56 / p99.5 51, launcher init→loop ~93 ms on relaunch), attached to GitHub release `v1.26`; not uploaded to `/data/pkg/` (console offline). Launcher-only, no native PRX changes; fresh rebuild extracted contents matched. |
