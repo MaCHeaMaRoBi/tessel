@@ -29,6 +29,8 @@ def main():
     assert "item == 15 && !show_online_skins" in ui
     assert "Online skins (needs internet): %s" in ui
     assert "Cross  Toggle online skins (checks Mojang, needs internet)" in ui
+    assert "Offline LAN guests must join from the LAN world entry, not Add Server." in ui
+    assert "Online skins keeps vanilla session checks; direct joins need a signed-in PC account." in ui
     assert "PAGE_NITEMS[P_COUNT] = {5, 3, 1, 1, 18," in ui
 
     assert "mc_version_id_supports_online_skins" in read("src/mc_version.cpp")
@@ -88,6 +90,11 @@ def main():
     assert "Online skins (needs internet)" in readme
     assert "Online skins (needs internet)" in docs
     assert "1.21.11" in docs and "26.4.1" in docs
+    assert "direct-IP entry" in docs
+    troubleshooting = read("docs/TROUBLESHOOTING.md")
+    assert "Failed to log in: Invalid session" in troubleshooting
+    assert "Add Server" in troubleshooting
+    assert "signed-in" in troubleshooting
     print("round21_online_skins_source_test OK")
 
 

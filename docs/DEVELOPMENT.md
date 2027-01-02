@@ -112,7 +112,12 @@ hardware-tested build.
   omits `--offlineDeveloperMode` via `mc_launch_spec(..., online_skins=1)`;
   unreachable/cancelled/failed keeps the flag and shows a loading-screen
   notice. Setting Off/other versions pass `online_skins=0` and keep 1.27
-  arguments byte-identical. Renaming moves the profile's game folder safely
+  arguments byte-identical. Online skins changes only the Services public-key
+  loading needed for skins; vanilla account/session checks are unchanged. A PC
+  guest on an offline account must join the PS4 world from the discovered
+  **LAN** world entry, not **Add Server**/a saved direct-IP entry (direct joins
+  require a signed-in PC account); the profile page shows this warning when
+  the Online skins row is selected. Renaming moves the profile's game folder safely
   (refuses to merge into an existing folder); deleting removes only the profile
   config, keeps worlds/saves/mods/screenshots on disk, cannot remove the last
   profile, and writes a `noauto=<version>` tombstone so auto-sync does not

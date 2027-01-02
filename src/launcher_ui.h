@@ -3801,6 +3801,12 @@ private:
             text_fit("Without one, the PS4 pad will not work in game. Touchpad still opens the keyboard.",
                      ix, PANEL_Y + 712, 18, warning(), 1000);
         }
+        if (profile_online_skins_available(&p) && item == 15) {
+            text_fit("Offline LAN guests must join from the LAN world entry, not Add Server.",
+                     ix, PANEL_Y + 690, 18, warning(), 1000);
+            text_fit("Online skins keeps vanilla session checks; direct joins need a signed-in PC account.",
+                     ix, PANEL_Y + 712, 18, warning(), 1000);
+        }
         if (item == 0) hint = is_active ? "Already active - Cross still selects"
                                         : "Cross  Make this the active profile";
         else if (item == 1) hint = "Cross  Cycle RAM (512-1536 MB)";

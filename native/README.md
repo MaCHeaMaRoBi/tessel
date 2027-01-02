@@ -36,13 +36,14 @@ since the Legacy4J fullscreen fix), plus rebuilt `assets/jre-runtime.bundle`
 (`63f05b90a555545a8170ed643e29bf17416415959d305680a16311bc7c1309bf`, 292
 entries) for package version **1.29** (the latest launcher-only builds also add
 pre-rasterized anti-aliased Lucide icons, smooth controller-button rings,
-selected-row Native controller warning, anti-aliased circles/pills/rounded
-panels and a crisp re-rendered header, with no additional native PRX change;
+selected-row Native controller warning, online-guest LAN warning on the
+Online skins row, anti-aliased circles/pills/rounded panels and a crisp
+re-rendered header, with no additional native PRX change;
 host-tested; final package built serially and uploaded to `/data/pkg/` with
 matching readback, SHA-256
-`1d43f1ed8490cf1b28d221f01b732fa6c68ac19d27eaa45196764c2e78bb8b92`,
+`835c4d0085a2bdcd108ddbcb103ff1832bcd5e0dccbdd26cb97f652cd7865ac5`,
 copy `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
-pre-license-fix package `.work/v1.29_test_package_before_license_fix.pkg`, pre-remap/LAN package `.work/v1.29_test_package_before_remap_lan.pkg`, pre-shapes package `.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon package `.work/v1.29_test_package_before_icons.pkg`, warning package
+pre-hint package `.work/v1.29_test_package_before_online_skins_lan_hint.pkg`, pre-license-fix package `.work/v1.29_test_package_before_license_fix.pkg`, pre-remap/LAN package `.work/v1.29_test_package_before_remap_lan.pkg`, pre-shapes package `.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon package `.work/v1.29_test_package_before_icons.pkg`, warning package
 `.work/v1.29_test_package_warning.pkg`, save-cache package
 `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix package
 `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix package
