@@ -38,11 +38,11 @@ entries) for package version **1.29** (the latest launcher-only builds also add
 pre-rasterized anti-aliased Lucide icons, smooth controller-button rings,
 selected-row Native controller warning, anti-aliased circles/pills/rounded
 panels and a crisp re-rendered header, with no additional native PRX change;
-host-tested; the last uploaded package predates the remapping/LAN/offline
-identity changes and is pending coordinator rebuild/upload, SHA-256
-`1e0cf5ae613a4e2cc61363d1b3af94fe4d0e95d9f115645484a4f08a109b9b8e`,
+host-tested; final package built serially and uploaded to `/data/pkg/` with
+matching readback, SHA-256
+`dc10800c29e302452d13c1c35f80b9a7e6bf24d8058232c3d11d42bb984ed296`,
 copy `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
-pre-shapes package `.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon package `.work/v1.29_test_package_before_icons.pkg`, warning package
+pre-remap/LAN package `.work/v1.29_test_package_before_remap_lan.pkg`, pre-shapes package `.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon package `.work/v1.29_test_package_before_icons.pkg`, warning package
 `.work/v1.29_test_package_warning.pkg`, save-cache package
 `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix package
 `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix package
