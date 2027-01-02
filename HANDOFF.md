@@ -26,13 +26,15 @@ Legacy4J on Fabric, off by default; writes `TESSEL_NATIVE_PAD` fresh per launch;
 includes the Legacy4J fullscreen flag fix in `libglfw340.so` and disables
 Legacy4J's `saveCache` before each launch; rebuilds only `libSDL3.so` and
 `libglfw340.so`; the latest launcher-only build adds pre-rasterized
-anti-aliased Lucide icons, smooth controller-button rings and selected-row
-Native controller warning; host-tested, PS4 confirmation pending).
+anti-aliased Lucide icons, smooth controller-button rings, selected-row
+Native controller warning, anti-aliased circles/pills/rounded panels and a
+crisp re-rendered header; host-tested, PS4 confirmation pending).
 `make test` and `make check-version` pass; the package was built and uploaded
 to `/data/pkg/` with matching readback, SHA-256
-`c6b1e8e2b1e050cb1167c509a93ee6e609dbfc8ea293c0ca2c0230710941d962`
+`1e0cf5ae613a4e2cc61363d1b3af94fe4d0e95d9f115645484a4f08a109b9b8e`
 (exact copy `.work/v1.29_test_package.pkg`, readback
-`.work/v1.29_test_readback.pkg`; previous pre-icon build
+`.work/v1.29_test_readback.pkg`; previous pre-shapes build
+`.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon build
 `.work/v1.29_test_package_before_icons.pkg`, complete-world-warning build
 `.work/v1.29_test_package_warning.pkg`, save-cache
 `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix
@@ -274,9 +276,9 @@ Legacy4J get `0` and keep the old path. `libglfw340.so` reads that flag in
 (`tessel_fullscreen_window_size`) and resize the SDL window. `make test`
 and `make check-version` pass; package built serially with `make` and uploaded
 to `/data/pkg/` with matching readback, SHA-256
-`c6b1e8e2b1e050cb1167c509a93ee6e609dbfc8ea293c0ca2c0230710941d962`
+`1e0cf5ae613a4e2cc61363d1b3af94fe4d0e95d9f115645484a4f08a109b9b8e`
 (`.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
-pre-icon package `.work/v1.29_test_package_before_icons.pkg`, warning package
+pre-shapes package `.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon package `.work/v1.29_test_package_before_icons.pkg`, warning package
 `.work/v1.29_test_package_warning.pkg`, save-cache package
 `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix package
 `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix package
@@ -288,15 +290,31 @@ pre-icon package `.work/v1.29_test_package_before_icons.pkg`, warning package
   `src/lucide_icons.h`; `draw_lucide_icon()` does exact-size lookup with no
   runtime scaling. `tessel_draw_alpha_mask()` (and host
   `Scene2D::DrawAlphaMask()`) alpha-blends masks exactly like text.
-  Controller rings use analytic `stroke_circle_aa()` preserving their
-  existing radii, thickness and design; profile Native controller warning is
-  shown only when `item == 16` is selected. Tests:
-  `tests/ui_icons_aa_test.py`, updated `tests/round18_icons_test.py`. No
-  native PRX change from this launcher work.
+  Controller rings use the shared analytic `stroke_circle()` preserving
+  their existing radii, thickness and design; profile Native controller
+  warning is shown only when `item == 16` is selected. Tests:
+  `tests/ui_icons_aa_test.py`, updated `tests/round18_icons_test.py`.
+- **Smooth circles/pills/rounded shapes and crisp header (launcher, 1.29):**
+  `fill_circle()`/`stroke_circle()` now use analytic `circle_coverage()`
+  alpha masks for all profile/status/footer dots, avatars and controller
+  rings. `round_rect()`, `round_rect_vgrad()`, `stroke_round_rect()` and
+  `panel()` use SDF `round_rect_coverage()` corner/row masks instead of
+  integer stair-step `corner_inset()`, smoothing every pill, badge,
+  progress bar, rounded panel, outline and gradient while keeping colors,
+  sizes and layout. The header wordmark/subtitle smudge was repeated
+  per-frame alpha blending over a static backdrop never reset behind the
+  left header (fake-bold-like coverage accumulation, not scaling/bold);
+  `draw_dynamic()` now repaints that header backdrop slice each frame and
+  `repaint_panel_corners()` resets the top-level header pill/right shell/
+  footer corner squares, so repeated frames are byte-identical (host 1 vs
+  12 dynamic frames) and the two-tone Mist/Lime wordmark stays unchanged.
+  Tests: `tests/ui_aa_shapes_test.py`, updated `tests/ui_icons_aa_test.py`.
+  No native PRX change from this launcher work.
 PS4 confirmation pending. This build changes launcher `eboot.bin` only
-(pre-rasterized Lucide alpha masks, alpha-mask blending, AA controller rings,
-Native controller warning gating) for the 1.29 test package; no native
-PRX/staged asset changed from the previous build. The previous build rebuilt
+(pre-rasterized Lucide alpha masks, alpha-mask blending, AA circles/pills/
+rounded panels, header backdrop/corner resets, Native controller warning
+gating) for the 1.29 test package; no native PRX/staged asset changed from
+the previous build. The previous build rebuilt
 only `libglfw340.so` (fullscreen fix enabled by separate
 `TESSEL_LEGACY4J_FULLSCREEN` flag whenever Legacy4J is installed, independent
 of Native controller; profiles without Legacy4J keep the old path) and
@@ -451,7 +469,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.29 test package** | 22 | `c6b1e8e2b1e050cb1167c509a93ee6e609dbfc8ea293c0ca2c0230710941d962` | `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg` (previous pre-icon `.work/v1.29_test_package_before_icons.pkg`, warning `.work/v1.29_test_package_warning.pkg`, save-cache `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix `.work/v1.29_test_package_first.pkg`); unreleased test package on branch `native-controller` (not merged, pushed, tagged or released; per-profile Experimental Native controller (mods) for exact 1.21.11, Legacy4J on Fabric, off by default; rebuilt only `libSDL3.so` `8c0e51b3...` -> `178ac288...` and `libglfw340.so` `088e6306...` -> `234a48c4...` -> `2a3027af...` -> `7e12dca4...` (Legacy4J fullscreen flag independent of Native controller); launcher writes `TESSEL_LEGACY4J_FULLSCREEN=1|0` fresh per launch, disables Legacy4J `saveCache` on every launch and Home warns read-only about complete worlds left in `current-world/`; latest launcher-only build adds pre-rasterized anti-aliased Lucide icons, smooth controller-button rings and selected-row Native controller warning), built serially and uploaded to `/data/pkg/` with matching readback; host-tested, PS4 confirmation pending. |
+| **v1.29 test package** | 22 | `1e0cf5ae613a4e2cc61363d1b3af94fe4d0e95d9f115645484a4f08a109b9b8e` | `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg` (previous pre-shapes `c6b1e8e2...` `.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon `.work/v1.29_test_package_before_icons.pkg`, warning `.work/v1.29_test_package_warning.pkg`, save-cache `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix `.work/v1.29_test_package_first.pkg`); unreleased test package on branch `native-controller` (not merged, pushed, tagged or released; per-profile Experimental Native controller (mods) for exact 1.21.11, Legacy4J on Fabric, off by default; rebuilt only `libSDL3.so` `8c0e51b3...` -> `178ac288...` and `libglfw340.so` `088e6306...` -> `234a48c4...` -> `2a3027af...` -> `7e12dca4...` (Legacy4J fullscreen flag independent of Native controller); launcher writes `TESSEL_LEGACY4J_FULLSCREEN=1|0` fresh per launch, disables Legacy4J `saveCache` on every launch and Home warns read-only about complete worlds left in `current-world/`; latest launcher-only builds add pre-rasterized anti-aliased Lucide icons, smooth controller-button rings, selected-row Native controller warning, anti-aliased circles/pills/rounded panels and a crisp re-rendered two-tone header), built serially and uploaded to `/data/pkg/` with matching readback; host-tested, PS4 confirmation pending. |
 | **v1.28** | 21 | `1a43eb7ae6eb85d11f77a149ef64103b68eea7786a7c07b1d3053bf0fd1c0406` | `.work/release-v1.28/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.28_test_package.pkg` / `.work/v1.28_test_readback.pkg`; released from `main` (Round 21 Online skins for offline 1.21.11/26.4.1, no crash page after normal exit, Modrinth dependency conflict handling; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.28`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical (outer PKG metadata hash differs). |
 | **v1.27** | 20 | `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0` | `.work/release-v1.27/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.27_test_package.pkg` / `.work/v1.27_test_readback.pkg`; released from `main` (Round 20 guided pre-launch error handling; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.27`; user-confirmed package passed on PS4 (fresh no-account/offline-profile preflight flow tested; individual preflight branches host-tested only). Fresh rebuild extracted contents identical. |
 | **v1.26** | 19 | `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451` | `.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.26_release_package.pkg`; released from `main` and hardware-tested on PS4 (Fabric 26.4.1 Low preset with 1024 MB RAM; 60 FPS, p98 56 / p99.5 51, launcher init→loop ~93 ms on relaunch), attached to GitHub release `v1.26`; not uploaded to `/data/pkg/` (console offline). Launcher-only, no native PRX changes; fresh rebuild extracted contents matched. |

@@ -26,7 +26,7 @@ def main():
 
     # Icons draw exact pre-rendered alpha bitmaps at integer positions and
     # never scale vectors or draw aliased primitives at runtime.
-    icon_fn = between(ui, "void draw_lucide_icon(", "void stroke_circle_aa(")
+    icon_fn = between(ui, "void draw_lucide_icon(", "void glyph_cross(")
     assert "const LucideBitmap *bmp = lucide_bitmap(id, sz);" in icon_fn
     assert "if (!bmp || !bmp->alpha) return;" in icon_fn
     assert "draw_alpha_mask(bmp->alpha, bmp->size, bmp->size, x, y, col);" in icon_fn
@@ -54,15 +54,11 @@ def main():
     assert "s->DrawAlphaMask(alpha, w, h, x, y, col);" in draw_am
     assert "tessel_draw_alpha_mask(s, alpha, w, h, x, y, col);" in draw_am
 
-    # Controller-button rings use the same anti-aliased alpha blend while
-    # preserving the existing radius, thickness and symbol geometry.
-    ring = between(ui, "void stroke_circle_aa(", "void glyph_cross(")
-    assert "unsigned char mask[65 * 65];" in ring
-    assert "sqrtf(dx * dx + dy * dy)" in ring
-    assert "draw_alpha_mask(mask, n, n, cx - r, cy - r, col);" in ring
+    # Controller-button rings use the shared anti-aliased circle primitive
+    # while preserving the existing radius, thickness and symbol geometry.
     glyphs = between(ui, "void glyph_cross(", "static LucideIcon icon_for_action(")
-    assert glyphs.count("stroke_circle_aa(") == 4
-    assert "stroke_circle(" not in glyphs.replace("stroke_circle_aa(", "")
+    assert glyphs.count("stroke_circle(") == 4
+    assert "stroke_circle_aa" not in glyphs
     assert "int a = r * 32 / 100;" in glyphs and "int t = imax(2, r / 8);" in glyphs
     assert "r * 30 / 100, imax(2, r / 7)" in glyphs
     assert "int a = r * 46 / 100;" in glyphs and "int t = imax(3, r / 5);" in glyphs

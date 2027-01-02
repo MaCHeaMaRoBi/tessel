@@ -439,15 +439,76 @@ private:
         return o;
     }
 
-    static int corner_inset(int r, int i) {
-        if (r <= 0 || i >= r) return 0;
-        int dy = 2 * r - (2 * i + 1);
-        int rr = 4 * r * r;
-        for (int j = 0; j <= r; j++) {
-            int dx = 2 * r - (2 * j + 1);
-            if (dx * dx + dy * dy <= rr) return j;
+    // Analytic coverage (0..255) of a rounded rectangle at pixel (ix, iy).
+    // Coordinates are local to the shape's w x h box; pixel centers are at
+    // (ix+0.5, iy+0.5). The 1 px linear ramp removes stair-stepped corners
+    // while preserving the exact corner radius and overall box.
+    static unsigned char round_rect_coverage(int ix, int iy, int w, int h,
+                                             int r) {
+        if (w <= 0 || h <= 0 || ix < -1 || iy < -1 ||
+            ix > w || iy > h)
+            return 0;
+        const float px = (float)ix + 0.5f;
+        const float py = (float)iy + 0.5f;
+        const float hw = (float)w * 0.5f;
+        const float hh = (float)h * 0.5f;
+        const float qx = fabsf(px - hw) - (hw - (float)r);
+        const float qy = fabsf(py - hh) - (hh - (float)r);
+        const float ax = qx > 0.0f ? qx : 0.0f;
+        const float ay = qy > 0.0f ? qy : 0.0f;
+        const float outside = sqrtf(ax * ax + ay * ay);
+        float inside = qx > qy ? qx : qy;
+        if (inside > 0.0f) inside = 0.0f;
+        const float sdf = outside + inside - (float)r;
+        const float cov = 0.5f - sdf;
+        if (cov <= 0.0f) return 0;
+        if (cov >= 1.0f) return 255;
+        return (unsigned char)(cov * 255.0f + 0.5f);
+    }
+
+    static unsigned char circle_coverage(float radius, float dist) {
+        if (radius <= 0.0f) return 0;
+        const float cov = radius + 0.5f - dist;
+        if (cov <= 0.0f) return 0;
+        if (cov >= 1.0f) return 255;
+        return (unsigned char)(cov * 255.0f + 0.5f);
+    }
+
+    static const int SHAPE_MASK_MAX_R = 128;
+
+    void draw_round_corner_mask(int x, int y, int w, int h, int r,
+                                int ox, int oy, Color col) {
+        if (r <= 0 || r > SHAPE_MASK_MAX_R) return;
+        static unsigned char mask[SHAPE_MASK_MAX_R * SHAPE_MASK_MAX_R];
+        for (int yy = 0; yy < r; yy++) {
+            for (int xx = 0; xx < r; xx++) {
+                mask[yy * r + xx] =
+                    round_rect_coverage(ox + xx, oy + yy, w, h, r);
+            }
         }
-        return r;
+        draw_alpha_mask(mask, r, r, x + ox, y + oy, col);
+    }
+
+    void draw_round_stroke_corner_mask(int x, int y, int w, int h, int r,
+                                       int t, int r2, int ox, int oy,
+                                       Color col) {
+        if (r <= 0 || r > SHAPE_MASK_MAX_R) return;
+        static unsigned char mask[SHAPE_MASK_MAX_R * SHAPE_MASK_MAX_R];
+        const int iw = w - 2 * t;
+        const int ih = h - 2 * t;
+        for (int yy = 0; yy < r; yy++) {
+            for (int xx = 0; xx < r; xx++) {
+                const int lx = ox + xx;
+                const int ly = oy + yy;
+                const unsigned char oc =
+                    round_rect_coverage(lx, ly, w, h, r);
+                unsigned char ic = 0;
+                if (iw > 0 && ih > 0)
+                    ic = round_rect_coverage(lx - t, ly - t, iw, ih, r2);
+                mask[yy * r + xx] = oc > ic ? (unsigned char)(oc - ic) : 0;
+            }
+        }
+        draw_alpha_mask(mask, r, r, x + ox, y + oy, col);
     }
 
     // ---- primitives ------------------------------------------------------
@@ -465,24 +526,48 @@ private:
         if (r < 0) r = 0;
         r = imin(r, imin(w / 2, h / 2));
         if (r == 0) { rect(x, y, w, h, col); return; }
-        for (int i = 0; i < r; i++) {
-            int in = corner_inset(r, i);
-            rect(x + in, y + i, w - 2 * in, 1, col);
-            rect(x + in, y + h - 1 - i, w - 2 * in, 1, col);
+        if (h > 2 * r) rect(x, y + r, w, h - 2 * r, col);
+        if (w > 2 * r) {
+            rect(x + r, y, w - 2 * r, r, col);
+            rect(x + r, y + h - r, w - 2 * r, r, col);
         }
-        rect(x, y + r, w, h - 2 * r, col);
+        draw_round_corner_mask(x, y, w, h, r, 0, 0, col);
+        draw_round_corner_mask(x, y, w, h, r, w - r, 0, col);
+        draw_round_corner_mask(x, y, w, h, r, 0, h - r, col);
+        draw_round_corner_mask(x, y, w, h, r, w - r, h - r, col);
     }
 
     void round_rect_vgrad(int x, int y, int w, int h, int r, Color top, Color bot) {
         if (w <= 0 || h <= 0) return;
         if (r < 0) r = 0;
         r = imin(r, imin(w / 2, h / 2));
-        for (int i = 0; i < h; i++) {
-            int in = 0;
-            if (i < r) in = corner_inset(r, i);
-            else if (i >= h - r) in = corner_inset(r, h - 1 - i);
-            rect(x + in, y + i, w - 2 * in, 1, lerp(top, bot, i, h - 1));
+        if (r == 0) {
+            for (int i = 0; i < h; i++)
+                rect(x, y + i, w, 1, lerp(top, bot, i, h - 1));
+            return;
         }
+        static unsigned char left_row[SHAPE_MASK_MAX_R];
+        static unsigned char right_row[SHAPE_MASK_MAX_R];
+        for (int i = 0; i < r; i++) {
+            const int yt = y + i;
+            const int yb = y + h - 1 - i;
+            const Color ct = lerp(top, bot, i, h - 1);
+            const Color cb = lerp(top, bot, h - 1 - i, h - 1);
+            for (int xx = 0; xx < r; xx++) {
+                left_row[xx] = round_rect_coverage(xx, i, w, h, r);
+                right_row[xx] = round_rect_coverage(w - r + xx, i, w, h, r);
+            }
+            if (w > 2 * r) {
+                rect(x + r, yt, w - 2 * r, 1, ct);
+                rect(x + r, yb, w - 2 * r, 1, cb);
+            }
+            draw_alpha_mask(left_row, r, 1, x, yt, ct);
+            draw_alpha_mask(right_row, r, 1, x + w - r, yt, ct);
+            draw_alpha_mask(left_row, r, 1, x, yb, cb);
+            draw_alpha_mask(right_row, r, 1, x + w - r, yb, cb);
+        }
+        for (int i = r; i < h - r; i++)
+            rect(x, y + i, w, 1, lerp(top, bot, i, h - 1));
     }
 
     // True outline (does not rely on the background colour).
@@ -491,28 +576,22 @@ private:
         if (r < 0) r = 0;
         r = imin(r, imin(w / 2, h / 2));
         if (t > imin(w, h) / 2) t = imin(w, h) / 2;
+        if (t <= 0) return;
         int r2 = r - t;
         if (r2 < 0) r2 = 0;
-        for (int i = 0; i < h; i++) {
-            int oi = 0;
-            if (r > 0 && i < r) oi = corner_inset(r, i);
-            else if (r > 0 && i >= h - r) oi = corner_inset(r, h - 1 - i);
-            bool has_in = (i >= t && i < h - t && w > 2 * t && h > 2 * t);
-            if (!has_in) {
-                rect(x + oi, y + i, w - 2 * oi, 1, col);
-                continue;
-            }
-            int iy = i - t;
-            int ih = h - 2 * t;
-            int ii = 0;
-            if (r2 > 0 && iy < r2) ii = corner_inset(r2, iy);
-            else if (r2 > 0 && iy >= ih - r2) ii = corner_inset(r2, ih - 1 - iy);
-            int in = t + ii;
-            int lw = in - oi;
-            if (lw > 0) {
-                rect(x + oi, y + i, lw, 1, col);
-                rect(x + w - in, y + i, lw, 1, col);
-            }
+        if (w > 2 * r) {
+            rect(x + r, y, w - 2 * r, t, col);
+            rect(x + r, y + h - t, w - 2 * r, t, col);
+        }
+        if (h > 2 * r) {
+            rect(x, y + r, t, h - 2 * r, col);
+            rect(x + w - t, y + r, t, h - 2 * r, col);
+        }
+        if (r > 0) {
+            draw_round_stroke_corner_mask(x, y, w, h, r, t, r2, 0, 0, col);
+            draw_round_stroke_corner_mask(x, y, w, h, r, t, r2, w - r, 0, col);
+            draw_round_stroke_corner_mask(x, y, w, h, r, t, r2, 0, h - r, col);
+            draw_round_stroke_corner_mask(x, y, w, h, r, t, r2, w - r, h - r, col);
         }
     }
 
@@ -576,38 +655,46 @@ private:
         }
     }
 
+    // Analytic anti-aliased filled circle with the same bounding box/size as
+    // the old integer spans. Every filled dot, avatar and status circle uses
+    // this path, blended over the existing pixel like text.
     void fill_circle(int cx, int cy, int r, Color col) {
-        if (r <= 0) return;
-        for (int dy = -r; dy <= r; dy++) {
-            int rem = r * r - dy * dy;
-            if (rem < 0) continue;
-            int dx = isqrt_i(rem);
-            rect(cx - dx, cy + dy, 2 * dx + 1, 1, col);
+        if (r <= 0 || r > SHAPE_MASK_MAX_R) return;
+        const int n = 2 * r + 1;
+        static unsigned char mask[(2 * SHAPE_MASK_MAX_R + 1) *
+                                  (2 * SHAPE_MASK_MAX_R + 1)];
+        for (int yy = 0; yy < n; yy++) {
+            const float dy = (float)(yy - r);
+            for (int xx = 0; xx < n; xx++) {
+                const float dx = (float)(xx - r);
+                const float d = sqrtf(dx * dx + dy * dy);
+                mask[yy * n + xx] = circle_coverage((float)r, d);
+            }
         }
+        draw_alpha_mask(mask, n, n, cx - r, cy - r, col);
     }
 
+    // Anti-aliased ring (outer radius r, thickness t), alpha-blended like
+    // text. Used by profile dots, avatars, status dots and controller buttons.
     void stroke_circle(int cx, int cy, int r, int t, Color col) {
-        if (r <= 0 || t <= 0) return;
-        int ri = r - t;
-        for (int dy = -r; dy <= r; dy++) {
-            int rem = r * r - dy * dy;
-            if (rem < 0) continue;
-            int dxo = isqrt_i(rem);
-            int dxi = -1;
-            if (ri > 0) {
-                int rem2 = ri * ri - dy * dy;
-                if (rem2 >= 0) dxi = isqrt_i(rem2);
-            }
-            if (dxi < 0) {
-                rect(cx - dxo, cy + dy, 2 * dxo + 1, 1, col);
-            } else {
-                int lw = dxo - dxi;
-                if (lw > 0) {
-                    rect(cx - dxo, cy + dy, lw, 1, col);
-                    rect(cx + dxi + 1, cy + dy, lw, 1, col);
-                }
+        if (r <= 0 || t <= 0 || r > SHAPE_MASK_MAX_R) return;
+        const int n = 2 * r + 1;
+        const int ri = r - t;
+        static unsigned char mask[(2 * SHAPE_MASK_MAX_R + 1) *
+                                  (2 * SHAPE_MASK_MAX_R + 1)];
+        for (int yy = 0; yy < n; yy++) {
+            const float dy = (float)(yy - r);
+            for (int xx = 0; xx < n; xx++) {
+                const float dx = (float)(xx - r);
+                const float d = sqrtf(dx * dx + dy * dy);
+                const unsigned char oc = circle_coverage((float)r, d);
+                const unsigned char ic =
+                    ri > 0 ? circle_coverage((float)ri, d) : 0;
+                mask[yy * n + xx] =
+                    oc > ic ? (unsigned char)(oc - ic) : 0;
             }
         }
+        draw_alpha_mask(mask, n, n, cx - r, cy - r, col);
     }
 
     void line(int x0, int y0, int x1, int y1, int thick, Color col) {
@@ -962,41 +1049,8 @@ private:
         draw_alpha_mask(bmp->alpha, bmp->size, bmp->size, x, y, col);
     }
 
-    // Anti-aliased ring with the same geometric outer/inner radius and
-    // thickness as stroke_circle(), alpha-blended like text. Used for the
-    // controller button rings so the circular outlines stay smooth.
-    void stroke_circle_aa(int cx, int cy, int r, int t, Color col) {
-        if (r <= 0 || t <= 0) return;
-        if (r > 32) {
-            stroke_circle(cx, cy, r, t, col);
-            return;
-        }
-        unsigned char mask[65 * 65];
-        const int n = 2 * r + 1;
-        const float outer = (float)r;
-        const float inner = (float)(r - t);
-        for (int yy = 0; yy < n; yy++) {
-            const float dy = (float)(yy - r);
-            for (int xx = 0; xx < n; xx++) {
-                const float dx = (float)(xx - r);
-                const float d = sqrtf(dx * dx + dy * dy);
-                float co = outer + 0.5f - d;
-                if (co < 0.0f) co = 0.0f;
-                else if (co > 1.0f) co = 1.0f;
-                float ci = inner > 0.0f ? inner + 0.5f - d : 0.0f;
-                if (ci < 0.0f) ci = 0.0f;
-                else if (ci > 1.0f) ci = 1.0f;
-                float c = co - ci;
-                if (c < 0.0f) c = 0.0f;
-                else if (c > 1.0f) c = 1.0f;
-                mask[yy * n + xx] = (unsigned char)(c * 255.0f + 0.5f);
-            }
-        }
-        draw_alpha_mask(mask, n, n, cx - r, cy - r, col);
-    }
-
     void glyph_cross(int cx, int cy, int r, Color col) {
-        stroke_circle_aa(cx, cy, r, imax(2, r / 7),
+        stroke_circle(cx, cy, r, imax(2, r / 7),
                          theme_color(tessel_theme::glyph_ring));
         int a = r * 32 / 100;
         int t = imax(2, r / 8);
@@ -1005,13 +1059,13 @@ private:
     }
 
     void glyph_circle(int cx, int cy, int r, Color col) {
-        stroke_circle_aa(cx, cy, r, imax(2, r / 7),
+        stroke_circle(cx, cy, r, imax(2, r / 7),
                          theme_color(tessel_theme::glyph_ring));
-        stroke_circle_aa(cx, cy, r * 30 / 100, imax(2, r / 7), col);
+        stroke_circle(cx, cy, r * 30 / 100, imax(2, r / 7), col);
     }
 
     void glyph_dpad(int cx, int cy, int r, Color col) {
-        stroke_circle_aa(cx, cy, r, imax(2, r / 7),
+        stroke_circle(cx, cy, r, imax(2, r / 7),
                          theme_color(tessel_theme::glyph_ring));
         int a = r * 46 / 100;
         int t = imax(3, r / 5);
@@ -1133,6 +1187,19 @@ private:
         draw_backdrop_region(0, 0, UI_W, UI_H);
     }
 
+    // Panels drawn straight over the static backdrop are re-rendered every
+    // frame; reset just their anti-aliased corner squares so repeated
+    // blending cannot slowly darken/thicken the rounded edges.
+    void repaint_panel_corners(int x, int y, int w, int h, int r) {
+        if (r <= 0 || w <= 0 || h <= 0) return;
+        int s = imin(r + 2, imin(w, h));
+        if (s <= 0) return;
+        draw_backdrop_region(x, y, s, s);
+        draw_backdrop_region(x + w - s, y, s, s);
+        draw_backdrop_region(x, y + h - s, s, s);
+        draw_backdrop_region(x + w - s, y + h - s, s, s);
+    }
+
     // App icon mark: rounded dark-green tile with the 5x5 tile grid from
     // assets/icon0.png (column 0 lime, column 1 rows 1-3 green, center teal).
     void draw_tessel_icon(int x, int y, int size, int radius) {
@@ -1191,6 +1258,7 @@ private:
         fit_text(label, 20, 194, shown, sizeof(shown));
         int pw = 260;
         int px = UI_W - LEFT_X - pw;
+        repaint_panel_corners(px, 46, pw, 48, 24);
         panel(px, 46, pw, 48, 24, surface_lo(), border(), 1);
         fill_circle(px + 24, 70, 5, dot);
         text_vc(shown, px + 40, 70, 20, text_soft());
@@ -2166,6 +2234,7 @@ private:
 
     // ---- right panel shell ----------------------------------------------
     void panel_shell() {
+        repaint_panel_corners(RIGHT_X, PANEL_Y, RIGHT_W, PANEL_H, 28);
         panel(RIGHT_X, PANEL_Y, RIGHT_W, PANEL_H, 28, surface(), border(), 1);
         // Subtle inner top edge highlight.
         rect(RIGHT_X + 34, PANEL_Y + 1, RIGHT_W - 68, 1, theme_color(tessel_theme::panel_highlight_line));
@@ -4462,6 +4531,7 @@ private:
 
     // ---- footer ----------------------------------------------------------
     void draw_footer(const UiModel &m) {
+        repaint_panel_corners(LEFT_X, FOOTER_Y, FOOTER_W, FOOTER_H, 24);
         panel(LEFT_X, FOOTER_Y, FOOTER_W, FOOTER_H, 24, surface_lo(), border(), 1);
 
         struct Hint { const char *label; int kind; };
@@ -4582,6 +4652,10 @@ inline void LauncherUI::draw_dynamic(const UiModel &m) {
     // The left column sits directly on the backdrop and changes per page, so
     // repaint its backdrop slice; the header pill and panels are opaque.
     draw_backdrop_region(LEFT_X - 16, 160, LEFT_W + 48, FOOTER_Y - 160);
+    // The header's left wordmark/subtitle are alpha-blended text drawn every
+    // frame over the backdrop; repaint that backdrop slice first too, so
+    // repeated frames never compound glyph edge coverage into fake bold.
+    draw_backdrop_region(LEFT_X - 24, 16, 760, 132);
     draw_header(m);
     draw_left_column(m);
     draw_right_panel(m);

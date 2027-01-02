@@ -28,13 +28,14 @@ An unreleased **v1.29 test package** is on branch `native-controller` (not
 merged, pushed or released): per-profile Experimental Native controller (mods)
 for exact `1.21.11`, rebuilding only `assets/libSDL3.so` and
 `assets/libglfw340.so` for package version **1.29** (the latest launcher-only
-build adds pre-rasterized anti-aliased Lucide icons, smooth controller-button
-rings and selected-row Native controller warning, with no additional native
+builds add pre-rasterized anti-aliased Lucide icons, smooth controller-button
+rings, selected-row Native controller warning, anti-aliased circles/pills/
+rounded panels and a crisp re-rendered header, with no additional native
 PRX change; host-tested; package
 uploaded to `/data/pkg/` with matching readback, SHA-256
-`c6b1e8e2b1e050cb1167c509a93ee6e609dbfc8ea293c0ca2c0230710941d962`,
+`1e0cf5ae613a4e2cc61363d1b3af94fe4d0e95d9f115645484a4f08a109b9b8e`,
 copy `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
-pre-icon package `.work/v1.29_test_package_before_icons.pkg`, warning package
+pre-shapes package `.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon package `.work/v1.29_test_package_before_icons.pkg`, warning package
 `.work/v1.29_test_package_warning.pkg`, save-cache package
 `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix package
 `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix package

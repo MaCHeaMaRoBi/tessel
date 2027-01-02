@@ -450,6 +450,7 @@ test:
 	python3 tests/round17_features_test.py
 	python3 tests/round18_icons_test.py
 	python3 tests/ui_icons_aa_test.py
+	python3 tests/ui_aa_shapes_test.py
 	python3 tests/round21_online_skins_source_test.py
 	python3 tests/flamegraph_test.py
 	python3 tests/startup_timeline_test.py
