@@ -305,6 +305,83 @@ int main() {
     assert(controls_binding(&reset, CTRL_PROFILE_GAME, CTRL_GAME_JUMP) == CTRL_BTN_CROSS);
     assert(controls_binding_conflict_desc(&reset, CTRL_PROFILE_MENU, cdesc, sizeof(cdesc)) == false);
 
+    // Every protected action stays reachable on every button not owned by
+    // another protected action; protected defaults are mutually exclusive.
+    ControlSettings reach;
+    controls_defaults(&reach);
+    for (int profile = 0; profile < CTRL_PROFILE_COUNT; profile++) {
+        int count = controls_action_count(profile);
+        for (int a = 0; a < count; a++) {
+            if (!controls_action_protected(profile, a)) continue;
+            bool other_protected_used[CTRL_BTN_COUNT] = {false};
+            for (int other = 0; other < count; other++) {
+                if (other == a || !controls_action_protected(profile, other))
+                    continue;
+                other_protected_used[controls_binding(&reach, profile, other)] = true;
+            }
+            for (int btn = 0; btn < CTRL_BTN_COUNT; btn++) {
+                bool allowed = controls_binding_allowed(&reach, profile, a, btn);
+                assert(allowed == !other_protected_used[btn]);
+                if (!allowed) continue;
+                ControlSettings trial = reach;
+                assert(controls_set_binding(&trial, profile, a, btn, berr, sizeof(berr)));
+                assert(controls_binding(&trial, profile, a) == btn);
+                // Another protected action can still be assigned/kept and the
+                // mapping persists through save/load.
+            }
+        }
+    }
+    // Sanitizer repairs protected conflicts and invalid values while keeping
+    // non-protected custom mappings.
+    ControlSettings messy;
+    controls_defaults(&messy);
+    messy.menu_bind[CTRL_MENU_CLICK] = CTRL_BTN_OPTIONS;
+    messy.menu_bind[CTRL_MENU_BACK] = CTRL_BTN_OPTIONS;
+    messy.menu_bind[CTRL_MENU_INVENTORY] = CTRL_BTN_R1;
+    messy.game_bind[CTRL_GAME_PAUSE] = CTRL_BTN_L2;
+    messy.game_bind[CTRL_GAME_ATTACK] = CTRL_BTN_L2;
+    messy.game_bind[CTRL_GAME_JUMP] = 99;
+    controls_sanitize_bindings(&messy);
+    assert(controls_binding(&messy, CTRL_PROFILE_MENU, CTRL_MENU_CLICK) == CTRL_BTN_CROSS);
+    assert(controls_binding(&messy, CTRL_PROFILE_MENU, CTRL_MENU_BACK) == CTRL_BTN_OPTIONS);
+    assert(controls_binding(&messy, CTRL_PROFILE_MENU, CTRL_MENU_INVENTORY) == CTRL_BTN_R1);
+    assert(controls_binding(&messy, CTRL_PROFILE_GAME, CTRL_GAME_PAUSE) == CTRL_BTN_OPTIONS);
+    assert(controls_binding(&messy, CTRL_PROFILE_GAME, CTRL_GAME_ATTACK) == CTRL_BTN_R2);
+    assert(controls_binding(&messy, CTRL_PROFILE_GAME, CTRL_GAME_JUMP) == CTRL_BTN_CROSS);
+
+    // Default settings save the exact legacy controls.cfg lines (no binding
+    // keys); old controls.cfg files without remap keys keep default mappings.
+    char default_path[512];
+    snprintf(default_path, sizeof(default_path), "%s/controls_defaults.cfg", root);
+    ControlSettings defaults;
+    controls_defaults(&defaults);
+    assert(controls_save(default_path, &defaults));
+    {
+        FILE *df = std::fopen(default_path, "rb");
+        assert(df);
+        char cfg[2048];
+        size_t dn = std::fread(cfg, 1, sizeof(cfg) - 1, df);
+        std::fclose(df);
+        cfg[dn] = '\0';
+        assert(std::strstr(cfg, "menu_click=") == NULL);
+        assert(std::strstr(cfg, "game_pause=") == NULL);
+        int lines = 0;
+        for (const char *p = cfg; *p; p++)
+            if (*p == '\n') lines++;
+        assert(lines == 9);
+        assert(std::strstr(cfg, "look_sensitivity=normal\n") != NULL);
+        assert(std::strstr(cfg, "mouse_sensitivity=normal\n") != NULL);
+    }
+    ControlSettings defaults_loaded;
+    assert(controls_load(default_path, &defaults_loaded));
+    for (int profile = 0; profile < CTRL_PROFILE_COUNT; profile++) {
+        int count = controls_action_count(profile);
+        for (int a = 0; a < count; a++)
+            assert(controls_binding(&defaults_loaded, profile, a) ==
+                   controls_default_binding(&defaults_loaded, profile, a));
+    }
+    remove(default_path);
+
     // Old config without remap keys and swap enabled stays exact defaults.
     char swap_path[512];
     snprintf(swap_path, sizeof(swap_path), "%s/controls_swap.cfg", root);

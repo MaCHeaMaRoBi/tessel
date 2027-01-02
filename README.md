@@ -49,7 +49,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 > [!NOTE]
 > Packages bundle the owned native PRX shims and Orbis OpenJDK 25 runtime; game files download from Mojang's official servers when needed. Full steps and package notes: [Install guide](docs/INSTALL.md). Microsoft sign-in setup is kept in [Sign-in setup](docs/SIGNIN.md) for when it works again.
 
-**Current status:** **v1.28** is the latest release and **has been tested on a PS4**. If something breaks, use [v1.24](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24). A **v1.29 test package** with the Experimental per-profile **Native controller (mods)** setting for `1.21.11` is in testing on branch `native-controller` (not merged, pushed or released). Full history and hashes: [Status & release notes](docs/RELEASES.md).
+**Current status:** **v1.28** is the latest release and **has been tested on a PS4**. If something breaks, use [v1.24](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24). A **v1.29 test package** on branch `native-controller` (not merged, pushed or released; PS4 confirmation pending) adds the Experimental per-profile **Native controller (mods)** setting for `1.21.11`, per-profile **controller button remapping** under **Settings → Controls** (separate Menus/In-game profiles, defaults unchanged), a **LAN discovery** fix (`java.net.MulticastSocket` java.base patch) and a fresh unique **offline profile identity**. Full history and hashes: [Status & release notes](docs/RELEASES.md).
 
 ### 🆕 What's new in 1.23
 
@@ -98,14 +98,18 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 ### 🆕 What's new in 1.29
 
 - **Note:** Test package on branch `native-controller`; not merged, pushed or released yet.
+- **Controller button remapping:** **Settings → Controls → Button remapping** edits separate **Menus** and **In-game** profiles per profile, saved to `/data/tessel/controls.cfg` and included in settings backup. Defaults are unchanged; protected **Click / Back / Keyboard / Right click** (menus) and **Pause / Attack / Use** (in-game) stay reachable, protected buttons cannot be shared, duplicate non-essential buttons warn and resolve first listed wins, and **Reset to default** restores both profiles. Native controller (mods) raw pad mode and launcher controller navigation are unchanged.
+- **LAN discovery fix:** LAN world discovery uses a project-owned `java.base` `java.net.MulticastSocket` patch (class in rebuilt `assets/jre-runtime.bundle`) that avoids the Orbis `ENOPROTOOPT` interface error. No new launch flags and no account, session or signature checks were patched.
+- **Fresh offline identity:** a new offline profile gets a unique `Player_<random>` name and v4 UUID; existing profiles, UUIDs and worlds are preserved, and Rename keeps the stored UUID.
+- **Online-mode servers:** STOP/known limitation — online-mode servers still reject offline identities. Tessel patches no account/session/signature checks and adds no mods for this.
 - **Native controller (mods):** Experimental per-profile setting, **Off by default**, shown only for exact **1.21.11** profiles. When On, GLFW exposes the raw PS4 pad and Tessel stops turning it into mouse and keyboard; it needs a controller mod such as Legacy4J on Fabric, or the pad will not work in game.
 - **Safe fallback:** the setting is written fresh for each launch and never carries over to another launch or profile. Touchpad still opens the PS4 keyboard.
 - **Legacy4J fullscreen fix:** whenever Legacy4J is installed, fullscreen uses the profile resolution instead of Legacy4J's 720x408 override window size, regardless of the Native controller setting; profiles without Legacy4J are unchanged.
 - **Legacy4J save fix:** when Legacy4J is installed, Tessel sets its `saveCache` option to `false` before each launch (including first launch) so worlds save and load straight from `saves/`; other Legacy4J settings are kept and `current-world/` is never modified. If a complete world (with `level.dat`) is left in `current-world/`, Home warns with its name and location without moving or deleting anything.
 - **Sharper UI icons:** Lucide icons are rendered from their SVGs at exact screen sizes with anti-aliased alpha blending and even stroke widths; controller-button rings use the same smoothing. The Native controller warning now appears only while its row is selected.
 - **Smooth shapes and crisp header:** every filled/stroked circle (profile dots, status dots, avatars, controller rings), pill, rounded panel and rounded outline uses anti-aliased coverage; the header backdrop now resets each frame so the two-tone **tessel** wordmark and **Minecraft: Java Edition** stay crisp instead of thickening from repeated alpha blending.
-- **Unchanged when Off:** controls, launch arguments and behavior are unchanged on every profile.
-- **Native scope:** only `libSDL3.so` and `libglfw340.so` were rebuilt (old/new hashes in `HANDOFF.md` and `native/README.md`); confirmed versions unchanged.
+- **Unchanged when Off:** controls, launch arguments and behavior are unchanged on every profile when Native controller is Off.
+- **Native scope:** `libSDL3.so` was rebuilt for button remapping; `libglfw340.so` is unchanged since the fullscreen fix (`7e12dca...`), and `assets/jre-runtime.bundle` was rebuilt (`63f05b90...`, 292 entries) for the MulticastSocket patch. Full hashes are in `HANDOFF.md` and `native/README.md`; confirmed versions unchanged.
 
 ## 🎮 Basic controls
 
@@ -127,7 +131,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 | L3 / R3 | Sprint (hold or toggle) · Debug overlay (`F3`) |
 | Touchpad / Options | Player list (`Tab`) · Pause (`Esc`) |
 
-Launcher: left stick/D-pad moves, **Cross** selects, **Circle** goes back, **Square** toggles snapshots. **Settings → Controls** adjusts sensitivity, triggers/face buttons, deadzone, USB mouse/keyboard and IME confirm; D-pad Left = pick block in gameplay and moves the cursor in menus. Full mappings, USB input and PS4 keyboard details: [Controls & input](docs/CONTROLS.md).
+Launcher: left stick/D-pad moves, **Cross** selects, **Circle** goes back, **Square** toggles snapshots. **Settings → Controls** adjusts sensitivity, triggers/face buttons, deadzone, USB mouse/keyboard, IME confirm and **Button remapping** (separate **Menus** and **In-game** profiles; defaults above are unchanged; essential actions stay protected; conflicts warn; Reset restores defaults). D-pad Left = pick block in gameplay and moves the cursor in menus. Full mappings, remapping rules, USB input and PS4 keyboard details: [Controls & input](docs/CONTROLS.md).
 
 ## ✅ Supported versions
 

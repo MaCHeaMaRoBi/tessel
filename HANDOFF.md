@@ -24,13 +24,21 @@ tagged or released): the current launcher/package version is **1.29** (Round 22,
 per-profile Experimental **Native controller (mods)** for exact `1.21.11` only,
 Legacy4J on Fabric, off by default; writes `TESSEL_NATIVE_PAD` fresh per launch;
 includes the Legacy4J fullscreen flag fix in `libglfw340.so` and disables
-Legacy4J's `saveCache` before each launch; rebuilds only `libSDL3.so` and
-`libglfw340.so`; the latest launcher-only build adds pre-rasterized
-anti-aliased Lucide icons, smooth controller-button rings, selected-row
-Native controller warning, anti-aliased circles/pills/rounded panels and a
-crisp re-rendered header; host-tested, PS4 confirmation pending).
-`make test` and `make check-version` pass; the package was built and uploaded
-to `/data/pkg/` with matching readback, SHA-256
+Legacy4J's `saveCache` before each launch; per-profile **controller button
+remapping** under Settings -> Controls (separate Menus/In-game profiles,
+protected essentials, conflict warnings, Reset, defaults unchanged); LAN
+discovery fix via a project-owned `java.base` `java.net.MulticastSocket` patch
+in rebuilt `assets/jre-runtime.bundle` (no new launch flags); fresh unique
+offline profile identity (`Player_<random>` + v4 UUID, existing profiles,
+UUIDs and worlds preserved); rebuilds `libSDL3.so` (including remapping) and
+`libglfw340.so` (unchanged since the fullscreen fix) and the runtime bundle;
+also includes pre-rasterized anti-aliased Lucide icons, smooth
+controller-button rings, selected-row Native controller warning, anti-aliased
+circles/pills/rounded panels and a crisp re-rendered header; host-tested, PS4
+confirmation pending).
+`make test` and `make check-version` pass. The last uploaded test package
+predates the button-remapping/LAN/offline-identity changes and is pending a
+coordinator rebuild/upload; that uploaded package has SHA-256
 `1e0cf5ae613a4e2cc61363d1b3af94fe4d0e95d9f115645484a4f08a109b9b8e`
 (exact copy `.work/v1.29_test_package.pkg`, readback
 `.work/v1.29_test_readback.pkg`; previous pre-shapes build
@@ -219,11 +227,13 @@ released). Adds the per-profile Experimental **Native controller (mods)**
 setting for exact `1.21.11` only (Legacy4J on Fabric, off by default, profile
 page warns a controller mod is required; Touchpad still opens the PS4 IME;
 `TESSEL_NATIVE_PAD=0/1` also written fresh to `launch_env.cfg` every launch,
-stale file removed on failure, so it never carries over). Only
-`assets/libSDL3.so` and `assets/libglfw340.so` were rebuilt. Old -> new
-SHA-256: `libSDL3.so`
+stale file removed on failure, so it never carries over). `assets/libSDL3.so` was rebuilt for Native controller and again for button
+remapping, `assets/libglfw340.so` was rebuilt for Native controller/fullscreen
+and is unchanged since, and `assets/jre-runtime.bundle` was rebuilt for the
+LAN patch. Old -> new SHA-256: `libSDL3.so`
 `8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1` ->
-`178ac288f35ae69b738669525f1d58d7521a519a1492476f4227f26a42bbad5f`;
+`178ac288f35ae69b738669525f1d58d7521a519a1492476f4227f26a42bbad5f` ->
+`3b63e538ba8c39eb8d1541400e5635243ff65e404d7f0265cca427820f7e0899`;
 `libglfw340.so`
 `088e6306eac88b68ddf6cd5a77d7be02f119f24a3140578c0f295dc4741d9e6f` ->
 `234a48c4202dd6f6ea86baddfa68b5b0c81dc1073c5e310af15309d1fec0eeee`
@@ -235,6 +245,16 @@ SHA-256: `libSDL3.so`
 `7e12dca49421aa851dd645c32c8eaf49349131a940098dae1a5db28da34f9d9f`
 (separate `TESSEL_LEGACY4J_FULLSCREEN` flag whenever Legacy4J is installed;
 previous asset in `.work/legacy4j_fullscreen_old/`).
+`assets/jre-runtime.bundle`: old
+`eeac80d5f32886b2cd9beb852e5724e0aac908d7ea7f9f2c057f91f64dda1e71` -> new
+`63f05b90a555545a8170ed643e29bf17416415959d305680a16311bc7c1309bf`
+(292 entries; adds `jdkpatch/base/java/net/MulticastSocket.class`,
+`fbe8142fff1fc2d6dcda73d2371e90f933732aa5974aa7f0d6232d563993a6fb`,
+source `java/java/net/MulticastSocket.java`, SHA-256
+`ffd311c02af46b81b8d0528915daf3290b722241c81fe74a3eab609fc19425a0`).
+- **Controller button remapping (1.29):** **Settings → Controls → Button remapping** opens per-profile **Menus** and **In-game** remapping pages (switch with the first row). Defaults are unchanged and old `controls.cfg` files load them; explicit overrides persist as `menu_*`/`game_*` keys in `/data/tessel/controls.cfg` and `controls.bind.*` in settings backup. Protected essentials (`Click`, `Back`, `Keyboard`, `Right click`; `Pause`, `Attack`, `Use`) cannot share buttons and stay reachable; non-protected duplicates warn and resolve first listed wins; invalid/hand-edited protected conflicts are sanitized on load; **Reset to default** restores both profiles. `native/src/sdl3_shim.c` mirrors the same tables and uses `g_pad_mode_reset` on relative-mouse transitions to seed trackers for the new profile after releasing keys/buttons, while IME resets/releases all pad edges. Native controller raw mode returns before remap; launcher pad navigation is unchanged. Tests: `tests/controls_test.cpp`, `tests/settings_backup_test.cpp`, `tests/round22_controls_lan_source_test.py`. The final remap `libSDL3.so` rebuild is `3b63e538ba8c39eb8d1541400e5635243ff65e404d7f0265cca427820f7e0899` (previous `178ac288...`); `libglfw340.so` remains `7e12dca49421aa851dd645c32c8eaf49349131a940098dae1a5db28da34f9d9f`.
+- **LAN discovery and offline identity (1.29):** `java/java/net/MulticastSocket.java` (GPL-3.0-only, SHA-256 `ffd311c02af46b81b8d0528915daf3290b722241c81fe74a3eab609fc19425a0`) compiles to `jdkpatch/base/java/net/MulticastSocket.class` (SHA-256 `fbe8142fff1fc2d6dcda73d2371e90f933732aa5974aa7f0d6232d563993a6fb`) and resolves a concrete IPv4 multicast interface before delegating join/leave, avoiding Orbis `ENOPROTOOPT` in `sun.nio.ch.Net.getInterface4`/`IP_MULTICAST_IF` during LAN discovery. It rides the existing `--patch-module=java.base=/data/tessel/jdkpatch/base` flag: no new launch flag, no `preferIPv4Stack`, and no account/session/signature patches or mods added. `runtime_sync.cpp`/`tools/make_runtime_bundle.py` mark the class critical; `assets/jre-runtime.bundle` rebuilt to `63f05b90a555545a8170ed643e29bf17416415959d305680a16311bc7c1309bf` (292 entries; previously `eeac80d5...`). `src/auth.cpp` mints a unique `Player_<random>` name and RFC 4122 v4 UUID only when `default_offline.json` is absent; existing profiles, stored UUIDs and worlds are never rewritten, rename keeps the stored UUID, and writes fsync before atomic rename. **Known limitation (STOP):** online-mode servers still reject offline identities; no account/session/signature checks were patched and no mods were added. Tests: `tests/multicast_patch_test.py`, `tests/offline_profile_test.cpp`, `tests/runtime_sync_test.cpp`, `tests/runtime_bundle_tool_test.py`, `tests/round22_controls_lan_source_test.py`.
+- **PS4 + second-device test checklist for 1.29 (not yet confirmed):** verify button remapping on normal pad path in Menus and In-game separately (protected actions stay reachable, protected conflicts blocked, non-protected duplicate warning shows first-listed-wins, Reset restores defaults, old controls.cfg/defaults unchanged, settings backup roundtrip, transitions/IME do not stick or re-fire held buttons, launcher navigation and Native controller raw mode unchanged); verify LAN discovery between PS4 and a second Minecraft device in both directions with no new launch flags; verify a fresh offline profile gets a unique `Player_<random>` + UUID while an existing profile/UUID and worlds are preserved and Rename keeps the UUID; verify an offline-mode/LAN server works while an online-mode server still rejects the offline identity (STOP) — do not claim hardware success until the user confirms on PS4.
 - **Legacy4J save-cache fix (launcher, 1.29):** `src/legacy4j_compat.{h,cpp}`
   runs in `prepare_launch()` before every launch (online and offline) and, when
   a Legacy4J `.jar` is installed in `<gameDir>/mods`, forces only
@@ -673,10 +693,17 @@ make check-version # VERSION consistency across Makefile/docs/tests
   `tools/make_runtime_bundle.py`), extracted by `src/runtime_sync.cpp` to
   `/data/tessel/jre/25` and `/data/tessel/jdkpatch` (stamp
   `.tessel_runtime_version`), creating `/data/tessel/jvm_extra.txt` if missing.
-  `runtime_sync_bundle()` treats the three project patch classes (including
+  `runtime_sync_bundle()` treats the four project patch classes
+  (`jdkpatch/jdk/net/BsdSocketOptions.class`,
+  `jdkpatch/base/sun/net/dns/ResolverConfigurationImpl.class`,
+  `jdkpatch/base/java/net/MulticastSocket.class`, and
   `jdkpatch/desktop/sun/font/PlatformFontInfo.class`) as critical, so an older
   extracted tree re-extracts the updated bundle even at the same package
-  version.
+  version. The current bundle is `63f05b90a555545a8170ed643e29bf17416415959d305680a16311bc7c1309bf`
+  (292 entries; adds `jdkpatch/base/java/net/MulticastSocket.class`, SHA-256
+  `fbe8142fff1fc2d6dcda73d2371e90f933732aa5974aa7f0d6232d563993a6fb`, source
+  `java/java/net/MulticastSocket.java`, SHA-256
+  `ffd311c02af46b81b8d0528915daf3290b722241c81fe74a3eab609fc19425a0`).
 - `natives_sync_bundle()` treats the GLFW sets and LWJGL 2.9.x set as additive
   optional sets: each is copied only when all unique probe assets are present
   in `/app0/assets/`; an absent optional set is skipped cleanly and a partially
@@ -862,12 +889,19 @@ MIT-style; shaderc/SPIRV-Cross Apache-2.0; FreeType FTL/GPLv2+; Orbis OpenJDK
 GPLv2+CE. Keep licenses/attribution in sync with `LEGAL.md` and
 `THIRD_PARTY_NOTICES.md`. Makefile builds graphics from `$(COMMONDIR)` and the
 broken `third_party/graphics.{cpp,h}` symlinks were removed; removed tracked
-build log and dead/unbuilt legacy files; offline profile default name is
-`OfflinePlayer`. `THIRD_PARTY_NOTICES.md`/`LEGAL.md` also cover Modrinth,
-Sodium, Iris and OptiFine names/services. Published local source patches
-(`BsdSocketOptions.java`, local Mesa Orbis patch diff, `orbis-tls.ld` and its
-license), exact upstream OpenJDK/OpenOrbis source locations, and the written
-offer for external source trees live in `docs/source-offer/` and `LEGAL.md`.
+build log and dead/unbuilt legacy files; fresh offline profile identity is
+unique `Player_<random>` + RFC 4122 v4 UUID (existing profiles/UUIDs/worlds
+preserved; rename keeps the UUID; `OfflinePlayer` remains only the offline
+rename fallback/display fallback, not a shared saved identity).
+`THIRD_PARTY_NOTICES.md`/`LEGAL.md` also cover Modrinth, Sodium, Iris and
+OptiFine names/services. Published local source patches (`BsdSocketOptions.java`,
+`java/java/net/MulticastSocket.java` SHA-256
+`ffd311c02af46b81b8d0528915daf3290b722241c81fe74a3eab609fc19425a0`, local
+Mesa Orbis patch diff, `orbis-tls.ld` and its license), exact upstream
+OpenJDK/OpenOrbis source locations, and the written offer for external source
+trees live in `docs/source-offer/` and `LEGAL.md`. Online-mode servers still
+reject offline identities; no account/session/signature checks are patched and
+no mods are added.
 
 ## Runtime data paths
 
@@ -882,7 +916,7 @@ path no longer exists; the 1.06 transition details are in
 | `/data/tessel/natives-lwjgl/{3.1.6,3.2.1,3.3.1,3.3.2,3.3.3,3.4.1}/` | Optional GLFW native sets (confirmed/Experimental families) |
 | `/data/tessel/natives-lwjgl/2.9.x/` | Optional LWJGL 2.9.x set (`liblwjgl64.so`, `liblwjgl.so`, `tessel-lwjgl2-compat.jar`, shared `libopenal.so`/`libjnidispatch.so`); reuses `/data/tessel/natives/libSDL3.so` |
 | `/data/tessel/jre/25/` | Orbis OpenJDK 25 runtime (`lib/server/libjvm.prx`) |
-| `/data/tessel/jdkpatch/` | `jdk.net.BsdSocketOptions` patch class (`jdk/net/BsdSocketOptions.class`, SHA-256 `583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`); `jdkpatch/base/sun/net/dns/ResolverConfigurationImpl.class` for SRV DNS; `jdkpatch/desktop/sun/font/PlatformFontInfo.class` (SHA-256 `adce0386a87f6a96108bac9bc50a068abc5c04419a46c6a45ab5e402c1c4a261`) loaded only by pre-1.6 launches via `--patch-module=java.desktop=/data/tessel/jdkpatch/desktop` for AWT font rendering |
+| `/data/tessel/jdkpatch/` | `jdk.net.BsdSocketOptions` patch class (`jdk/net/BsdSocketOptions.class`, SHA-256 `583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`); `jdkpatch/base/sun/net/dns/ResolverConfigurationImpl.class` for SRV DNS; `jdkpatch/base/java/net/MulticastSocket.class` (SHA-256 `fbe8142fff1fc2d6dcda73d2371e90f933732aa5974aa7f0d6232d563993a6fb`; source `java/java/net/MulticastSocket.java`, SHA-256 `ffd311c02af46b81b8d0528915daf3290b722241c81fe74a3eab609fc19425a0`) for LAN multicast discovery; `jdkpatch/desktop/sun/font/PlatformFontInfo.class` (SHA-256 `adce0386a87f6a96108bac9bc50a068abc5c04419a46c6a45ab5e402c1c4a261`) loaded only by pre-1.6 launches via `--patch-module=java.desktop=/data/tessel/jdkpatch/desktop` for AWT font rendering |
 | `/data/tessel/dns.conf` | Primary/secondary DNS servers written from `sceNetCtlGetInfo` for the JDK DNS patch |
 | `/data/tessel/jvm_extra.txt` | Extra JVM options, currently carrying `--patch-module=jdk.net=/data/tessel/jdkpatch` (and ensured patch-module lines by `runtime_sync_bundle()`) |
 | `/data/tessel/versions/<id>/` | Verified Minecraft files and `.tessel-installed` marker (marker written only after full SHA-1/size verification; includes fsync) |
@@ -893,7 +927,8 @@ path no longer exists; the 1.06 transition details are in
 | `/data/tessel/backups/<YYYYMMDD-HHMMSS>[-NN]/` | World backups `{world,manifest.txt,files.sha1}` (v2 hashed manifests and automatic safety backups; legacy v1 listable/restorable with warning) |
 | `/data/tessel/tmp/`, `tmp/jna`, `tmp/lwjgl`, `tmp/netty`, `tmp/lwjgl2-unsealed/` | Runtime temp dirs tightened to mode `0700`; unsealed derived LWJGL2 classpath copies under `tmp/lwjgl2-unsealed/`; downloads use `.part` resume files |
 | `/data/tessel/launch_profiles.cfg` | Profiles, active profile, per-profile RAM/resolution/JVM args/play stats/colors/Fabric fields, `noauto=` tombstones |
-| `/data/tessel/controls.cfg` | Controller/input settings (incl. `ime_chat_confirm=0` default off, `mouse_keyboard=0` default off, `mouse_sensitivity=normal`) |
+| `/data/tessel/controls.cfg` | Controller/input settings (incl. `ime_chat_confirm=0` default off, `mouse_keyboard=0` default off, `mouse_sensitivity=normal`) plus explicit-only per-profile remap overrides `menu_*`/`game_*` (omitted for defaults) |
+| `/data/tessel/profiles/default_offline.json` | Local offline profile identity; fresh files get unique `Player_<random>` + v4 UUID, existing files/UUIDs/worlds are never rewritten by upgrades |
 | `/data/tessel/diagnostics.cfg` | Diagnostic logging toggle (`verbose_logs=0/1`) |
 | `/data/tessel/update_check.cfg` | Quiet startup update-check setting (`quiet_check=0/1`) |
 | `/data/tessel/whats_new.cfg` | Seen release-notes version (`last_seen_version=<version>`) |
@@ -962,11 +997,16 @@ path no longer exists; the 1.06 transition details are in
   only recognizes standard OS names); `--patch-module=jdk.net=/data/tessel/jdkpatch`
   + `/data/tessel/jdkpatch/jdk/net/BsdSocketOptions.class` must stay for
   `sun.nio.ch.Net`/multicast/multiplayer; the
-  `--patch-module=java.base=/data/tessel/jdkpatch/base` SRV DNS patch +
-  `/data/tessel/dns.conf` must stay for multiplayer server-name resolution.
-  The pre-1.6-only `--patch-module=java.desktop=/data/tessel/jdkpatch/desktop`
+  `--patch-module=java.base=/data/tessel/jdkpatch/base` patch covers both the
+  SRV DNS resolver (`ResolverConfigurationImpl.class` + `/data/tessel/dns.conf`)
+  and LAN multicast discovery (`java/net/MulticastSocket.class`, avoids Orbis
+  `ENOPROTOOPT`) and must stay; no new launch flag or `preferIPv4Stack`
+  property is added. The pre-1.6-only
+  `--patch-module=java.desktop=/data/tessel/jdkpatch/desktop`
   (`sun/font/PlatformFontInfo.class`) must stay for legacy AWT font drawing
   (`LegacyLaunch` keeps the pre-1.6 path isolated from confirmed launches).
+  Do not patch account, session or signature checks or add mods for them;
+  online-mode servers still reject offline identities.
 
 ## Hardware-confirmed behavior
 
@@ -1209,7 +1249,7 @@ history files.
 
 | File | Source | SHA-256 | Purpose |
 | --- | --- | --- | --- |
-| `assets/libSDL3.so` | `native/src/sdl3_shim.c`, `sdl_stubs.c`, `realloc_safe.c`, `orbis_tls.c`, `orbis_contract.c`, `pad_state.h` + patched Mesa (`~/ps4/src/mesa-ps4`) archives | `178ac288f35ae69b738669525f1d58d7521a519a1492476f4227f26a42bbad5f` | SDL3 core/window/EGL GL/event/pad→mouse-keyboard/IME/Vulkan loader bridge/software cursor (resolution-scaled); optional USB keyboard/mouse via public sysmodules; exports `tessel_sdl_pad_state()` and suppresses synthetic pad mouse/keyboard when `TESSEL_NATIVE_PAD=1`; wraps large `realloc`; links Mesa NIR/WSI fixes |
+| `assets/libSDL3.so` | `native/src/sdl3_shim.c`, `sdl_stubs.c`, `realloc_safe.c`, `orbis_tls.c`, `orbis_contract.c`, `pad_state.h` + patched Mesa (`~/ps4/src/mesa-ps4`) archives | `3b63e538ba8c39eb8d1541400e5635243ff65e404d7f0265cca427820f7e0899` | SDL3 core/window/EGL GL/event/pad→mouse-keyboard/IME/Vulkan loader bridge/software cursor (resolution-scaled); optional USB keyboard/mouse via public sysmodules; exports `tessel_sdl_pad_state()` and suppresses synthetic pad mouse/keyboard when `TESSEL_NATIVE_PAD=1`; per-profile Menus/In-game controller button remapping with protected defaults, first-listed-wins duplicates and transition/IME release safety (Round 22); wraps large `realloc`; links Mesa NIR/WSI fixes |
 | `assets/libvulkan.so.1` | `native/src/vulkan_shim.c`, `orbis_tls.c`, `orbis_contract.c` + Mesa RADV (`libvulkan_radeon.a`, `ac_orbis_drm.c`, `wsi_orbis.c`) | `8c82201059b9a978e78f52b5ba2eda852579eb7d1e9665609a8b745c2ded3168` | Vulkan loader/ICD bridge over RADV Orbis; exports `tessel_vk_cursor_state`; resolution-scaled software cursor; diagnostics gating |
 | `assets/liblwjgl.so` | LWJGL 3.4.3 source + `native/src/lwjgl_glue.c`, libffi setup | `ebbf8e247b71ed0d7dbcd9bcc54d776c2fd3549ad682ff0593b5e5cebc7f1900` | Modern LWJGL core (26.4.1/26.3) with Orbis dlopen/path registry |
 | `assets/liblwjgl_opengl.so` | LWJGL 3.4.3 native sources | `81c08dcfa2ae668a76ef8a1f8a5b569597c4e98be0067582c84c607640025f13` | Modern LWJGL OpenGL support |
@@ -1278,8 +1318,12 @@ No other PRX changed. The native round note is in
 [`native/README.md`](native/README.md).
 
 Other staged assets include `assets/jre-runtime.bundle` (Orbis OpenJDK 25 +
-jdkpatch, SHA-256 `eeac80d5f32886b2cd9beb852e5724e0aac908d7ea7f9f2c057f91f64dda1e71`;
-adds only `jdkpatch/desktop/sun/font/PlatformFontInfo.class` to the 1.19 bundle),
+jdkpatch, SHA-256 `63f05b90a555545a8170ed643e29bf17416415959d305680a16311bc7c1309bf`,
+292 entries; previous `eeac80d5...`; adds
+`jdkpatch/base/java/net/MulticastSocket.class` SHA-256
+`fbe8142fff1fc2d6dcda73d2371e90f933732aa5974aa7f0d6232d563993a6fb`
+to the bundle, project-owned source `java/java/net/MulticastSocket.java`
+SHA-256 `ffd311c02af46b81b8d0528915daf3290b722241c81fe74a3eab609fc19425a0`),
 `assets/font.ttf` (Gontserrat Regular, SIL OFL), `assets/icon0.png`
 and `assets/branding/`; `jdkpatch/jdk/net/BsdSocketOptions.class` hash is
 `583727b8549ef535b5467dc7bf89adcaa4878df21d84ebde8c932f5dae793030`.
@@ -1320,9 +1364,20 @@ preserved in [Round 3](docs/history/round-3.md),
   finally `_exit(0)` rather than idling indefinitely.
 - **Controller:** Java Minecraft has no native gamepad API. The SDL shim reads
   the PS4 pad and translates it to SDL mouse/keyboard events; controls are
-  controller-like but not exposed to Minecraft as a native gamepad. User
-  expressed unhappiness with controls; mapping can be tuned (for example D-pad
-  hotbar, sensitivity, menu navigation) only if requested. **USB mouse/keyboard
+  controller-like but not exposed to Minecraft as a native gamepad. Per-profile
+  button remapping (Menus and In-game separately) is available under
+  Settings -> Controls; defaults are unchanged, Native controller raw mode and
+  launcher pad navigation ignore remaps, protected essential actions cannot
+  share buttons, and duplicate non-essential buttons resolve first listed wins.
+  **LAN discovery and offline identity (1.29):** the project-owned
+  `java.net.MulticastSocket` java.base patch fixes Orbis multicast interface
+  discovery without new launch flags, and fresh offline profiles get a unique
+  `Player_<random>` + v4 UUID while existing profiles/UUIDs/worlds are kept and
+  Rename preserves the UUID. **STOP/known limitation:** online-mode servers
+  still reject offline identities; no account, session or signature checks were
+  patched and no mods were added. Both features are host-tested only, pending
+  PS4 confirmation. User expressed unhappiness with controls; further mapping
+  tuning only if requested. **USB mouse/keyboard
   (v1.20):** optional and default Off (Settings → Controls); uses public PS4
   `libSceKeyboard`/`libSceMouse` sysmodules (not internal keyboard), merges
   with pad per source, releases held USB inputs on IME/quit/hotplug, and skips

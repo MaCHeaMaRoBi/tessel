@@ -93,6 +93,8 @@ int main(void) {
     bool saw_brief = false, saw_scope = false, saw_legacy = false;
     bool saw_native = false, saw_touchpad = false, saw_hashes = false;
     bool saw_safe = false, saw_not_released = false;
+    bool saw_remap = false, saw_protected = false, saw_lan = false;
+    bool saw_offline = false, saw_stop = false;
     for (int i = 0; i < v.line_count; i++) {
         const WhatsNewLine &ln = v.lines[i];
         assert(strlen(ln.text) < WHATS_NEW_LINE_MAX);
@@ -101,7 +103,7 @@ int main(void) {
             assert(*p >= 0x20 && *p <= 0x7e);
         }
         if (strstr(ln.text,
-                   "Per-profile Native controller (mods), Experimental and off by default.") != NULL)
+                   "Button remapping, LAN discovery fix") != NULL)
             saw_brief = true;
         assert(strstr(ln.text, "USB import") == NULL);
         assert(strstr(ln.text, "Import from USB") == NULL);
@@ -116,14 +118,25 @@ int main(void) {
             saw_touchpad = true;
         if (strstr(ln.text, "Off keeps controls, launch arguments and behavior unchanged.") != NULL)
             saw_safe = true;
-        if (strstr(ln.text, "Rebuilt only libSDL3.so and libglfw340.so") != NULL)
+        if (strstr(ln.text, "Rebuilt libSDL3.so and jre-runtime.bundle") != NULL)
             saw_hashes = true;
         if (strstr(ln.text, "Not merged, pushed or released") != NULL)
             saw_not_released = true;
+        if (strstr(ln.text, "Settings > Controls > Button remapping") != NULL)
+            saw_remap = true;
+        if (strstr(ln.text, "protected Click/Back/Keyboard/Right click") != NULL)
+            saw_protected = true;
+        if (strstr(ln.text, "java.base MulticastSocket patch") != NULL)
+            saw_lan = true;
+        if (strstr(ln.text, "unique Player_<random> name and UUID") != NULL)
+            saw_offline = true;
+        if (strstr(ln.text, "online-mode servers still reject offline identities") != NULL)
+            saw_stop = true;
     }
     assert(saw_brief && saw_scope && saw_legacy);
     assert(saw_native && saw_touchpad && saw_hashes);
     assert(saw_safe && saw_not_released);
+    assert(saw_remap && saw_protected && saw_lan && saw_offline && saw_stop);
     WhatsNewView v2;
     whats_new_build_view(NULL, &v2);
     assert(v2.line_count > 0);

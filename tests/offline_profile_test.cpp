@@ -130,6 +130,26 @@ int main(void) {
     assert(strcmp(b.id, first_id) != 0);
     assert(dir_count(PROFILES) == 1);
 
+    // Existing world files outside the profile are never touched by fresh
+    // profile creation or rename.
+    mkdir_p("/tmp/tessel_offline_profile_test/game/saves/World");
+    write_file("/tmp/tessel_offline_profile_test/game/saves/World/level.dat",
+               "WORLD-LEVEL-DATA");
+
+    // Existing profile: name, UUID and file bytes are untouched. This also
+    // covers upgrading a profile created by older builds with the old fixed
+    // shared UUID: it must keep that exact identity.
+    assert(unlink(PROFILE_PATH) == 0);
+    const char *old_fixed =
+        "{\"name\":\"OfflinePlayer\",\"id\":\"06d83ff4-0129-4a4b-b97c-5c0e8f7d1234\","
+        "\"userType\":\"offline\",\"accessToken\":\"\"}";
+    write_file(PROFILE_PATH, old_fixed);
+    McAccount oldp;
+    assert(auth_load_offline_profile(&oldp));
+    assert(strcmp(oldp.name, "OfflinePlayer") == 0);
+    assert(strcmp(oldp.id, OLD_FIXED_UUID) == 0);
+    assert(read_file(PROFILE_PATH) == old_fixed);
+
     // Existing profile: name, UUID and file bytes are untouched.
     assert(unlink(PROFILE_PATH) == 0);
     const char *existing =
@@ -171,6 +191,8 @@ int main(void) {
     std::string saved = read_file(PROFILE_PATH);
     assert(!auth_offline_rename("bad name", err, sizeof(err)));
     assert(read_file(PROFILE_PATH) == saved);
+    assert(read_file("/tmp/tessel_offline_profile_test/game/saves/World/level.dat") ==
+           "WORLD-LEVEL-DATA");
 
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", ROOT);
     assert(system(cmd) == 0);

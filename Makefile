@@ -435,6 +435,7 @@ test:
 	python3 tests/runtime_bundle_tool_test.py
 	python3 tests/dns_patch_test.py
 	python3 tests/multicast_patch_test.py
+	python3 tests/round22_controls_lan_source_test.py
 	python3 tests/exit_hook_class_test.py
 	python3 tests/native_ime_trigger_test.py
 	python3 tests/native_glfw341_test.py

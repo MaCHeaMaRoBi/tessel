@@ -26,13 +26,20 @@ readback. No native PRX changed, and the staged assets are the same set used by
 v1.24–v1.27 for the 1.28 package.
 An unreleased **v1.29 test package** is on branch `native-controller` (not
 merged, pushed or released): per-profile Experimental Native controller (mods)
-for exact `1.21.11`, rebuilding only `assets/libSDL3.so` and
-`assets/libglfw340.so` for package version **1.29** (the latest launcher-only
-builds add pre-rasterized anti-aliased Lucide icons, smooth controller-button
-rings, selected-row Native controller warning, anti-aliased circles/pills/
-rounded panels and a crisp re-rendered header, with no additional native
-PRX change; host-tested; package
-uploaded to `/data/pkg/` with matching readback, SHA-256
+for exact `1.21.11`, per-profile controller button remapping under
+Settings -> Controls, a LAN discovery fix via a project-owned java.base
+`MulticastSocket` patch and a fresh unique offline profile identity. Staged
+native changes are `assets/libSDL3.so` (rebuilt for Native controller and again
+for button remapping) and `assets/libglfw340.so` (final
+`7e12dca49421aa851dd645c32c8eaf49349131a940098dae1a5db28da34f9d9f`, unchanged
+since the Legacy4J fullscreen fix), plus rebuilt `assets/jre-runtime.bundle`
+(`63f05b90a555545a8170ed643e29bf17416415959d305680a16311bc7c1309bf`, 292
+entries) for package version **1.29** (the latest launcher-only builds also add
+pre-rasterized anti-aliased Lucide icons, smooth controller-button rings,
+selected-row Native controller warning, anti-aliased circles/pills/rounded
+panels and a crisp re-rendered header, with no additional native PRX change;
+host-tested; the last uploaded package predates the remapping/LAN/offline
+identity changes and is pending coordinator rebuild/upload, SHA-256
 `1e0cf5ae613a4e2cc61363d1b3af94fe4d0e95d9f115645484a4f08a109b9b8e`,
 copy `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
 pre-shapes package `.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon package `.work/v1.29_test_package_before_icons.pkg`, warning package
@@ -154,15 +161,22 @@ not marked hardware-confirmed). Release history by round:
   or staged asset changed (staged assets are the same set used by
   v1.24/v1.25/v1.26). Adds guided handling for user-fixable pre-launch errors
   instead of crash reports.
-- **Round 22 (1.29 test package, unreleased):** rebuilt only
-  `assets/libSDL3.so` and `assets/libglfw340.so` for the Experimental Native
-  controller (mods) setting (exact `1.21.11`, off by default, Legacy4J on
-  Fabric). `libSDL3.so`: old
+- **Round 22 (1.29 test package, unreleased):** rebuilt `assets/libSDL3.so`
+  (Experimental Native controller mods for exact `1.21.11`, then controller
+  button remapping) and `assets/libglfw340.so` (Native controller + Legacy4J
+  fullscreen fix), and rebuilt `assets/jre-runtime.bundle` (LAN multicast
+  patch). `libSDL3.so`: old
   `8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1`
-  -> new `178ac288f35ae69b738669525f1d58d7521a519a1492476f4227f26a42bbad5f`
+  -> native controller
+  `178ac288f35ae69b738669525f1d58d7521a519a1492476f4227f26a42bbad5f`
   (exports raw `tessel_sdl_pad_state()`; when `TESSEL_NATIVE_PAD=1`, skips
   synthetic pad→mouse/keyboard but keeps Touchpad→PS4 IME and neutral raw
-  state while IME owns the pad). `libglfw340.so`: old
+  state while IME owns the pad) -> final button remapping
+  `3b63e538ba8c39eb8d1541400e5635243ff65e404d7f0265cca427820f7e0899`
+  (per-profile Menus/In-game remap tables mirroring `src/controls.*`:
+  defaults unchanged, protected essentials, first-listed-wins duplicates,
+  mode-transition seed/reset safety, IME release; Native controller path
+  returns before remap). `libglfw340.so`: old
   `088e6306eac88b68ddf6cd5a77d7be02f119f24a3140578c0f295dc4741d9e6f`
   -> native controller `234a48c4202dd6f6ea86baddfa68b5b0c81dc1073c5e310af15309d1fec0eeee`
   -> Legacy4J fullscreen `2a3027afab8050e3d70a84d307c505367bb025d1eb79b51cdd2f67cd56bdf40c`
@@ -175,9 +189,16 @@ not marked hardware-confirmed). Release history by round:
   `glfwSetWindowMonitor` use the monitor video mode instead of the requested
   size (matching real GLFW) and resize the SDL window, so the 1920x1080
   scan-out is filled instead of drawing 720x408 in the bottom-left. Profiles
-  without Legacy4J receive `0` and keep the old path. Only `libglfw340.so`
-  was rebuilt again; no other PRX or staged asset changed. Old assets backed
-  up in `.work/native_controller_old/`,
+  without Legacy4J receive `0` and keep the old path. `assets/jre-runtime.bundle`:
+  old `eeac80d5f32886b2cd9beb852e5724e0aac908d7ea7f9f2c057f91f64dda1e71`
+  -> new `63f05b90a555545a8170ed643e29bf17416415959d305680a16311bc7c1309bf`
+  (292 entries; adds `jdkpatch/base/java/net/MulticastSocket.class`,
+  SHA-256 `fbe8142fff1fc2d6dcda73d2371e90f933732aa5974aa7f0d6232d563993a6fb`,
+  project-owned source `java/java/net/MulticastSocket.java`, SHA-256
+  `ffd311c02af46b81b8d0528915daf3290b722241c81fe74a3eab609fc19425a0`).
+  Button remapping is a launcher + `libSDL3.so` change; no new launch flags,
+  no `preferIPv4Stack`, and no account/session/signature patches or mods.
+  Old assets backed up in `.work/native_controller_old/`,
   `.work/native_controller_windowfix_old/` and
   `.work/legacy4j_fullscreen_old/`. Host-tested only; PS4 confirmation
   pending.
@@ -212,7 +233,7 @@ package hashes are recorded in `HANDOFF.md` and the per-round sections.
 
 | File | Purpose |
 | --- | --- |
-| `src/sdl3_shim.c` | Real SDL3 core shim: window/display/EGL GL path, event queue, PS4 pad → SDL mouse/keyboard bridge, PS4 system IME keyboard dialog integration (including menu text-field click clipboard probe and Touchpad fallback → `SDL_StartTextInput` on legacy GLFW clients), clipboard, Vulkan loader bridge + `tessel_vk_cursor_state` hook. Round 9 adds the opt-in IME chat-confirm mode (`ime_chat_confirm`); menu/inventory Shift quick-move is now held on L2, D-pad Left moves the cursor, and gameplay Circle = sneak; Round 12 adds default-off optional USB keyboard/mouse input via public `libSceKeyboard`/`libSceMouse` sysmodules (per-source pad/USB merge, direct typing, hotplug cleanup); Round 16 maps D-pad Left to a middle click (pick block) in-world only, clearing the pad middle button on menu transitions without releasing a USB mouse middle hold |
+| `src/sdl3_shim.c` | Real SDL3 core shim: window/display/EGL GL path, event queue, PS4 pad → SDL mouse/keyboard bridge, PS4 system IME keyboard dialog integration (including menu text-field click clipboard probe and Touchpad fallback → `SDL_StartTextInput` on legacy GLFW clients), clipboard, Vulkan loader bridge + `tessel_vk_cursor_state` hook. Round 9 adds the opt-in IME chat-confirm mode (`ime_chat_confirm`); menu/inventory Shift quick-move is now held on L2, D-pad Left moves the cursor, and gameplay Circle = sneak; Round 12 adds default-off optional USB keyboard/mouse input via public `libSceKeyboard`/`libSceMouse` sysmodules (per-source pad/USB merge, direct typing, hotplug cleanup); Round 16 maps D-pad Left to a middle click (pick block) in-world only, clearing the pad middle button on menu transitions without releasing a USB mouse middle hold; Round 22 adds per-profile Menus/In-game button remapping (mirrors `src/controls.*`, defaults unchanged, protected essentials, first-listed-wins duplicates, transition seed/reset safety, Native controller path returns before remap) |
 | `src/sdl_stubs.c` | Generated link-only SDL3 stubs for the remaining LWJGL SDL symbol set (do not hand-edit; edit only if removing symbols implemented in `sdl3_shim.c`) |
 | `src/realloc_safe.c` | `realloc` interposer linked with `-Wl,--wrap=realloc` into `libSDL3.so`: routes chunks at/above 192 KiB through `malloc` + bounded `min(old,new)` copy + `free` to avoid the OpenOrbis musl mmap-shrink overflow; smaller heap chunks keep musl's normal in-place `realloc` |
 | `src/vulkan_shim.c` | `libvulkan.so.1` loader entry point over Mesa RADV Orbis (`vk_icdGetInstanceProcAddr`): loader-style `vkEnumerateInstanceLayerProperties`, Mesa logging env, present/submit diagnostics |
@@ -231,7 +252,7 @@ package hashes are recorded in `HANDOFF.md` and the per-round sections.
 | `src/orbis_contract.c` | Orbis JDK loader contract exports (`orbis_set_debug_log`, `orbis_configure_runtime_v2`, `orbis_run_initializers`); init-array constructor enables musl thread locks via named `__libc` `threads_minus_1` offset `0x0c` |
 | `src/orbis_tls.c` | External 16 KiB per-thread TLS block for PRXs (loader supplies none); round 3 uses 128 slots recycled via an Orbis pthread key destructor + generation token, with offset bounds check |
 | `src/tessel_diag.h` | Shared optional-log gate (`/data/tessel/diagnostics.cfg`); round 3 matches launcher parser semantics (`verbose_logs`/`enabled`, trimmed exact case-insensitive `1/on/true/yes`, last line wins, 255-byte `fgets` chunking within 511-byte read window); included by the SDL3, Vulkan, GL, GLFW, LWJGL glue, LWJGL 2 bridge/OpenAL, OpenAL, tinyfd and dyncall shims |
-| `src/profiles/default_offline.json` | Local offline profile defaults |
+| `src/profiles/default_offline.json` | Local offline profile sample identity (runtime generates fresh unique `Player_<random>` + v4 UUID; existing profiles/UUIDs/worlds preserved) |
 | `patch_tls_relocs.py` | Patches `R_X86_64_DTPMOD64` relocations to `NONE` and rejects unsupported TLS relocations before `create-fself` (atomic rewrite) |
 
 External host trees used by the build (not vendored/tracked here): OpenOrbis
@@ -556,7 +577,15 @@ changes.
   additionally use `--patch-module=java.desktop=/data/tessel/jdkpatch/desktop`
   so `java/sun/font/PlatformFontInfo.java` supplies the missing
   `PlatformFontInfo` hook returning the bundled `sun.font.OrbisFontManager` for
-  Java2D font drawing (confirmed launches do not load it).
+  Java2D font drawing (confirmed launches do not load it). LAN multicast
+  discovery uses the project-owned `java/java/net/MulticastSocket.java`
+  patch in the same `/data/tessel/jdkpatch/base` directory
+  (`jdkpatch/base/java/net/MulticastSocket.class`, SHA-256
+  `fbe8142fff1fc2d6dcda73d2371e90f933732aa5974aa7f0d6232d563993a6fb`);
+  it resolves a concrete IPv4-capable interface before delegating join/leave
+  to avoid Orbis `ENOPROTOOPT` in `sun.nio.ch.Net.getInterface4` /
+  `IP_MULTICAST_IF`, and adds no launch flag. No account, session or
+  signature checks are patched.
 - `liblwjgl` overrides `SharedLibraryUtil.getLibraryPath` with a handle/path
   registry and refcounted dlopen/dlclose because Orbis libc's
   `dl_iterate_phdr(NULL auxv)` faults.

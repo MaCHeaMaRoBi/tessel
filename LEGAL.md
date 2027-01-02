@@ -26,9 +26,10 @@ This repository does not contain or distribute:
 
 **Bundled OpenJDK runtime:** starting with release 1.06, the `.pkg` bundles an
 externally built Orbis OpenJDK 25 runtime and the project-owned JDK patch
-classes (`jdk.net.BsdSocketOptions`, the resolver configuration patch under
-`jdkpatch/base/`, and the pre-1.6 `java.desktop` `sun.font.PlatformFontInfo`
-patch under `jdkpatch/desktop/`) inside `assets/jre-runtime.bundle`; the
+classes (`jdk.net.BsdSocketOptions`, the resolver configuration and
+`java.net.MulticastSocket` LAN-discovery patches under `jdkpatch/base/`, and
+the pre-1.6 `java.desktop` `sun.font.PlatformFontInfo` patch under
+`jdkpatch/desktop/`) inside `assets/jre-runtime.bundle`; the
 launcher extracts them to `/data/tessel/jre/25/` and `/data/tessel/jdkpatch/`
 on first launch.
 The bundle records its provenance in `jre/25/build-provenance.json`:
@@ -51,8 +52,9 @@ offer was prepared. **The full JDK source tree is not in this repository or
 package.** It is covered by the written source offer below; anyone
 distributing or modifying the package must satisfy the GPLv2+CE source/notice
 obligations, OpenJDK trademark guidance, and confirm the runtime build's
-provenance/license. All three project-owned patch sources are now published:
-`java/sun/net/dns/ResolverConfigurationImpl.java` and
+provenance/license. All four project-owned patch sources are now published:
+`java/sun/net/dns/ResolverConfigurationImpl.java`,
+`java/java/net/MulticastSocket.java` and
 `java/sun/font/PlatformFontInfo.java` in this repository, and
 `docs/source-offer/jdkpatch/jdk/net/BsdSocketOptions.java` (which compiles
 byte-for-byte to the bundled class). The project's own source code remains
@@ -180,9 +182,13 @@ locations for the OpenOrbis PS4 Toolchain v0.5.4 (tag commit
 [`docs/source-offer/README.md`](docs/source-offer/README.md). The linker
 script and its license are published in `docs/source-offer/orbis-tls/`; the
 local Mesa Orbis patches, the `BsdSocketOptions.java` source (which reproduces
-the bundled class byte-for-byte), and the resolver patch source
-(`java/sun/net/dns/ResolverConfigurationImpl.java`) are published in this
-repository. The full OpenOrbis v0.5.4 toolchain/sample source tree and the full
+the bundled class byte-for-byte), the resolver patch source
+(`java/sun/net/dns/ResolverConfigurationImpl.java`) and the LAN multicast
+patch source (`java/java/net/MulticastSocket.java`, SHA-256
+`ffd311c02af46b81b8d0528915daf3290b722241c81fe74a3eab609fc19425a0`; bundled
+class `jdkpatch/base/java/net/MulticastSocket.class`, SHA-256
+`fbe8142fff1fc2d6dcda73d2371e90f933732aa5974aa7f0d6232d563993a6fb`) are
+published in this repository. The full OpenOrbis v0.5.4 toolchain/sample source tree and the full
 OpenJDK 25.0.4 runtime source tree for the exact recorded Orbis port revision
 are external trees not copied here, and are covered by the written source
 offer below.
@@ -226,8 +232,10 @@ This offer covers:
   `libSceFios2.prx`, and `samples/hello_world/sce_sys/about/right.sprx`); the
   complete source tree is not published in this repository.
 
-The locally modified Mesa Orbis patches, `orbis-tls.ld` and its license, and
-the `BsdSocketOptions.java` patch source are published directly in
+The locally modified Mesa Orbis patches, `orbis-tls.ld` and its license,
+the `BsdSocketOptions.java` patch source, and the repository-tracked
+`java/java/net/MulticastSocket.java` (plus the other project-owned JDK patch
+sources) are published directly in this repository and
 [`docs/source-offer/`](docs/source-offer/README.md) and do not require a
 separate request.
 
