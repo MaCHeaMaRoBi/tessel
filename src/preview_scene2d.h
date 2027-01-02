@@ -175,4 +175,40 @@ public:
             penX += slot.advance;
         }
     }
+
+    void DrawAlphaMask(const unsigned char *alpha, int mw, int mh,
+                       int x, int y, Color fgColor) {
+        if (!alpha || mw <= 0 || mh <= 0) return;
+        int x0 = x < 0 ? 0 : x;
+        int y0 = y < 0 ? 0 : y;
+        int x1 = x + mw;
+        int y1 = y + mh;
+        if (x1 > width) x1 = width;
+        if (y1 > height) y1 = height;
+        if (x0 >= x1 || y0 >= y1) return;
+        const unsigned fr = fgColor.r;
+        const unsigned fgg = fgColor.g;
+        const unsigned fgb = fgColor.b;
+        for (int sy = y0 - y; sy < y1 - y; sy++) {
+            const unsigned char *srow = alpha + (size_t)sy * (size_t)mw;
+            uint32_t *drow = &pixels[(size_t)(y + sy) * (size_t)width];
+            for (int sx = x0 - x; sx < x1 - x; sx++) {
+                const unsigned a = srow[sx];
+                if (a == 0) continue;
+                uint32_t d = drow[x + sx];
+                unsigned dr = (d >> 16) & 0xffu;
+                unsigned dg = (d >> 8) & 0xffu;
+                unsigned db = d & 0xffu;
+                if (a >= 255u) {
+                    dr = fr; dg = fgg; db = fgb;
+                } else {
+                    const unsigned ia = 255u - a;
+                    dr = (fr * a + dr * ia + 127u) / 255u;
+                    dg = (fgg * a + dg * ia + 127u) / 255u;
+                    db = (fgb * a + db * ia + 127u) / 255u;
+                }
+                drow[x + sx] = 0x80000000u | (dr << 16) | (dg << 8) | db;
+            }
+        }
+    }
 };

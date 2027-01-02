@@ -27,11 +27,15 @@ v1.24–v1.27 for the 1.28 package.
 An unreleased **v1.29 test package** is on branch `native-controller` (not
 merged, pushed or released): per-profile Experimental Native controller (mods)
 for exact `1.21.11`, rebuilding only `assets/libSDL3.so` and
-`assets/libglfw340.so` for package version **1.29** (host-tested; package
+`assets/libglfw340.so` for package version **1.29** (the latest launcher-only
+build adds pre-rasterized anti-aliased Lucide icons, smooth controller-button
+rings and selected-row Native controller warning, with no additional native
+PRX change; host-tested; package
 uploaded to `/data/pkg/` with matching readback, SHA-256
-`f68c3a60cba866a8531d0bf286fbe21a4eda94bf0cdebdddada21f51c99beb38`,
+`c6b1e8e2b1e050cb1167c509a93ee6e609dbfc8ea293c0ca2c0230710941d962`,
 copy `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
-warning package `.work/v1.29_test_package_warning.pkg`, save-cache package
+pre-icon package `.work/v1.29_test_package_before_icons.pkg`, warning package
+`.work/v1.29_test_package_warning.pkg`, save-cache package
 `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix package
 `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix package
 `.work/v1.29_test_package_first.pkg`; PS4 confirmation pending).

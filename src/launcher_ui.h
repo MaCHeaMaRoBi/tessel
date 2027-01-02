@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
+#include <cmath>
 
 #ifdef LAUNCHER_HOST_PREVIEW
 #include "preview_scene2d.h"
@@ -943,37 +944,60 @@ private:
         }
     }
 
+    void draw_alpha_mask(const unsigned char *alpha, int w, int h, int x, int y,
+                         Color col) {
+        if (!alpha || w <= 0 || h <= 0) return;
+#ifdef LAUNCHER_HOST_PREVIEW
+        s->DrawAlphaMask(alpha, w, h, x, y, col);
+#else
+        tessel_draw_alpha_mask(s, alpha, w, h, x, y, col);
+#endif
+    }
+
+    // Exact-size pre-rasterized Lucide alpha masks (no runtime scaling).
     void draw_lucide_icon(LucideIcon id, int x, int y, int sz, Color col) {
         if (id < 0 || id >= LUCIDE_ICON_COUNT || sz <= 0) return;
-        const LucideIconData &data = LUCIDE_ICON_DATA[id];
-        float scale = (float)sz / 24.0f;
-        int thick = imax(2, (int)(sz * 2.0f / 24.0f + 0.5f));
-        auto px = [&](float v) { return x + (int)(v * scale + 0.5f); };
-        auto py = [&](float v) { return y + (int)(v * scale + 0.5f); };
-        for (int s = 0; s < data.stroke_count; s++) {
-            const LucideStroke &st = data.strokes[s];
-            if (!st.pts || st.count < 2) continue;
-            int count = st.count;
-            int total = st.closed ? count + 1 : count;
-            int lx = 0, ly = 0;
-            for (int i = 0; i < total; i++) {
-                const LucidePoint &pt = st.pts[i % count];
-                int cx = px(pt.x), cy = py(pt.y);
-                if (i > 0) line(lx, ly, cx, cy, thick, col);
-                fill_circle(cx, cy, imax(1, thick / 2), col);
-                lx = cx; ly = cy;
+        const LucideBitmap *bmp = lucide_bitmap(id, sz);
+        if (!bmp || !bmp->alpha) return;
+        draw_alpha_mask(bmp->alpha, bmp->size, bmp->size, x, y, col);
+    }
+
+    // Anti-aliased ring with the same geometric outer/inner radius and
+    // thickness as stroke_circle(), alpha-blended like text. Used for the
+    // controller button rings so the circular outlines stay smooth.
+    void stroke_circle_aa(int cx, int cy, int r, int t, Color col) {
+        if (r <= 0 || t <= 0) return;
+        if (r > 32) {
+            stroke_circle(cx, cy, r, t, col);
+            return;
+        }
+        unsigned char mask[65 * 65];
+        const int n = 2 * r + 1;
+        const float outer = (float)r;
+        const float inner = (float)(r - t);
+        for (int yy = 0; yy < n; yy++) {
+            const float dy = (float)(yy - r);
+            for (int xx = 0; xx < n; xx++) {
+                const float dx = (float)(xx - r);
+                const float d = sqrtf(dx * dx + dy * dy);
+                float co = outer + 0.5f - d;
+                if (co < 0.0f) co = 0.0f;
+                else if (co > 1.0f) co = 1.0f;
+                float ci = inner > 0.0f ? inner + 0.5f - d : 0.0f;
+                if (ci < 0.0f) ci = 0.0f;
+                else if (ci > 1.0f) ci = 1.0f;
+                float c = co - ci;
+                if (c < 0.0f) c = 0.0f;
+                else if (c > 1.0f) c = 1.0f;
+                mask[yy * n + xx] = (unsigned char)(c * 255.0f + 0.5f);
             }
         }
-        for (int c = 0; c < data.circle_count; c++) {
-            const LucideCircle &ci = data.circles[c];
-            int cx = px(ci.cx), cy = py(ci.cy);
-            int r = (int)(ci.r * scale + 0.5f) + (thick + 1) / 2;
-            stroke_circle(cx, cy, r, thick, col);
-        }
+        draw_alpha_mask(mask, n, n, cx - r, cy - r, col);
     }
 
     void glyph_cross(int cx, int cy, int r, Color col) {
-        stroke_circle(cx, cy, r, imax(2, r / 7), theme_color(tessel_theme::glyph_ring));
+        stroke_circle_aa(cx, cy, r, imax(2, r / 7),
+                         theme_color(tessel_theme::glyph_ring));
         int a = r * 32 / 100;
         int t = imax(2, r / 8);
         line(cx - a, cy - a, cx + a, cy + a, t, col);
@@ -981,12 +1005,14 @@ private:
     }
 
     void glyph_circle(int cx, int cy, int r, Color col) {
-        stroke_circle(cx, cy, r, imax(2, r / 7), theme_color(tessel_theme::glyph_ring));
-        stroke_circle(cx, cy, r * 30 / 100, imax(2, r / 7), col);
+        stroke_circle_aa(cx, cy, r, imax(2, r / 7),
+                         theme_color(tessel_theme::glyph_ring));
+        stroke_circle_aa(cx, cy, r * 30 / 100, imax(2, r / 7), col);
     }
 
     void glyph_dpad(int cx, int cy, int r, Color col) {
-        stroke_circle(cx, cy, r, imax(2, r / 7), theme_color(tessel_theme::glyph_ring));
+        stroke_circle_aa(cx, cy, r, imax(2, r / 7),
+                         theme_color(tessel_theme::glyph_ring));
         int a = r * 46 / 100;
         int t = imax(3, r / 5);
         rect(cx - a, cy - t / 2, 2 * a, t, col);
@@ -3582,15 +3608,14 @@ private:
             text_fit(enabled ? "On" : "Off (default)", c4, PANEL_Y + 602, 24,
                      enabled ? accent_hi() : text(), 360);
         }
-        if (profile_native_controller_available(&p)) {
+        const char *hint = "Cross  Select option";
+        int item = profile_detail_row_item(m.sel, &p);
+        if (profile_native_controller_available(&p) && item == 16) {
             text_fit("Native controller needs a controller mod (for example Legacy4J).",
                      ix, PANEL_Y + 690, 18, warning(), 1000);
             text_fit("Without one, the PS4 pad will not work in game. Touchpad still opens the keyboard.",
                      ix, PANEL_Y + 712, 18, warning(), 1000);
         }
-
-        const char *hint = "Cross  Select option";
-        int item = profile_detail_row_item(m.sel, &p);
         if (item == 0) hint = is_active ? "Already active - Cross still selects"
                                         : "Cross  Make this the active profile";
         else if (item == 1) hint = "Cross  Cycle RAM (512-1536 MB)";

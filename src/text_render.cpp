@@ -269,6 +269,54 @@ void tessel_draw_text_blended(Scene2D *scene, const char *text, FT_Face face,
     }
 }
 
+void tessel_draw_alpha_mask(Scene2D *scene, const unsigned char *alpha,
+                            int width, int height, int x, int y, Color fg) {
+    if (!scene || !alpha || width <= 0 || height <= 0) return;
+    if (!scene->frameBuffers || scene->frameBufferCount <= 0) return;
+    int active = scene->activeFrameBufferIdx;
+    if (active < 0) active = 0;
+    if (active >= scene->frameBufferCount) return;
+    char *fb = scene->frameBuffers[active];
+    if (!fb) return;
+    uint32_t *px = (uint32_t *)fb;
+    const int dw = scene->width;
+    const int dh = scene->height;
+    if (dw <= 0 || dh <= 0) return;
+    const unsigned fr = fg.r;
+    const unsigned fgg = fg.g;
+    const unsigned fb_c = fg.b;
+    int x0 = x < 0 ? 0 : x;
+    int y0 = y < 0 ? 0 : y;
+    int x1 = x + width;
+    int y1 = y + height;
+    if (x1 > dw) x1 = dw;
+    if (y1 > dh) y1 = dh;
+    if (x0 >= x1 || y0 >= y1) return;
+    for (int sy = y0 - y; sy < y1 - y; sy++) {
+        const unsigned char *srow = alpha + (size_t)sy * (size_t)width;
+        uint32_t *drow = px + (size_t)(y + sy) * (size_t)dw;
+        for (int sx = x0 - x; sx < x1 - x; sx++) {
+            const unsigned a = srow[sx];
+            if (a == 0) continue;
+            uint32_t d = drow[x + sx];
+            unsigned dr = (d >> 16) & 0xffu;
+            unsigned dg = (d >> 8) & 0xffu;
+            unsigned db = d & 0xffu;
+            if (a >= 255u) {
+                dr = fr;
+                dg = fgg;
+                db = fb_c;
+            } else {
+                const unsigned ia = 255u - a;
+                dr = div255_u16(fr * a + dr * ia + 127u);
+                dg = div255_u16(fgg * a + dg * ia + 127u);
+                db = div255_u16(fb_c * a + db * ia + 127u);
+            }
+            drow[x + sx] = 0x80000000u | (dr << 16) | (dg << 8) | db;
+        }
+    }
+}
+
 bool tessel_blit_rgba_scaled(Scene2D *scene, const unsigned char *rgba,
                              int src_w, int src_h,
                              int dst_x, int dst_y, int dst_w, int dst_h) {

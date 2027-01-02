@@ -81,6 +81,12 @@ void tessel_draw_text_blended(Scene2D *scene, const char *text, FT_Face face,
 // bitmaps from a prior face/process are never reused.
 void tessel_text_cache_reset(void);
 
+// Draws an 8-bit alpha mask (width*height bytes, row-major) in fg color with
+// the same per-pixel alpha blend as text. Placement is exact whole-pixel x/y;
+// used for pre-rasterized Lucide icons and anti-aliased controller rings.
+void tessel_draw_alpha_mask(Scene2D *scene, const unsigned char *alpha,
+                            int width, int height, int x, int y, Color fg);
+
 // Blits an RGBA image (4 bytes/pixel) scaled with nearest-neighbor into the
 // active Scene2D frame buffer at dst_x/dst_y/dst_w/dst_h, clipped to the
 // screen. Alpha-less screenshots are opaque; any alpha < 255 is blended over

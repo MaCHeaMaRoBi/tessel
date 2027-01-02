@@ -25,12 +25,15 @@ per-profile Experimental **Native controller (mods)** for exact `1.21.11` only,
 Legacy4J on Fabric, off by default; writes `TESSEL_NATIVE_PAD` fresh per launch;
 includes the Legacy4J fullscreen flag fix in `libglfw340.so` and disables
 Legacy4J's `saveCache` before each launch; rebuilds only `libSDL3.so` and
-`libglfw340.so`; host-tested, PS4 confirmation pending).
+`libglfw340.so`; the latest launcher-only build adds pre-rasterized
+anti-aliased Lucide icons, smooth controller-button rings and selected-row
+Native controller warning; host-tested, PS4 confirmation pending).
 `make test` and `make check-version` pass; the package was built and uploaded
 to `/data/pkg/` with matching readback, SHA-256
-`f68c3a60cba866a8531d0bf286fbe21a4eda94bf0cdebdddada21f51c99beb38`
+`c6b1e8e2b1e050cb1167c509a93ee6e609dbfc8ea293c0ca2c0230710941d962`
 (exact copy `.work/v1.29_test_package.pkg`, readback
-`.work/v1.29_test_readback.pkg`; previous complete-world-warning build
+`.work/v1.29_test_readback.pkg`; previous pre-icon build
+`.work/v1.29_test_package_before_icons.pkg`, complete-world-warning build
 `.work/v1.29_test_package_warning.pkg`, save-cache
 `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix
 `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix
@@ -271,16 +274,33 @@ Legacy4J get `0` and keep the old path. `libglfw340.so` reads that flag in
 (`tessel_fullscreen_window_size`) and resize the SDL window. `make test`
 and `make check-version` pass; package built serially with `make` and uploaded
 to `/data/pkg/` with matching readback, SHA-256
-`f68c3a60cba866a8531d0bf286fbe21a4eda94bf0cdebdddada21f51c99beb38`
+`c6b1e8e2b1e050cb1167c509a93ee6e609dbfc8ea293c0ca2c0230710941d962`
 (`.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
-warning package `.work/v1.29_test_package_warning.pkg`, save-cache package
+pre-icon package `.work/v1.29_test_package_before_icons.pkg`, warning package
+`.work/v1.29_test_package_warning.pkg`, save-cache package
 `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix package
 `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix package
 `.work/v1.29_test_package_first.pkg`).
-PS4 confirmation pending. This build rebuilds only `libglfw340.so` (fullscreen
-fix enabled by separate `TESSEL_LEGACY4J_FULLSCREEN` flag whenever Legacy4J is
-installed, independent of Native controller; profiles without Legacy4J keep
-the old path) and launcher `eboot.bin`; no other PRX/staged asset changed.
+- **Sharp anti-aliased icons and rings (launcher, 1.29):**
+  `tools/gen_lucide_icons.py` rasterizes each pinned Lucide SVG at exact
+  launcher sizes (28 px all icons, 26 px `log-in`, 48 px `user-round`) with
+  even pixel stroke widths (2 px at 26/28, 4 px at 48) into alpha masks in
+  `src/lucide_icons.h`; `draw_lucide_icon()` does exact-size lookup with no
+  runtime scaling. `tessel_draw_alpha_mask()` (and host
+  `Scene2D::DrawAlphaMask()`) alpha-blends masks exactly like text.
+  Controller rings use analytic `stroke_circle_aa()` preserving their
+  existing radii, thickness and design; profile Native controller warning is
+  shown only when `item == 16` is selected. Tests:
+  `tests/ui_icons_aa_test.py`, updated `tests/round18_icons_test.py`. No
+  native PRX change from this launcher work.
+PS4 confirmation pending. This build changes launcher `eboot.bin` only
+(pre-rasterized Lucide alpha masks, alpha-mask blending, AA controller rings,
+Native controller warning gating) for the 1.29 test package; no native
+PRX/staged asset changed from the previous build. The previous build rebuilt
+only `libglfw340.so` (fullscreen fix enabled by separate
+`TESSEL_LEGACY4J_FULLSCREEN` flag whenever Legacy4J is installed, independent
+of Native controller; profiles without Legacy4J keep the old path) and
+launcher `eboot.bin`; no other PRX/staged asset changed.
 
 **Round 21 (v1.28, released and PS4-tested):**
 `online-skins` from `main`, fast-forward merged into `main`, tagged `v1.28`,
@@ -431,7 +451,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.29 test package** | 22 | `f68c3a60cba866a8531d0bf286fbe21a4eda94bf0cdebdddada21f51c99beb38` | `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg` (previous warning `.work/v1.29_test_package_warning.pkg`, save-cache `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix `.work/v1.29_test_package_first.pkg`); unreleased test package on branch `native-controller` (not merged, pushed, tagged or released; per-profile Experimental Native controller (mods) for exact 1.21.11, Legacy4J on Fabric, off by default; rebuilt only `libSDL3.so` `8c0e51b3...` -> `178ac288...` and `libglfw340.so` `088e6306...` -> `234a48c4...` -> `2a3027af...` -> `7e12dca4...` (Legacy4J fullscreen flag independent of Native controller); launcher writes `TESSEL_LEGACY4J_FULLSCREEN=1|0` fresh per launch, disables Legacy4J `saveCache` on every launch and Home warns read-only about complete worlds left in `current-world/`), built serially and uploaded to `/data/pkg/` with matching readback; host-tested, PS4 confirmation pending. |
+| **v1.29 test package** | 22 | `c6b1e8e2b1e050cb1167c509a93ee6e609dbfc8ea293c0ca2c0230710941d962` | `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg` (previous pre-icon `.work/v1.29_test_package_before_icons.pkg`, warning `.work/v1.29_test_package_warning.pkg`, save-cache `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix `.work/v1.29_test_package_first.pkg`); unreleased test package on branch `native-controller` (not merged, pushed, tagged or released; per-profile Experimental Native controller (mods) for exact 1.21.11, Legacy4J on Fabric, off by default; rebuilt only `libSDL3.so` `8c0e51b3...` -> `178ac288...` and `libglfw340.so` `088e6306...` -> `234a48c4...` -> `2a3027af...` -> `7e12dca4...` (Legacy4J fullscreen flag independent of Native controller); launcher writes `TESSEL_LEGACY4J_FULLSCREEN=1|0` fresh per launch, disables Legacy4J `saveCache` on every launch and Home warns read-only about complete worlds left in `current-world/`; latest launcher-only build adds pre-rasterized anti-aliased Lucide icons, smooth controller-button rings and selected-row Native controller warning), built serially and uploaded to `/data/pkg/` with matching readback; host-tested, PS4 confirmation pending. |
 | **v1.28** | 21 | `1a43eb7ae6eb85d11f77a149ef64103b68eea7786a7c07b1d3053bf0fd1c0406` | `.work/release-v1.28/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.28_test_package.pkg` / `.work/v1.28_test_readback.pkg`; released from `main` (Round 21 Online skins for offline 1.21.11/26.4.1, no crash page after normal exit, Modrinth dependency conflict handling; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.28`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical (outer PKG metadata hash differs). |
 | **v1.27** | 20 | `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0` | `.work/release-v1.27/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.27_test_package.pkg` / `.work/v1.27_test_readback.pkg`; released from `main` (Round 20 guided pre-launch error handling; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.27`; user-confirmed package passed on PS4 (fresh no-account/offline-profile preflight flow tested; individual preflight branches host-tested only). Fresh rebuild extracted contents identical. |
 | **v1.26** | 19 | `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451` | `.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.26_release_package.pkg`; released from `main` and hardware-tested on PS4 (Fabric 26.4.1 Low preset with 1024 MB RAM; 60 FPS, p98 56 / p99.5 51, launcher init→loop ~93 ms on relaunch), attached to GitHub release `v1.26`; not uploaded to `/data/pkg/` (console offline). Launcher-only, no native PRX changes; fresh rebuild extracted contents matched. |
