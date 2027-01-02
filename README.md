@@ -26,13 +26,15 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 
 ## 📸 Screenshots
 
-| Home | Profile detail |
+| Home | Profiles |
 | :---: | :---: |
-| <img src="docs/screenshots/home.png" alt="Tessel Home screen" width="440"> | <img src="docs/screenshots/profile-detail.png" alt="Tessel profile detail with high-memory warning" width="440"> |
-| **Browse Modrinth** | **Controls** |
-| <img src="docs/screenshots/modrinth.png" alt="Tessel Browse Modrinth screen" width="440"> | <img src="docs/screenshots/controls.png" alt="Tessel Controls screen" width="440"> |
+| <img src="docs/screenshots/home.png" alt="Tessel Home screen" width="440"> | <img src="docs/screenshots/profiles.png" alt="Tessel Profiles screen with the launch profile list" width="440"> |
+| **Profile detail** | **Browse Modrinth** |
+| <img src="docs/screenshots/profile-detail.png" alt="Tessel profile detail with memory, loader and game folder settings" width="440"> | <img src="docs/screenshots/modrinth.png" alt="Tessel Browse Modrinth screen with example search results" width="440"> |
+| **Settings → Controls → Button remapping** | |
+| <img src="docs/screenshots/controls.png" alt="Tessel Settings → Controls → Button remapping screen with default mappings and no conflicts" width="440"> | |
 
-*Rendered from the same launcher UI code used on PS4 with example data. No player names or server addresses are shown.*
+*Rendered from the current launcher UI code at 1920x1080 with example data. No player names, account details or server addresses are shown.*
 
 ## 🚀 Install
 
