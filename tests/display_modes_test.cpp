@@ -40,6 +40,22 @@ int main() {
     assert(w == 1920 && h == 1080);
     tessel_display_effective_size(1, 1, 1280, 720, 1920, 1080, NULL, NULL);
 
+    // GLFW fullscreen monitor mode replaces the requested window size only
+    // when the native-controller opt-in is active. Legacy4J writes
+    // overrideWidth=720 / overrideHeight=408; fullscreen must keep the PS4
+    // video mode instead of shrinking the framebuffer to 720x408.
+    tessel_fullscreen_window_size(1, 1920, 1080, 720, 408, &w, &h);
+    assert(w == 1920 && h == 1080);
+    tessel_fullscreen_window_size(1, 1280, 720, 720, 408, &w, &h);
+    assert(w == 1280 && h == 720);
+    tessel_fullscreen_window_size(0, 1920, 1080, 720, 408, &w, &h);
+    assert(w == 720 && h == 408);
+    tessel_fullscreen_window_size(1, 0, 0, 720, 408, &w, &h);
+    assert(w == 720 && h == 408);
+    tessel_fullscreen_window_size(1, 1920, 1080, 800, 600, NULL, NULL);
+    tessel_fullscreen_window_size(1, 1920, 1080, 800, 600, &w, NULL);
+    assert(w == 1920);
+
     // Per-launch shim env file parser: KEY=VALUE lines with whitespace and
     // comments are applied to this image's environment; last value wins.
     {

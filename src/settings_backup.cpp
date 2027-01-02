@@ -1,5 +1,6 @@
 #include "settings_backup.h"
 #include "fs_util.h"
+#include "mc_version.h"
 
 #include <cerrno>
 #include <cstdarg>
@@ -182,6 +183,12 @@ bool settings_backup_encode(const TesselSettingsBackup *b, char *out,
             set_error(err, err_sz, "invalid profile online skins setting");
             return false;
         }
+        if (!profiles_valid_native_controller((int)p.native_controller) ||
+            (p.native_controller &&
+             !mc_version_id_supports_native_controller(p.version))) {
+            set_error(err, err_sz, "invalid profile native controller setting");
+            return false;
+        }
         if (p.ram_mb != PROFILE_RAM_DEFAULT)
             appendf(s, "profile.ram=%s|%d\n", p.name, p.ram_mb);
         if (p.resolution_h != PROFILE_RESOLUTION_DEFAULT)
@@ -196,6 +203,10 @@ bool settings_backup_encode(const TesselSettingsBackup *b, char *out,
         if (p.online_skins)
             appendf(s, "profile.online_skins=%s|%s\n", p.name,
                     profiles_online_skins_name((int)p.online_skins));
+        if (p.native_controller &&
+            mc_version_id_supports_native_controller(p.version))
+            appendf(s, "profile.native_controller=%s|%s\n", p.name,
+                    profiles_native_controller_name((int)p.native_controller));
         if (p.jvm_args[0]) {
             if (!profiles_valid_jvm_args(p.jvm_args)) {
                 set_error(err, err_sz, "invalid profile JVM options");
@@ -260,7 +271,7 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
     };
     std::vector<Keyed> ram_lines, resolution_lines, jvm_lines, play_lines,
         last_lines, color_lines, graphics_lines, performance_lines,
-        online_skins_lines;
+        online_skins_lines, native_controller_lines;
     std::string active_name;
     bool saw_header = false;
     bool saw_any = false;
@@ -419,6 +430,7 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
             p.graphics_backend = PROFILE_GRAPHICS_VULKAN;
             p.performance = PROFILE_PERF_BALANCED;
             p.online_skins = 0;
+            p.native_controller = 0;
         } else if (key == "profile.ram" || key == "profile.resolution" ||
                    key == "profile.jvm_args" ||
                    key == "profile.play_count" ||
@@ -426,7 +438,8 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
                    key == "profile.color" ||
                    key == "profile.graphics" ||
                    key == "profile.performance" ||
-                   key == "profile.online_skins") {
+                   key == "profile.online_skins" ||
+                   key == "profile.native_controller") {
             size_t bar = val.find('|');
             if (bar == std::string::npos)
                 return line_error("malformed profile setting");
@@ -447,7 +460,8 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
             else if (key == "profile.color") color_lines.push_back(k);
             else if (key == "profile.graphics") graphics_lines.push_back(k);
             else if (key == "profile.performance") performance_lines.push_back(k);
-            else online_skins_lines.push_back(k);
+            else if (key == "profile.online_skins") online_skins_lines.push_back(k);
+            else native_controller_lines.push_back(k);
         } else if (key == "noauto") {
             if (!profiles_valid_version(val.c_str()))
                 return line_error("invalid noauto version");
@@ -612,6 +626,28 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
             continue;
         }
         parsed.profiles.items[pi].online_skins = (unsigned char)enabled;
+    }
+    for (size_t i = 0; i < native_controller_lines.size(); i++) {
+        const Keyed &k = native_controller_lines[i];
+        int pi = profiles_find_name(&parsed.profiles, k.name.c_str());
+        if (pi < 0) {
+            if (!apply_keyed_error(k, "native controller setting for unknown profile"))
+                return false;
+            continue;
+        }
+        int enabled = profiles_native_controller_from_name(k.value.c_str());
+        if (!profiles_valid_native_controller(enabled)) {
+            if (!apply_keyed_error(k, "invalid profile native controller setting"))
+                return false;
+            continue;
+        }
+        if (!mc_version_id_supports_native_controller(
+                parsed.profiles.items[pi].version)) {
+            if (!apply_keyed_error(k, "native controller setting for unsupported version"))
+                return false;
+            continue;
+        }
+        parsed.profiles.items[pi].native_controller = (unsigned char)enabled;
     }
     parsed.profiles.active = 0;
     if (!active_name.empty()) {

@@ -35,6 +35,7 @@ Tessel is an independent community project and is not affiliated with, endorsed 
 ## 🗂️ Branches & further reading
 
 - `main` — latest release **v1.28** (tag `v1.28`, Round 21: Online skins setting for offline 1.21.11/26.4.1, no crash page after a normal exit, better Modrinth dependency conflict handling; exact package hardware-tested on PS4; launcher-only, no native PRX changes); `online-skins` was merged and deleted, and `preflight-errors`, `perf-profiling`, `round17`/`round18` were merged and deleted earlier.
+- `native-controller` — unreleased **v1.29 test package** (not merged, pushed or released): per-profile Experimental **Native controller (mods)** for exact 1.21.11 (Legacy4J on Fabric), rebuilding only `libSDL3.so` and `libglfw340.so`.
 - `v1.27` — previous release (Round 20: guided pre-launch error prompts instead of crash reports; exact package hardware-tested on PS4).
 - `v1.26` — older release (Round 19: PS4 performance/JIT tuning, fast graphics defaults, faster launcher startup, profiling tools; functional changes hardware-tested via test builds).
 - `v1.24` — older tested release (Round 17: single Play button with online/offline choice, per-profile performance presets).

@@ -230,9 +230,12 @@ static const char LAUNCH_ENV_CFG[] = "/data/tessel/launch_env.cfg";
 // so setenv() here cannot reach libSDL3.so/libglfw.so. Write the launch
 // shim variables to a file the PRXs apply to their own environment before
 // reading ORBIS_EGL_MODE / TESSEL_* settings.
-static void write_launch_env(bool lwjgl3, int width, int height, bool modern_sdl) {
+static void write_launch_env(bool lwjgl3, int width, int height,
+                             bool modern_sdl, bool native_pad) {
     FILE *f = fopen(LAUNCH_ENV_CFG, "wb");
     if (!f) {
+        /* Never leave a previous launch's shim settings behind. */
+        remove(LAUNCH_ENV_CFG);
         logf("play: could not write %s (using default resolution env)", LAUNCH_ENV_CFG);
         return;
     }
@@ -242,12 +245,17 @@ static void write_launch_env(bool lwjgl3, int width, int height, bool modern_sdl
         fputs("TESSEL_SDL_WINDOW_SIZE=1\n", f);
         if (modern_sdl) fputs("TESSEL_SDL_RESOLUTION_MODES=1\n", f);
     }
+    /* Always written so an off profile/launch can never inherit a previous
+     * launch's native controller mode. */
+    fprintf(f, "TESSEL_NATIVE_PAD=%d\n", native_pad ? 1 : 0);
     bool ok = fflush(f) == 0;
     if (fclose(f) != 0) ok = false;
-    if (ok)
+    if (ok) {
         chmod(LAUNCH_ENV_CFG, 0666);
-    else
+    } else {
+        remove(LAUNCH_ENV_CFG);
         logf("play: could not write %s (using default resolution env)", LAUNCH_ENV_CFG);
+    }
 }
 static CrashReportView g_crash_view;
 static char g_crash_issue_url[CRASH_ISSUE_URL_MAX + 1];
@@ -784,6 +792,14 @@ static const char *item_label(Page page, int i, int profile_index, char *buf,
                               ? (int)p->online_skins : 0;
             snprintf(buf, sz, "Online skins (needs internet): %s",
                      profiles_online_skins_label(enabled));
+            return buf;
+        }
+        if (item == 16 && p) {
+            int enabled = profiles_valid_native_controller(
+                              (int)p->native_controller)
+                              ? (int)p->native_controller : 0;
+            snprintf(buf, sz, "Native controller (mods): %s",
+                     enabled ? "On (Experimental)" : "Off (default)");
             return buf;
         }
         return PROFILE_DETAIL_ITEMS[item].label;
@@ -1486,8 +1502,17 @@ static bool prepare_launch(const LaunchProfile *profile, const McAccount *acct,
         unsetenv("TESSEL_SDL_WINDOW_SIZE");
         unsetenv("TESSEL_SDL_RESOLUTION_MODES");
     }
-    write_launch_env(lwjgl3, resolution_w, resolution_h, modern_sdl);
+    bool native_pad = profile->native_controller == 1 &&
+                      mc_version_id_supports_native_controller(version_id);
+    write_launch_env(lwjgl3, resolution_w, resolution_h, modern_sdl,
+                     native_pad);
     logf("play: resolution=%dx%d", resolution_w, resolution_h);
+    if (native_pad)
+        logf("play: native controller enabled for %s (requires a controller mod in game)",
+             version_id);
+    else if (profile->native_controller == 1)
+        logf("play: native controller ignored for unsupported version %s",
+             version_id);
     return true;
 }
 
@@ -3607,6 +3632,26 @@ int main(void) {
                                  "Failed to save online skins setting");
                     }
                 } else if (detail_item == 16) {
+                    int nv = profiles_next_native_controller(
+                        (int)pp.native_controller);
+                    ProfileStore next = g_profiles;
+                    if (profiles_set_native_controller(&next, detail_idx, nv) &&
+                        profiles_save(PROFILE_CFG, &next)) {
+                        g_profiles = next;
+                        if (nv)
+                            snprintf(status, sizeof(status),
+                                     "Native controller (mods): On (Experimental) - requires a controller mod or the pad won't work in game.");
+                        else
+                            snprintf(status, sizeof(status),
+                                     "Native controller (mods): Off");
+                        logf("profile native controller: %s -> %s",
+                             g_profiles.items[detail_idx].name,
+                             profiles_native_controller_name(nv));
+                    } else {
+                        snprintf(status, sizeof(status),
+                                 "Failed to save native controller setting");
+                    }
+                } else if (detail_item == 17) {
                     page = P_PROFILES;
                     sel = detail_idx;
                 } else if (sel == 0) {

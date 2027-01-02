@@ -324,6 +324,45 @@ bool profiles_set_online_skins(ProfileStore *s, int index, int enabled) {
     return true;
 }
 
+static const char *const PROFILE_NATIVE_CONTROLLER_NAMES[2] = {"off", "on"};
+static const char *const PROFILE_NATIVE_CONTROLLER_LABELS[2] = {"Off", "On"};
+
+bool profiles_valid_native_controller(int enabled) {
+    return enabled == 0 || enabled == 1;
+}
+
+const char *profiles_native_controller_name(int enabled) {
+    return profiles_valid_native_controller(enabled)
+               ? PROFILE_NATIVE_CONTROLLER_NAMES[enabled] : "";
+}
+
+const char *profiles_native_controller_label(int enabled) {
+    return profiles_valid_native_controller(enabled)
+               ? PROFILE_NATIVE_CONTROLLER_LABELS[enabled]
+               : PROFILE_NATIVE_CONTROLLER_LABELS[0];
+}
+
+int profiles_native_controller_from_name(const char *name) {
+    if (!name || !name[0]) return -1;
+    for (int i = 0; i < 2; i++) {
+        if (strcmp(name, PROFILE_NATIVE_CONTROLLER_NAMES[i]) == 0) return i;
+    }
+    return -1;
+}
+
+int profiles_next_native_controller(int current) {
+    if (!profiles_valid_native_controller(current)) return 0;
+    return current ? 0 : 1;
+}
+
+bool profiles_set_native_controller(ProfileStore *s, int index, int enabled) {
+    if (!s || index < 0 || index >= s->count ||
+        !profiles_valid_native_controller(enabled))
+        return false;
+    s->items[index].native_controller = (unsigned char)enabled;
+    return true;
+}
+
 void profiles_defaults(ProfileStore *s) {
     if (!s) return;
     memset(s, 0, sizeof(*s));
@@ -336,6 +375,7 @@ void profiles_defaults(ProfileStore *s) {
     s->items[0].graphics_backend = PROFILE_GRAPHICS_VULKAN;
     s->items[0].performance = PROFILE_PERF_BALANCED;
     s->items[0].online_skins = 0;
+    s->items[0].native_controller = 0;
     s->count = 1;
     s->active = 0;
 }
@@ -377,6 +417,7 @@ bool profiles_add_ex(ProfileStore *s, const char *name, const char *version,
     p.graphics_backend = PROFILE_GRAPHICS_VULKAN;
     p.performance = PROFILE_PERF_BALANCED;
     p.online_skins = 0;
+    p.native_controller = 0;
     s->count++;
     if (s->active < 0 || s->active >= s->count) s->active = 0;
     profiles_clear_tombstone(s, version);
@@ -400,6 +441,7 @@ bool profiles_upsert_ex(ProfileStore *s, const char *name, const char *version,
         return true;
     }
     LaunchProfile &p = s->items[i];
+    bool version_changed = strcmp(p.version, version) != 0;
     memset(p.loader, 0, sizeof(p.loader));
     memset(p.fabric_loader, 0, sizeof(p.fabric_loader));
     snprintf(p.version, sizeof(p.version), "%s", version);
@@ -407,6 +449,7 @@ bool profiles_upsert_ex(ProfileStore *s, const char *name, const char *version,
     if (strcmp(ld, "fabric") == 0)
         snprintf(p.fabric_loader, sizeof(p.fabric_loader), "%s",
                  fabric_loader ? fabric_loader : "");
+    if (version_changed) p.native_controller = 0;
     if (!profiles_valid_resolution(p.resolution_h))
         p.resolution_h = PROFILE_RESOLUTION_DEFAULT;
     if (!profiles_valid_color((int)p.color)) p.color = PROFILE_COLOR_BLUE;
@@ -416,6 +459,9 @@ bool profiles_upsert_ex(ProfileStore *s, const char *name, const char *version,
         p.performance = PROFILE_PERF_BALANCED;
     if (!profiles_valid_online_skins((int)p.online_skins))
         p.online_skins = 0;
+    if (!profiles_valid_native_controller((int)p.native_controller) ||
+        !mc_version_id_supports_native_controller(p.version))
+        p.native_controller = 0;
     profiles_clear_tombstone(s, version);
     return true;
 }
@@ -467,6 +513,7 @@ bool profiles_load(const char *path, ProfileStore *s) {
     std::vector<Setting> graphics_lines;
     std::vector<Setting> performance_lines;
     std::vector<Setting> online_skins_lines;
+    std::vector<Setting> native_controller_lines;
     while (fgets(line, sizeof(line), f)) {
         char *nl = strpbrk(line, "\r\n");
         if (nl) *nl = '\0';
@@ -517,6 +564,7 @@ bool profiles_load(const char *path, ProfileStore *s) {
             p.graphics_backend = PROFILE_GRAPHICS_VULKAN;
             p.performance = PROFILE_PERF_BALANCED;
             p.online_skins = 0;
+            p.native_controller = 0;
             saw_profile = true;
         } else if (strcmp(key, "noauto") == 0) {
             if (profiles_valid_version(val)) {
@@ -534,7 +582,8 @@ bool profiles_load(const char *path, ProfileStore *s) {
                    strcmp(key, "color") == 0 ||
                    strcmp(key, "graphics") == 0 ||
                    strcmp(key, "performance") == 0 ||
-                   strcmp(key, "online_skins") == 0) {
+                   strcmp(key, "online_skins") == 0 ||
+                   strcmp(key, "native_controller") == 0) {
             char *bar = strchr(val, '|');
             if (!bar) continue;
             *bar = '\0';
@@ -554,7 +603,8 @@ bool profiles_load(const char *path, ProfileStore *s) {
             else if (strcmp(key, "color") == 0) color_lines.push_back(st);
             else if (strcmp(key, "graphics") == 0) graphics_lines.push_back(st);
             else if (strcmp(key, "performance") == 0) performance_lines.push_back(st);
-            else online_skins_lines.push_back(st);
+            else if (strcmp(key, "online_skins") == 0) online_skins_lines.push_back(st);
+            else native_controller_lines.push_back(st);
         }
     }
     fclose(f);
@@ -633,6 +683,17 @@ bool profiles_load(const char *path, ProfileStore *s) {
         if (profiles_valid_online_skins(enabled))
             parsed.items[pi].online_skins = (unsigned char)enabled;
     }
+    for (size_t i = 0; i < native_controller_lines.size(); i++) {
+        int pi = profiles_find_name(&parsed, native_controller_lines[i].name);
+        if (pi < 0) continue;
+        int enabled = profiles_native_controller_from_name(
+            native_controller_lines[i].value);
+        // Invalid saved values or other versions are ignored (default Off).
+        if (profiles_valid_native_controller(enabled) &&
+            mc_version_id_supports_native_controller(
+                parsed.items[pi].version))
+            parsed.items[pi].native_controller = (unsigned char)enabled;
+    }
     parsed.active = 0;
     if (active_name[0]) {
         int ai = profiles_find_name(&parsed, active_name);
@@ -683,6 +744,12 @@ bool profiles_save(const char *path, const ProfileStore *s) {
             p.online_skins != 0)
             ok = fprintf(f, "online_skins=%s|%s\n", p.name,
                          profiles_online_skins_name((int)p.online_skins)) > 0;
+        if (ok && profiles_valid_native_controller((int)p.native_controller) &&
+            p.native_controller != 0 &&
+            mc_version_id_supports_native_controller(p.version))
+            ok = fprintf(f, "native_controller=%s|%s\n", p.name,
+                         profiles_native_controller_name(
+                             (int)p.native_controller)) > 0;
         if (ok && p.jvm_args[0] && profiles_valid_jvm_args(p.jvm_args))
             ok = fprintf(f, "jvm_args=%s|%s\n", p.name, p.jvm_args) > 0;
         if (ok && profiles_valid_color((int)p.color) &&

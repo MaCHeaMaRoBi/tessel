@@ -62,6 +62,7 @@ struct LaunchProfile {
     unsigned char graphics_backend;                // ProfileGraphicsBackend, default Vulkan
     unsigned char performance;                     // ProfilePerformance, default Balanced
     unsigned char online_skins;                    // 0 off (default), 1 on
+    unsigned char native_controller;               // 0 off (default), 1 on (Experimental)
 };
 
 struct ProfileStore {
@@ -154,6 +155,16 @@ const char *profiles_online_skins_label(int enabled); // "Off"/"On"
 int profiles_online_skins_from_name(const char *name); // -1 if invalid
 int profiles_next_online_skins(int current);           // Off <-> On
 bool profiles_set_online_skins(ProfileStore *s, int index, int enabled);
+
+// Per-profile Experimental "Native controller (mods)" setting, persisted as
+// native_controller=<name>|<off|on> (default off omitted; old configs default
+// off). Only applied when a launch uses exact 1.21.11.
+bool profiles_valid_native_controller(int enabled);
+const char *profiles_native_controller_name(int enabled);  // "off"/"on"
+const char *profiles_native_controller_label(int enabled); // "Off"/"On"
+int profiles_native_controller_from_name(const char *name); // -1 if invalid
+int profiles_next_native_controller(int current);           // Off <-> On
+bool profiles_set_native_controller(ProfileStore *s, int index, int enabled);
 
 // Rename/delete profile metadata. Renaming does not touch disk folders by
 // itself; callers validate/mutate a copy then use profiles_move_game_dir()

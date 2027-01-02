@@ -55,7 +55,8 @@ def main() -> int:
     assert "ORBIS_EGL_MODE=%dx%d" in main_cpp
     assert "TESSEL_SDL_WINDOW_SIZE=1" in main_cpp
     assert "TESSEL_SDL_RESOLUTION_MODES=1" in main_cpp
-    assert "write_launch_env(lwjgl3, resolution_w, resolution_h, modern_sdl);" in main_cpp
+    assert "TESSEL_NATIVE_PAD=%d" in main_cpp
+    assert "write_launch_env(lwjgl3, resolution_w, resolution_h, modern_sdl," in main_cpp
 
     # LWJGL 3 profiles follow the requested window size (720p/1080p);
     # Modern SDL profiles also expose the in-game mode list.

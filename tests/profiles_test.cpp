@@ -1125,6 +1125,120 @@ int main(void) {
         assert(strstr(osbuf, "online_skins=") == NULL);
     }
 
+    // Per-profile Native controller (mods): Experimental, off by default,
+    // exact 1.21.11 only, non-default-only persistence, invalid/other-version
+    // values ignored, and changing profile version clears it.
+    {
+        assert(strcmp(profiles_native_controller_name(0), "off") == 0);
+        assert(strcmp(profiles_native_controller_name(1), "on") == 0);
+        assert(strcmp(profiles_native_controller_name(-1), "") == 0);
+        assert(strcmp(profiles_native_controller_name(2), "") == 0);
+        assert(strcmp(profiles_native_controller_label(0), "Off") == 0);
+        assert(strcmp(profiles_native_controller_label(1), "On") == 0);
+        assert(strcmp(profiles_native_controller_label(99), "Off") == 0);
+        assert(profiles_native_controller_from_name("off") == 0);
+        assert(profiles_native_controller_from_name("on") == 1);
+        assert(profiles_native_controller_from_name("true") == -1);
+        assert(profiles_native_controller_from_name("") == -1);
+        assert(profiles_native_controller_from_name(NULL) == -1);
+        assert(profiles_valid_native_controller(0) &&
+               profiles_valid_native_controller(1));
+        assert(!profiles_valid_native_controller(-1) &&
+               !profiles_valid_native_controller(2));
+        assert(profiles_next_native_controller(0) == 1);
+        assert(profiles_next_native_controller(1) == 0);
+        assert(profiles_next_native_controller(99) == 0);
+
+        ProfileStore nc;
+        profiles_defaults(&nc);
+        assert(nc.items[0].native_controller == 0);
+        assert(profiles_add(&nc, "Modded 1.21.11", "1.21.11"));
+        assert(profiles_add_ex(&nc, "Modded 26.4.1", "26.4.1", "fabric",
+                               "0.20.1"));
+        assert(nc.items[1].native_controller == 0);
+        assert(nc.items[2].native_controller == 0);
+        assert(profiles_set_native_controller(&nc, 1, 1));
+        assert(nc.items[1].native_controller == 1);
+        assert(!profiles_set_native_controller(&nc, 1, 2));
+        assert(!profiles_set_native_controller(&nc, 99, 1));
+        assert(!profiles_set_native_controller(NULL, 0, 1));
+        char nccfg[512];
+        snprintf(nccfg, sizeof(nccfg), "%s/native_profiles.cfg", ROOT);
+        assert(profiles_save(nccfg, &nc));
+        char ncbuf[4096];
+        FILE *ncf = fopen(nccfg, "rb");
+        assert(ncf);
+        size_t ncn = fread(ncbuf, 1, sizeof(ncbuf) - 1, ncf);
+        fclose(ncf);
+        ncbuf[ncn] = '\0';
+        assert(strstr(ncbuf, "native_controller=Modded 1.21.11|on\n") != NULL);
+        assert(strstr(ncbuf, "native_controller=Modded 26.4.1|") == NULL);
+        assert(strstr(ncbuf, "native_controller=26.4.1|") == NULL);
+        ProfileStore ncr;
+        assert(profiles_load(nccfg, &ncr));
+        assert(ncr.count == 3);
+        assert(ncr.items[0].native_controller == 0);
+        assert(ncr.items[1].native_controller == 1);
+        assert(ncr.items[2].native_controller == 0);
+        // Same-version upsert preserves the setting; version change clears it.
+        assert(profiles_upsert_ex(&ncr, "Modded 1.21.11", "1.21.11", "fabric",
+                                  "0.20.1", NULL));
+        assert(ncr.items[1].native_controller == 1);
+        assert(profiles_upsert_ex(&ncr, "Modded 1.21.11", "1.21.10", "fabric",
+                                  "0.20.1", NULL));
+        assert(ncr.items[1].native_controller == 0);
+        ncr.items[1].native_controller = 99;
+        assert(profiles_upsert_ex(&ncr, "Modded 1.21.11", "1.21.10", "fabric",
+                                  "0.20.1", NULL));
+        assert(ncr.items[1].native_controller == 0);
+
+        // Saved valid on for unsupported version is ignored; invalid token
+        // ignored; last valid line wins.
+        char ncmix[512];
+        snprintf(ncmix, sizeof(ncmix), "%s/native_mix.cfg", ROOT);
+        write_file(ncmix,
+            "active=one\n"
+            "profile=one|1.21.11\n"
+            "profile=two|26.4.1\n"
+            "native_controller=one|true\n"
+            "native_controller=one|on\n"
+            "native_controller=one|bad\n"
+            "native_controller=two|on\n");
+        ProfileStore ncm;
+        assert(profiles_load(ncmix, &ncm));
+        assert(ncm.count == 2);
+        assert(ncm.items[0].native_controller == 1);
+        assert(ncm.items[1].native_controller == 0);
+        write_file(ncmix,
+            "active=one\nprofile=one|1.21.11\nnative_controller=one|on\n"
+            "native_controller=one|off\n");
+        assert(profiles_load(ncmix, &ncm));
+        assert(ncm.items[0].native_controller == 0);
+        // Default-off saves stay byte-identical (no native_controller line).
+        ProfileStore ncoff;
+        profiles_defaults(&ncoff);
+        assert(profiles_save(ncmix, &ncoff));
+        ncf = fopen(ncmix, "rb");
+        assert(ncf);
+        ncn = fread(ncbuf, 1, sizeof(ncbuf) - 1, ncf);
+        fclose(ncf);
+        ncbuf[ncn] = '\0';
+        assert(strstr(ncbuf, "native_controller=") == NULL);
+        // Inconsistent in-memory on for a non-1.21.11 profile is not saved.
+        ProfileStore ncunsupported;
+        profiles_defaults(&ncunsupported);
+        ncunsupported.items[0].native_controller = 1;
+        assert(profiles_save(ncmix, &ncunsupported));
+        ncf = fopen(ncmix, "rb");
+        assert(ncf);
+        ncn = fread(ncbuf, 1, sizeof(ncbuf) - 1, ncf);
+        fclose(ncf);
+        ncbuf[ncn] = '\0';
+        assert(strstr(ncbuf, "native_controller=") == NULL);
+        remove(nccfg);
+        remove(ncmix);
+    }
+
     printf("profiles_test OK\n");
     return 0;
 }

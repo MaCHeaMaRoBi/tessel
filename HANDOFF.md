@@ -18,8 +18,21 @@ diaries and historical release notes.
 ## Current state
 
 `main` holds the latest release **v1.28** (hardware-tested on PS4: the exact
-v1.28 package was confirmed working by the user). The current launcher/package version is **1.28** (Round 21 on `main`/tag `v1.28`, `online-skins` merged and
-deleted; launcher-only, no native PRX changes; SHA-256
+v1.28 package was confirmed working by the user). An unreleased **v1.29 test
+package** is being prepared on branch `native-controller` (not merged, pushed,
+tagged or released): the current launcher/package version is **1.29** (Round 22,
+per-profile Experimental **Native controller (mods)** for exact `1.21.11` only,
+Legacy4J on Fabric, off by default; writes `TESSEL_NATIVE_PAD` fresh per launch;
+includes the Legacy4J fullscreen fix in `libglfw340.so`; rebuilds only
+`libSDL3.so` and `libglfw340.so`; host-tested, PS4 confirmation pending).
+`make test` and `make check-version` pass; the package was built and uploaded
+to `/data/pkg/` with matching readback, SHA-256
+`f7eb017ec14b78c3fde6ad26b7a36c9637410c5bedca2567b4d025a19a49f0ba`
+(exact copy `.work/v1.29_test_package.pkg`, readback
+`.work/v1.29_test_readback.pkg`; previous pre-windowfix test package preserved
+as `.work/v1.29_test_package_first.pkg`). **v1.28** remains the latest release
+(Round 21 on `main`/tag `v1.28`, `online-skins` merged and deleted;
+launcher-only, no native PRX changes; SHA-256
 `1a43eb7ae6eb85d11f77a149ef64103b68eea7786a7c07b1d3053bf0fd1c0406`; exact copy
 preserved at `.work/release-v1.28/IV0000-TESS00001_00-TESSEL0000000000.pkg`
 and `.work/v1.28_test_package.pkg`, readback `.work/v1.28_test_readback.pkg`,
@@ -27,9 +40,8 @@ uploaded to `/data/pkg/` with matching readback and attached to GitHub release
 `v1.28`). 1.28 adds the per-profile **Online skins (needs internet)** setting
 for offline play on **1.21.11** and **26.4.1** (off by default; needs
 internet), stops the crash page opening after a normal exit, and improves
-Modrinth dependency conflict handling. `make test` and `make check-version`
-pass; a fresh rebuild's extracted contents matched the tested package (outer
-PKG metadata hash differs).
+Modrinth dependency conflict handling. A fresh rebuild's extracted contents
+matched the tested 1.28 package (outer PKG metadata hash differs).
 Previous release **v1.27** (Round 20 on `main`/tag `v1.27`, `preflight-errors` merged
 and deleted; launcher-only, no native PRX changes; SHA-256
 `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0`; exact copy
@@ -192,6 +204,42 @@ commit `2ca9e845...` -> `f58898f2...`), `THIRD_PARTY_NOTICES.md`, and
 generated `PUBTOOLINFO c_date` rollover); all other 51 extracted files and
 `icon0.png` are identical.
 
+**Round 22 (v1.29 test package, unreleased):**
+branch `native-controller` from `main` (not merged, pushed, tagged or
+released). Adds the per-profile Experimental **Native controller (mods)**
+setting for exact `1.21.11` only (Legacy4J on Fabric, off by default, profile
+page warns a controller mod is required; Touchpad still opens the PS4 IME;
+`TESSEL_NATIVE_PAD=0/1` also written fresh to `launch_env.cfg` every launch,
+stale file removed on failure, so it never carries over). Only
+`assets/libSDL3.so` and `assets/libglfw340.so` were rebuilt. Old -> new
+SHA-256: `libSDL3.so`
+`8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1` ->
+`178ac288f35ae69b738669525f1d58d7521a519a1492476f4227f26a42bbad5f`;
+`libglfw340.so`
+`088e6306eac88b68ddf6cd5a77d7be02f119f24a3140578c0f295dc4741d9e6f` ->
+`234a48c4202dd6f6ea86baddfa68b5b0c81dc1073c5e310af15309d1fec0eeee`
+(native controller joystick/gamepad 0; backed up in
+`.work/native_controller_old/`) -> final
+`2a3027afab8050e3d70a84d307c505367bb025d1eb79b51cdd2f67cd56bdf40c`
+(Legacy4J fullscreen fix; previous asset in
+`.work/native_controller_windowfix_old/`).
+Legacy4J fullscreen fix cause: Legacy4J's `OptionsMixin` sets vanilla
+`overrideWidth=720` / `overrideHeight=408` when unset (`options.txt`), and
+Minecraft fullscreen passes those to `glfwCreateWindow(..., monitor, ...)`.
+Real GLFW ignores the requested size for a monitor/fullscreen window and uses
+the monitor video mode, but our shim forwarded 720x408 to SDL/GLFW while EGL
+scan-out stayed 1920x1080, so Minecraft drew a 720x408 framebuffer in the
+bottom-left. Profile Resolution and `libSDL3.so` were correct. Gated to
+`TESSEL_NATIVE_PAD=1` only: `glfwCreateWindow` and `glfwSetWindowMonitor` now
+apply the monitor video mode (`tessel_fullscreen_window_size`) and resize the
+SDL window in native mode; off/other versions keep the old path. `make test`
+and `make check-version` pass; package built serially with `make` and uploaded
+to `/data/pkg/` with matching readback, SHA-256
+`f7eb017ec14b78c3fde6ad26b7a36c9637410c5bedca2567b4d025a19a49f0ba`
+(`.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
+pre-windowfix package `.work/v1.29_test_package_first.pkg`).
+PS4 confirmation pending. No other PRX or staged asset changed.
+
 **Round 21 (v1.28, released and PS4-tested):**
 `online-skins` from `main`, fast-forward merged into `main`, tagged `v1.28`,
 published as a GitHub release (latest) and branch deleted. User tested the
@@ -341,6 +389,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
+| **v1.29 test package** | 22 | `f7eb017ec14b78c3fde6ad26b7a36c9637410c5bedca2567b4d025a19a49f0ba` | `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg` (pre-windowfix build `.work/v1.29_test_package_first.pkg`); unreleased test package on branch `native-controller` (not merged, pushed, tagged or released; per-profile Experimental Native controller (mods) for exact 1.21.11, Legacy4J on Fabric, off by default; rebuilt only `libSDL3.so` `8c0e51b3...` -> `178ac288...` and `libglfw340.so` `088e6306...` -> `234a48c4...` -> `2a3027af...` fullscreen fix), built serially and uploaded to `/data/pkg/` with matching readback; host-tested, PS4 confirmation pending. |
 | **v1.28** | 21 | `1a43eb7ae6eb85d11f77a149ef64103b68eea7786a7c07b1d3053bf0fd1c0406` | `.work/release-v1.28/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.28_test_package.pkg` / `.work/v1.28_test_readback.pkg`; released from `main` (Round 21 Online skins for offline 1.21.11/26.4.1, no crash page after normal exit, Modrinth dependency conflict handling; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.28`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical (outer PKG metadata hash differs). |
 | **v1.27** | 20 | `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0` | `.work/release-v1.27/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.27_test_package.pkg` / `.work/v1.27_test_readback.pkg`; released from `main` (Round 20 guided pre-launch error handling; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.27`; user-confirmed package passed on PS4 (fresh no-account/offline-profile preflight flow tested; individual preflight branches host-tested only). Fresh rebuild extracted contents identical. |
 | **v1.26** | 19 | `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451` | `.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.26_release_package.pkg`; released from `main` and hardware-tested on PS4 (Fabric 26.4.1 Low preset with 1024 MB RAM; 60 FPS, p98 56 / p99.5 51, launcher init→loop ~93 ms on relaunch), attached to GitHub release `v1.26`; not uploaded to `/data/pkg/` (console offline). Launcher-only, no native PRX changes; fresh rebuild extracted contents matched. |
@@ -1080,7 +1129,7 @@ history files.
 
 | File | Source | SHA-256 | Purpose |
 | --- | --- | --- | --- |
-| `assets/libSDL3.so` | `native/src/sdl3_shim.c`, `sdl_stubs.c`, `realloc_safe.c`, `orbis_tls.c`, `orbis_contract.c` + patched Mesa (`~/ps4/src/mesa-ps4`) archives | `2ca9e8457f098da3f1b0e5794385f4fb501f53fda6e7c9079e8f086bf4860be8` | SDL3 core/window/EGL GL/event/pad→mouse-keyboard/IME/Vulkan loader bridge/software cursor (resolution-scaled); optional USB keyboard/mouse via public sysmodules; wraps large `realloc`; links Mesa NIR/WSI fixes |
+| `assets/libSDL3.so` | `native/src/sdl3_shim.c`, `sdl_stubs.c`, `realloc_safe.c`, `orbis_tls.c`, `orbis_contract.c`, `pad_state.h` + patched Mesa (`~/ps4/src/mesa-ps4`) archives | `178ac288f35ae69b738669525f1d58d7521a519a1492476f4227f26a42bbad5f` | SDL3 core/window/EGL GL/event/pad→mouse-keyboard/IME/Vulkan loader bridge/software cursor (resolution-scaled); optional USB keyboard/mouse via public sysmodules; exports `tessel_sdl_pad_state()` and suppresses synthetic pad mouse/keyboard when `TESSEL_NATIVE_PAD=1`; wraps large `realloc`; links Mesa NIR/WSI fixes |
 | `assets/libvulkan.so.1` | `native/src/vulkan_shim.c`, `orbis_tls.c`, `orbis_contract.c` + Mesa RADV (`libvulkan_radeon.a`, `ac_orbis_drm.c`, `wsi_orbis.c`) | `8c82201059b9a978e78f52b5ba2eda852579eb7d1e9665609a8b745c2ded3168` | Vulkan loader/ICD bridge over RADV Orbis; exports `tessel_vk_cursor_state`; resolution-scaled software cursor; diagnostics gating |
 | `assets/liblwjgl.so` | LWJGL 3.4.3 source + `native/src/lwjgl_glue.c`, libffi setup | `ebbf8e247b71ed0d7dbcd9bcc54d776c2fd3549ad682ff0593b5e5cebc7f1900` | Modern LWJGL core (26.4.1/26.3) with Orbis dlopen/path registry |
 | `assets/liblwjgl_opengl.so` | LWJGL 3.4.3 native sources | `81c08dcfa2ae668a76ef8a1f8a5b569597c4e98be0067582c84c607640025f13` | Modern LWJGL OpenGL support |
@@ -1112,7 +1161,7 @@ history files.
 | `assets/liblwjgl333.so` | external LWJGL 3.3.3 source + glue/TLS/contract | `6d4bbe74f2810fc16b723c6e064b22b160240875e993d463ecbdb0062d9f55ea` | LWJGL 3.3.3 core |
 | `assets/liblwjgl_opengl333.so` | external LWJGL 3.3.3 native sources | `85484fb07f6b87ba424d4ffe91b42e10929d7fb1d5df690cca836d6a23ae58f2` | LWJGL 3.3.3 OpenGL support |
 | `assets/liblwjgl_stb333.so` | external LWJGL 3.3.3 native sources | `d5423fcfb86d4bb25dbb05f3fab7ddcb209fef8da49df123e45b32f2cd860fb1` | LWJGL 3.3.3 STB support |
-| `assets/libglfw340.so` | `native/src/glfw_shim.c` with `-DTESSEL_GLFW_EXTENDED` (Round 12 USB-key source tag) | `088e6306eac88b68ddf6cd5a77d7be02f119f24a3140578c0f295dc4741d9e6f` | GLFW 3.3+/3.4 ABI shim (reports 3.4.0) for 3.3.1/3.3.2/3.3.3 sets; skips duplicate char synthesis for USB keys |
+| `assets/libglfw340.so` | `native/src/glfw_shim.c` with `-DTESSEL_GLFW_EXTENDED`, `pad_state.h` and `display_modes.h` (Round 22 native controller + fullscreen fix) | `2a3027afab8050e3d70a84d307c505367bb025d1eb79b51cdd2f67cd56bdf40c` | GLFW 3.3+/3.4 ABI shim (reports 3.4.0) for 3.3.1/3.3.2/3.3.3 sets; skips duplicate char synthesis for USB keys; when `TESSEL_NATIVE_PAD=1` exposes raw PS4 pad as standard gamepad/joystick 0 (no joystick when off) and uses the monitor video mode for fullscreen/`glfwSetWindowMonitor` (fixes Legacy4J 720x408 bottom-left) |
 | `assets/liblwjgl_tinyfd33.so` | `native/src/tinyfd_shim.c` with `-DTESSEL_TINYFD_33` | `00e53a5fc99c93f260d13c1cdb65342eed0a9ac8c9d5a94c4580ce7fc2d716e2` | LWJGL 3.3+ TinyFileDialogs JNI surface for 3.3.1–3.3.3 and 3.4.1 |
 | `assets/liblwjgl341.so` | external LWJGL tag 3.4.1 (`b800ccffab14396fc529ddb6c931b7c5c5226763`) + current glue/TLS/contract/libffi 3.5.2 | `327d937e82c6be45fd6bd7109d679363cf75740a4478258b3cd40d03f53def26` | LWJGL 3.4.1 core (26.1/26.2) |
 | `assets/liblwjgl_opengl341.so` | external LWJGL 3.4.1 native sources | `5b4acb5253aa5ed405d557ce4a5709cacb4b18916cb58ae7cf40efc0e9c2954e` | LWJGL 3.4.1 OpenGL support |

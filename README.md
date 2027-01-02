@@ -49,7 +49,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 > [!NOTE]
 > Packages bundle the owned native PRX shims and Orbis OpenJDK 25 runtime; game files download from Mojang's official servers when needed. Full steps and package notes: [Install guide](docs/INSTALL.md). Microsoft sign-in setup is kept in [Sign-in setup](docs/SIGNIN.md) for when it works again.
 
-**Current status:** **v1.28** is the latest release and **has been tested on a PS4**. If something breaks, use [v1.24](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24). Full history and hashes: [Status & release notes](docs/RELEASES.md).
+**Current status:** **v1.28** is the latest release and **has been tested on a PS4**. If something breaks, use [v1.24](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24). A **v1.29 test package** with the Experimental per-profile **Native controller (mods)** setting for `1.21.11` is in testing on branch `native-controller` (not merged, pushed or released). Full history and hashes: [Status & release notes](docs/RELEASES.md).
 
 ### 🆕 What's new in 1.23
 
@@ -94,6 +94,15 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 - **Clean exit:** a normal Exit Game no longer opens the crash page.
 - **Modrinth dependency conflicts:** better handling when a required dependency is already in the profile.
 - **Scope:** launcher-only; no native PRX changes; confirmed versions unchanged.
+
+### 🆕 What's new in 1.29
+
+- **Note:** Test package on branch `native-controller`; not merged, pushed or released yet.
+- **Native controller (mods):** Experimental per-profile setting, **Off by default**, shown only for exact **1.21.11** profiles. When On, GLFW exposes the raw PS4 pad and Tessel stops turning it into mouse and keyboard; it needs a controller mod such as Legacy4J on Fabric, or the pad will not work in game.
+- **Safe fallback:** the setting is written fresh for each launch and never carries over to another launch or profile. Touchpad still opens the PS4 keyboard.
+- **Legacy4J fullscreen fix:** with Native controller On, fullscreen uses the profile resolution instead of Legacy4J's 720x408 override window size; Off and other versions are unchanged.
+- **Unchanged when Off:** controls, launch arguments and behavior are unchanged on every profile.
+- **Native scope:** only `libSDL3.so` and `libglfw340.so` were rebuilt (old/new hashes in `HANDOFF.md` and `native/README.md`); confirmed versions unchanged.
 
 ## 🎮 Basic controls
 

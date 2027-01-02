@@ -24,6 +24,8 @@ typedef struct VkAllocationCallbacks VkAllocationCallbacks;
 
 #include "tessel_diag.h"
 #include "launch_env.h"
+#include "display_modes.h"
+#include "pad_state.h"
 
 /* The GLFW 3.4.1 IME/preedit ABI lives on top of the extended 3.4 API
  * surface.  Keep it opt-in so the legacy 3.2.2 and 3.4.0 builds are
@@ -120,11 +122,15 @@ struct SdlProcs {
     __typeof__(&SDL_Vulkan_GetInstanceExtensions) SDL_Vulkan_GetInstanceExtensions;
     __typeof__(&SDL_Vulkan_GetPresentationSupport) SDL_Vulkan_GetPresentationSupport;
     __typeof__(&SDL_Vulkan_CreateSurface) SDL_Vulkan_CreateSurface;
+    __typeof__(&tessel_sdl_pad_state) tessel_sdl_pad_state;
 };
 
 static struct SdlProcs sdl;
 static bool g_sdl_loaded;
 static int32_t g_sdl_mod = -1;
+
+static bool native_pad_enabled(void);
+static void native_pad_poll_connection(void);
 
 #define LOAD_SDL(name) do { \
     void *_p = NULL; \
@@ -224,6 +230,13 @@ static bool load_sdl(void) {
             set_pump(0);
             flog("[glfw] SDL poll auto-pump disabled\n");
         }
+    }
+    {
+        void *pad = NULL;
+        if (sceKernelDlsym(g_sdl_mod, "tessel_sdl_pad_state", &pad) == 0 && pad)
+            memcpy(&sdl.tessel_sdl_pad_state, &pad, sizeof(pad));
+        else
+            flog("[glfw] missing tessel_sdl_pad_state\n");
     }
     g_sdl_loaded = true;
     flog("[glfw] libSDL3 bridge ready mod=0x%08x\n", (unsigned)g_sdl_mod);
@@ -852,7 +865,14 @@ GLFWwindow *glfwCreateWindow(int width, int height, const char *title, GLFWmonit
     SDL_WindowFlags flags = 0;
     if (g_hints.resizable == GLFW_TRUE) flags |= SDL_WINDOW_RESIZABLE;
     if (monitor) flags |= SDL_WINDOW_FULLSCREEN;
-    SDL_Window *sw = sdl.SDL_CreateWindow(title ? title : "", width, height, flags);
+    int create_w = width, create_h = height;
+    if (monitor && native_pad_enabled()) {
+        const GLFWvidmode *mode = glfwGetVideoMode(monitor);
+        if (mode)
+            tessel_fullscreen_window_size(1, mode->width, mode->height,
+                                          width, height, &create_w, &create_h);
+    }
+    SDL_Window *sw = sdl.SDL_CreateWindow(title ? title : "", create_w, create_h, flags);
     if (!sw) {
         set_error(GLFW_PLATFORM_ERROR, sdl.SDL_GetError());
         return NULL;
@@ -938,9 +958,9 @@ GLFWwindow *glfwCreateWindow(int width, int height, const char *title, GLFWmonit
     if (monitor) {
         set_error(0, "");
     }
-    flog("[glfw] CreateWindow %dx%d visible=%d ctx=%d.%d profile=0x%x\n",
-         width, height, g_hints.visible, g_hints.ctx_major, g_hints.ctx_minor,
-         (unsigned)g_hints.ctx_profile);
+    flog("[glfw] CreateWindow %dx%d visible=%d ctx=%d.%d profile=0x%x (requested %dx%d)\n",
+         create_w, create_h, g_hints.visible, g_hints.ctx_major, g_hints.ctx_minor,
+         (unsigned)g_hints.ctx_profile, width, height);
     return (GLFWwindow *)w;
 }
 
@@ -1079,9 +1099,20 @@ void glfwSetWindowMonitor(GLFWwindow *window, GLFWmonitor *monitor, int xpos, in
     (void)xpos; (void)ypos; (void)refreshRate;
     GWindow *w = as_gw(window);
     if (!w || !w->sdl) return;
+    int target_w = width, target_h = height;
+    const int native_fs = monitor != NULL && native_pad_enabled();
+    if (native_fs) {
+        const GLFWvidmode *mode = glfwGetVideoMode(monitor);
+        if (mode)
+            tessel_fullscreen_window_size(1, mode->width, mode->height,
+                                          width, height, &target_w, &target_h);
+    }
     w->monitor = monitor;
     sdl.SDL_SetWindowFullscreen(w->sdl, monitor != NULL);
-    if (width > 0 && height > 0) {
+    if (native_fs && target_w > 0 && target_h > 0 && sdl.SDL_SetWindowSize) {
+        sdl.SDL_SetWindowSize(w->sdl, target_w, target_h);
+        size_cb_invoke(w);
+    } else if (width > 0 && height > 0) {
         w->width = width;
         w->height = height;
     }
@@ -1311,6 +1342,7 @@ void glfwPollEvents(void) {
     SDL_Event ev;
     int guard = 0;
     while (guard++ < 256 && sdl.SDL_PollEvent(&ev)) handle_event(&ev);
+    native_pad_poll_connection();
 }
 void glfwWaitEvents(void) { glfwPollEvents(); }
 void glfwWaitEventsTimeout(double timeout) { (void)timeout; glfwPollEvents(); }
@@ -1511,20 +1543,182 @@ unsigned int *glfwGetPreeditCandidate(GLFWwindow *window, int index, int *textCo
 }
 #endif
 
-/* ---- joystick/gamepad: PS4 pad is bridged to mouse/keyboard in libSDL3 ---- */
-int glfwJoystickPresent(int jid) { (void)jid; return GLFW_FALSE; }
-const float *glfwGetJoystickAxes(int jid, int *count) { (void)jid; if (count) *count = 0; return NULL; }
-const unsigned char *glfwGetJoystickButtons(int jid, int *count) { (void)jid; if (count) *count = 0; return NULL; }
-const unsigned char *glfwGetJoystickHats(int jid, int *count) { (void)jid; if (count) *count = 0; return NULL; }
-const char *glfwGetJoystickName(int jid) { (void)jid; return NULL; }
-const char *glfwGetJoystickGUID(int jid) { (void)jid; return NULL; }
-void glfwSetJoystickUserPointer(int jid, void *pointer) { (void)jid; (void)pointer; }
-void *glfwGetJoystickUserPointer(int jid) { (void)jid; return NULL; }
-int glfwJoystickIsGamepad(int jid) { (void)jid; return GLFW_FALSE; }
-GLFWjoystickfun glfwSetJoystickCallback(GLFWjoystickfun callback) { (void)callback; return NULL; }
-int glfwUpdateGamepadMappings(const char *string) { (void)string; return GLFW_FALSE; }
-const char *glfwGetGamepadName(int jid) { (void)jid; return NULL; }
-int glfwGetGamepadState(int jid, GLFWgamepadstate *state) { (void)jid; (void)state; return GLFW_FALSE; }
+/* ---- joystick/gamepad ----
+ * Default: the PS4 pad is bridged to mouse/keyboard in libSDL3 and GLFW reports
+ * no joysticks. With per-profile native controller mode, GLFW exposes the raw
+ * PS4 pad as joystick 0 and libSDL3 stops synthetic mouse/keyboard output. */
+#define TESSEL_PS4_PAD_NAME "PS4 Controller"
+#define TESSEL_PS4_PAD_GUID "030000005e0400008e02000000000000"
+
+static GLFWjoystickfun g_joystick_cb;
+static void *g_joystick_user;
+static int g_last_pad_present = -1;
+
+static bool native_pad_enabled(void) {
+    static int cached = -1;
+    if (cached < 0) {
+        tessel_launch_env_apply();
+        const char *v = getenv("TESSEL_NATIVE_PAD");
+        cached = (v && strcmp(v, "1") == 0) ? 1 : 0;
+    }
+    return cached != 0;
+}
+
+static bool read_native_pad(TesselPadRawState *st) {
+    if (!native_pad_enabled() || !sdl.tessel_sdl_pad_state) return false;
+    memset(st, 0, sizeof *st);
+    return sdl.tessel_sdl_pad_state(st) != 0;
+}
+
+static void fill_gamepad_buttons(const TesselPadRawState *st,
+                                 unsigned char out[15]) {
+    memset(out, 0, 15);
+    out[GLFW_GAMEPAD_BUTTON_A] = st->cross ? GLFW_PRESS : GLFW_RELEASE;
+    out[GLFW_GAMEPAD_BUTTON_B] = st->circle ? GLFW_PRESS : GLFW_RELEASE;
+    out[GLFW_GAMEPAD_BUTTON_X] = st->square ? GLFW_PRESS : GLFW_RELEASE;
+    out[GLFW_GAMEPAD_BUTTON_Y] = st->triangle ? GLFW_PRESS : GLFW_RELEASE;
+    out[GLFW_GAMEPAD_BUTTON_LEFT_BUMPER] = st->l1 ? GLFW_PRESS : GLFW_RELEASE;
+    out[GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER] = st->r1 ? GLFW_PRESS : GLFW_RELEASE;
+    out[GLFW_GAMEPAD_BUTTON_BACK] = GLFW_RELEASE;
+    out[GLFW_GAMEPAD_BUTTON_START] = st->options ? GLFW_PRESS : GLFW_RELEASE;
+    out[GLFW_GAMEPAD_BUTTON_GUIDE] = GLFW_RELEASE;
+    out[GLFW_GAMEPAD_BUTTON_LEFT_THUMB] = st->l3 ? GLFW_PRESS : GLFW_RELEASE;
+    out[GLFW_GAMEPAD_BUTTON_RIGHT_THUMB] = st->r3 ? GLFW_PRESS : GLFW_RELEASE;
+    out[GLFW_GAMEPAD_BUTTON_DPAD_UP] = st->up ? GLFW_PRESS : GLFW_RELEASE;
+    out[GLFW_GAMEPAD_BUTTON_DPAD_RIGHT] = st->right ? GLFW_PRESS : GLFW_RELEASE;
+    out[GLFW_GAMEPAD_BUTTON_DPAD_DOWN] = st->down ? GLFW_PRESS : GLFW_RELEASE;
+    out[GLFW_GAMEPAD_BUTTON_DPAD_LEFT] = st->left ? GLFW_PRESS : GLFW_RELEASE;
+}
+
+static void fill_gamepad_axes(const TesselPadRawState *st, float out[6]) {
+    out[GLFW_GAMEPAD_AXIS_LEFT_X] = st->left_x;
+    out[GLFW_GAMEPAD_AXIS_LEFT_Y] = st->left_y;
+    out[GLFW_GAMEPAD_AXIS_RIGHT_X] = st->right_x;
+    out[GLFW_GAMEPAD_AXIS_RIGHT_Y] = st->right_y;
+    out[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] = st->left_trigger * 2.0f - 1.0f;
+    out[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] = st->right_trigger * 2.0f - 1.0f;
+}
+
+static unsigned char pad_hat(const TesselPadRawState *st) {
+    unsigned char hat = 0;
+    if (st->up) hat |= 1;
+    if (st->right) hat |= 2;
+    if (st->down) hat |= 4;
+    if (st->left) hat |= 8;
+    return hat;
+}
+
+static void native_pad_poll_connection(void) {
+    if (!g_joystick_cb || !native_pad_enabled()) return;
+    TesselPadRawState st;
+    int present = read_native_pad(&st) ? 1 : 0;
+    if (g_last_pad_present < 0) {
+        g_last_pad_present = present;
+        return;
+    }
+    if (present != g_last_pad_present) {
+        g_last_pad_present = present;
+        g_joystick_cb(0, present ? GLFW_CONNECTED : GLFW_DISCONNECTED);
+    }
+}
+
+int glfwJoystickPresent(int jid) {
+    if (jid != 0 || !native_pad_enabled()) return GLFW_FALSE;
+    TesselPadRawState st;
+    return read_native_pad(&st) ? GLFW_TRUE : GLFW_FALSE;
+}
+
+const float *glfwGetJoystickAxes(int jid, int *count) {
+    static float axes[6];
+    if (count) *count = 0;
+    if (jid != 0 || !native_pad_enabled()) return NULL;
+    TesselPadRawState st;
+    if (!read_native_pad(&st)) return NULL;
+    fill_gamepad_axes(&st, axes);
+    if (count) *count = 6;
+    return axes;
+}
+
+const unsigned char *glfwGetJoystickButtons(int jid, int *count) {
+    static unsigned char buttons[15];
+    if (count) *count = 0;
+    if (jid != 0 || !native_pad_enabled()) return NULL;
+    TesselPadRawState st;
+    if (!read_native_pad(&st)) return NULL;
+    fill_gamepad_buttons(&st, buttons);
+    if (count) *count = 15;
+    return buttons;
+}
+
+const unsigned char *glfwGetJoystickHats(int jid, int *count) {
+    static unsigned char hats[1];
+    if (count) *count = 0;
+    if (jid != 0 || !native_pad_enabled()) return NULL;
+    TesselPadRawState st;
+    if (!read_native_pad(&st)) return NULL;
+    hats[0] = pad_hat(&st);
+    if (count) *count = 1;
+    return hats;
+}
+
+const char *glfwGetJoystickName(int jid) {
+    if (jid != 0 || !native_pad_enabled()) return NULL;
+    TesselPadRawState st;
+    if (!read_native_pad(&st)) return NULL;
+    return TESSEL_PS4_PAD_NAME;
+}
+
+const char *glfwGetJoystickGUID(int jid) {
+    if (jid != 0 || !native_pad_enabled()) return NULL;
+    TesselPadRawState st;
+    if (!read_native_pad(&st)) return NULL;
+    return TESSEL_PS4_PAD_GUID;
+}
+
+void glfwSetJoystickUserPointer(int jid, void *pointer) {
+    if (jid == 0 && native_pad_enabled()) g_joystick_user = pointer;
+}
+
+void *glfwGetJoystickUserPointer(int jid) {
+    if (jid == 0 && native_pad_enabled()) return g_joystick_user;
+    return NULL;
+}
+
+int glfwJoystickIsGamepad(int jid) {
+    if (jid != 0 || !native_pad_enabled()) return GLFW_FALSE;
+    TesselPadRawState st;
+    return read_native_pad(&st) ? GLFW_TRUE : GLFW_FALSE;
+}
+
+GLFWjoystickfun glfwSetJoystickCallback(GLFWjoystickfun callback) {
+    if (!native_pad_enabled()) return NULL;
+    GLFWjoystickfun prev = g_joystick_cb;
+    g_joystick_cb = callback;
+    return prev;
+}
+
+int glfwUpdateGamepadMappings(const char *string) {
+    (void)string;
+    if (!native_pad_enabled()) return GLFW_FALSE;
+    return GLFW_TRUE;
+}
+
+const char *glfwGetGamepadName(int jid) {
+    if (jid != 0 || !native_pad_enabled()) return NULL;
+    TesselPadRawState st;
+    if (!read_native_pad(&st)) return NULL;
+    return TESSEL_PS4_PAD_NAME;
+}
+
+int glfwGetGamepadState(int jid, GLFWgamepadstate *state) {
+    if (jid != 0 || !native_pad_enabled() || !state) return GLFW_FALSE;
+    TesselPadRawState st;
+    if (!read_native_pad(&st)) return GLFW_FALSE;
+    memset(state, 0, sizeof *state);
+    fill_gamepad_buttons(&st, state->buttons);
+    fill_gamepad_axes(&st, state->axes);
+    return GLFW_TRUE;
+}
 
 /* ---- clipboard/time/GL ---- */
 void glfwSetClipboardString(GLFWwindow *window, const char *string) {

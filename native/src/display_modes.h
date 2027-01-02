@@ -50,4 +50,22 @@ static inline void tessel_display_effective_size(
     if (out_height) *out_height = h;
 }
 
+/* GLFW fullscreen semantics: when a monitor is supplied, the window uses the
+ * monitor video mode instead of the requested window size. Tessel only opts
+ * into this in Native controller mode so Legacy4J's overrideWidth/Height
+ * (720x408) cannot shrink the fullscreen framebuffer; other paths keep the
+ * previous behavior. */
+static inline void tessel_fullscreen_window_size(
+    int use_monitor_mode, int mode_width, int mode_height,
+    int requested_width, int requested_height,
+    int *out_width, int *out_height) {
+    if (use_monitor_mode && mode_width > 0 && mode_height > 0) {
+        if (out_width) *out_width = mode_width;
+        if (out_height) *out_height = mode_height;
+    } else {
+        if (out_width) *out_width = requested_width;
+        if (out_height) *out_height = requested_height;
+    }
+}
+
 #endif /* TESSEL_DISPLAY_MODES_H */

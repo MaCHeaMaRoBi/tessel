@@ -2,7 +2,7 @@
 # Requires OO_PS4_TOOLCHAIN pointing at the OpenOrbis v0.5.4 tree.
 
 TITLE      := TESSEL
-VERSION    := 1.28
+VERSION    := 1.29
 TITLE_ID   := TESS00001
 CONTENT_ID := IV0000-TESS00001_00-TESSEL0000000000
 
@@ -431,6 +431,7 @@ test:
 	python3 tests/native_display_modes_test.py
 	python3 tests/jvm_diag_source_test.py
 	python3 tests/native_usb_hid_test.py
+	python3 tests/native_controller_source_test.py
 	python3 tests/brand_wordmark_test.py
 	python3 tests/lwjgl2_compat_test.py
 	python3 tests/round14_ui_test.py

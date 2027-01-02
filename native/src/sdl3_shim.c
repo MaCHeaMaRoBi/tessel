@@ -27,6 +27,7 @@
 #include "tessel_diag.h"
 #include "display_modes.h"
 #include "launch_env.h"
+#include "pad_state.h"
 
 #define SLOG_PATH "/data/tessel/sdl.log"
 #define O_WRONLY 1
@@ -2275,24 +2276,100 @@ static void menu_probe_poll(Uint64 now) {
     }
 }
 
+static bool native_pad_enabled(void) {
+    static int cached = -1;
+    if (cached < 0) {
+        tessel_launch_env_apply();
+        const char *v = getenv("TESSEL_NATIVE_PAD");
+        cached = (v && strcmp(v, "1") == 0) ? 1 : 0;
+    }
+    return cached != 0;
+}
+
+static void pad_open_once(void) {
+    if (g_pad_tried) return;
+    g_pad_tried = true;
+    if (!g_start_ns) g_start_ns = mono_ns();
+    scePadInit();
+    int uid = -1;
+    if (sceUserServiceGetInitialUser(&uid) < 0) uid = 1;
+    g_pad_fd = scePadOpen(uid, 0, 0, NULL);
+    slog("[sdl] pad init uid=%d fd=%d\n", uid, g_pad_fd);
+}
+
+static bool pad_read_raw(void) {
+    pad_open_once();
+    memset(&g_pad, 0, sizeof g_pad);
+    if (g_pad_fd < 0) return false;
+    int rc = scePadReadState(g_pad_fd, &g_pad);
+    if (rc < 0) {
+        memset(&g_pad, 0, sizeof g_pad);
+        return false;
+    }
+    return true;
+}
+
+/* Exported for libglfw's native controller path (via sceKernelDlsym). */
+__attribute__((visibility("default")))
+int tessel_sdl_pad_state(TesselPadRawState *out) {
+    if (!out) return 0;
+    memset(out, 0, sizeof *out);
+    if (!native_pad_enabled()) return 0;
+    if (!pad_read_raw()) return 0;
+    out->connected = 1;
+    /* The system IME dialog owns the pad while open; expose neutral input so
+     * mods cannot act on presses meant for the keyboard dialog. */
+    if (g_ime_running || g_ime_pending || g_ime_needs_neutral) return 1;
+    uint32_t b = g_pad.buttons;
+    out->cross = (b & ORBIS_PAD_BUTTON_CROSS) != 0;
+    out->circle = (b & ORBIS_PAD_BUTTON_CIRCLE) != 0;
+    out->square = (b & ORBIS_PAD_BUTTON_SQUARE) != 0;
+    out->triangle = (b & ORBIS_PAD_BUTTON_TRIANGLE) != 0;
+    out->up = (b & ORBIS_PAD_BUTTON_UP) != 0;
+    out->down = (b & ORBIS_PAD_BUTTON_DOWN) != 0;
+    out->left = (b & ORBIS_PAD_BUTTON_LEFT) != 0;
+    out->right = (b & ORBIS_PAD_BUTTON_RIGHT) != 0;
+    out->l1 = (b & ORBIS_PAD_BUTTON_L1) != 0;
+    out->r1 = (b & ORBIS_PAD_BUTTON_R1) != 0;
+    out->l2 = (b & ORBIS_PAD_BUTTON_L2) != 0;
+    out->r2 = (b & ORBIS_PAD_BUTTON_R2) != 0;
+    out->l3 = (b & ORBIS_PAD_BUTTON_L3) != 0;
+    out->r3 = (b & ORBIS_PAD_BUTTON_R3) != 0;
+    out->options = (b & ORBIS_PAD_BUTTON_OPTIONS) != 0;
+    out->touchpad = (b & ORBIS_PAD_BUTTON_TOUCH_PAD) != 0;
+    out->left_x = axis_norm(g_pad.leftStick.x);
+    out->left_y = axis_norm(g_pad.leftStick.y);
+    out->right_x = axis_norm(g_pad.rightStick.x);
+    out->right_y = axis_norm(g_pad.rightStick.y);
+    float l2 = (float)g_pad.analogButtons.l2 / 255.0f;
+    float r2 = (float)g_pad.analogButtons.r2 / 255.0f;
+    if (l2 <= 0.0f && out->l2) l2 = 1.0f;
+    if (r2 <= 0.0f && out->r2) r2 = 1.0f;
+    if (l2 < 0.0f) l2 = 0.0f;
+    if (l2 > 1.0f) l2 = 1.0f;
+    if (r2 < 0.0f) r2 = 0.0f;
+    if (r2 > 1.0f) r2 = 1.0f;
+    out->left_trigger = l2;
+    out->right_trigger = r2;
+    return 1;
+}
+
+static void native_pad_touch_ime(bool touch) {
+    if (touch == p_touch) return;
+    p_touch = touch;
+    if (!touch || g_relative_mouse || g_ime_running || g_ime_pending ||
+        g_ime_needs_neutral)
+        return;
+    slog("[sdl] native touchpad -> StartTextInput\n");
+    g_manual_ime_request = true;
+    SDL_StartTextInput(NULL);
+    g_manual_ime_request = false;
+}
+
 static void pump_pad(void) {
     load_pad_controls();
-    if (!g_pad_tried) {
-        g_pad_tried = true;
-        if (!g_start_ns) g_start_ns = mono_ns();
-        scePadInit();
-        int uid = -1;
-        if (sceUserServiceGetInitialUser(&uid) < 0) uid = 1;
-        g_pad_fd = scePadOpen(uid, 0, 0, NULL);
-        slog("[sdl] pad init uid=%d fd=%d\n", uid, g_pad_fd);
-    }
-    memset(&g_pad, 0, sizeof g_pad);
-    if (g_pad_fd >= 0) {
-        int rc = scePadReadState(g_pad_fd, &g_pad);
-        if (rc < 0) {
-            memset(&g_pad, 0, sizeof g_pad);
-        }
-    }
+    const bool native_pad = native_pad_enabled();
+    pad_read_raw();
     uint32_t b = g_pad.buttons;
     float lx = axis_norm(g_pad.leftStick.x);
     float ly = axis_norm(g_pad.leftStick.y);
@@ -2319,7 +2396,7 @@ static void pump_pad(void) {
         slog("[sdl] chat confirm: context timeout; clearing shortcuts\n");
         chat_confirm_clear();
     }
-    menu_probe_poll(now);
+    if (!native_pad) menu_probe_poll(now);
     if (g_ime_running || g_ime_pending) {
         /* The system IME panel owns the controller while it is up (or about to
          * open).  Release anything the game still thinks is held, and don't let
@@ -2373,6 +2450,12 @@ static void pump_pad(void) {
             rx < -dz || rx > dz || ry < -dz || ry > dz)
             return;
         g_ime_needs_neutral = false;
+    }
+    if (native_pad) {
+        /* Native mode: the mod reads the raw pad via GLFW; Tessel only keeps
+         * Touchpad as the PS4 on-screen keyboard fallback. */
+        native_pad_touch_ime((b & ORBIS_PAD_BUTTON_TOUCH_PAD) != 0);
+        return;
     }
 
     bool cross = (b & ORBIS_PAD_BUTTON_CROSS) != 0;

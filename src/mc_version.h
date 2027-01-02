@@ -94,6 +94,10 @@ bool mc_version_id_opengl_backend_viable(const char *version_id);
 // load Services public keys for skins). Currently exact 1.21.11 and 26.4.1.
 bool mc_version_id_supports_online_skins(const char *version_id);
 
+// True for the first native-controller target (exact 1.21.11 only, Fabric
+// Legacy4J). The per-profile Native controller (mods) row is hidden elsewhere.
+bool mc_version_id_supports_native_controller(const char *version_id);
+
 // Exact pre-1.6 release IDs (1.0 through 1.5.2) that use the legacy
 // LaunchWrapper/Applet path, pre-1.6 resources and LWJGL 2.9.0.
 bool mc_version_is_pre_1_6_release(const char *version_id);

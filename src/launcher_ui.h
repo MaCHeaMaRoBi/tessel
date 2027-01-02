@@ -39,7 +39,7 @@
 #include "sodium_iris.h"
 
 #ifndef TESSEL_VERSION
-#define TESSEL_VERSION "1.28"
+#define TESSEL_VERSION "1.29"
 #endif
 
 // ---------------------------------------------------------------------------
@@ -73,7 +73,7 @@ enum Action {
     A_PROFILE_RESOLUTION_CYCLE, A_PROFILE_GRAPHICS_CYCLE,
     A_DISABLE_OVERRIDES, A_DISABLE_OVERRIDES_CONFIRM,
     A_PROFILE_PERFORMANCE_CYCLE, A_PLAY_OFFLINE_CONFIRM,
-    A_PROFILE_ONLINE_SKINS_CYCLE
+    A_PROFILE_ONLINE_SKINS_CYCLE, A_PROFILE_NATIVE_CONTROLLER_CYCLE
 };
 
 static const char BUG_REPORT_URL[] = CRASH_ISSUE_URL;
@@ -115,6 +115,7 @@ static const Item PROFILE_DETAIL_ITEMS[] = {
     {"Graphics backend", A_PROFILE_GRAPHICS_CYCLE},
     {"Performance", A_PROFILE_PERFORMANCE_CYCLE},
     {"Online skins (needs internet)", A_PROFILE_ONLINE_SKINS_CYCLE},
+    {"Native controller (mods)", A_PROFILE_NATIVE_CONTROLLER_CYCLE},
     {"Back", A_BACK},
 };
 
@@ -123,7 +124,8 @@ static const Item PROFILE_DETAIL_ITEMS[] = {
 // (index 12) is hidden for LWJGL 2 and pre-1.6 profiles because that setting
 // only applies to LWJGL 3 profiles (those stay at 1080p). The Online skins row
 // (index 15) is shown only for versions whose offline Services key loading was
-// checked (currently exact 1.21.11 and 26.4.1).
+// checked (currently exact 1.21.11 and 26.4.1). The Native controller (mods)
+// row (index 16) is Experimental and shown only for exact 1.21.11.
 static inline bool profile_graphics_backend_available(const LaunchProfile *p) {
     return p && mc_version_id_opengl_backend_viable(p->version);
 }
@@ -138,6 +140,10 @@ static inline bool profile_online_skins_available(const LaunchProfile *p) {
     return p && mc_version_id_supports_online_skins(p->version);
 }
 
+static inline bool profile_native_controller_available(const LaunchProfile *p) {
+    return p && mc_version_id_supports_native_controller(p->version);
+}
+
 static inline int profile_detail_row_count(const LaunchProfile *p) {
     const int n = (int)(sizeof(PROFILE_DETAIL_ITEMS) /
                         sizeof(PROFILE_DETAIL_ITEMS[0]));
@@ -145,6 +151,7 @@ static inline int profile_detail_row_count(const LaunchProfile *p) {
     if (!profile_resolution_available(p)) count--;
     if (!profile_graphics_backend_available(p)) count--;
     if (!profile_online_skins_available(p)) count--;
+    if (!profile_native_controller_available(p)) count--;
     return count;
 }
 
@@ -155,11 +162,13 @@ static inline int profile_detail_row_item(int row, const LaunchProfile *p) {
     bool show_resolution = profile_resolution_available(p);
     bool show_graphics = profile_graphics_backend_available(p);
     bool show_online_skins = profile_online_skins_available(p);
+    bool show_native_controller = profile_native_controller_available(p);
     int out = 0;
     for (int item = 0; item < n; item++) {
         if (item == 12 && !show_resolution) continue;
         if (item == 13 && !show_graphics) continue;
         if (item == 15 && !show_online_skins) continue;
+        if (item == 16 && !show_native_controller) continue;
         if (out == row) return item;
         out++;
     }
@@ -264,7 +273,7 @@ static const Item *PAGE_ITEMS[P_COUNT] = {
     PROFILE_SODIUM_IRIS_ITEMS, OVERRIDE_DISABLE_ITEMS,
     PLAY_OFFLINE_CONFIRM_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {5, 3, 1, 1, 17, 2, 2, 1, 1, 12, 10, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2, 2, 2};
+static const int PAGE_NITEMS[P_COUNT] = {5, 3, 1, 1, 18, 2, 2, 1, 1, 12, 10, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2, 2, 2};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
     "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls",
@@ -1611,6 +1620,14 @@ private:
                               ? (int)p->online_skins : 0;
             snprintf(buf, sz, "Online skins (needs internet): %s",
                      profiles_online_skins_label(enabled));
+            return buf;
+        }
+        if (i == 16 && p) {
+            int enabled = profiles_valid_native_controller(
+                              (int)p->native_controller)
+                              ? (int)p->native_controller : 0;
+            snprintf(buf, sz, "Native controller (mods): %s",
+                     enabled ? "On (Experimental)" : "Off (default)");
             return buf;
         }
         return PROFILE_DETAIL_ITEMS[i].label;
@@ -3543,6 +3560,12 @@ private:
             text_fit(enabled ? "On" : "Off (default)", c4, PANEL_Y + 602, 24,
                      enabled ? accent_hi() : text(), 360);
         }
+        if (profile_native_controller_available(&p)) {
+            text_fit("Native controller needs a controller mod (for example Legacy4J).",
+                     ix, PANEL_Y + 690, 18, warning(), 1000);
+            text_fit("Without one, the PS4 pad will not work in game. Touchpad still opens the keyboard.",
+                     ix, PANEL_Y + 712, 18, warning(), 1000);
+        }
 
         const char *hint = "Cross  Select option";
         int item = profile_detail_row_item(m.sel, &p);
@@ -3565,7 +3588,9 @@ private:
         else if (item == 14) hint = "Cross  Cycle performance (Low/Balanced/Far/Keep)";
         else if (item == 15)
             hint = "Cross  Toggle online skins (checks Mojang, needs internet)";
-        else if (item == 16) hint = "Cross  Back to profiles";
+        else if (item == 16)
+            hint = "Cross  Toggle native controller (experimental; requires a controller mod)";
+        else if (item == 17) hint = "Cross  Back to profiles";
         glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
         text_vc(hint, ix + 42, PANEL_Y + 656, 21, accent_hi());
     }

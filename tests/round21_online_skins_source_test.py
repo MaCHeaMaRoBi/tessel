@@ -29,7 +29,7 @@ def main():
     assert "item == 15 && !show_online_skins" in ui
     assert "Online skins (needs internet): %s" in ui
     assert "Cross  Toggle online skins (checks Mojang, needs internet)" in ui
-    assert "PAGE_NITEMS[P_COUNT] = {5, 3, 1, 1, 17," in ui
+    assert "PAGE_NITEMS[P_COUNT] = {5, 3, 1, 1, 18," in ui
 
     assert "mc_version_id_supports_online_skins" in read("src/mc_version.cpp")
     assert 'strcmp(id, "1.21.11") == 0' in read("src/mc_version.cpp")

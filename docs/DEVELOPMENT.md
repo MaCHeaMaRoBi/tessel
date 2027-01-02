@@ -4,6 +4,12 @@ This document preserves the detailed engineering notes that used to live in the 
 
 ## Release history
 
+### Round 22 (1.29 test package, unreleased)
+
+- **Per-profile Native controller (mods):** Experimental setting, Off by default, shown only for exact `1.21.11` profiles (`native_controller=<profile>|off|on`, Off omitted; reset when a profile changes version). The profile page warns that a controller mod (first target: Legacy4J on Fabric) is required or the pad won't work in game; Touchpad still opens the PS4 keyboard. `prepare_launch()` writes `TESSEL_NATIVE_PAD=1` or `=0` fresh into `/data/tessel/launch_env.cfg` on every launch (removing a stale file on write failure) so the setting never carries over between launches or profiles.
+- **Native shims:** `native/src/pad_state.h` defines the raw pad snapshot shared across PRXs. `libSDL3.so` gains default-visible `tessel_sdl_pad_state()` and, when `TESSEL_NATIVE_PAD=1`, skips all synthetic pad→mouse/keyboard output while preserving Touchpad→PS4 IME and neutral input while the IME owns the pad. `libglfw340.so` (1.21.11's GLFW 3.3.3 set) implements GLFW joystick/gamepad 0 from that snapshot (`PS4 Controller`, standard 15-button/6-axis layout, raw sticks/triggers), returns no joystick when off, and accepts gamepad mappings. Only `libSDL3.so` and `libglfw340.so` were rebuilt; old/new hashes are recorded in `HANDOFF.md` and `native/README.md`. This is host-tested only so far; PS4 confirmation is pending.
+- **Legacy4J fullscreen fix:** Legacy4J's `OptionsMixin` sets vanilla `overrideWidth=720` / `overrideHeight=408` when those options are 0, so Minecraft's fullscreen `glfwCreateWindow(..., monitor, ...)` requested 720x408. Real GLFW uses the monitor video mode for fullscreen, but the PS4 GLFW shim forwarded the requested size to SDL while EGL scan-out stayed 1920x1080, leaving a 720x408 bottom-left image. Gated to `TESSEL_NATIVE_PAD=1`: `glfwCreateWindow` and `glfwSetWindowMonitor` now select the monitor video mode via `tessel_fullscreen_window_size()` (`native/src/display_modes.h`), resize the SDL window, and invoke the size callback; the off/other-version path is unchanged. `libglfw340.so` was rebuilt again (`234a48c4...` -> `2a3027af...`); host test added in `tests/display_modes_test.cpp` and source assertions in `tests/native_controller_source_test.py`.
+
 ### Round 2 hardening (released in 1.09, hardware-confirmed)
 
 These changes are implemented, host-tested, packaged in **1.09** and

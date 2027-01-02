@@ -452,6 +452,17 @@ int main(void) {
         assert(!mc_version_id_opengl_backend_viable("1.20.1"));
         assert(!mc_version_id_opengl_backend_viable(""));
         assert(!mc_version_id_opengl_backend_viable(NULL));
+        // Native controller (mods) is limited to the first target, exact 1.21.11.
+        assert(mc_version_id_supports_native_controller("1.21.11"));
+        assert(!mc_version_id_supports_native_controller("1.21.1"));
+        assert(!mc_version_id_supports_native_controller("1.21.10"));
+        assert(!mc_version_id_supports_native_controller("1.21.11-rc1"));
+        assert(!mc_version_id_supports_native_controller("26.1"));
+        assert(!mc_version_id_supports_native_controller("26.4.1"));
+        assert(!mc_version_id_supports_native_controller("1.20.1"));
+        assert(!mc_version_id_supports_native_controller(""));
+        assert(!mc_version_id_supports_native_controller(NULL));
+
         // Online skins offline support is limited to checked exact versions.
         assert(mc_version_id_supports_online_skins("1.21.11"));
         assert(mc_version_id_supports_online_skins("26.4.1"));

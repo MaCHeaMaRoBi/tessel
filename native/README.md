@@ -23,7 +23,16 @@ exact copy `.work/release-v1.28/IV0000-TESS00001_00-TESSEL0000000000.pkg`
 attached to the release). It is launcher-only and **hardware-tested on PS4**
 (exact package confirmed working), uploaded to `/data/pkg/` with matching
 readback. No native PRX changed, and the staged assets are the same set used by
-v1.24–v1.27 for package version **1.28**.
+v1.24–v1.27 for the 1.28 package.
+An unreleased **v1.29 test package** is on branch `native-controller` (not
+merged, pushed or released): per-profile Experimental Native controller (mods)
+for exact `1.21.11`, rebuilding only `assets/libSDL3.so` and
+`assets/libglfw340.so` for package version **1.29** (host-tested; package
+uploaded to `/data/pkg/` with matching readback, SHA-256
+`f7eb017ec14b78c3fde6ad26b7a36c9637410c5bedca2567b4d025a19a49f0ba`,
+copy `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
+pre-windowfix package `.work/v1.29_test_package_first.pkg`; PS4 confirmation
+pending).
 The previous release is **v1.27** (Round 20, tag `v1.27`, branch
 `preflight-errors` merged and deleted; GitHub release; package SHA-256
 `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0`;
@@ -138,6 +147,28 @@ not marked hardware-confirmed). Release history by round:
   or staged asset changed (staged assets are the same set used by
   v1.24/v1.25/v1.26). Adds guided handling for user-fixable pre-launch errors
   instead of crash reports.
+- **Round 22 (1.29 test package, unreleased):** rebuilt only
+  `assets/libSDL3.so` and `assets/libglfw340.so` for the Experimental Native
+  controller (mods) setting (exact `1.21.11`, off by default, Legacy4J on
+  Fabric). `libSDL3.so`: old
+  `8c0e51b3e914785c93a69fcee2b60b96a71e2e07269ed6d0b5d8d8977fd013f1`
+  -> new `178ac288f35ae69b738669525f1d58d7521a519a1492476f4227f26a42bbad5f`
+  (exports raw `tessel_sdl_pad_state()`; when `TESSEL_NATIVE_PAD=1`, skips
+  synthetic pad→mouse/keyboard but keeps Touchpad→PS4 IME and neutral raw
+  state while IME owns the pad). `libglfw340.so`: old
+  `088e6306eac88b68ddf6cd5a77d7be02f119f24a3140578c0f295dc4741d9e6f`
+  -> native controller `234a48c4202dd6f6ea86baddfa68b5b0c81dc1073c5e310af15309d1fec0eeee`
+  -> final `2a3027afab8050e3d70a84d307c505367bb025d1eb79b51cdd2f67cd56bdf40c`
+  (exposes GLFW joystick/gamepad 0 from that snapshot in native mode; returns
+  no joystick when off). The final rebuild also fixes Legacy4J's
+  `overrideWidth=720` / `overrideHeight=408` fullscreen window: in native mode
+  only, `glfwCreateWindow` and `glfwSetWindowMonitor` use the monitor video
+  mode instead of the requested size (matching real GLFW) and resize the SDL
+  window, so the 1920x1080 scan-out is filled instead of drawing 720x408 in
+  the bottom-left. With `TESSEL_NATIVE_PAD=0` or other versions the old path
+  is unchanged. No other PRX or staged asset changed. Old assets backed up in
+  `.work/native_controller_old/` and `.work/native_controller_windowfix_old/`.
+  Host-tested only; PS4 confirmation pending.
 - **Round 21 (1.28, released and PS4-tested):** launcher-only; no native PRX
   or staged asset changed (staged assets are the same set used by
   v1.24–v1.27). Adds the per-profile Online skins (needs internet) setting for
