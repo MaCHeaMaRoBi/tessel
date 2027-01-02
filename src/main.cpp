@@ -206,6 +206,8 @@ static int find_manifest_version(const char *id, McVersion *out) {
 
 static const char PROFILE_CFG[] = "/data/tessel/launch_profiles.cfg";
 static ProfileStore g_profiles;
+// Selected profile on the Settings > Controls > Button remapping page.
+static int g_controls_bind_profile = CTRL_PROFILE_MENU;
 static const char WHATS_NEW_CFG[] = "/data/tessel/whats_new.cfg";
 static WhatsNewView g_whats_new_view;
 
@@ -672,6 +674,22 @@ static SodiumIrisSupport sodium_iris_profile_state(const LaunchProfile *p,
 
 static const char *item_label(Page page, int i, int profile_index, char *buf,
                               size_t sz) {
+    if (page == P_CONTROLS_BINDINGS) {
+        int profile = g_controls_bind_profile == CTRL_PROFILE_GAME
+                          ? CTRL_PROFILE_GAME : CTRL_PROFILE_MENU;
+        int na = controls_action_count(profile);
+        if (i == 0) {
+            snprintf(buf, sz, "Profile: %s",
+                     profile == CTRL_PROFILE_MENU ? "Menus" : "In-game");
+        } else if (i >= 1 && i <= na) {
+            snprintf(buf, sz, "%s", controls_action_label(profile, i - 1));
+        } else if (i == na + 1) {
+            snprintf(buf, sz, "Reset to default");
+        } else {
+            snprintf(buf, sz, "Back");
+        }
+        return buf;
+    }
     if (page == P_PROFILE_SODIUM_IRIS) {
         const LaunchProfile *p = (profile_index >= 0 &&
                                   profile_index < g_profiles.count)
@@ -3002,6 +3020,11 @@ int main(void) {
                             ? 3 : 2;
             else
                 count = 1;
+        } else if (page == P_CONTROLS_BINDINGS) {
+            int na = controls_action_count(g_controls_bind_profile);
+            count = 1 + na + 2;
+            if (sel < 0) sel = 0;
+            if (sel >= count) sel = count - 1;
         }
         if (page == P_MODRINTH) {
             if (count < 1) count = 1;
@@ -3059,6 +3082,10 @@ int main(void) {
                 logf("back from crash report");
             } else if (page == P_ACCOUNTS) {
                 auth_cancel();
+            } else if (page == P_CONTROLS_BINDINGS) {
+                page = P_CONTROLS;
+                sel = CTRL_OPT_COUNT;
+                logf("back to controls");
             } else if (page == P_CONTROLS) {
                 page = P_SETTINGS;
                 sel = 1;
@@ -4125,10 +4152,19 @@ int main(void) {
                     ? &g_profiles.items[detail_idx] : NULL;
             int action_item = (page == P_PROFILE_DETAIL)
                                   ? profile_detail_row_item(sel, dp) : sel;
-            Action a = (page == P_VERSIONS) ? A_BACK
-                      : (action_item >= 0 &&
-                         action_item < PAGE_NITEMS[page])
-                            ? PAGE_ITEMS[page][action_item].action : A_BACK;
+            Action a;
+            if (page == P_CONTROLS_BINDINGS) {
+                int na = controls_action_count(g_controls_bind_profile);
+                if (sel == 0) a = A_CONTROLS_BIND_PROFILE_CYCLE;
+                else if (sel >= 1 && sel <= na) a = A_CONTROLS_BIND_CYCLE;
+                else if (sel == na + 1) a = A_CONTROLS_BIND_RESET;
+                else a = A_BACK;
+            } else {
+                a = (page == P_VERSIONS) ? A_BACK
+                  : (action_item >= 0 &&
+                     action_item < PAGE_NITEMS[page])
+                        ? PAGE_ITEMS[page][action_item].action : A_BACK;
+            }
             logf("activate %s", item_label(page, sel, detail_idx, label,
                                            sizeof(label)));
             if (a == A_PLAY) {
@@ -4213,6 +4249,101 @@ int main(void) {
                     sel = 0;
                     break;
                 case A_OPEN_CONTROLS: page = P_CONTROLS; sel = 0; break;
+                case A_OPEN_CONTROLS_BINDINGS:
+                    page = P_CONTROLS_BINDINGS;
+                    sel = 0;
+                    g_controls_bind_profile = CTRL_PROFILE_MENU;
+                    snprintf(status, sizeof(status),
+                             "Button remapping: Menus profile");
+                    logf("controls bindings: opened from controls");
+                    break;
+                case A_CONTROLS_BIND_PROFILE_CYCLE: {
+                    int old_profile = g_controls_bind_profile;
+                    int old_na = controls_action_count(old_profile);
+                    g_controls_bind_profile =
+                        old_profile == CTRL_PROFILE_MENU
+                            ? CTRL_PROFILE_GAME : CTRL_PROFILE_MENU;
+                    int na = controls_action_count(g_controls_bind_profile);
+                    int n = 1 + na + 2;
+                    if (sel == old_na + 2) sel = na + 2;      // stay on Back
+                    else if (sel == old_na + 1) sel = na + 1; // stay on Reset
+                    else if (sel >= n) sel = n - 1;
+                    snprintf(status, sizeof(status), "Button remapping: %s profile",
+                             g_controls_bind_profile == CTRL_PROFILE_MENU
+                                 ? "Menus" : "In-game");
+                    logf("controls bindings: profile=%d",
+                         g_controls_bind_profile);
+                    break;
+                }
+                case A_CONTROLS_BIND_CYCLE:
+                    if (sel >= 1 &&
+                        sel <= controls_action_count(g_controls_bind_profile)) {
+                        int profile = g_controls_bind_profile;
+                        int action = sel - 1;
+                        int cur = controls_binding(&controls, profile, action);
+                        int chosen = -1;
+                        for (int step = 1; step <= CTRL_BTN_COUNT; step++) {
+                            int cand = (cur + step) % CTRL_BTN_COUNT;
+                            if (controls_binding_allowed(&controls, profile,
+                                                         action, cand)) {
+                                chosen = cand;
+                                break;
+                            }
+                        }
+                        if (chosen >= 0) {
+                            ControlSettings old_controls = controls;
+                            char berr[160] = "";
+                            if (controls_set_binding(&controls, profile, action,
+                                                     chosen, berr, sizeof(berr))) {
+                                if (controls_save("/data/tessel/controls.cfg",
+                                                  &controls)) {
+                                    char cmsg[220] = "";
+                                    if (controls_binding_conflict_desc(
+                                            &controls, profile, cmsg,
+                                            sizeof(cmsg))) {
+                                        snprintf(status, sizeof(status),
+                                                 "%s = %s (conflict: %s)",
+                                                 controls_action_label(profile, action),
+                                                 controls_button_name(chosen), cmsg);
+                                    } else {
+                                        snprintf(status, sizeof(status),
+                                                 "%s = %s",
+                                                 controls_action_label(profile, action),
+                                                 controls_button_name(chosen));
+                                    }
+                                    logf("controls bindings: profile=%d action=%s button=%s",
+                                         profile,
+                                         controls_action_key(profile, action),
+                                         controls_button_name(chosen));
+                                } else {
+                                    controls = old_controls;
+                                    snprintf(status, sizeof(status),
+                                             "Controls: failed to save controls.cfg");
+                                }
+                            } else {
+                                snprintf(status, sizeof(status),
+                                         "Button mapping blocked: %s", berr);
+                            }
+                        } else {
+                            snprintf(status, sizeof(status),
+                                     "No free button: move another action first");
+                        }
+                    }
+                    break;
+                case A_CONTROLS_BIND_RESET: {
+                    ControlSettings old_controls = controls;
+                    controls_reset_bindings(&controls);
+                    if (controls_save("/data/tessel/controls.cfg", &controls)) {
+                        snprintf(status, sizeof(status),
+                                 "Button mappings reset to default");
+                        logf("controls bindings: reset to default");
+                    } else {
+                        controls = old_controls;
+                        snprintf(status, sizeof(status),
+                                 "Controls: failed to save controls.cfg");
+                    }
+                    break;
+                }
                 case A_DISABLE_OVERRIDES:
                     page = P_DISABLE_OVERRIDES_CONFIRM;
                     sel = 0;
@@ -4414,7 +4545,8 @@ int main(void) {
                 case A_SIGNIN: auth_begin(); break;
                 case A_NETTEST: start_net_test(status, sizeof(status)); break;
                 case A_BACK:
-                    if (page == P_CONTROLS) { page = P_SETTINGS; sel = 1; }
+                    if (page == P_CONTROLS_BINDINGS) { page = P_CONTROLS; sel = CTRL_OPT_COUNT; }
+                    else if (page == P_CONTROLS) { page = P_SETTINGS; sel = 1; }
                     else if (page == P_SETTINGS_BACKUP) { page = P_SETTINGS; sel = 6; }
                     else if (page == P_SETTINGS_IMPORT_CONFIRM) { page = P_SETTINGS_BACKUP; sel = 1; }
                     else if (page == P_DISABLE_OVERRIDES_CONFIRM) { page = P_SETTINGS; sel = 10; }
@@ -4509,6 +4641,7 @@ drawn:
         model.install = &install_view;
         model.status = status;
         model.controls = &controls;
+        model.controls_bind_profile = g_controls_bind_profile;
         model.profiles = &g_profiles;
         model.current_world_name = leftover_world_name;
         model.current_world_path = leftover_world_path;

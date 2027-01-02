@@ -161,6 +161,166 @@ int main() {
     assert(cr.look_sensitivity == 2 && cr.deadzone == 0);
     assert(cr.mouse_sensitivity == 2);
     remove(clamp_path);
+
+    // ---- controller button remapping ----
+    ControlSettings b;
+    controls_defaults(&b);
+    assert(controls_action_count(CTRL_PROFILE_MENU) == CTRL_MENU_ACTION_COUNT);
+    assert(controls_action_count(CTRL_PROFILE_GAME) == CTRL_GAME_ACTION_COUNT);
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_CLICK) == CTRL_BTN_CROSS);
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_BACK) == CTRL_BTN_OPTIONS);
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_IME) == CTRL_BTN_TOUCHPAD);
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_SECONDARY) == CTRL_BTN_CIRCLE);
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_CURSOR_UP) == CTRL_BTN_UP);
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_CURSOR_DOWN) == CTRL_BTN_DOWN);
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_CURSOR_LEFT) == CTRL_BTN_LEFT);
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_CURSOR_RIGHT) == CTRL_BTN_RIGHT);
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_QUICK_MOVE) == CTRL_BTN_L2);
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_INVENTORY) == CTRL_BTN_TRIANGLE);
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_OFFHAND) == CTRL_BTN_SQUARE);
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_SCROLL_UP) == CTRL_BTN_L1);
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_SCROLL_DOWN) == CTRL_BTN_R1);
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_CHAT_TAB) == CTRL_BTN_R3);
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_CHAT_SEND) == CTRL_BTN_R2);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_PAUSE) == CTRL_BTN_OPTIONS);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_ATTACK) == CTRL_BTN_R2);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_USE) == CTRL_BTN_L2);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_JUMP) == CTRL_BTN_CROSS);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_SNEAK) == CTRL_BTN_CIRCLE);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_INVENTORY) == CTRL_BTN_TRIANGLE);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_OFFHAND) == CTRL_BTN_SQUARE);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_PICK_BLOCK) == CTRL_BTN_LEFT);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_DROP) == CTRL_BTN_DOWN);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_CHAT) == CTRL_BTN_RIGHT);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_PERSPECTIVE) == CTRL_BTN_UP);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_SPRINT) == CTRL_BTN_L3);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_DEBUG) == CTRL_BTN_R3);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_TAB) == CTRL_BTN_TOUCHPAD);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_SCROLL_UP) == CTRL_BTN_L1);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_SCROLL_DOWN) == CTRL_BTN_R1);
+    assert(controls_action_protected(CTRL_PROFILE_MENU, CTRL_MENU_CLICK));
+    assert(controls_action_protected(CTRL_PROFILE_MENU, CTRL_MENU_BACK));
+    assert(controls_action_protected(CTRL_PROFILE_MENU, CTRL_MENU_IME));
+    assert(controls_action_protected(CTRL_PROFILE_MENU, CTRL_MENU_SECONDARY));
+    assert(!controls_action_protected(CTRL_PROFILE_MENU, CTRL_MENU_CURSOR_UP));
+    assert(controls_action_protected(CTRL_PROFILE_GAME, CTRL_GAME_PAUSE));
+    assert(controls_action_protected(CTRL_PROFILE_GAME, CTRL_GAME_ATTACK));
+    assert(controls_action_protected(CTRL_PROFILE_GAME, CTRL_GAME_USE));
+    assert(!controls_action_protected(CTRL_PROFILE_GAME, CTRL_GAME_JUMP));
+
+    // Button names round-trip and unknown names are rejected.
+    for (int btn = 0; btn < CTRL_BTN_COUNT; btn++) {
+        assert(std::strcmp(controls_button_name(btn), "") != 0);
+        assert(controls_button_from_name(controls_button_name(btn)) == btn);
+    }
+    assert(controls_button_from_name("bogus") == -1);
+    assert(controls_button_from_name(NULL) == -1);
+    assert(std::strcmp(controls_button_name(99), "") == 0);
+
+    // swap_triggers / swap_face only change defaults, never double-swap.
+    b.swap_face = 1;
+    b.swap_triggers = 1;
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_INVENTORY) == CTRL_BTN_SQUARE);
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_OFFHAND) == CTRL_BTN_TRIANGLE);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_INVENTORY) == CTRL_BTN_SQUARE);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_OFFHAND) == CTRL_BTN_TRIANGLE);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_ATTACK) == CTRL_BTN_L2);
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_USE) == CTRL_BTN_R2);
+    b.swap_face = 0;
+    b.swap_triggers = 0;
+
+    // Rebinding an action and persisting only the explicit override.
+    char bind_path[512];
+    snprintf(bind_path, sizeof(bind_path), "%s/controls_bind.cfg", root);
+    char berr[160] = "";
+    assert(controls_set_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_INVENTORY,
+                                CTRL_BTN_R1, berr, sizeof(berr)));
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_INVENTORY) == CTRL_BTN_R1);
+    assert(controls_set_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_JUMP,
+                                CTRL_BTN_L3, berr, sizeof(berr)));
+    assert(controls_binding(&b, CTRL_PROFILE_GAME, CTRL_GAME_JUMP) == CTRL_BTN_L3);
+    assert(controls_save(bind_path, &b));
+    ControlSettings br;
+    assert(controls_load(bind_path, &br));
+    assert(controls_binding(&br, CTRL_PROFILE_MENU, CTRL_MENU_INVENTORY) == CTRL_BTN_R1);
+    assert(controls_binding(&br, CTRL_PROFILE_GAME, CTRL_GAME_JUMP) == CTRL_BTN_L3);
+    {
+        FILE *bf = std::fopen(bind_path, "rb");
+        assert(bf);
+        char cfg[2048];
+        size_t bn = std::fread(cfg, 1, sizeof(cfg) - 1, bf);
+        std::fclose(bf);
+        cfg[bn] = '\0';
+        assert(std::strstr(cfg, "menu_inventory=r1\n") != NULL);
+        assert(std::strstr(cfg, "game_jump=l3\n") != NULL);
+    }
+
+    // Non-protected duplicates are allowed and described; protected buttons
+    // cannot be taken by another action, and protected actions cannot collide.
+    assert(controls_set_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_CURSOR_UP,
+                                CTRL_BTN_R1, berr, sizeof(berr)));
+    assert(controls_action_has_conflict(&b, CTRL_PROFILE_MENU, CTRL_MENU_INVENTORY));
+    char cdesc[256] = "";
+    assert(controls_binding_conflict_desc(&b, CTRL_PROFILE_MENU, cdesc,
+                                          sizeof(cdesc)));
+    assert(std::strstr(cdesc, "first listed wins") != NULL);
+    assert(controls_binding_conflict_desc(&b, CTRL_PROFILE_GAME, cdesc,
+                                          sizeof(cdesc)));
+    assert(!controls_binding_allowed(&b, CTRL_PROFILE_MENU, CTRL_MENU_QUICK_MOVE,
+                                     CTRL_BTN_CROSS));
+    assert(!controls_set_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_QUICK_MOVE,
+                                 CTRL_BTN_CROSS, berr, sizeof(berr)));
+    assert(berr[0] != '\0');
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_QUICK_MOVE) == CTRL_BTN_L2);
+    assert(!controls_set_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_BACK,
+                                 CTRL_BTN_CROSS, berr, sizeof(berr)));
+    // A protected action may take a non-protected action's button (protected
+    // stays first in table order and wins in the shim; warning is shown).
+    assert(controls_set_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_BACK,
+                                CTRL_BTN_L2, berr, sizeof(berr)));
+    assert(controls_binding(&b, CTRL_PROFILE_MENU, CTRL_MENU_BACK) == CTRL_BTN_L2);
+
+    // Unsafe hand-edited config: two protected actions share a button and an
+    // invalid button value is dropped; loader repairs to protected defaults.
+    char bad_path[512];
+    snprintf(bad_path, sizeof(bad_path), "%s/controls_bad.cfg", root);
+    FILE *badf = std::fopen(bad_path, "wb");
+    assert(badf);
+    std::fputs("menu_click=options\nmenu_back=options\nmenu_inventory=bogus\n"
+               "game_jump=l3\n", badf);
+    std::fclose(badf);
+    ControlSettings badc;
+    assert(controls_load(bad_path, &badc));
+    assert(controls_binding(&badc, CTRL_PROFILE_MENU, CTRL_MENU_CLICK) == CTRL_BTN_CROSS);
+    assert(controls_binding(&badc, CTRL_PROFILE_MENU, CTRL_MENU_BACK) == CTRL_BTN_OPTIONS);
+    assert(controls_binding(&badc, CTRL_PROFILE_MENU, CTRL_MENU_INVENTORY) == CTRL_BTN_TRIANGLE);
+    assert(controls_binding(&badc, CTRL_PROFILE_GAME, CTRL_GAME_JUMP) == CTRL_BTN_L3);
+    remove(bad_path);
+
+    // Reset restores both profiles to built-in defaults while keeping swap flags.
+    ControlSettings reset = b;
+    reset.swap_face = 1;
+    controls_reset_bindings(&reset);
+    assert(controls_binding(&reset, CTRL_PROFILE_MENU, CTRL_MENU_INVENTORY) == CTRL_BTN_SQUARE);
+    assert(controls_binding(&reset, CTRL_PROFILE_GAME, CTRL_GAME_JUMP) == CTRL_BTN_CROSS);
+    assert(controls_binding_conflict_desc(&reset, CTRL_PROFILE_MENU, cdesc, sizeof(cdesc)) == false);
+
+    // Old config without remap keys and swap enabled stays exact defaults.
+    char swap_path[512];
+    snprintf(swap_path, sizeof(swap_path), "%s/controls_swap.cfg", root);
+    FILE *swf = std::fopen(swap_path, "wb");
+    assert(swf);
+    std::fputs("swap_face=1\nswap_triggers=1\n", swf);
+    std::fclose(swf);
+    ControlSettings swc;
+    assert(controls_load(swap_path, &swc));
+    assert(controls_binding(&swc, CTRL_PROFILE_MENU, CTRL_MENU_INVENTORY) == CTRL_BTN_SQUARE);
+    assert(controls_binding(&swc, CTRL_PROFILE_GAME, CTRL_GAME_OFFHAND) == CTRL_BTN_TRIANGLE);
+    assert(controls_binding(&swc, CTRL_PROFILE_GAME, CTRL_GAME_ATTACK) == CTRL_BTN_L2);
+    assert(controls_binding(&swc, CTRL_PROFILE_GAME, CTRL_GAME_USE) == CTRL_BTN_R2);
+    remove(swap_path);
+    remove(bind_path);
+
     remove(path);
     rmdir(root);
     std::printf("controls self-check OK\n");

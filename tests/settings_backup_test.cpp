@@ -82,6 +82,13 @@ static TesselSettingsBackup make_bundle(void) {
     b.controls.ime_chat_confirm = 1;
     b.controls.mouse_keyboard = 1;
     b.controls.mouse_sensitivity = 2;
+    char berr_bind[160] = "";
+    assert(controls_set_binding(&b.controls, CTRL_PROFILE_MENU,
+                                CTRL_MENU_INVENTORY, CTRL_BTN_R1,
+                                berr_bind, sizeof(berr_bind)));
+    assert(controls_set_binding(&b.controls, CTRL_PROFILE_GAME,
+                                CTRL_GAME_JUMP, CTRL_BTN_L3,
+                                berr_bind, sizeof(berr_bind)));
     b.diagnostics.verbose_logs = 1;
 
     ProfileStore &ps = b.profiles;
@@ -134,7 +141,8 @@ int main(void) {
         "profile.ram", "profile.resolution", "profile.jvm_args",
         "profile.play_count", "profile.last_played", "profile.color",
         "profile.graphics", "profile.performance", "profile.online_skins",
-        "profile.native_controller", "noauto"
+        "profile.native_controller", "noauto",
+        "controls.bind.menu_inventory", "controls.bind.game_jump"
     };
     std::vector<std::string> keys = keys_of(text);
     assert(!keys.empty());
@@ -150,6 +158,8 @@ int main(void) {
     assert(contains(encoded, "controls.ime_chat_confirm=1\n"));
     assert(contains(encoded, "controls.mouse_keyboard=1\n"));
     assert(contains(encoded, "controls.mouse_sensitivity=high\n"));
+    assert(contains(encoded, "controls.bind.menu_inventory=r1\n"));
+    assert(contains(encoded, "controls.bind.game_jump=l3\n"));
     assert(contains(encoded, "diagnostics.verbose_logs=1\n"));
     assert(contains(encoded, "profile=Fabric Pack|1.20.1|fabric|0.20.1\n"));
     assert(contains(encoded, "profile.ram=Fabric Pack|1280\n"));
@@ -191,6 +201,10 @@ int main(void) {
            r.controls.swap_face == 1 && r.controls.deadzone == 0);
     assert(r.controls.ime_chat_confirm == 1);
     assert(r.controls.mouse_keyboard == 1 && r.controls.mouse_sensitivity == 2);
+    assert(controls_binding(&r.controls, CTRL_PROFILE_MENU,
+                            CTRL_MENU_INVENTORY) == CTRL_BTN_R1);
+    assert(controls_binding(&r.controls, CTRL_PROFILE_GAME,
+                            CTRL_GAME_JUMP) == CTRL_BTN_L3);
     assert(r.diagnostics.verbose_logs == 1);
     assert(r.profiles.count == 3 && r.profiles.active == 1);
     assert(strcmp(r.profiles.items[0].name, "Main") == 0);
@@ -317,6 +331,7 @@ int main(void) {
             "tessel_settings=1\ncontrols.ime_chat_confirm=maybe\nprofile=One|1.20.1\n",
             "tessel_settings=1\ncontrols.mouse_keyboard=maybe\nprofile=One|1.20.1\n",
             "tessel_settings=1\ncontrols.mouse_sensitivity=ultra\nprofile=One|1.20.1\n",
+            "tessel_settings=1\ncontrols.bind.menu_inventory=bogus\nprofile=One|1.20.1\n",
             "tessel_settings=1\ndiagnostics.verbose_logs=2\nprofile=One|1.20.1\n",
             "tessel_settings=1\nprofile=One\n",
             "tessel_settings=1\nprofile=One|1.20.1|fabric|\n",
@@ -429,6 +444,10 @@ int main(void) {
         assert(w.controls.sprint_toggle == 0);
         assert(w.controls.ime_chat_confirm == 1);
         assert(w.controls.mouse_keyboard == 1 && w.controls.mouse_sensitivity == 0);
+        assert(controls_binding(&w.controls, CTRL_PROFILE_MENU,
+                                CTRL_MENU_INVENTORY) == CTRL_BTN_TRIANGLE);
+        assert(controls_binding(&w.controls, CTRL_PROFILE_GAME,
+                                CTRL_GAME_JUMP) == CTRL_BTN_CROSS);
         assert(w.diagnostics.verbose_logs == 1);
         assert(w.profiles.active == 1 && w.profiles.items[1].ram_mb == 1024);
         assert(w.profiles.items[0].color == PROFILE_COLOR_BLUE);
@@ -555,6 +574,8 @@ int main(void) {
     assert(nc.look_sensitivity == 2 && nc.invert_y == 1 && nc.deadzone == 0);
     assert(nc.ime_chat_confirm == 1);
     assert(nc.mouse_keyboard == 1 && nc.mouse_sensitivity == 2);
+    assert(controls_binding(&nc, CTRL_PROFILE_MENU, CTRL_MENU_INVENTORY) == CTRL_BTN_R1);
+    assert(controls_binding(&nc, CTRL_PROFILE_GAME, CTRL_GAME_JUMP) == CTRL_BTN_L3);
     assert(nd.verbose_logs == 1);
     assert(np.count == 3 && np.active == 1);
     assert(np.items[0].color == PROFILE_COLOR_BLUE);

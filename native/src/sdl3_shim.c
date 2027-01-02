@@ -1131,9 +1131,103 @@ typedef struct {
 static PadControls g_ctl = {1, 0, 0, 0, 0, 1, 0, 0, 1};
 static bool g_ctl_loaded;
 static bool g_sprint_toggle_on;
-/* Pad button edge trackers and repeat timers (reset when input is released
- * so a held button cannot stay latched or miss a key press across mode/IME
- * transitions). */
+
+/* Reassignable controller button mappings (controls.cfg menu_* / game_* keys).
+ * Action ids and key names mirror src/controls.h; defaults stay identical to
+ * the historical fixed layout, including swap_triggers / swap_face. Protected
+ * essential actions are listed first in each table, use exclusive buttons, and
+ * win duplicate conflict resolution (first action in table order wins). */
+enum {
+    PAD_BTN_CROSS = 0,
+    PAD_BTN_CIRCLE,
+    PAD_BTN_SQUARE,
+    PAD_BTN_TRIANGLE,
+    PAD_BTN_UP,
+    PAD_BTN_DOWN,
+    PAD_BTN_LEFT,
+    PAD_BTN_RIGHT,
+    PAD_BTN_L1,
+    PAD_BTN_R1,
+    PAD_BTN_L2,
+    PAD_BTN_R2,
+    PAD_BTN_L3,
+    PAD_BTN_R3,
+    PAD_BTN_OPTIONS,
+    PAD_BTN_TOUCHPAD,
+    PAD_BTN_COUNT
+};
+
+enum { PAD_BIND_MENU = 0, PAD_BIND_GAME = 1, PAD_BIND_PROFILE_COUNT };
+
+enum {
+    PAD_M_CLICK = 0,
+    PAD_M_BACK,
+    PAD_M_IME,
+    PAD_M_SECONDARY,
+    PAD_M_CURSOR_UP,
+    PAD_M_CURSOR_DOWN,
+    PAD_M_CURSOR_LEFT,
+    PAD_M_CURSOR_RIGHT,
+    PAD_M_QUICK_MOVE,
+    PAD_M_INVENTORY,
+    PAD_M_OFFHAND,
+    PAD_M_SCROLL_UP,
+    PAD_M_SCROLL_DOWN,
+    PAD_M_CHAT_TAB,
+    PAD_M_CHAT_SEND,
+    PAD_M_ACTION_COUNT
+};
+
+enum {
+    PAD_G_PAUSE = 0,
+    PAD_G_ATTACK,
+    PAD_G_USE,
+    PAD_G_JUMP,
+    PAD_G_SNEAK,
+    PAD_G_INVENTORY,
+    PAD_G_OFFHAND,
+    PAD_G_PICK_BLOCK,
+    PAD_G_DROP,
+    PAD_G_CHAT,
+    PAD_G_PERSPECTIVE,
+    PAD_G_SPRINT,
+    PAD_G_DEBUG,
+    PAD_G_TAB,
+    PAD_G_SCROLL_UP,
+    PAD_G_SCROLL_DOWN,
+    PAD_G_ACTION_COUNT
+};
+
+static const char *const k_pad_button_names[PAD_BTN_COUNT] = {
+    "cross", "circle", "square", "triangle",
+    "up", "down", "left", "right",
+    "l1", "r1", "l2", "r2",
+    "l3", "r3", "options", "touchpad",
+};
+
+static const char *const k_pad_menu_keys[PAD_M_ACTION_COUNT] = {
+    "menu_click", "menu_back", "menu_keyboard", "menu_secondary",
+    "menu_cursor_up", "menu_cursor_down", "menu_cursor_left",
+    "menu_cursor_right", "menu_quick_move", "menu_inventory",
+    "menu_offhand", "menu_scroll_up", "menu_scroll_down",
+    "menu_chat_tab", "menu_chat_send",
+};
+
+static const char *const k_pad_game_keys[PAD_G_ACTION_COUNT] = {
+    "game_pause", "game_attack", "game_use", "game_jump", "game_sneak",
+    "game_inventory", "game_offhand", "game_pick_block", "game_drop",
+    "game_chat", "game_perspective", "game_sprint", "game_debug",
+    "game_tab", "game_scroll_up", "game_scroll_down",
+};
+
+static int g_pad_bind_over[PAD_BIND_PROFILE_COUNT][16];
+static int g_pad_menu_bind[PAD_M_ACTION_COUNT];
+static int g_pad_game_bind[PAD_G_ACTION_COUNT];
+static bool g_pad_mode_reset;
+
+/* Pad action edge trackers and repeat timers (reset when input is released
+ * so a held/remapped button cannot stay latched or miss a key press across
+ * mode/IME transitions). */
 static bool p_cross, p_circle, p_square, p_triangle, p_options;
 static bool p_up, p_down, p_left, p_right, p_l1, p_r1, p_l2;
 static bool p_l3, p_r3, p_touch, p_menu_cross;
@@ -1166,56 +1260,226 @@ static int ctl_tristate(const char *v, const char *lo, const char *hi, int def) 
     return def;
 }
 
+static int pad_binding_count(int profile) {
+    if (profile == PAD_BIND_MENU) return PAD_M_ACTION_COUNT;
+    if (profile == PAD_BIND_GAME) return PAD_G_ACTION_COUNT;
+    return 0;
+}
+
+static bool pad_action_protected(int profile, int action) {
+    if (profile == PAD_BIND_MENU)
+        return action >= PAD_M_CLICK && action <= PAD_M_SECONDARY;
+    if (profile == PAD_BIND_GAME)
+        return action >= PAD_G_PAUSE && action <= PAD_G_USE;
+    return false;
+}
+
+static int pad_default_binding(int profile, int action) {
+    bool swap_face = g_ctl.swap_face != 0;
+    bool swap_triggers = g_ctl.swap_triggers != 0;
+    if (profile == PAD_BIND_MENU) {
+        switch (action) {
+        case PAD_M_CLICK: return PAD_BTN_CROSS;
+        case PAD_M_BACK: return PAD_BTN_OPTIONS;
+        case PAD_M_IME: return PAD_BTN_TOUCHPAD;
+        case PAD_M_SECONDARY: return PAD_BTN_CIRCLE;
+        case PAD_M_CURSOR_UP: return PAD_BTN_UP;
+        case PAD_M_CURSOR_DOWN: return PAD_BTN_DOWN;
+        case PAD_M_CURSOR_LEFT: return PAD_BTN_LEFT;
+        case PAD_M_CURSOR_RIGHT: return PAD_BTN_RIGHT;
+        case PAD_M_QUICK_MOVE: return PAD_BTN_L2;
+        case PAD_M_INVENTORY: return swap_face ? PAD_BTN_SQUARE : PAD_BTN_TRIANGLE;
+        case PAD_M_OFFHAND: return swap_face ? PAD_BTN_TRIANGLE : PAD_BTN_SQUARE;
+        case PAD_M_SCROLL_UP: return PAD_BTN_L1;
+        case PAD_M_SCROLL_DOWN: return PAD_BTN_R1;
+        case PAD_M_CHAT_TAB: return PAD_BTN_R3;
+        case PAD_M_CHAT_SEND: return PAD_BTN_R2;
+        default: return PAD_BTN_CROSS;
+        }
+    }
+    if (profile == PAD_BIND_GAME) {
+        switch (action) {
+        case PAD_G_PAUSE: return PAD_BTN_OPTIONS;
+        case PAD_G_ATTACK: return swap_triggers ? PAD_BTN_L2 : PAD_BTN_R2;
+        case PAD_G_USE: return swap_triggers ? PAD_BTN_R2 : PAD_BTN_L2;
+        case PAD_G_JUMP: return PAD_BTN_CROSS;
+        case PAD_G_SNEAK: return PAD_BTN_CIRCLE;
+        case PAD_G_INVENTORY: return swap_face ? PAD_BTN_SQUARE : PAD_BTN_TRIANGLE;
+        case PAD_G_OFFHAND: return swap_face ? PAD_BTN_TRIANGLE : PAD_BTN_SQUARE;
+        case PAD_G_PICK_BLOCK: return PAD_BTN_LEFT;
+        case PAD_G_DROP: return PAD_BTN_DOWN;
+        case PAD_G_CHAT: return PAD_BTN_RIGHT;
+        case PAD_G_PERSPECTIVE: return PAD_BTN_UP;
+        case PAD_G_SPRINT: return PAD_BTN_L3;
+        case PAD_G_DEBUG: return PAD_BTN_R3;
+        case PAD_G_TAB: return PAD_BTN_TOUCHPAD;
+        case PAD_G_SCROLL_UP: return PAD_BTN_L1;
+        case PAD_G_SCROLL_DOWN: return PAD_BTN_R1;
+        default: return PAD_BTN_CROSS;
+        }
+    }
+    return PAD_BTN_CROSS;
+}
+
+static int pad_button_from_name(const char *name) {
+    if (!name) return -1;
+    for (int i = 0; i < PAD_BTN_COUNT; i++)
+        if (strcmp(name, k_pad_button_names[i]) == 0) return i;
+    return -1;
+}
+
+static bool pad_bind_key_lookup(const char *key, int *profile, int *action) {
+    if (!key || !profile || !action) return false;
+    for (int a = 0; a < PAD_M_ACTION_COUNT; a++) {
+        if (strcmp(key, k_pad_menu_keys[a]) == 0) {
+            *profile = PAD_BIND_MENU;
+            *action = a;
+            return true;
+        }
+    }
+    for (int a = 0; a < PAD_G_ACTION_COUNT; a++) {
+        if (strcmp(key, k_pad_game_keys[a]) == 0) {
+            *profile = PAD_BIND_GAME;
+            *action = a;
+            return true;
+        }
+    }
+    return false;
+}
+
+static void pad_finalize_bindings(void) {
+    for (int profile = 0; profile < PAD_BIND_PROFILE_COUNT; profile++) {
+        int n = pad_binding_count(profile);
+        int *over = g_pad_bind_over[profile];
+        int *out = profile == PAD_BIND_MENU ? g_pad_menu_bind : g_pad_game_bind;
+        for (int a = 0; a < n; a++) {
+            if (over[a] >= PAD_BTN_COUNT) over[a] = -1;
+            out[a] = over[a] >= 0 ? over[a] : pad_default_binding(profile, a);
+        }
+        bool protected_conflict = false;
+        for (int i = 0; i < n && !protected_conflict; i++) {
+            if (!pad_action_protected(profile, i)) continue;
+            for (int j = i + 1; j < n; j++) {
+                if (!pad_action_protected(profile, j)) continue;
+                if (out[i] == out[j]) {
+                    protected_conflict = true;
+                    break;
+                }
+            }
+        }
+        if (protected_conflict) {
+            for (int a = 0; a < n; a++) {
+                if (!pad_action_protected(profile, a)) continue;
+                over[a] = -1;
+                out[a] = pad_default_binding(profile, a);
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            int dupes = 0;
+            for (int j = 0; j < n; j++)
+                if (j != i && out[j] == out[i]) dupes++;
+            if (dupes > 0 && i < 16) {
+                /* First action in table order wins; log once per duplicate
+                 * button when verbose diagnostics are enabled. */
+                bool seen = false;
+                for (int k = 0; k < i; k++)
+                    if (out[k] == out[i]) seen = true;
+                if (!seen && out[i] >= 0 && out[i] < PAD_BTN_COUNT)
+                    slog("[sdl] controls bindings: profile=%d button=%s shared action=%s (first listed wins)\n",
+                         profile, k_pad_button_names[out[i]],
+                         profile == PAD_BIND_MENU ? k_pad_menu_keys[i]
+                                                  : k_pad_game_keys[i]);
+            }
+        }
+    }
+    int custom = 0;
+    for (int profile = 0; profile < PAD_BIND_PROFILE_COUNT; profile++)
+        for (int a = 0; a < pad_binding_count(profile); a++)
+            if (g_pad_bind_over[profile][a] >= 0) custom++;
+    slog("[sdl] controls bindings: menu=%d game=%d custom=%d\n",
+         PAD_M_ACTION_COUNT, PAD_G_ACTION_COUNT, custom);
+}
+
 static void load_pad_controls(void) {
     if (g_ctl_loaded) return;
     g_ctl_loaded = true;
+    for (int profile = 0; profile < PAD_BIND_PROFILE_COUNT; profile++)
+        for (int a = 0; a < 16; a++) g_pad_bind_over[profile][a] = -1;
     int fd = sceKernelOpen("/data/tessel/controls.cfg", 0, 0);
-    if (fd < 0) return;
-    char buf[1024];
-    size_t n = sceKernelRead(fd, buf, sizeof(buf) - 1);
-    sceKernelClose(fd);
-    if (n == 0 || n >= sizeof(buf)) return;
-    buf[n] = '\0';
-    char *line = buf;
-    while (line && *line) {
-        char *end = line;
-        while (*end && *end != '\n' && *end != '\r') end++;
-        char saved = *end;
-        *end = '\0';
-        char *eq = strchr(line, '=');
-        if (eq) {
-            *eq = '\0';
-            char *key = ctl_trim(line);
-            char *val = ctl_trim(eq + 1);
-            if (strcmp(key, "look_sensitivity") == 0)
-                g_ctl.look_sensitivity = ctl_tristate(val, "low", "high", 1);
-            else if (strcmp(key, "invert_y") == 0)
-                g_ctl.invert_y = (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
-            else if (strcmp(key, "sprint_toggle") == 0)
-                g_ctl.sprint_toggle = (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
-            else if (strcmp(key, "swap_triggers") == 0)
-                g_ctl.swap_triggers = (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
-            else if (strcmp(key, "swap_face") == 0)
-                g_ctl.swap_face = (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
-            else if (strcmp(key, "deadzone") == 0)
-                g_ctl.deadzone = ctl_tristate(val, "small", "large", 1);
-            else if (strcmp(key, "ime_chat_confirm") == 0)
-                g_ctl.ime_chat_confirm =
-                    (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
-            else if (strcmp(key, "mouse_keyboard") == 0)
-                g_ctl.mouse_keyboard =
-                    (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
-            else if (strcmp(key, "mouse_sensitivity") == 0)
-                g_ctl.mouse_sensitivity = ctl_tristate(val, "low", "high", 1);
+    if (fd >= 0) {
+        char buf[2048];
+        size_t n = sceKernelRead(fd, buf, sizeof(buf) - 1);
+        sceKernelClose(fd);
+        if (n > 0 && n < sizeof(buf)) {
+            buf[n] = '\0';
+            char *line = buf;
+            while (line && *line) {
+                char *end = line;
+                while (*end && *end != '\n' && *end != '\r') end++;
+                char saved = *end;
+                *end = '\0';
+                char *eq = strchr(line, '=');
+                if (eq) {
+                    *eq = '\0';
+                    char *key = ctl_trim(line);
+                    char *val = ctl_trim(eq + 1);
+                    if (strcmp(key, "look_sensitivity") == 0)
+                        g_ctl.look_sensitivity = ctl_tristate(val, "low", "high", 1);
+                    else if (strcmp(key, "invert_y") == 0)
+                        g_ctl.invert_y = (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
+                    else if (strcmp(key, "sprint_toggle") == 0)
+                        g_ctl.sprint_toggle = (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
+                    else if (strcmp(key, "swap_triggers") == 0)
+                        g_ctl.swap_triggers = (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
+                    else if (strcmp(key, "swap_face") == 0)
+                        g_ctl.swap_face = (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
+                    else if (strcmp(key, "deadzone") == 0)
+                        g_ctl.deadzone = ctl_tristate(val, "small", "large", 1);
+                    else if (strcmp(key, "ime_chat_confirm") == 0)
+                        g_ctl.ime_chat_confirm =
+                            (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
+                    else if (strcmp(key, "mouse_keyboard") == 0)
+                        g_ctl.mouse_keyboard =
+                            (strcmp(val, "1") == 0 || strcmp(val, "on") == 0) ? 1 : 0;
+                    else if (strcmp(key, "mouse_sensitivity") == 0)
+                        g_ctl.mouse_sensitivity = ctl_tristate(val, "low", "high", 1);
+                    else {
+                        int profile = 0, action = 0;
+                        if (pad_bind_key_lookup(key, &profile, &action)) {
+                            int btn = pad_button_from_name(val);
+                            if (btn >= 0) g_pad_bind_over[profile][action] = btn;
+                        }
+                    }
+                }
+                if (!saved) break;
+                line = end + 1;
+            }
+            slog("[sdl] controls: look=%d invert=%d sprint_toggle=%d swap_triggers=%d swap_face=%d deadzone=%d ime_chat_confirm=%d mouse_keyboard=%d mouse_sensitivity=%d\n",
+                 g_ctl.look_sensitivity, g_ctl.invert_y, g_ctl.sprint_toggle,
+                 g_ctl.swap_triggers, g_ctl.swap_face, g_ctl.deadzone,
+                 g_ctl.ime_chat_confirm, g_ctl.mouse_keyboard,
+                 g_ctl.mouse_sensitivity);
         }
-        if (!saved) break;
-        line = end + 1;
     }
-    slog("[sdl] controls: look=%d invert=%d sprint_toggle=%d swap_triggers=%d swap_face=%d deadzone=%d ime_chat_confirm=%d mouse_keyboard=%d mouse_sensitivity=%d\n",
-         g_ctl.look_sensitivity, g_ctl.invert_y, g_ctl.sprint_toggle,
-         g_ctl.swap_triggers, g_ctl.swap_face, g_ctl.deadzone,
-         g_ctl.ime_chat_confirm, g_ctl.mouse_keyboard,
-         g_ctl.mouse_sensitivity);
+    pad_finalize_bindings();
+}
+
+static void resolve_pad_actions(int profile, const bool raw[PAD_BTN_COUNT],
+                                bool *act) {
+    const int *binds = profile == PAD_BIND_MENU ? g_pad_menu_bind
+                                                : g_pad_game_bind;
+    int n = pad_binding_count(profile);
+    bool used[PAD_BTN_COUNT];
+    memset(used, 0, sizeof used);
+    for (int a = 0; a < n; a++) {
+        int btn = binds[a];
+        if (btn < 0 || btn >= PAD_BTN_COUNT || used[btn]) {
+            act[a] = false;
+            continue;
+        }
+        used[btn] = true;
+        act[a] = raw[btn];
+    }
 }
 
 static void set_key(SDL_Scancode sc, bool down);
@@ -2458,30 +2722,75 @@ static void pump_pad(void) {
         return;
     }
 
-    bool cross = (b & ORBIS_PAD_BUTTON_CROSS) != 0;
-    bool circle = (b & ORBIS_PAD_BUTTON_CIRCLE) != 0;
-    bool square = (b & ORBIS_PAD_BUTTON_SQUARE) != 0;
-    bool triangle = (b & ORBIS_PAD_BUTTON_TRIANGLE) != 0;
-    bool options = (b & ORBIS_PAD_BUTTON_OPTIONS) != 0;
-    bool up = (b & ORBIS_PAD_BUTTON_UP) != 0;
-    bool down = (b & ORBIS_PAD_BUTTON_DOWN) != 0;
-    bool left = (b & ORBIS_PAD_BUTTON_LEFT) != 0;
-    bool right = (b & ORBIS_PAD_BUTTON_RIGHT) != 0;
-    bool l1 = (b & ORBIS_PAD_BUTTON_L1) != 0;
-    bool r1 = (b & ORBIS_PAD_BUTTON_R1) != 0;
-    bool l3 = (b & ORBIS_PAD_BUTTON_L3) != 0;
-    bool r3 = (b & ORBIS_PAD_BUTTON_R3) != 0;
-    bool touch = (b & ORBIS_PAD_BUTTON_TOUCH_PAD) != 0;
-    bool r2 = (b & ORBIS_PAD_BUTTON_R2) != 0 || g_pad.analogButtons.r2 > 110;
-    bool l2 = (b & ORBIS_PAD_BUTTON_L2) != 0 || g_pad.analogButtons.l2 > 110;
+    bool raw[PAD_BTN_COUNT];
+    raw[PAD_BTN_CROSS] = (b & ORBIS_PAD_BUTTON_CROSS) != 0;
+    raw[PAD_BTN_CIRCLE] = (b & ORBIS_PAD_BUTTON_CIRCLE) != 0;
+    raw[PAD_BTN_SQUARE] = (b & ORBIS_PAD_BUTTON_SQUARE) != 0;
+    raw[PAD_BTN_TRIANGLE] = (b & ORBIS_PAD_BUTTON_TRIANGLE) != 0;
+    raw[PAD_BTN_UP] = (b & ORBIS_PAD_BUTTON_UP) != 0;
+    raw[PAD_BTN_DOWN] = (b & ORBIS_PAD_BUTTON_DOWN) != 0;
+    raw[PAD_BTN_LEFT] = (b & ORBIS_PAD_BUTTON_LEFT) != 0;
+    raw[PAD_BTN_RIGHT] = (b & ORBIS_PAD_BUTTON_RIGHT) != 0;
+    raw[PAD_BTN_L1] = (b & ORBIS_PAD_BUTTON_L1) != 0;
+    raw[PAD_BTN_R1] = (b & ORBIS_PAD_BUTTON_R1) != 0;
+    raw[PAD_BTN_L3] = (b & ORBIS_PAD_BUTTON_L3) != 0;
+    raw[PAD_BTN_R3] = (b & ORBIS_PAD_BUTTON_R3) != 0;
+    raw[PAD_BTN_OPTIONS] = (b & ORBIS_PAD_BUTTON_OPTIONS) != 0;
+    raw[PAD_BTN_TOUCHPAD] = (b & ORBIS_PAD_BUTTON_TOUCH_PAD) != 0;
+    raw[PAD_BTN_R2] = (b & ORBIS_PAD_BUTTON_R2) != 0 ||
+                      g_pad.analogButtons.r2 > 110;
+    raw[PAD_BTN_L2] = (b & ORBIS_PAD_BUTTON_L2) != 0 ||
+                      g_pad.analogButtons.l2 > 110;
 
-    bool inv_btn = g_ctl.swap_face ? square : triangle;
-    bool off_btn = g_ctl.swap_face ? triangle : square;
+    bool scroll_up = false, scroll_down = false;
 
     if (!g_relative_mouse) {
         /* Menu / inventory cursor mode: 12 px per 60 Hz frame at full stick.
          * L2 is held as Shift (quick-move: Shift + Cross/click); D-pad Left
-         * moves the cursor left again. */
+         * moves the cursor left again.  Action states come from the menu
+         * remapping table; protected essentials are always exclusive. */
+        bool act[16];
+        resolve_pad_actions(PAD_BIND_MENU, raw, act);
+        bool cross = act[PAD_M_CLICK];
+        bool circle = act[PAD_M_SECONDARY];
+        bool options = act[PAD_M_BACK];
+        bool up = act[PAD_M_CURSOR_UP];
+        bool down = act[PAD_M_CURSOR_DOWN];
+        bool left = act[PAD_M_CURSOR_LEFT];
+        bool right = act[PAD_M_CURSOR_RIGHT];
+        bool l2 = act[PAD_M_QUICK_MOVE];
+        bool inv_btn = act[PAD_M_INVENTORY];
+        bool off_btn = act[PAD_M_OFFHAND];
+        bool touch = act[PAD_M_IME];
+        bool r2 = act[PAD_M_CHAT_SEND];
+        bool r3 = act[PAD_M_CHAT_TAB];
+        scroll_up = act[PAD_M_SCROLL_UP];
+        scroll_down = act[PAD_M_SCROLL_DOWN];
+        if (g_pad_mode_reset) {
+            /* Mode transition: release_all_keys/mouse buttons already ran.
+             * Seed edges to the new profile states so a held physical button
+             * does not fire a fresh press in the new screen and releasing it
+             * cannot leave a synthetic key/mouse button latched. */
+            g_pad_mode_reset = false;
+            p_cross = cross;
+            p_circle = circle;
+            p_options = options;
+            p_up = up;
+            p_down = down;
+            p_left = left;
+            p_right = right;
+            p_square = off_btn;
+            p_triangle = inv_btn;
+            p_l2 = l2;
+            p_l3 = false;
+            p_r3 = false;
+            p_touch = touch;
+            p_menu_cross = cross;
+            p_l1 = scroll_up;
+            p_r1 = scroll_down;
+            l1_repeat_ns = scroll_up ? now + 350000000ull : 0;
+            r1_repeat_ns = scroll_down ? now + 350000000ull : 0;
+        }
         bool chat_confirm = g_ctl.ime_chat_confirm && g_chat_confirm_active;
         float dx = stick_curve(lx, dz) * (12.0f * 60.0f * dt);
         float dy = stick_curve(ly, dz) * (12.0f * 60.0f * dt);
@@ -2567,8 +2876,50 @@ static void pump_pad(void) {
         if (left != p_left) p_left = left;
         if (right != p_right) p_right = right;
         if (l2 != p_l2) { p_l2 = l2; set_key(SDL_SCANCODE_LSHIFT, l2); }
+        g_pad_left_down = cross;
+        g_pad_right_down = circle;
     } else {
-        /* In-world gameplay: PS4 console-style layout. */
+        /* In-world gameplay: PS4 console-style layout with its own remapping
+         * table. Action states are resolved independently from the menu
+         * profile, so remapping one never changes the other. */
+        bool act[16];
+        resolve_pad_actions(PAD_BIND_GAME, raw, act);
+        bool cross = act[PAD_G_JUMP];
+        bool circle = act[PAD_G_SNEAK];
+        bool options = act[PAD_G_PAUSE];
+        bool up = act[PAD_G_PERSPECTIVE];
+        bool down = act[PAD_G_DROP];
+        bool left = act[PAD_G_PICK_BLOCK];
+        bool right = act[PAD_G_CHAT];
+        bool l3 = act[PAD_G_SPRINT];
+        bool r3 = act[PAD_G_DEBUG];
+        bool touch = act[PAD_G_TAB];
+        bool inv_btn = act[PAD_G_INVENTORY];
+        bool off_btn = act[PAD_G_OFFHAND];
+        bool attack_btn = act[PAD_G_ATTACK];
+        bool use_btn = act[PAD_G_USE];
+        scroll_up = act[PAD_G_SCROLL_UP];
+        scroll_down = act[PAD_G_SCROLL_DOWN];
+        if (g_pad_mode_reset) {
+            g_pad_mode_reset = false;
+            p_cross = cross;
+            p_circle = circle;
+            p_options = options;
+            p_up = up;
+            p_down = down;
+            p_left = left;
+            p_right = right;
+            p_square = off_btn;
+            p_triangle = inv_btn;
+            p_l2 = false;
+            p_l3 = l3;
+            p_r3 = r3;
+            p_touch = touch;
+            p_l1 = scroll_up;
+            p_r1 = scroll_down;
+            l1_repeat_ns = scroll_up ? now + 350000000ull : 0;
+            r1_repeat_ns = scroll_down ? now + 350000000ull : 0;
+        }
         bool w = ly < -dz, s = ly > dz, a = lx < -dz, d = lx > dz;
         set_key(SDL_SCANCODE_W, w);
         set_key(SDL_SCANCODE_S, s);
@@ -2581,15 +2932,12 @@ static void pump_pad(void) {
         float dy = stick_curve(ry, dz) * (28.0f * 60.0f * look_speed[li] * dt);
         if (g_ctl.invert_y) dy = -dy;
         push_mouse_motion(dx, dy);
-        bool attack_btn = g_ctl.swap_triggers ? l2 : r2;
-        bool use_btn = g_ctl.swap_triggers ? r2 : l2;
         set_mouse_button(1, attack_btn);
         set_mouse_button(2, left); /* D-pad Left: pick block (middle click) */
         set_mouse_button(3, use_btn);
         if (cross != p_cross) { p_cross = cross; set_key(SDL_SCANCODE_SPACE, cross); }
         if (circle != p_circle) { p_circle = circle; set_key(SDL_SCANCODE_LSHIFT, circle); }
         if (left != p_left) p_left = left;
-        p_l2 = l2;
         if (inv_btn != p_triangle) { p_triangle = inv_btn; set_key(SDL_SCANCODE_E, inv_btn); }
         if (off_btn != p_square) { p_square = off_btn; set_key(SDL_SCANCODE_F, off_btn); }
         if (options != p_options) { p_options = options; set_key(SDL_SCANCODE_ESCAPE, options); }
@@ -2614,9 +2962,14 @@ static void pump_pad(void) {
         }
         if (r3 != p_r3) { p_r3 = r3; set_key(SDL_SCANCODE_F3, r3); }
         if (touch != p_touch) { p_touch = touch; set_key(SDL_SCANCODE_TAB, touch); }
+        g_pad_left_down = attack_btn;
+        g_pad_right_down = use_btn;
     }
 
-    /* L1/R1 cycle the hotbar (mouse wheel), works in menus for scroll lists. */
+    /* Scroll up/down cycle the hotbar (mouse wheel), works in menus for lists.
+     * Bindings are per-profile (menu_scroll_up/down, game_scroll_up/down). */
+    bool l1 = scroll_up;
+    bool r1 = scroll_down;
     if (l1 != p_l1) {
         p_l1 = l1;
         if (l1) { push_mouse_wheel(0.0f, 1.0f); l1_repeat_ns = now + 350000000ull; }
@@ -2630,13 +2983,6 @@ static void pump_pad(void) {
         push_mouse_wheel(0.0f, -1.0f); r1_repeat_ns = now + 130000000ull;
     }
 
-    if (!g_relative_mouse) {
-        g_pad_left_down = cross;
-        g_pad_right_down = circle;
-    } else {
-        g_pad_left_down = r2;
-        g_pad_right_down = l2;
-    }
     (void)g_pad_left_down;
     (void)g_pad_right_down;
 }
@@ -2707,10 +3053,12 @@ bool SDL_SetWindowRelativeMouseMode(SDL_Window *window, bool enabled) {
         set_mouse_button(1, false);
         set_mouse_button(2, false);
         set_mouse_button(3, false);
-        /* Keep the pad edge trackers latched here.  Triangle/Options usually
-         * are still held when their screen transition changes mouse mode;
-         * clearing p_triangle/p_options would re-emit E/Escape every frame in
-         * the new screen and make the menu flicker open/closed until release. */
+        /* Keep the pad edge trackers synchronized on the next pump instead of
+         * clearing them: Triangle/Options (or their remapped buttons) are often
+         * still held when their screen transition changes mouse mode, and the
+         * next pump seeds every tracker to the new profile's action state so a
+         * held button neither re-emits E/Escape nor sticks. */
+        g_pad_mode_reset = true;
         g_relative_mouse = enabled;
         g_sprint_toggle_on = false;
         if (enabled) {
@@ -3186,6 +3534,7 @@ void SDL_Quit(void) {
     g_ime_prefill_have = false;
     g_ime_prefill[0] = '\0';
     g_sprint_toggle_on = false;
+    g_pad_mode_reset = false;
     g_chat_entry_hint_ns = 0;
     g_ime_chat_confirm = false;
     g_chat_confirm_active = false;

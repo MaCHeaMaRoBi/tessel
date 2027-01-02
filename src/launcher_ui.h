@@ -54,7 +54,7 @@ enum Page {
     P_RESOURCE_PACKS, P_CRASH_REPORT, P_WORLDS, P_WORLD_DETAIL,
     P_WORLD_BACKUPS, P_WORLD_RESTORE, P_WORLD_DELETE, P_MODRINTH, P_WHATS_NEW,
     P_PROFILE_SODIUM_IRIS, P_DISABLE_OVERRIDES_CONFIRM,
-    P_PLAY_OFFLINE_CONFIRM, P_COUNT
+    P_PLAY_OFFLINE_CONFIRM, P_CONTROLS_BINDINGS, P_COUNT
 };
 
 enum Action {
@@ -74,7 +74,9 @@ enum Action {
     A_PROFILE_RESOLUTION_CYCLE, A_PROFILE_GRAPHICS_CYCLE,
     A_DISABLE_OVERRIDES, A_DISABLE_OVERRIDES_CONFIRM,
     A_PROFILE_PERFORMANCE_CYCLE, A_PLAY_OFFLINE_CONFIRM,
-    A_PROFILE_ONLINE_SKINS_CYCLE, A_PROFILE_NATIVE_CONTROLLER_CYCLE
+    A_PROFILE_ONLINE_SKINS_CYCLE, A_PROFILE_NATIVE_CONTROLLER_CYCLE,
+    A_OPEN_CONTROLS_BINDINGS, A_CONTROLS_BIND_PROFILE_CYCLE,
+    A_CONTROLS_BIND_CYCLE, A_CONTROLS_BIND_RESET
 };
 
 static const char BUG_REPORT_URL[] = CRASH_ISSUE_URL;
@@ -251,6 +253,23 @@ static const Item CONTROL_ITEMS[] = {
     {"IME chat confirm mode", A_CONTROL_CYCLE},
     {"Mouse and keyboard", A_CONTROL_CYCLE},
     {"Mouse sensitivity", A_CONTROL_CYCLE},
+    {"Button remapping", A_OPEN_CONTROLS_BINDINGS},
+    {"Back", A_BACK},
+};
+// Row layout for P_CONTROLS_BINDINGS is dynamic (15 menu actions or 16
+// in-game actions); main.cpp computes the count/actions, while this array
+// provides the maximum fixed shape for PAGE_ITEMS.
+static const Item CONTROLS_BIND_ITEMS[] = {
+    {"Profile: Menus", A_CONTROLS_BIND_PROFILE_CYCLE},
+    {"Action 1", A_CONTROLS_BIND_CYCLE}, {"Action 2", A_CONTROLS_BIND_CYCLE},
+    {"Action 3", A_CONTROLS_BIND_CYCLE}, {"Action 4", A_CONTROLS_BIND_CYCLE},
+    {"Action 5", A_CONTROLS_BIND_CYCLE}, {"Action 6", A_CONTROLS_BIND_CYCLE},
+    {"Action 7", A_CONTROLS_BIND_CYCLE}, {"Action 8", A_CONTROLS_BIND_CYCLE},
+    {"Action 9", A_CONTROLS_BIND_CYCLE}, {"Action 10", A_CONTROLS_BIND_CYCLE},
+    {"Action 11", A_CONTROLS_BIND_CYCLE}, {"Action 12", A_CONTROLS_BIND_CYCLE},
+    {"Action 13", A_CONTROLS_BIND_CYCLE}, {"Action 14", A_CONTROLS_BIND_CYCLE},
+    {"Action 15", A_CONTROLS_BIND_CYCLE}, {"Action 16", A_CONTROLS_BIND_CYCLE},
+    {"Reset to default", A_CONTROLS_BIND_RESET},
     {"Back", A_BACK},
 };
 static const Item MODRINTH_ITEMS[] = {
@@ -272,16 +291,16 @@ static const Item *PAGE_ITEMS[P_COUNT] = {
     CRASH_ITEMS, WORLD_LIST_ITEMS, WORLD_DETAIL_ITEMS, WORLD_LIST_ITEMS,
     WORLD_RESTORE_ITEMS, WORLD_DELETE_ITEMS, MODRINTH_ITEMS, WHATS_NEW_ITEMS,
     PROFILE_SODIUM_IRIS_ITEMS, OVERRIDE_DISABLE_ITEMS,
-    PLAY_OFFLINE_CONFIRM_ITEMS
+    PLAY_OFFLINE_CONFIRM_ITEMS, CONTROLS_BIND_ITEMS
 };
-static const int PAGE_NITEMS[P_COUNT] = {5, 3, 1, 1, 18, 2, 2, 1, 1, 12, 10, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2, 2, 2};
+static const int PAGE_NITEMS[P_COUNT] = {5, 3, 1, 1, 18, 2, 2, 1, 1, 12, 11, 3, 2, 1, 1, 1, 4, 1, 2, 2, 1, 1, 2, 2, 2, 19};
 static const char *PAGE_TITLE[P_COUNT] = {
     "Home", "Accounts", "Versions", "Profiles", "Profile", "Delete profile",
     "Install Fabric API", "Screenshots", "Screenshot", "Settings", "Controls",
     "Back up settings", "Import settings", "Resource packs", "Crash report",
     "Worlds", "World", "Backups", "Restore world", "Delete world",
     "Browse Modrinth", "What's new", "Sodium + Iris", "Disable overrides",
-    "Play offline?"
+    "Play offline?", "Button remapping"
 };
 
 struct UiModel {
@@ -297,6 +316,7 @@ struct UiModel {
     const InstallStatus *install;
     const char *status;
     const ControlSettings *controls;
+    int controls_bind_profile; // 0 = menus, 1 = in-game remapping profile
     const ProfileStore *profiles;
     // Complete world(s) left by Legacy4J in the active profile's current-world.
     const char *current_world_name;
@@ -1125,6 +1145,10 @@ private:
         case A_DISABLE_OVERRIDES_CONFIRM: return LUCIDE_WRENCH;
         case A_PROFILE_PERFORMANCE_CYCLE: return LUCIDE_GAUGE;
         case A_PROFILE_ONLINE_SKINS_CYCLE: return LUCIDE_GLOBE;
+        case A_OPEN_CONTROLS_BINDINGS: return LUCIDE_GAMEPAD_2;
+        case A_CONTROLS_BIND_PROFILE_CYCLE: return LUCIDE_GAMEPAD_2;
+        case A_CONTROLS_BIND_CYCLE: return LUCIDE_SLIDERS_HORIZONTAL;
+        case A_CONTROLS_BIND_RESET: return LUCIDE_ROTATE_CCW;
         default: return LUCIDE_PLAY;
         }
     }
@@ -1844,6 +1868,92 @@ private:
         text_fit(info, LEFT_X + 4, 906, 18, dim(), LIST_W);
     }
 
+    void draw_controls_bind_list(const UiModel &m) {
+        const ControlSettings *ctl = m.controls;
+        int profile = m.controls_bind_profile == CTRL_PROFILE_GAME
+                          ? CTRL_PROFILE_GAME : CTRL_PROFILE_MENU;
+        int na = controls_action_count(profile);
+        int count = 1 + na + 2;
+        int visible = visible_version_rows();
+        int first = 0;
+        if (count > visible) {
+            first = m.sel - visible / 2;
+            if (first < 0) first = 0;
+            if (first > count - visible) first = count - visible;
+        }
+        int y0 = 292, rh = 76, gap = 10;
+        for (int r = 0; r < visible && first + r < count; r++) {
+            int i = first + r;
+            int y = y0 + r * (rh + gap);
+            bool selected = (i == m.sel);
+            if (i == 0) {
+                char lbl[80];
+                snprintf(lbl, sizeof(lbl), "Profile: %s",
+                         profile == CTRL_PROFILE_MENU ? "Menus" : "In-game");
+                draw_menu_row(LEFT_X, y, LEFT_W, rh, lbl, LUCIDE_GAMEPAD_2,
+                              selected, "Cross switches profile");
+                continue;
+            }
+            if (i >= 1 && i <= na) {
+                int a = i - 1;
+                const char *label = controls_action_label(profile, a);
+                int btn = ctl ? controls_binding(ctl, profile, a) : -1;
+                const char *bn = controls_button_name(btn);
+                bool conflict = ctl && controls_action_has_conflict(
+                                           ctl, profile, a);
+                row_surface(LEFT_X, y, LEFT_W, rh, selected);
+                int cy = y + rh / 2;
+                draw_lucide_icon(LUCIDE_SLIDERS_HORIZONTAL, LEFT_X + 26,
+                                 cy - 14, 28,
+                                 selected ? text()
+                                          : theme_color(tessel_theme::icon_dim));
+                int tx = LEFT_X + 26 + 28 + 20;
+                int bw = text_w(bn, 13) + 28;
+                if (bw < 72) bw = 72;
+                int bx = LEFT_X + LEFT_W - 22 - bw;
+                text_fit_vc(label, tx, cy, 20,
+                            selected ? text() : text_soft(),
+                            bx - 12 - tx);
+                Color chip_fg = conflict ? warning()
+                                         : (selected ? theme_color(tessel_theme::selected_badge_text)
+                                                     : text_soft());
+                Color chip_bg = conflict ? theme_color(tessel_theme::warning_bg)
+                                         : (selected ? theme_color(tessel_theme::selected_badge_bg)
+                                                     : theme_color(tessel_theme::card_fill));
+                Color chip_br = conflict ? theme_color(tessel_theme::warning_border)
+                                         : (selected ? theme_color(tessel_theme::selected_badge_border)
+                                                     : theme_color(tessel_theme::card_border));
+                round_rect(bx, cy - 14, bw, 28, 14, chip_bg);
+                stroke_round_rect(bx, cy - 14, bw, 28, 14, 1, chip_br);
+                text_center(bn, bx + bw / 2, baseline_vc(cy, 13), 13, chip_fg);
+                continue;
+            }
+            if (i == na + 1) {
+                draw_menu_row(LEFT_X, y, LEFT_W, rh, "Reset to default",
+                              LUCIDE_ROTATE_CCW, selected,
+                              "Restores the default menu and in-game buttons");
+            } else {
+                draw_menu_row(LEFT_X, y, LEFT_W, rh, "Back", LUCIDE_ARROW_LEFT,
+                              selected);
+            }
+        }
+        if (count > visible) {
+            int track_x = LEFT_X + LEFT_W + 12;
+            int track_y = y0;
+            int track_h = visible * rh + (visible - 1) * gap;
+            round_rect(track_x, track_y, 6, track_h, 3, theme_color(tessel_theme::scroll_track));
+            int thumb_h = track_h * visible / count;
+            if (thumb_h < 52) thumb_h = 52;
+            int range = count - visible;
+            int thumb_y = track_y + (range > 0 ? (track_h - thumb_h) * first / range : 0);
+            round_rect(track_x, thumb_y, 6, thumb_h, 3, theme_color(tessel_theme::scroll_thumb));
+        }
+        char info[128];
+        snprintf(info, sizeof(info), "%s profile - %d actions - scroll with D-pad",
+                 profile == CTRL_PROFILE_MENU ? "Menus" : "In-game", na);
+        text_fit(info, LEFT_X + 4, 906, 18, dim(), LEFT_W);
+    }
+
     void draw_modrinth_left(const UiModel &m) {
         const ModrinthSnapshot *sn = m.modrinth;
         ModrinthProjectType filter = m.modrinth_filter;
@@ -2119,6 +2229,8 @@ private:
             snprintf(sub, sizeof(sub), "Confirm runtime_env.cfg rename.");
         } else if (m.page == P_PLAY_OFFLINE_CONFIRM) {
             snprintf(sub, sizeof(sub), "Microsoft sign-in did not complete.");
+        } else if (m.page == P_CONTROLS_BINDINGS) {
+            snprintf(sub, sizeof(sub), "Reassign controller buttons for menus and in-game.");
         } else if (m.page == P_RESOURCE_PACKS) {
             snprintf(sub, sizeof(sub), "Enable or disable local resource packs.");
         } else if (m.page == P_CRASH_REPORT) {
@@ -2193,6 +2305,10 @@ private:
         }
         if (m.page == P_PROFILE_SODIUM_IRIS) {
             draw_sodium_iris_left(m);
+            return;
+        }
+        if (m.page == P_CONTROLS_BINDINGS) {
+            draw_controls_bind_list(m);
             return;
         }
 
@@ -4490,6 +4606,23 @@ private:
                  ix, PANEL_Y + 610, 18, dim());
             glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
             text_vc("Cross  Change value", ix + 42, PANEL_Y + 656, 21, accent_hi());
+        } else if (m.sel == CTRL_OPT_COUNT) {
+            text("Button remapping", ix, PANEL_Y + 294, 34, text());
+            text("Menus and in-game have separate button profiles.", ix,
+                 PANEL_Y + 352, 26, accent_hi());
+            text_fit("Reassign Click, Back, movement, inventory and other controls; essential actions stay protected.",
+                     ix, PANEL_Y + 418, 22, dim(), 1000);
+            panel(ix, PANEL_Y + 484, 1000, 92, 18,
+                  theme_color(tessel_theme::card_fill),
+                  theme_color(tessel_theme::card_border), 1);
+            fill_circle(ix + 30, PANEL_Y + 530, 5, success());
+            text("Saved to /data/tessel/controls.cfg", ix + 52,
+                 PANEL_Y + 539, 21, text_soft());
+            text("Essential actions cannot share a button; duplicate non-essential buttons resolve first listed wins.",
+                 ix, PANEL_Y + 606, 18, dim());
+            glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
+            text_vc("Cross  Open button remapping", ix + 42, PANEL_Y + 656, 21,
+                    accent_hi());
         } else {
             text("Choose an option on the left and press Cross to change it.", ix,
                  PANEL_Y + 292, 24, dim());
@@ -4502,6 +4635,142 @@ private:
             glyph_cross(ix + 15, PANEL_Y + 438, 15, accent_hi());
             text_vc("Cross  Select option", ix + 42, PANEL_Y + 438, 21, accent_hi());
         }
+    }
+
+    void draw_controls_bind(const UiModel &m) {
+        int ix = RIGHT_X + 56;
+        const ControlSettings *ctl = m.controls;
+        int profile = m.controls_bind_profile == CTRL_PROFILE_GAME
+                          ? CTRL_PROFILE_GAME : CTRL_PROFILE_MENU;
+        int na = controls_action_count(profile);
+        text("Button remapping", ix, PANEL_Y + 96, 42, text());
+        char prof[80];
+        snprintf(prof, sizeof(prof), "Editing: %s profile",
+                 profile == CTRL_PROFILE_MENU ? "Menus" : "In-game");
+        text(prof, ix, PANEL_Y + 156, 28, accent_hi());
+        text("Changes save to /data/tessel/controls.cfg and apply next launch.",
+             ix, PANEL_Y + 194, 21, dim());
+        rect(ix, PANEL_Y + 224, 1000, 1, theme_color(tessel_theme::divider));
+
+        static const char *menu_desc[CTRL_MENU_ACTION_COUNT] = {
+            "Left mouse click in menus and inventories.",
+            "Escape: close the current screen or go back.",
+            "Open the PS4 on-screen keyboard fallback.",
+            "Right mouse click (split/place in inventories).",
+            "Move the cursor up.", "Move the cursor down.",
+            "Move the cursor left.", "Move the cursor right.",
+            "Hold Left Shift for quick-move (Shift + click).",
+            "Open the inventory (E).", "Swap off-hand item (F).",
+            "Scroll lists and hotbar up.", "Scroll lists and hotbar down.",
+            "Tab in IME chat suggestions (ime_chat_confirm mode).",
+            "Enter to send chat (ime_chat_confirm mode).",
+        };
+        static const char *game_desc[CTRL_GAME_ACTION_COUNT] = {
+            "Escape: open the pause menu or go back.",
+            "Left mouse click: attack / break blocks.",
+            "Right mouse click: use / place blocks.",
+            "Space: jump or fly up.", "Left Shift: sneak or fly down.",
+            "Open the inventory (E).", "Swap off-hand item (F).",
+            "D-pad pick block (middle mouse click).",
+            "Drop the held item (Q).", "Open chat (T).",
+            "Cycle camera perspective (F5).", "Hold or toggle sprint (Ctrl).",
+            "Toggle the debug overlay (F3).",
+            "Show the player list (Tab).", "Cycle hotbar up.",
+            "Cycle hotbar down.",
+        };
+        const char *label = "Select an option on the left.";
+        const char *button = "";
+        const char *desc = "Cross changes the selected row; Reset restores menus and in-game defaults.";
+        bool is_action = (m.sel >= 1 && m.sel <= na);
+        if (m.sel == 0) {
+            label = profile == CTRL_PROFILE_MENU ? "Profile: Menus" : "Profile: In-game";
+            button = profile == CTRL_PROFILE_MENU ? "Menus" : "In-game";
+            desc = "Cross switches between the separate menu and in-game button profiles.";
+        } else if (is_action) {
+            int a = m.sel - 1;
+            label = controls_action_label(profile, a);
+            button = controls_button_name(ctl ? controls_binding(ctl, profile, a) : -1);
+            desc = profile == CTRL_PROFILE_MENU ? menu_desc[a] : game_desc[a];
+        } else if (m.sel == na + 1) {
+            label = "Reset to default";
+            button = "Default";
+            desc = "Cross restores both menu and in-game buttons to defaults (keeps swap and sensitivity settings).";
+        } else {
+            label = "Back";
+            button = "Controls";
+            desc = "Cross returns to Settings > Controls.";
+        }
+        text_fit(label, ix, PANEL_Y + 294, 34, text(), 1000);
+        char button_line[128];
+        snprintf(button_line, sizeof(button_line), "Button: %s",
+                 button && button[0] ? button : "-");
+        text_fit(button_line, ix, PANEL_Y + 352, 30, accent_hi(), 1000);
+        text_fit(desc, ix, PANEL_Y + 412, 22, dim(), 1000);
+
+        char cmsg[256] = "";
+        bool conflict = ctl && controls_binding_conflict_desc(
+                                   ctl, profile, cmsg, sizeof(cmsg));
+        Color pfill = conflict ? theme_color(tessel_theme::warning_bg)
+                               : theme_color(tessel_theme::success_bg);
+        Color pborder = conflict ? theme_color(tessel_theme::warning_border)
+                                 : theme_color(tessel_theme::success_border);
+        panel(ix, PANEL_Y + 448, 1000, 92, 18, pfill, pborder, 1);
+        fill_circle(ix + 30, PANEL_Y + 494, 6,
+                    conflict ? warning() : success());
+        text(conflict ? "Button conflict" : "No button conflicts in this profile",
+             ix + 54, PANEL_Y + 486, 23, conflict ? warning() : success());
+        if (conflict) {
+            text_fit(cmsg, ix + 54, PANEL_Y + 520, 18, text_soft(), 912);
+        } else {
+            text_fit("Essential actions are protected and stay reachable.",
+                     ix + 54, PANEL_Y + 520, 18, text_soft(), 912);
+        }
+
+        const char *prot = profile == CTRL_PROFILE_MENU
+                               ? "Protected: Click, Back, Keyboard, Right click"
+                               : "Protected: Pause, Attack, Use";
+        if (is_action && controls_action_protected(profile, m.sel - 1))
+            text_fit("This is a protected essential action; it cannot share a button.",
+                     ix, PANEL_Y + 570, 18, warning(), 1000);
+        else
+            text_fit("Essential actions cannot share a button; duplicate non-essential buttons resolve first listed wins.",
+                     ix, PANEL_Y + 570, 18, dim(), 1000);
+        text_fit(prot, ix, PANEL_Y + 596, 18, dim(), 1000);
+
+        int menu_custom = 0, game_custom = 0, menu_conf = 0, game_conf = 0;
+        if (ctl) {
+            for (int a = 0; a < CTRL_MENU_ACTION_COUNT; a++) {
+                if (ctl->menu_bind[a] >= 0 && ctl->menu_bind[a] < CTRL_BTN_COUNT)
+                    menu_custom++;
+                for (int b = 0; b < a; b++)
+                    if (controls_binding(ctl, CTRL_PROFILE_MENU, a) ==
+                        controls_binding(ctl, CTRL_PROFILE_MENU, b))
+                        menu_conf++;
+            }
+            for (int a = 0; a < CTRL_GAME_ACTION_COUNT; a++) {
+                if (ctl->game_bind[a] >= 0 && ctl->game_bind[a] < CTRL_BTN_COUNT)
+                    game_custom++;
+                for (int b = 0; b < a; b++)
+                    if (controls_binding(ctl, CTRL_PROFILE_GAME, a) ==
+                        controls_binding(ctl, CTRL_PROFILE_GAME, b))
+                        game_conf++;
+            }
+        }
+        char summary[220];
+        snprintf(summary, sizeof(summary),
+                 "Menus: %d custom, %d conflict%s    In-game: %d custom, %d conflict%s",
+                 menu_custom, menu_conf, menu_conf == 1 ? "" : "s",
+                 game_custom, game_conf, game_conf == 1 ? "" : "s");
+        text_fit(summary, ix, PANEL_Y + 626, 18, text_soft(), 1000);
+
+        const char *hint = "Cross  Cycle button";
+        if (m.sel == 0) hint = "Cross  Switch menu / in-game profile";
+        else if (m.sel == na + 1) hint = "Cross  Reset all button mappings to default";
+        else if (m.sel == na + 2) hint = "Cross  Back to controls";
+        else if (is_action && controls_action_protected(profile, m.sel - 1))
+            hint = "Cross  Cycle button (protected essential action)";
+        glyph_cross(ix + 15, PANEL_Y + 656, 15, accent_hi());
+        text_vc(hint, ix + 42, PANEL_Y + 656, 20, accent_hi());
     }
 
     void draw_play_offline_confirm(const UiModel &m) {
@@ -4620,6 +4889,7 @@ private:
         case P_CRASH_REPORT: draw_crash_report(m); break;
         case P_SETTINGS: draw_settings(m); break;
         case P_CONTROLS: draw_controls(m); break;
+        case P_CONTROLS_BINDINGS: draw_controls_bind(m); break;
         case P_SETTINGS_BACKUP: draw_settings_backup(m); break;
         case P_SETTINGS_IMPORT_CONFIRM: draw_settings_import_confirm(m); break;
         case P_DISABLE_OVERRIDES_CONFIRM: draw_override_disable_confirm(m); break;

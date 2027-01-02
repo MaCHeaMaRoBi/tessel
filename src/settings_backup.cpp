@@ -137,6 +137,21 @@ bool settings_backup_encode(const TesselSettingsBackup *b, char *out,
     appendf(s, "controls.mouse_keyboard=%d\n",
             b->controls.mouse_keyboard ? 1 : 0);
     appendf(s, "controls.mouse_sensitivity=%s\n", look_names[ms_i]);
+    ControlSettings safe_controls = b->controls;
+    controls_sanitize_bindings(&safe_controls);
+    for (int profile = 0; profile < CTRL_PROFILE_COUNT; profile++) {
+        int n = controls_action_count(profile);
+        const int *arr = profile == CTRL_PROFILE_MENU
+                             ? safe_controls.menu_bind
+                             : safe_controls.game_bind;
+        for (int a = 0; a < n; a++) {
+            int btn = arr ? arr[a] : CTRL_BIND_DEFAULT;
+            if (btn < 0 || btn >= CTRL_BTN_COUNT) continue;
+            appendf(s, "controls.bind.%s=%s\n",
+                    controls_action_key(profile, a),
+                    controls_button_name(btn));
+        }
+    }
     appendf(s, "diagnostics.verbose_logs=%d\n",
             b->diagnostics.verbose_logs ? 1 : 0);
 
@@ -379,6 +394,29 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
             if (!parse_tristate(val, "small", "large", &v))
                 return line_error("invalid deadzone");
             parsed.controls.deadzone = v;
+        } else if (key.compare(0, 14, "controls.bind.") == 0) {
+            const char *akey = key.c_str() + 14;
+            bool matched = false;
+            for (int profile = 0; profile < CTRL_PROFILE_COUNT && !matched;
+                 profile++) {
+                int n = controls_action_count(profile);
+                int *arr = profile == CTRL_PROFILE_MENU
+                               ? parsed.controls.menu_bind
+                               : parsed.controls.game_bind;
+                for (int a = 0; a < n; a++) {
+                    if (strcmp(akey, controls_action_key(profile, a)) != 0)
+                        continue;
+                    matched = true;
+                    int btn = controls_button_from_name(val.c_str());
+                    if (btn < 0)
+                        return line_error("invalid controller button");
+                    arr[a] = btn;
+                    break;
+                }
+            }
+            if (!matched) {
+                // Unknown binding keys are ignored for forward compatibility.
+            }
         } else if (key == "diagnostics.verbose_logs") {
             int v;
             if (!parse_bool01(val, &v)) return line_error("invalid verbose_logs");
@@ -658,6 +696,7 @@ bool settings_backup_decode(const char *text, TesselSettingsBackup *out,
         }
         parsed.profiles.active = ai;
     }
+    controls_sanitize_bindings(&parsed.controls);
     *out = parsed;
     return true;
 }
