@@ -37,13 +37,14 @@ since the Legacy4J fullscreen fix), plus rebuilt `assets/jre-runtime.bundle`
 entries) for package version **1.29** (the latest launcher-only builds also add
 pre-rasterized anti-aliased Lucide icons, smooth controller-button rings,
 selected-row Native controller warning, online-guest LAN warning on the
-Online skins row, anti-aliased circles/pills/rounded panels and a crisp
-re-rendered header, with no additional native PRX change;
+Online skins row, anti-aliased circles/pills/rounded panels, anti-aliased
+background arcs and a crisp re-rendered header, with no additional native PRX
+change;
 host-tested; final package built serially and uploaded to `/data/pkg/` with
 matching readback, SHA-256
-`37fcd4f0c58c3dfa3f01e779ec6e6fe0edf6443b5cbca3eed3970d0e57925976`,
+`33eb27d245d8906e14d7c603397fb00669e25acc933500611a1a4b5619777c60`,
 copy `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
-pre-issue-25 package `.work/v1.29_test_package_before_issue25.pkg`, pre-hint package `.work/v1.29_test_package_before_online_skins_lan_hint.pkg`, pre-license-fix package `.work/v1.29_test_package_before_license_fix.pkg`, pre-remap/LAN package `.work/v1.29_test_package_before_remap_lan.pkg`, pre-shapes package `.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon package `.work/v1.29_test_package_before_icons.pkg`, warning package
+pre-arc-AA package `.work/v1.29_test_package_before_arc_aa.pkg`, pre-issue-25 package `.work/v1.29_test_package_before_issue25.pkg`, pre-hint package `.work/v1.29_test_package_before_online_skins_lan_hint.pkg`, pre-license-fix package `.work/v1.29_test_package_before_license_fix.pkg`, pre-remap/LAN package `.work/v1.29_test_package_before_remap_lan.pkg`, pre-shapes package `.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon package `.work/v1.29_test_package_before_icons.pkg`, warning package
 `.work/v1.29_test_package_warning.pkg`, save-cache package
 `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix package
 `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix package

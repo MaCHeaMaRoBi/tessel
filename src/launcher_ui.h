@@ -441,13 +441,6 @@ private:
     static int iabs(int a) { return a < 0 ? -a : a; }
     static int clamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
-    static int isqrt_i(int v) {
-        if (v <= 0) return 0;
-        int x = v, y = (x + 1) / 2;
-        while (y < x) { x = y; y = (x + v / x) / 2; }
-        return x;
-    }
-
     static Color lerp(Color a, Color b, int num, int den) {
         if (den <= 0) den = 1;
         if (num < 0) num = 0;
@@ -1157,26 +1150,89 @@ private:
     // Draws a horizontal-thickness arc band. `offset` shifts the band inward
     // from the outer radius curve, letting an inner highlight follow the same
     // arc as its parent band instead of drifting out of it as the x changes.
+    // Each pixel column samples the curve at 4 subpixel x positions and
+    // accumulates vertical coverage for smooth edges; rows covered by every
+    // sample keep the fast opaque rect fill.
     void draw_arc(int cx, int cy, int R, int thick, int offset, Color col,
                   int rx, int ry, int rw, int rh) {
         int x0 = cx - R;
         if (x0 < rx) x0 = rx;
         int x1 = rx + rw;
         if (x1 > UI_W) x1 = UI_W;
-        long long r2 = (long long)R * R;
+        static unsigned char col_mask[2048];
+        const double r2 = (double)R * (double)R;
         for (int x = x0; x < x1; x++) {
-            int dx = cx - x;
-            if (dx < 0) dx = -dx;
-            if (dx > R) continue;
-            long long rem = r2 - (long long)dx * dx;
-            if (rem < 0) continue;
-            int root = isqrt_i((int)rem);
-            int y = cy - root + offset;
-            int y1 = y + thick;
-            if (y1 <= ry || y >= ry + rh) continue;
-            if (y < ry) y = ry;
-            if (y1 > ry + rh) y1 = ry + rh;
-            if (y1 > y) rect(x, y, 1, y1 - y, col);
+            float tops[4];
+            bool valid[4];
+            float top_min = 1e9f, top_max = -1e9f;
+            float bot_min = 1e9f, bot_max = -1e9f;
+            for (int s = 0; s < 4; s++) {
+                float px = (float)x + ((float)s + 0.5f) * 0.25f;
+                double dx = (double)cx - (double)px;
+                if (dx < 0.0) dx = -dx;
+                double rem = r2 - dx * dx;
+                valid[s] = rem >= 0.0;
+                if (!valid[s]) continue;
+                float y = (float)((double)cy - sqrt(rem)) + (float)offset;
+                tops[s] = y;
+                if (y < top_min) top_min = y;
+                if (y > top_max) top_max = y;
+                float b = y + (float)thick;
+                if (b < bot_min) bot_min = b;
+                if (b > bot_max) bot_max = b;
+            }
+            if (top_max < top_min) continue;
+            int ys = (int)floorf(top_min);
+            int ye = (int)ceilf(bot_max);
+            if (ys < ry) ys = ry;
+            if (ye > ry + rh) ye = ry + rh;
+            if (ye <= ys) continue;
+            int full0 = (int)ceilf(top_max);
+            int full1 = (int)floorf(bot_min);
+            int fi0 = imax(ys, full0);
+            int fi1 = imin(ye, full1);
+            if (fi1 > fi0) rect(x, fi0, 1, fi1 - fi0, col);
+            int segs[2][2];
+            int nseg = 0;
+            if (full1 <= full0) {
+                segs[nseg][0] = ys;
+                segs[nseg][1] = ye;
+                nseg++;
+            } else {
+                if (ys < full0) {
+                    segs[nseg][0] = ys;
+                    segs[nseg][1] = imin(ye, full0);
+                    if (segs[nseg][1] > segs[nseg][0]) nseg++;
+                }
+                if (ye > full1) {
+                    segs[nseg][0] = imax(ys, full1);
+                    segs[nseg][1] = ye;
+                    if (segs[nseg][1] > segs[nseg][0]) nseg++;
+                }
+            }
+            for (int q = 0; q < nseg; q++) {
+                int a = segs[q][0], b = segs[q][1];
+                int n = b - a;
+                if (n <= 0) continue;
+                if (n > (int)sizeof(col_mask)) n = (int)sizeof(col_mask);
+                for (int yy = 0; yy < n; yy++) {
+                    int py = a + yy;
+                    float sum = 0.0f;
+                    for (int s = 0; s < 4; s++) {
+                        if (!valid[s]) continue;
+                        float lo = tops[s] > (float)py ? tops[s] : (float)py;
+                        float hi = tops[s] + (float)thick < (float)(py + 1)
+                                       ? tops[s] + (float)thick
+                                       : (float)(py + 1);
+                        if (hi > lo) sum += hi - lo;
+                    }
+                    float cov = sum * 0.25f;
+                    col_mask[yy] = cov <= 0.0f ? 0
+                                   : cov >= 1.0f ? 255
+                                   : (unsigned char)(cov * 255.0f + 0.5f);
+                }
+                draw_alpha_mask(col_mask, 1, n, x, a, col);
+            }
         }
     }
 

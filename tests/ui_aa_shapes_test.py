@@ -65,6 +65,14 @@ def main():
                  "// Anti-aliased ring (outer radius r, thickness t)")
     assert "circle_coverage((float)r, d)" in fc
     assert "draw_alpha_mask(mask, n, n, cx - r, cy - r, col);" in fc
+    audio = between(ui, "void draw_arc(int cx, int cy, int R, int thick, int offset, Color col,",
+                    "void draw_backdrop_region(")
+    assert "4 subpixel x positions" in ui[:ui.index("void draw_arc(")]
+    assert "sqrt(rem)" in audio
+    assert "draw_alpha_mask(col_mask, 1, n, x, a, col);" in audio
+    assert "rect(x, fi0, 1, fi1 - fi0, col);" in audio
+    assert "isqrt_i" not in ui
+    assert "corner_inset" not in ui
     assert "isqrt_i" not in fc and "rect(" not in fc
     sc = between(ui, "void stroke_circle(int cx, int cy, int r, int t, Color col)",
                  "void line(int x0, int y0, int x1, int y1")

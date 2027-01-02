@@ -44,6 +44,7 @@ static const RawNote kNotes[] = {
     {WHATS_NEW_BLANK, ""},
     {WHATS_NEW_HEADING, "Crash report cleanup"},
     {WHATS_NEW_BULLET, "Handled FreeBSD narrator library startup error is ignored, not shown as crash evidence."},
+    {WHATS_NEW_BULLET, "Decorative background arcs now use anti-aliased edges."},
     {WHATS_NEW_BLANK, ""},
     {WHATS_NEW_HEADING, "Notes"},
     {WHATS_NEW_BULLET, "Rebuilt libSDL3.so and jre-runtime.bundle; libglfw340.so unchanged since the fullscreen fix."},
