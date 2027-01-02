@@ -16,45 +16,36 @@ auto-created by the OpenOrbis `create-gp4` CLI, so keep the staged files flat
 in `assets/`. No PRX binaries, compatibility jar, runtime bundle or staged
 assets are tracked in git.
 
-The latest release is **v1.28** (Round 21, tag `v1.28`, branch `online-skins`
-merged and deleted; GitHub release; package SHA-256
-`1a43eb7ae6eb85d11f77a149ef64103b68eea7786a7c07b1d3053bf0fd1c0406`;
-exact copy `.work/release-v1.28/IV0000-TESS00001_00-TESSEL0000000000.pkg`
-attached to the release). It is launcher-only and **hardware-tested on PS4**
-(exact package confirmed working), uploaded to `/data/pkg/` with matching
-readback. No native PRX changed, and the staged assets are the same set used by
-v1.24–v1.27 for the 1.28 package.
-An unreleased **v1.29 test package** is on branch `native-controller` (not
-merged, pushed or released): per-profile Experimental Native controller (mods)
-for exact `1.21.11`, per-profile controller button remapping under
-Settings -> Controls, a LAN discovery fix via a project-owned java.base
-`MulticastSocket` patch and a fresh unique offline profile identity. Staged
-native changes are `assets/libSDL3.so` (rebuilt for Native controller and again
-for button remapping) and `assets/libglfw340.so` (final
+The latest release is **v1.29** (Round 22, tag `v1.29`, branch
+`native-controller` merged and deleted; GitHub release; package SHA-256
+`33eb27d245d8906e14d7c603397fb00669e25acc933500611a1a4b5619777c60`;
+exact copy `.work/release-v1.29/IV0000-TESS00001_00-TESSEL0000000000.pkg`
+attached to the release). It is **hardware-tested on PS4** (exact package
+confirmed working), uploaded to `/data/pkg/` with matching readback. Adds
+per-profile Experimental Native controller (mods) for exact `1.21.11`,
+controller button remapping under Settings -> Controls, Legacy4J fullscreen
+and save fixes, a LAN discovery fix via an OpenJDK-derived GPLv2+CE java.base
+`MulticastSocket` patch, fresh unique offline profile identity, crash-report
+cleanup, and anti-aliased UI/background arcs. Staged native changes are
+`assets/libSDL3.so` (rebuilt for Native controller and button remapping) and
+`assets/libglfw340.so` (final
 `7e12dca49421aa851dd645c32c8eaf49349131a940098dae1a5db28da34f9d9f`, unchanged
 since the Legacy4J fullscreen fix), plus rebuilt `assets/jre-runtime.bundle`
 (`63f05b90a555545a8170ed643e29bf17416415959d305680a16311bc7c1309bf`, 292
-entries) for package version **1.29** (the latest launcher-only builds also add
-pre-rasterized anti-aliased Lucide icons, smooth controller-button rings,
-selected-row Native controller warning, online-guest LAN warning on the
-Online skins row, anti-aliased circles/pills/rounded panels, anti-aliased
-background arcs and a crisp re-rendered header, with no additional native PRX
-change;
-host-tested; final package built serially and uploaded to `/data/pkg/` with
-matching readback, SHA-256
-`33eb27d245d8906e14d7c603397fb00669e25acc933500611a1a4b5619777c60`,
-copy `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
-pre-arc-AA package `.work/v1.29_test_package_before_arc_aa.pkg`, pre-issue-25 package `.work/v1.29_test_package_before_issue25.pkg`, pre-hint package `.work/v1.29_test_package_before_online_skins_lan_hint.pkg`, pre-license-fix package `.work/v1.29_test_package_before_license_fix.pkg`, pre-remap/LAN package `.work/v1.29_test_package_before_remap_lan.pkg`, pre-shapes package `.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon package `.work/v1.29_test_package_before_icons.pkg`, warning package
-`.work/v1.29_test_package_warning.pkg`, save-cache package
-`.work/v1.29_test_package_savecache.pkg`, fullscreen-fix package
-`.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix package
-`.work/v1.29_test_package_first.pkg`; PS4 confirmation pending).
-The previous release is **v1.27** (Round 20, tag `v1.27`, branch
+entries) for package version **1.29**.
+The previous release is **v1.28** (Round 21, tag `v1.28`, branch `online-skins`
+merged and deleted; GitHub release; package SHA-256
+`1a43eb7ae6eb85d11f77a149ef64103b68eea7786a7c07b1d3053bf0fd1c0406`;
+exact copy `.work/release-v1.28/IV0000-TESS00001_00-TESSEL0000000000.pkg`
+attached to the release; launcher-only and **hardware-tested on PS4**, uploaded
+to `/data/pkg/` with matching readback).
+The previous release before that is **v1.27** (Round 20, tag `v1.27`, branch
 `preflight-errors` merged and deleted; GitHub release; package SHA-256
 `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0`;
 exact copy `.work/release-v1.27/IV0000-TESS00001_00-TESSEL0000000000.pkg`
 attached to the release; launcher-only, exact package confirmed working on
-PS4). Earlier release **v1.26** (Round 19, tag `v1.26`, branch
+PS4).
+Earlier release **v1.26** (Round 19, tag `v1.26`, branch
 `perf-profiling` merged and deleted; GitHub release; package SHA-256
 `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451`;
 exact copy `.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg`
@@ -163,7 +154,7 @@ not marked hardware-confirmed). Release history by round:
   or staged asset changed (staged assets are the same set used by
   v1.24/v1.25/v1.26). Adds guided handling for user-fixable pre-launch errors
   instead of crash reports.
-- **Round 22 (1.29 test package, unreleased):** rebuilt `assets/libSDL3.so`
+- **Round 22 (1.29, released and PS4-tested):** rebuilt `assets/libSDL3.so`
   (Experimental Native controller mods for exact `1.21.11`, then controller
   button remapping) and `assets/libglfw340.so` (Native controller + Legacy4J
   fullscreen fix), and rebuilt `assets/jre-runtime.bundle` (LAN multicast
@@ -202,8 +193,8 @@ not marked hardware-confirmed). Release history by round:
   no `preferIPv4Stack`, and no account/session/signature patches or mods.
   Old assets backed up in `.work/native_controller_old/`,
   `.work/native_controller_windowfix_old/` and
-  `.work/legacy4j_fullscreen_old/`. Host-tested only; PS4 confirmation
-  pending.
+  `.work/legacy4j_fullscreen_old/`. The exact v1.29 release package is
+  PS4-confirmed.
 - **Round 21 (1.28, released and PS4-tested):** launcher-only; no native PRX
   or staged asset changed (staged assets are the same set used by
   v1.24–v1.27). Adds the per-profile Online skins (needs internet) setting for

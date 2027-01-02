@@ -10,8 +10,8 @@
 
 **A native PS4 launcher and runtime for Minecraft: Java Edition.**
 
-[![Latest release](assets/badges/latest_release-v1.28.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.28)
-[![Previous release](assets/badges/previous_release-v1.27.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.27)
+[![Latest release](assets/badges/latest_release-v1.29.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.29)
+[![Previous release](assets/badges/previous_release-v1.28.svg)](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.28)
 [![Platform](assets/badges/platform-PS4_Orbis.svg)](#-install)
 [![License](assets/badges/license-GPL-3.0-only.svg)](LICENSE)
 
@@ -39,7 +39,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 ## 🚀 Install
 
 1. **Prepare the PS4:** GoldHEN active (target: PS4 Slim, firmware 9.00, GoldHEN 2.4b18.14), FTP access on port 2121, and internet access.
-2. **Get the package:** use the latest **v1.28** release, `IV0000-TESS00001_00-TESSEL0000000000.pkg`. It has been tested on a PS4; if something breaks, use the [v1.24 release](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24).
+2. **Get the package:** use the latest **v1.29** release, `IV0000-TESS00001_00-TESSEL0000000000.pkg`. It has been tested on a PS4; if something breaks, use the [v1.28 release](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.28).
 3. **Upload it to the console** (replace `<PS4_IP>`):
 
    ```sh
@@ -51,7 +51,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 > [!NOTE]
 > Packages bundle the owned native PRX shims and Orbis OpenJDK 25 runtime; game files download from Mojang's official servers when needed. Full steps and package notes: [Install guide](docs/INSTALL.md). Microsoft sign-in setup is kept in [Sign-in setup](docs/SIGNIN.md) for when it works again.
 
-**Current status:** **v1.28** is the latest release and **has been tested on a PS4**. If something breaks, use [v1.24](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24). A **v1.29 test package** on branch `native-controller` (not merged, pushed or released; PS4 confirmation pending) adds the Experimental per-profile **Native controller (mods)** setting for `1.21.11`, per-profile **controller button remapping** under **Settings → Controls** (separate Menus/In-game profiles, defaults unchanged), a **LAN discovery** fix (`java.net.MulticastSocket` java.base patch) and a fresh unique **offline profile identity**. Full history and hashes: [Status & release notes](docs/RELEASES.md).
+**Current status:** **v1.29** is the latest release and **has been tested on a PS4**. If something breaks, use [v1.28](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.28). Full history and hashes: [Status & release notes](docs/RELEASES.md).
 
 ### 🆕 What's new in 1.23
 
@@ -99,7 +99,7 @@ Tessel brings **Minecraft: Java Edition** to the PS4 without Linux, a PC or game
 
 ### 🆕 What's new in 1.29
 
-- **Note:** Test package on branch `native-controller`; not merged, pushed or released yet.
+- **Tested on PS4:** the exact v1.29 package was confirmed working on PS4.
 - **Controller button remapping:** **Settings → Controls → Button remapping** edits separate **Menus** and **In-game** profiles per profile, saved to `/data/tessel/controls.cfg` and included in settings backup. Defaults are unchanged; protected **Click / Back / Keyboard / Right click** (menus) and **Pause / Attack / Use** (in-game) stay reachable, protected buttons cannot be shared, duplicate non-essential buttons warn and resolve first listed wins, and **Reset to default** restores both profiles. Native controller (mods) raw pad mode and launcher controller navigation are unchanged.
 - **LAN discovery fix:** LAN world discovery uses an OpenJDK-derived GPLv2+CE `java.base` `java.net.MulticastSocket` patch (modified for Orbis; class in rebuilt `assets/jre-runtime.bundle`) that avoids the Orbis `ENOPROTOOPT` interface error. No new launch flags and no account, session or signature checks were patched.
 - **Fresh offline identity:** a new offline profile gets a unique `Player_<random>` name and v4 UUID; existing profiles, UUIDs and worlds are preserved, and Rename keeps the stored UUID.

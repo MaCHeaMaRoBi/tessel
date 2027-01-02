@@ -17,46 +17,46 @@ diaries and historical release notes.
 
 ## Current state
 
-`main` holds the latest release **v1.28** (hardware-tested on PS4: the exact
-v1.28 package was confirmed working by the user). An unreleased **v1.29 test
-package** is being prepared on branch `native-controller` (not merged, pushed,
-tagged or released): the current launcher/package version is **1.29** (Round 22,
-per-profile Experimental **Native controller (mods)** for exact `1.21.11` only,
-Legacy4J on Fabric, off by default; writes `TESSEL_NATIVE_PAD` fresh per launch;
-includes the Legacy4J fullscreen flag fix in `libglfw340.so` and disables
-Legacy4J's `saveCache` before each launch; per-profile **controller button
-remapping** under Settings -> Controls (separate Menus/In-game profiles,
-protected essentials, conflict warnings, Reset, defaults unchanged); LAN
-discovery fix via an OpenJDK-derived GPLv2+CE `java.base` `java.net.MulticastSocket` patch
-in rebuilt `assets/jre-runtime.bundle` (no new launch flags); fresh unique
-offline profile identity (`Player_<random>` + v4 UUID, existing profiles,
-UUIDs and worlds preserved); rebuilds `libSDL3.so` (including remapping) and
-`libglfw340.so` (unchanged since the fullscreen fix) and the runtime bundle;
-also includes pre-rasterized anti-aliased Lucide icons, smooth
-controller-button rings, selected-row Native controller warning, anti-aliased
-circles/pills/rounded panels, anti-aliased background arcs and a crisp
-re-rendered header; host-tested, PS4 confirmation pending).
-`make test` and `make check-version` pass. The final 1.29 test package
-(including button remapping, LAN/offline-identity fixes and docs/notices) was
-built serially and uploaded to `/data/pkg/` with matching readback, SHA-256
+`main` holds the latest release **v1.29** (hardware-tested on PS4: the exact
+v1.29 package was confirmed working by the user; current launcher/package version is **1.29**). Round 22 is released from
+`native-controller` (merged into `main`/tag `v1.29`, branch deleted):
+per-profile Experimental **Native controller (mods)** for exact `1.21.11` only
+(Legacy4J on Fabric, off by default; writes `TESSEL_NATIVE_PAD` fresh per
+launch; Legacy4J fullscreen flag fix in `libglfw340.so`, `saveCache=false`
+before every launch, read-only complete-world warning); per-profile
+**controller button remapping** under Settings -> Controls (separate
+Menus/In-game profiles, protected essentials, conflict warnings, Reset,
+defaults unchanged); LAN discovery fix via an OpenJDK-derived GPLv2+CE
+`java.base` `java.net.MulticastSocket` patch in rebuilt
+`assets/jre-runtime.bundle`; fresh unique offline profile identity
+(`Player_<random>` + v4 UUID, existing profiles/UUIDs/worlds preserved);
+Online skins row warning for offline LAN guests; handled FreeBSD narrator
+startup error ignored by crash detection (issue #25); pre-rasterized
+anti-aliased Lucide icons, smooth controller-button rings, anti-aliased
+circles/pills/rounded panels and background arcs, and a crisp re-rendered
+header. `libSDL3.so` rebuilt for controller support/remapping
+(`3b63e538...`); `libglfw340.so` unchanged since the fullscreen fix
+(`7e12dca4...`); runtime bundle `63f05b90...` (292 entries). PS4 confirmed the
+exact release package works.
+`make test` and `make check-version` pass. The v1.29 release package was built
+serially and uploaded to `/data/pkg/` with matching readback, SHA-256
 `33eb27d245d8906e14d7c603397fb00669e25acc933500611a1a4b5619777c60`
-(exact copy `.work/v1.29_test_package.pkg`, readback
-`.work/v1.29_test_readback.pkg`; previous pre-arc-AA build
-`37fcd4f0...` `.work/v1.29_test_package_before_arc_aa.pkg`, previous pre-issue-25 build
+(exact release copy `.work/release-v1.29/IV0000-TESS00001_00-TESSEL0000000000.pkg`,
+test copy `.work/v1.29_test_package.pkg`, readback
+`.work/v1.29_test_readback.pkg`; previous pre-arc-AA build `37fcd4f0...`
+`.work/v1.29_test_package_before_arc_aa.pkg`, previous pre-issue-25 build
 `835c4d00...` `.work/v1.29_test_package_before_issue25.pkg`, pre-hint build
 `1d43f1ed...` `.work/v1.29_test_package_before_online_skins_lan_hint.pkg`,
-pre-license-fix build `.work/v1.29_test_package_before_license_fix.pkg`, pre-remap/LAN build
-`.work/v1.29_test_package_before_remap_lan.pkg`, pre-shapes build
-`.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon build
-`.work/v1.29_test_package_before_icons.pkg`, complete-world-warning build
-`.work/v1.29_test_package_warning.pkg`, save-cache
+pre-license-fix build `.work/v1.29_test_package_before_license_fix.pkg`,
+pre-remap/LAN build `.work/v1.29_test_package_before_remap_lan.pkg`,
+pre-shapes build `.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon
+build `.work/v1.29_test_package_before_icons.pkg`, complete-world-warning
+build `.work/v1.29_test_package_warning.pkg`, save-cache
 `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix
 `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix
-`.work/v1.29_test_package_first.pkg`). The listed package also carries the
-Online skins + LAN guest warning/docs update (launcher `eboot.bin` only; see
-Round 22 notes). **v1.28** remains the latest release
-(Round 21 on `main`/tag `v1.28`, `online-skins` merged and deleted;
-launcher-only, no native PRX changes; SHA-256
+`.work/v1.29_test_package_first.pkg`). Attached to GitHub release `v1.29`.
+Previous release **v1.28** (Round 21 on `main`/tag `v1.28`,
+`online-skins` merged and deleted; launcher-only, no native PRX changes; SHA-256
 `1a43eb7ae6eb85d11f77a149ef64103b68eea7786a7c07b1d3053bf0fd1c0406`; exact copy
 preserved at `.work/release-v1.28/IV0000-TESS00001_00-TESSEL0000000000.pkg`
 and `.work/v1.28_test_package.pkg`, readback `.work/v1.28_test_readback.pkg`,
@@ -64,10 +64,9 @@ uploaded to `/data/pkg/` with matching readback and attached to GitHub release
 `v1.28`). 1.28 adds the per-profile **Online skins (needs internet)** setting
 for offline play on **1.21.11** and **26.4.1** (off by default; needs
 internet), stops the crash page opening after a normal exit, and improves
-Modrinth dependency conflict handling. A fresh rebuild's extracted contents
-matched the tested 1.28 package (outer PKG metadata hash differs).
-Previous release **v1.27** (Round 20 on `main`/tag `v1.27`, `preflight-errors` merged
-and deleted; launcher-only, no native PRX changes; SHA-256
+Modrinth dependency conflict handling.
+Previous release **v1.27** (Round 20 on `main`/tag `v1.27`, `preflight-errors`
+merged and deleted; launcher-only, no native PRX changes; SHA-256
 `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0`; exact copy
 preserved at `.work/release-v1.27/IV0000-TESS00001_00-TESSEL0000000000.pkg` and
 `.work/v1.27_test_package.pkg`, readback `.work/v1.27_test_readback.pkg`,
@@ -228,9 +227,9 @@ commit `2ca9e845...` -> `f58898f2...`), `THIRD_PARTY_NOTICES.md`, and
 generated `PUBTOOLINFO c_date` rollover); all other 51 extracted files and
 `icon0.png` are identical.
 
-**Round 22 (v1.29 test package, unreleased):**
-branch `native-controller` from `main` (not merged, pushed, tagged or
-released). Adds the per-profile Experimental **Native controller (mods)**
+**Round 22 (v1.29, released and PS4-tested):**
+branch `native-controller` from `main`, merged into `main`, tagged `v1.29`,
+released and deleted. Adds the per-profile Experimental **Native controller (mods)**
 setting for exact `1.21.11` only (Legacy4J on Fabric, off by default, profile
 page warns a controller mod is required; Touchpad still opens the PS4 IME;
 `TESSEL_NATIVE_PAD=0/1` also written fresh to `launch_env.cfg` every launch,
@@ -264,7 +263,7 @@ source `java/java/net/MulticastSocket.java`, SHA-256
 - **Online skins + LAN join diagnosis (launcher, 1.29):** the PC error `Failed to log in: Invalid session (try restarting your game and the launcher)` is emitted by the PC **client** when the PC uses an offline/Prism offline account and joins the PS4 through **Add Server**/a saved direct-IP entry. Vanilla only tolerates that failed client session check for a **LAN-discovered** world entry (`ClientHandshakePacketListenerImpl` logs `Authentication failed` and continues when `ServerData.isLan()`; direct entries disconnect). The PS4 host's Online skins setting only toggles `--offlineDeveloperMode` to load Services public keys for skins; vanilla session/account checks are unchanged in both states (host logs from the successful run show the normal client-offline-account warning followed by singleplayer fallback). No session/online-mode/signature patch or mod was added. The profile detail page now warns when the Online skins row is selected: offline LAN guests must use the LAN world entry, and direct joins need a signed-in PC account; troubleshooting/features/README/development docs updated; `tests/round21_online_skins_source_test.py` covers the warning/docs and existing `tests/mc_launch_test.cpp` still verifies launch args (Online skins only omits `--offlineDeveloperMode` on checked versions; Off/default unchanged).
 - **Anti-aliased background arcs (launcher, 1.29):** `draw_arc` now samples each pixel column at 4 subpixel x positions and computes vertical coverage with `sqrt` + `draw_alpha_mask()` for smooth band/rim edges, while fully covered interior rows still use fast opaque `rect()` fills. The old integer `isqrt_i` span path is removed; colors, geometry, layout and launch behavior are unchanged. `tests/ui_aa_shapes_test.py` covers the AA arc path; preview comparisons in `.work/home_compare_half.png` / `.work/home_compare_crop.png`.
 - **Crash report cleanup — issue #25 (launcher, 1.29):** Minecraft's handled startup error block `[Render thread/ERROR]: Error while loading the narrator` followed by `com.mojang.text2speech.Narrator$InitializeException` (for example `Unsupported platform FreeBSD` on Orbis/PS4) is now skipped when extracting `latest.log` and when checking crash evidence (`mark_narrator_init_blocks` in `src/crash_report.cpp`). It no longer opens a false crash page after a non-clean exit and no longer appears as the crash summary, while real exception blocks before/after it are still detected and shown. Covered by exact issue #25 fixture plus real-crash-after-narrator cases in `tests/crash_report_test.cpp`; no launch/auth/account checks changed.
-- **PS4 + second-device test checklist for 1.29 (not yet confirmed):** verify button remapping on normal pad path in Menus and In-game separately (protected actions stay reachable, protected conflicts blocked, non-protected duplicate warning shows first-listed-wins, Reset restores defaults, old controls.cfg/defaults unchanged, settings backup roundtrip, transitions/IME do not stick or re-fire held buttons, launcher navigation and Native controller raw mode unchanged); verify LAN discovery between PS4 and a second Minecraft device in both directions with no new launch flags (offline PC guest should join from the discovered LAN entry with Online skins On and Off; Add Server/direct IP needs a signed-in PC account); verify a fresh offline profile gets a unique `Player_<random>` + UUID while an existing profile/UUID and worlds are preserved and Rename keeps the UUID; verify an offline-mode/LAN server works while an online-mode server still rejects the offline identity (STOP) — do not claim hardware success until the user confirms on PS4.
+- **PS4 + second-device test checklist for 1.29 (exact package confirmed working on PS4; individual feature checks as noted):** verify button remapping on normal pad path in Menus and In-game separately (protected actions stay reachable, protected conflicts blocked, non-protected duplicate warning shows first-listed-wins, Reset restores defaults, old controls.cfg/defaults unchanged, settings backup roundtrip, transitions/IME do not stick or re-fire held buttons, launcher navigation and Native controller raw mode unchanged); verify LAN discovery between PS4 and a second Minecraft device in both directions with no new launch flags (offline PC guest should join from the discovered LAN entry with Online skins On and Off; Add Server/direct IP needs a signed-in PC account); verify a fresh offline profile gets a unique `Player_<random>` + UUID while an existing profile/UUID and worlds are preserved and Rename keeps the UUID; verify an offline-mode/LAN server works while an online-mode server still rejects the offline identity (STOP) — do not claim hardware success until the user confirms on PS4.
 - **Legacy4J save-cache fix (launcher, 1.29):** `src/legacy4j_compat.{h,cpp}`
   runs in `prepare_launch()` before every launch (online and offline) and, when
   a Legacy4J `.jar` is installed in `<gameDir>/mods`, forces only
@@ -307,7 +306,8 @@ Legacy4J get `0` and keep the old path. `libglfw340.so` reads that flag in
 and `make check-version` pass; package built serially with `make` and uploaded
 to `/data/pkg/` with matching readback, SHA-256
 `33eb27d245d8906e14d7c603397fb00669e25acc933500611a1a4b5619777c60`
-(`.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
+(`.work/release-v1.29/IV0000-TESS00001_00-TESSEL0000000000.pkg` /
+`.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
 pre-arc-AA package `.work/v1.29_test_package_before_arc_aa.pkg`, pre-issue-25 package `.work/v1.29_test_package_before_issue25.pkg`, pre-hint package
 `.work/v1.29_test_package_before_online_skins_lan_hint.pkg`, pre-license-fix package `.work/v1.29_test_package_before_license_fix.pkg`, pre-remap/LAN package `.work/v1.29_test_package_before_remap_lan.pkg`, pre-shapes package `.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon package `.work/v1.29_test_package_before_icons.pkg`, warning package
 `.work/v1.29_test_package_warning.pkg`, save-cache package
@@ -341,10 +341,11 @@ pre-arc-AA package `.work/v1.29_test_package_before_arc_aa.pkg`, pre-issue-25 pa
   12 dynamic frames) and the two-tone Mist/Lime wordmark stays unchanged.
   Tests: `tests/ui_aa_shapes_test.py`, updated `tests/ui_icons_aa_test.py`.
   No native PRX change from this launcher work.
-PS4 confirmation pending. This build changes launcher `eboot.bin` only
-(pre-rasterized Lucide alpha masks, alpha-mask blending, AA circles/pills/
-rounded panels, header backdrop/corner resets, Native controller warning
-gating) for the 1.29 test package; no native PRX/staged asset changed from
+The exact v1.29 release package was confirmed working on PS4. This build
+changes launcher `eboot.bin` only (pre-rasterized Lucide alpha masks,
+alpha-mask blending, AA circles/pills/rounded panels, anti-aliased background
+arcs, header backdrop/corner resets, Native controller warning gating) for the
+1.29 release; no native PRX/staged asset changed from
 the previous build. The previous build rebuilt
 only `libglfw340.so` (fullscreen fix enabled by separate
 `TESSEL_LEGACY4J_FULLSCREEN` flag whenever Legacy4J is installed, independent
@@ -500,7 +501,7 @@ GitHub release `v1.22`; copies `.work/v1.22_test_package.pkg` and
 
 | Package | Round | SHA-256 | Preserved copy / notes |
 | --- | --- | --- | --- |
-| **v1.29 test package** | 22 | `33eb27d245d8906e14d7c603397fb00669e25acc933500611a1a4b5619777c60` | `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg` (previous pre-arc-AA `37fcd4f0...` `.work/v1.29_test_package_before_arc_aa.pkg`, pre-issue-25 `835c4d00...` `.work/v1.29_test_package_before_issue25.pkg`, pre-hint `1d43f1ed...` `.work/v1.29_test_package_before_online_skins_lan_hint.pkg`, pre-license-fix `dc10800c...` `.work/v1.29_test_package_before_license_fix.pkg`, pre-remap/LAN `1e0cf5ae...` `.work/v1.29_test_package_before_remap_lan.pkg`, pre-shapes `c6b1e8e2...` `.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon `.work/v1.29_test_package_before_icons.pkg`, warning `.work/v1.29_test_package_warning.pkg`, save-cache `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix `.work/v1.29_test_package_first.pkg`); unreleased test package on branch `native-controller` (not merged, pushed, tagged or released; per-profile controller button remapping under Settings > Controls with separate Menus/In-game profiles, protected essentials, conflict warnings and Reset; per-profile Experimental Native controller (mods) for exact 1.21.11, Legacy4J on Fabric, off by default; LAN discovery fix via OpenJDK-derived GPLv2+CE `java.net.MulticastSocket` java.base patch and rebuilt `assets/jre-runtime.bundle` `63f05b90...`; fresh unique `Player_<random>` + v4 UUID offline identity while existing profiles/UUIDs/worlds are preserved; `libSDL3.so` rebuilt for Native controller and again for remapping `8c0e51b3...` -> `178ac288...` -> `3b63e538...`; `libglfw340.so` `088e6306...` -> `234a48c4...` -> `2a3027af...` -> `7e12dca4...` unchanged since Legacy4J fullscreen fix; launcher writes `TESSEL_LEGACY4J_FULLSCREEN=1|0` fresh per launch, disables Legacy4J `saveCache` on every launch and Home warns read-only about complete worlds left in `current-world/`; also pre-rasterized anti-aliased Lucide icons, smooth controller-button rings, selected-row Native controller warning, anti-aliased circles/pills/rounded panels, anti-aliased background arcs and a crisp re-rendered two-tone header; online-mode servers still reject offline identities and no account/session/signature checks were patched), built serially and uploaded to `/data/pkg/` with matching readback; host-tested, PS4 confirmation pending. |
+| **v1.29** | 22 | `33eb27d245d8906e14d7c603397fb00669e25acc933500611a1a4b5619777c60` | `.work/release-v1.29/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg` (previous pre-arc-AA `37fcd4f0...` `.work/v1.29_test_package_before_arc_aa.pkg`, pre-issue-25 `835c4d00...` `.work/v1.29_test_package_before_issue25.pkg`, pre-hint `1d43f1ed...` `.work/v1.29_test_package_before_online_skins_lan_hint.pkg`, pre-license-fix `dc10800c...` `.work/v1.29_test_package_before_license_fix.pkg`, pre-remap/LAN `1e0cf5ae...` `.work/v1.29_test_package_before_remap_lan.pkg`, pre-shapes `c6b1e8e2...` `.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon `.work/v1.29_test_package_before_icons.pkg`, warning `.work/v1.29_test_package_warning.pkg`, save-cache `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix `.work/v1.29_test_package_first.pkg`); released from `main` (Round 22 per-profile controller button remapping under Settings > Controls with separate Menus/In-game profiles, protected essentials, conflict warnings and Reset; per-profile Experimental Native controller (mods) for exact 1.21.11, Legacy4J on Fabric, off by default; LAN discovery fix via OpenJDK-derived GPLv2+CE `java.net.MulticastSocket` java.base patch and rebuilt `assets/jre-runtime.bundle` `63f05b90...`; fresh unique `Player_<random>` + v4 UUID offline identity while existing profiles/UUIDs/worlds are preserved; `libSDL3.so` rebuilt for Native controller and again for remapping `8c0e51b3...` -> `178ac288...` -> `3b63e538...`; `libglfw340.so` `088e6306...` -> `234a48c4...` -> `2a3027af...` -> `7e12dca4...` unchanged since Legacy4J fullscreen fix; launcher writes `TESSEL_LEGACY4J_FULLSCREEN=1|0` fresh per launch, disables Legacy4J `saveCache` on every launch and Home warns read-only about complete worlds left in `current-world/`; also pre-rasterized anti-aliased Lucide icons, smooth controller-button rings, selected-row Native controller warning, anti-aliased circles/pills/rounded panels, anti-aliased background arcs and a crisp re-rendered two-tone header; online-mode servers still reject offline identities and no account/session/signature checks were patched), built serially and uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.29`; user-confirmed package passed on PS4. |
 | **v1.28** | 21 | `1a43eb7ae6eb85d11f77a149ef64103b68eea7786a7c07b1d3053bf0fd1c0406` | `.work/release-v1.28/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.28_test_package.pkg` / `.work/v1.28_test_readback.pkg`; released from `main` (Round 21 Online skins for offline 1.21.11/26.4.1, no crash page after normal exit, Modrinth dependency conflict handling; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.28`; user-confirmed package passed on PS4. Fresh rebuild extracted contents identical (outer PKG metadata hash differs). |
 | **v1.27** | 20 | `237f6dadafde251104db20552697770f355de39ea14ab49101d6cee40c6ab2a0` | `.work/release-v1.27/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.27_test_package.pkg` / `.work/v1.27_test_readback.pkg`; released from `main` (Round 20 guided pre-launch error handling; launcher-only, no native PRX changes), uploaded to `/data/pkg/` with matching readback; exact tested package attached to GitHub release `v1.27`; user-confirmed package passed on PS4 (fresh no-account/offline-profile preflight flow tested; individual preflight branches host-tested only). Fresh rebuild extracted contents identical. |
 | **v1.26** | 19 | `6ea6a064c36b2338450eb8e9469ea4a4718ccb6cc63a01132a1b40934224a451` | `.work/release-v1.26/IV0000-TESS00001_00-TESSEL0000000000.pkg` / `.work/v1.26_release_package.pkg`; released from `main` and hardware-tested on PS4 (Fabric 26.4.1 Low preset with 1024 MB RAM; 60 FPS, p98 56 / p99.5 51, launcher init→loop ~93 ms on relaunch), attached to GitHub release `v1.26`; not uploaded to `/data/pkg/` (console offline). Launcher-only, no native PRX changes; fresh rebuild extracted contents matched. |
@@ -1353,7 +1354,8 @@ preserved in [Round 3](docs/history/round-3.md),
 ## Known limits
 
 - **Never claim hardware success until the user confirms it on PS4;** the
-  exact released **v1.28** package was PS4-confirmed by the user (it works).
+  exact released **v1.29** package was PS4-confirmed by the user (it works).
+  The exact released **v1.28** package was also PS4-confirmed by the user.
   The exact released **v1.27** package was also PS4-confirmed (fresh
   no-saved-account/offline-profile preflight flow and normal launcher/startup;
   individual preflight error branches were host-tested only). Earlier release
@@ -1388,8 +1390,7 @@ preserved in [Round 3](docs/history/round-3.md),
   `Player_<random>` + v4 UUID while existing profiles/UUIDs/worlds are kept and
   Rename preserves the UUID. **STOP/known limitation:** online-mode servers
   still reject offline identities; no account, session or signature checks were
-  patched and no mods were added. Both features are host-tested only, pending
-  PS4 confirmation. User expressed unhappiness with controls; further mapping
+  patched and no mods were added. The exact v1.29 package is PS4-confirmed. User expressed unhappiness with controls; further mapping
   tuning only if requested. **USB mouse/keyboard
   (v1.20):** optional and default Off (Settings → Controls); uses public PS4
   `libSceKeyboard`/`libSceMouse` sysmodules (not internal keyboard), merges

@@ -11,7 +11,7 @@
 
 ### Install Tessel on your PS4
 
-1. **Get the package.** Use the latest **v1.28** release (tested on a PS4; if something breaks, use the [v1.24 release](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.24)). The filename is `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
+1. **Get the package.** Use the latest **v1.29** release (tested on a PS4; if something breaks, use the [v1.28 release](https://github.com/MaCHeaMaRoBi/tessel/releases/tag/v1.28)). The filename is `IV0000-TESS00001_00-TESSEL0000000000.pkg`.
 2. **Upload it to the console** (replace `<PS4_IP>`):
 
    ```sh
