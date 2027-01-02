@@ -176,6 +176,7 @@ static const char *const CRITICAL_FILES[] = {
     "jre/25/lib/modules",
     "jdkpatch/jdk/net/BsdSocketOptions.class",
     "jdkpatch/base/sun/net/dns/ResolverConfigurationImpl.class",
+    "jdkpatch/base/java/net/MulticastSocket.class",
     "jdkpatch/desktop/sun/font/PlatformFontInfo.class",
 };
 

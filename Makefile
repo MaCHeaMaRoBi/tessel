@@ -285,6 +285,9 @@ test:
 	clang++ $(HOST_CXXFLAGS) -DTESSEL_HOST_TEST -DTESSEL_AUTH_SETTINGS_PATH=\"/tmp/tessel_auth_commit_test/settings.cfg\" -DTESSEL_AUTH_ACCOUNT_PATH=\"/tmp/tessel_auth_commit_test/account.json\" -Isrc -Ithird_party -pthread -o $(INTDIR)/test_auth_commit \
 		tests/auth_commit_test.cpp src/auth.cpp src/auth_codec.cpp src/auth_refresh.cpp src/async_job.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_auth_commit
+	clang++ $(HOST_CXXFLAGS) -DTESSEL_AUTH_SETTINGS_PATH=\"/tmp/tessel_offline_profile_test/settings.cfg\" -DTESSEL_AUTH_ACCOUNT_PATH=\"/tmp/tessel_offline_profile_test/account.json\" -DTESSEL_AUTH_OFFLINE_DIR=\"/tmp/tessel_offline_profile_test/profiles\" -DTESSEL_AUTH_OFFLINE_PROFILE_PATH=\"/tmp/tessel_offline_profile_test/profiles/default_offline.json\" -Isrc -Ithird_party -pthread -o $(INTDIR)/test_offline_profile \
+		tests/offline_profile_test.cpp src/auth.cpp src/auth_codec.cpp src/auth_refresh.cpp src/async_job.cpp $(INTDIR)/cJSON_host.o
+	./$(INTDIR)/test_offline_profile
 	clang++ $(HOST_CXXFLAGS) -Isrc -Ithird_party -o $(INTDIR)/test_mc_version \
 		tests/mc_version_test.cpp src/mc_version.cpp src/sha1.cpp $(INTDIR)/cJSON_host.o
 	./$(INTDIR)/test_mc_version
@@ -431,6 +434,7 @@ test:
 	python3 tests/sodium_iris_source_test.py
 	python3 tests/runtime_bundle_tool_test.py
 	python3 tests/dns_patch_test.py
+	python3 tests/multicast_patch_test.py
 	python3 tests/exit_hook_class_test.py
 	python3 tests/native_ime_trigger_test.py
 	python3 tests/native_glfw341_test.py

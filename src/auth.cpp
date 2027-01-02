@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <cerrno>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -1228,16 +1229,105 @@ const AuthStatus *auth_status(void) {
 
 // Offline account mode
 static const char DEFAULT_OFFLINE_PROFILE_NAME[] = "OfflinePlayer";
-static const char DEFAULT_OFFLINE_UUID[] = "06d83ff4-0129-4a4b-b97c-5c0e8f7d1234";
-static const char OFFLINE_PROFILE_PATH[] = "/data/tessel/profiles/default_offline.json";
+#ifndef TESSEL_AUTH_OFFLINE_DIR
+#define TESSEL_AUTH_OFFLINE_DIR "/data/tessel/profiles"
+#endif
+#ifndef TESSEL_AUTH_OFFLINE_PROFILE_PATH
+#define TESSEL_AUTH_OFFLINE_PROFILE_PATH "/data/tessel/profiles/default_offline.json"
+#endif
+static const char OFFLINE_PROFILE_DIR[] = TESSEL_AUTH_OFFLINE_DIR;
+static const char OFFLINE_PROFILE_PATH[] = TESSEL_AUTH_OFFLINE_PROFILE_PATH;
 
 static bool g_offline_mode = false;
 static char g_offline_name[64] = "OfflinePlayer";
-static char g_offline_id[64] = "06d83ff4-0129-4a4b-b97c-5c0e8f7d1234";
+static char g_offline_id[64] = "";
 static bool g_offline_initialized = true;
 
+static uint64_t offline_entropy_mix(uint64_t *state) {
+    *state += 0x9e3779b97f4a7c15ULL;
+    uint64_t z = *state;
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+    return z ^ (z >> 31);
+}
+
+// Read from /dev/urandom; if unavailable, fill from clock/pid/address/counter
+// mixed with splitmix64 so fresh profiles still differ across consoles/runs.
+static void fill_offline_entropy(unsigned char *out, size_t n) {
+    if (!out || n == 0) return;
+    size_t got = 0;
+    int flags = O_RDONLY;
+#ifdef O_CLOEXEC
+    flags |= O_CLOEXEC;
+#endif
+    int fd = open("/dev/urandom", flags);
+    if (fd >= 0) {
+        while (got < n) {
+            ssize_t r = read(fd, out + got, n - got);
+            if (r > 0) {
+                got += (size_t)r;
+                continue;
+            }
+            if (r < 0 && errno == EINTR) continue;
+            break;
+        }
+        close(fd);
+    }
+    if (got >= n) return;
+    static uint64_t counter = 0;
+    uint64_t seq = __atomic_add_fetch(&counter, 1ULL, __ATOMIC_RELAXED);
+    struct timespec rt = {0, 0};
+    struct timespec mt = {0, 0};
+    clock_gettime(CLOCK_REALTIME, &rt);
+    clock_gettime(CLOCK_MONOTONIC, &mt);
+    uintptr_t addr = (uintptr_t)&seq;
+    uint64_t state =
+        ((uint64_t)rt.tv_sec * 0x9e3779b97f4a7c15ULL) ^
+        (uint64_t)rt.tv_nsec ^
+        ((uint64_t)mt.tv_sec << 17) ^
+        ((uint64_t)mt.tv_nsec << 7) ^
+        ((uint64_t)getpid() << 32) ^
+        (uint64_t)addr ^ seq;
+    if (state == 0) state = 0x243f6a8885a308d3ULL;
+    for (; got < n; got++)
+        out[got] = (unsigned char)(offline_entropy_mix(&state) & 0xff);
+}
+
+static void generate_offline_name(char *name, size_t nsz) {
+    static const char alphabet[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_";
+    const char prefix[] = "Player_";
+    char buf[17];
+    const size_t plen = sizeof(prefix) - 1;
+    const size_t total = 16;
+    memcpy(buf, prefix, plen);
+    size_t filled = plen;
+    while (filled < total) {
+        unsigned char rnd[16];
+        fill_offline_entropy(rnd, sizeof(rnd));
+        for (size_t i = 0; i < sizeof(rnd) && filled < total; i++) {
+            if (rnd[i] >= 252) continue; // 63*4 = 252, unbiased mod 63
+            buf[filled++] = alphabet[rnd[i] % 63];
+        }
+    }
+    buf[total] = '\0';
+    if (name && nsz) snprintf(name, nsz, "%s", buf);
+}
+
+static void generate_offline_uuid(char *id, size_t isz) {
+    unsigned char b[16];
+    fill_offline_entropy(b, sizeof(b));
+    b[6] = (unsigned char)((b[6] & 0x0f) | 0x40); // RFC 4122 version 4
+    b[8] = (unsigned char)((b[8] & 0x3f) | 0x80); // RFC 4122 variant
+    if (!id || isz == 0) return;
+    snprintf(id, isz,
+             "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
+             b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+             b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
+}
+
 static bool write_offline_profile(const char *name, const char *id) {
-    mkdir("/data/tessel/profiles", 0755);
+    mkdir(OFFLINE_PROFILE_DIR, 0755);
     cJSON *root = cJSON_CreateObject();
     if (!root) return false;
     cJSON_AddStringToObject(root, "name", name);
@@ -1265,6 +1355,7 @@ static bool write_offline_profile(const char *name, const char *id) {
         }
         off += (size_t)w;
     }
+    if (ok && fsync(fd) != 0) ok = false;
     if (close(fd) != 0) ok = false;
     free(s);
     if (!ok) {
@@ -1278,9 +1369,15 @@ static bool write_offline_profile(const char *name, const char *id) {
     return true;
 }
 
-// Create the default offline profile if it doesn't exist
+// Create a fresh unique offline profile only when none exists.
 static bool create_default_offline_profile(void) {
-    return write_offline_profile(DEFAULT_OFFLINE_PROFILE_NAME, DEFAULT_OFFLINE_UUID);
+    struct stat st;
+    if (stat(OFFLINE_PROFILE_PATH, &st) == 0) return true; // never rewrite existing
+    char name[64] = "";
+    char id[64] = "";
+    generate_offline_name(name, sizeof(name));
+    generate_offline_uuid(id, sizeof(id));
+    return write_offline_profile(name, id);
 }
 
 // Reads name/id/userType from the saved offline profile without changing mode.
@@ -1358,7 +1455,7 @@ bool auth_offline_rename(const char *name, char *err, size_t err_sz) {
     char id[64] = "";
     char old_name[64] = "";
     read_offline_profile(old_name, sizeof(old_name), id, sizeof(id));
-    if (!id[0]) snprintf(id, sizeof(id), "%s", DEFAULT_OFFLINE_UUID);
+    if (!id[0]) generate_offline_uuid(id, sizeof(id));
     if (!write_offline_profile(clean, id)) {
         if (err && err_sz) snprintf(err, err_sz, "Could not save offline profile.");
         return false;
