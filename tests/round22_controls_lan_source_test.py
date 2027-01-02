@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MCAST_SRC = ROOT / "java" / "java" / "net" / "MulticastSocket.java"
 BUNDLE = ROOT / "assets" / "jre-runtime.bundle"
-MCAST_SHA = "ffd311c02af46b81b8d0528915daf3290b722241c81fe74a3eab609fc19425a0"
+MCAST_SHA = "b1798104cd348d9d24780ec1d089cbdecae1edeaf6a1a125966190eb9de7f750"
 MCAST_CLASS_SHA = "fbe8142fff1fc2d6dcda73d2371e90f933732aa5974aa7f0d6232d563993a6fb"
 BUNDLE_SHA = "63f05b90a555545a8170ed643e29bf17416415959d305680a16311bc7c1309bf"
 LIB_SDL3_SHA = "3b63e538ba8c39eb8d1541400e5635243ff65e404d7f0265cca427820f7e0899"
@@ -249,7 +249,12 @@ def check_controls_runtime_contract():
 def check_lan_and_offline_contract():
     mcast = MCAST_SRC.read_text(encoding="utf-8")
     assert hashlib.sha256(mcast.encode("utf-8")).hexdigest() == MCAST_SHA
-    assert "SPDX-License-Identifier: GPL-3.0-only" in mcast
+    assert "SPDX-License-Identifier: GPL-3.0-only" not in mcast
+    assert "GNU General Public License version 2 only" in mcast
+    assert 'subject to the "Classpath" exception' in mcast
+    assert "SPDX-License-Identifier: GPL-2.0-only WITH Classpath-exception-2.0" in mcast
+    assert "Oracle and/or its affiliates" in mcast
+    assert "Modified for Tessel's Orbis OpenJDK runtime" in mcast
     low = mcast.lower()
     for forbidden in ("sessionserver", "hasjoined", "mojang", "accesstoken",
                       "signature", "setproperty", "preferipv4stack", "unsafe",
@@ -330,9 +335,13 @@ def check_lan_and_offline_contract():
         assert MCAST_SHA in text, label
         assert MCAST_CLASS_SHA in text, label
         assert "MulticastSocket" in text, label
-        assert "three project" not in text.lower(), label
-        assert "three patch" not in text.lower(), label
-        assert "three project-owned" not in text.lower(), label
+        assert "OpenJDK-derived" in text, label
+        assert ("GPLv2+CE" in text or "Classpath" in text or "Classpath-exception-2.0" in text), label
+    assert "three project-owned patch sources and the" in offer
+    assert "GPL-2.0-only WITH Classpath-exception-2.0" in notices
+    assert "OpenJDK-derived" in notices
+    assert "java/java/**" not in notices
+    assert "project-owned GPL-3.0-only `java.base` LAN multicast" not in notices
     assert "java/java/net/MulticastSocket.java" in offer
     handoff = read("HANDOFF.md")
     nreadme = read("native/README.md")

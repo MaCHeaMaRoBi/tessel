@@ -40,9 +40,9 @@ selected-row Native controller warning, anti-aliased circles/pills/rounded
 panels and a crisp re-rendered header, with no additional native PRX change;
 host-tested; final package built serially and uploaded to `/data/pkg/` with
 matching readback, SHA-256
-`dc10800c29e302452d13c1c35f80b9a7e6bf24d8058232c3d11d42bb984ed296`,
+`1d43f1ed8490cf1b28d221f01b732fa6c68ac19d27eaa45196764c2e78bb8b92`,
 copy `.work/v1.29_test_package.pkg` / `.work/v1.29_test_readback.pkg`; previous
-pre-remap/LAN package `.work/v1.29_test_package_before_remap_lan.pkg`, pre-shapes package `.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon package `.work/v1.29_test_package_before_icons.pkg`, warning package
+pre-license-fix package `.work/v1.29_test_package_before_license_fix.pkg`, pre-remap/LAN package `.work/v1.29_test_package_before_remap_lan.pkg`, pre-shapes package `.work/v1.29_test_package_before_shapes_aa.pkg`, pre-icon package `.work/v1.29_test_package_before_icons.pkg`, warning package
 `.work/v1.29_test_package_warning.pkg`, save-cache package
 `.work/v1.29_test_package_savecache.pkg`, fullscreen-fix package
 `.work/v1.29_test_package_fullscreenfix.pkg`, pre-windowfix package
@@ -194,8 +194,8 @@ not marked hardware-confirmed). Release history by round:
   -> new `63f05b90a555545a8170ed643e29bf17416415959d305680a16311bc7c1309bf`
   (292 entries; adds `jdkpatch/base/java/net/MulticastSocket.class`,
   SHA-256 `fbe8142fff1fc2d6dcda73d2371e90f933732aa5974aa7f0d6232d563993a6fb`,
-  project-owned source `java/java/net/MulticastSocket.java`, SHA-256
-  `ffd311c02af46b81b8d0528915daf3290b722241c81fe74a3eab609fc19425a0`).
+  OpenJDK-derived GPLv2+CE source `java/java/net/MulticastSocket.java`, SHA-256
+  `b1798104cd348d9d24780ec1d089cbdecae1edeaf6a1a125966190eb9de7f750`).
   Button remapping is a launcher + `libSDL3.so` change; no new launch flags,
   no `preferIPv4Stack`, and no account/session/signature patches or mods.
   Old assets backed up in `.work/native_controller_old/`,
@@ -578,8 +578,9 @@ changes.
   so `java/sun/font/PlatformFontInfo.java` supplies the missing
   `PlatformFontInfo` hook returning the bundled `sun.font.OrbisFontManager` for
   Java2D font drawing (confirmed launches do not load it). LAN multicast
-  discovery uses the project-owned `java/java/net/MulticastSocket.java`
-  patch in the same `/data/tessel/jdkpatch/base` directory
+  discovery uses the OpenJDK-derived GPLv2+CE `java/java/net/MulticastSocket.java`
+  patch (modified from OpenJDK 25 `java.net.MulticastSocket`) in the same
+  `/data/tessel/jdkpatch/base` directory
   (`jdkpatch/base/java/net/MulticastSocket.class`, SHA-256
   `fbe8142fff1fc2d6dcda73d2371e90f933732aa5974aa7f0d6232d563993a6fb`);
   it resolves a concrete IPv4-capable interface before delegating join/leave

@@ -1,16 +1,33 @@
 /*
- * Tessel java.net.MulticastSocket compatibility patch for the Orbis OpenJDK 25
- * runtime.
+ * Copyright (c) 1995, 2024, Oracle and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
- * The Orbis JDK's sun.nio.ch.Net.getInterface4 fails with ENOPROTOOPT
- * ("Protocol not available"), so DatagramSocketAdaptor.defaultNetworkInterface()
- * throws when a multicast socket joins a group without an explicit interface
- * (for example Minecraft's LAN discovery). Resolve a concrete IPv4-capable
- * NetworkInterface in the launcher-owned java.base patch instead, and delegate
- * join/leave with that explicit interface so the JDK never queries
- * IP_MULTICAST_IF.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Oracle designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
  *
- * SPDX-License-Identifier: GPL-3.0-only
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Oracle, 500 Oracle Parkway, Redwood Shores, CA 94065 USA
+ * or visit www.oracle.com if you need additional information or have any
+ * questions.
+ *
+ * Modified for Tessel's Orbis OpenJDK runtime (2027): resolve a concrete
+ * IPv4 multicast interface and delegate join/leave with it so Orbis
+ * sun.nio.ch.Net.getInterface4/IP_MULTICAST_IF (ENOPROTOOPT) is not queried
+ * during Minecraft LAN discovery. This modified file remains under the
+ * OpenJDK license above (GPL-2.0-only WITH Classpath-exception-2.0).
+ * SPDX-License-Identifier: GPL-2.0-only WITH Classpath-exception-2.0
  */
 package java.net;
 

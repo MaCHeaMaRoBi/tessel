@@ -37,7 +37,7 @@ static const RawNote kNotes[] = {
     {WHATS_NEW_BULLET, "Off keeps controls, launch arguments and behavior unchanged."},
     {WHATS_NEW_BLANK, ""},
     {WHATS_NEW_HEADING, "LAN discovery and offline identity"},
-    {WHATS_NEW_BULLET, "LAN discovery fixed with a project-owned java.base MulticastSocket patch; no new launch flags."},
+    {WHATS_NEW_BULLET, "LAN discovery fixed with an OpenJDK-derived GPLv2+CE java.base MulticastSocket patch; no new launch flags."},
     {WHATS_NEW_BULLET, "Fresh offline profiles get unique Player_<random> name and UUID; existing profiles, UUIDs and worlds kept."},
     {WHATS_NEW_BULLET, "Rename still works and keeps the stored UUID."},
     {WHATS_NEW_BULLET, "STOP: online-mode servers still reject offline identities; no account/session/signature patch or mod added."},

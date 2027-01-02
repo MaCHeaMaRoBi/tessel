@@ -1,6 +1,6 @@
 # Source-offer materials
 
-This directory publishes the project-owned and local patch sources that are
+This directory publishes the project-owned, OpenJDK-derived and local patch sources that are
 needed to correspond to the binaries in the Tessel **v1.17** package, together
 with exact upstream versions and source locations for components that are not
 vendored in this repository. No Sony SDK files, proprietary binaries, packages,
@@ -16,7 +16,7 @@ included in this repository.
 | File | SHA-256 | Description |
 | --- | --- | --- |
 | `jdkpatch/jdk/net/BsdSocketOptions.java` | `533a2b627dc2c733e2218f7b3b947b15a4d3a4ba6943bac09877c38a7d2758fb` | Project-owned GPL-3.0-only `jdk.net.BsdSocketOptions` patch source. |
-| `../../java/java/net/MulticastSocket.java` | `ffd311c02af46b81b8d0528915daf3290b722241c81fe74a3eab609fc19425a0` | Project-owned GPL-3.0-only `java.net.MulticastSocket` `java.base` patch source (bundled as `jdkpatch/base/java/net/MulticastSocket.class`, SHA-256 `fbe8142fff1fc2d6dcda73d2371e90f933732aa5974aa7f0d6232d563993a6fb`). |
+| `../../java/java/net/MulticastSocket.java` | `b1798104cd348d9d24780ec1d089cbdecae1edeaf6a1a125966190eb9de7f750` | OpenJDK-derived GPL-2.0-only WITH Classpath-exception-2.0 `java.net.MulticastSocket` `java.base` patch source (modified from OpenJDK 25 `java.net.MulticastSocket`; bundled as `jdkpatch/base/java/net/MulticastSocket.class`, SHA-256 `fbe8142fff1fc2d6dcda73d2371e90f933732aa5974aa7f0d6232d563993a6fb`). |
 | `../../java/sun/font/PlatformFontInfo.java` | `caae30d512ecd3b6a8012ea3d980c4c134e750043d08e186226c18f7a37dc5c1` | Project-owned GPL-3.0-only `sun.font.PlatformFontInfo` patch source (bundled as `jdkpatch/desktop/sun/font/PlatformFontInfo.class`). |
 | `mesa-ps4-local-orbis-patches.patch` | `52b47920d8d5c74ec70cbd785ac8c192ed84ecb6c2d2a47b26f972b60f0df82b` | Local Mesa Orbis patches as a unified diff against the upstream `orbis-ports/mesa-ps4` tree. |
 | `orbis-tls/orbis-tls.ld` | `a27a6714cc437e120f1e6afe59602decd5c2cf0da49ca15fcd4e992690fb94b1` | Orbis TLS linker script from `orbis-ports/orbis-porting-kit` (GPL-3.0-only). |
@@ -42,19 +42,22 @@ The other bundled JDK patch classes, `sun.net.dns.ResolverConfigurationImpl`,
 repository at `java/sun/net/dns/ResolverConfigurationImpl.java`
 (SHA-256 `2846fc18f3ff69774f92ea938aeaa4dba2482a77b26628e00938d5002df6f424`),
 `java/java/net/MulticastSocket.java`
-(SHA-256 `ffd311c02af46b81b8d0528915daf3290b722241c81fe74a3eab609fc19425a0`;
-bundled class `jdkpatch/base/java/net/MulticastSocket.class` SHA-256
-`fbe8142fff1fc2d6dcda73d2371e90f933732aa5974aa7f0d6232d563993a6fb`, loaded by
-the existing `--patch-module=java.base=/data/tessel/jdkpatch/base` and resolving
-a concrete IPv4 multicast interface for Orbis LAN discovery without adding a
-launch flag), and `java/sun/font/PlatformFontInfo.java`
+(SHA-256 `b1798104cd348d9d24780ec1d089cbdecae1edeaf6a1a125966190eb9de7f750`;
+modified from OpenJDK 25 `java.net.MulticastSocket`, OpenJDK GPLv2+CE with
+Classpath Exception; bundled class `jdkpatch/base/java/net/MulticastSocket.class`
+SHA-256 `fbe8142fff1fc2d6dcda73d2371e90f933732aa5974aa7f0d6232d563993a6fb`,
+loaded by the existing `--patch-module=java.base=/data/tessel/jdkpatch/base`
+and resolving a concrete IPv4 multicast interface for Orbis LAN discovery
+without adding a launch flag), and `java/sun/font/PlatformFontInfo.java`
 (SHA-256 `caae30d512ecd3b6a8012ea3d980c4c134e750043d08e186226c18f7a37dc5c1`;
 bundled class SHA-256 `adce0386a87f6a96108bac9bc50a068abc5c04419a46c6a45ab5e402c1c4a261`).
 `PlatformFontInfo` preloads the JRE's `libfreetype.so` through the JVM native
 loader (so its Orbis module initializers run) and then returns the Orbis JDK's
 packaged `sun.font.OrbisFontManager`. It is loaded only for pre-1.6 launches
-through `--patch-module=java.desktop=/data/tessel/jdkpatch/desktop`. All
-sources are project-owned GPL-3.0-only code.
+through `--patch-module=java.desktop=/data/tessel/jdkpatch/desktop`.
+`ResolverConfigurationImpl.java`, `PlatformFontInfo.java` and
+`BsdSocketOptions.java` are project-owned GPL-3.0-only code;
+`MulticastSocket.java` is OpenJDK-derived and remains under GPLv2+CE.
 
 ### Local Mesa Orbis patches
 
@@ -124,7 +127,8 @@ present in this workspace and was not publicly retrievable from the upstream
 remote when checked on 2026-12-27 (`battleblow/jdk25u` exposes base commit
 `b33cb4d…` but not `ee087fb…`; `patches/25/0001-orbis-port.patch` is likewise
 not in the public tree). It is therefore covered by the written source offer
-in [`LEGAL.md`](../../LEGAL.md). The four project patch sources are published
+in [`LEGAL.md`](../../LEGAL.md). The three project-owned patch sources and the
+OpenJDK-derived `MulticastSocket` patch source are published
 in this repository (`java/sun/net/dns/ResolverConfigurationImpl.java`,
 `java/java/net/MulticastSocket.java`,
 `java/sun/font/PlatformFontInfo.java`, and

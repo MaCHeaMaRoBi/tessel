@@ -18,7 +18,11 @@ def check_source():
     assert SRC.is_file(), "missing MulticastSocket patch source"
     text = SRC.read_text(encoding="utf-8")
     for needle in [
-        "SPDX-License-Identifier: GPL-3.0-only",
+        "Copyright (c) 1995, 2024, Oracle and/or its affiliates. All rights reserved.",
+        "GNU General Public License version 2 only",
+        'subject to the "Classpath" exception',
+        "SPDX-License-Identifier: GPL-2.0-only WITH Classpath-exception-2.0",
+        "Modified for Tessel's Orbis OpenJDK runtime",
         "package java.net;",
         "public class MulticastSocket extends DatagramSocket",
         "final MulticastSocket delegate()",
@@ -54,6 +58,7 @@ def check_source():
         "delegate().getNetworkInterface()",
     ]:
         assert needle in text, f"MulticastSocket patch source missing {needle!r}"
+    assert "SPDX-License-Identifier: GPL-3.0-only" not in text
 
 
 def check_compile_and_probe():

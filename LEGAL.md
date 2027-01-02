@@ -25,11 +25,11 @@ This repository does not contain or distribute:
 - Sony proprietary SDK/console binaries or kernel/exploit code.
 
 **Bundled OpenJDK runtime:** starting with release 1.06, the `.pkg` bundles an
-externally built Orbis OpenJDK 25 runtime and the project-owned JDK patch
-classes (`jdk.net.BsdSocketOptions`, the resolver configuration and
-`java.net.MulticastSocket` LAN-discovery patches under `jdkpatch/base/`, and
-the pre-1.6 `java.desktop` `sun.font.PlatformFontInfo` patch under
-`jdkpatch/desktop/`) inside `assets/jre-runtime.bundle`; the
+externally built Orbis OpenJDK 25 runtime, project-owned JDK patch classes
+(`jdk.net.BsdSocketOptions`, the resolver configuration under `jdkpatch/base/`,
+and the pre-1.6 `java.desktop` `sun.font.PlatformFontInfo` patch under
+`jdkpatch/desktop/`), and an OpenJDK-derived `java.net.MulticastSocket`
+`java.base` LAN-discovery patch (GPLv2+CE) inside `assets/jre-runtime.bundle`; the
 launcher extracts them to `/data/tessel/jre/25/` and `/data/tessel/jdkpatch/`
 on first launch.
 The bundle records its provenance in `jre/25/build-provenance.json`:
@@ -52,13 +52,14 @@ offer was prepared. **The full JDK source tree is not in this repository or
 package.** It is covered by the written source offer below; anyone
 distributing or modifying the package must satisfy the GPLv2+CE source/notice
 obligations, OpenJDK trademark guidance, and confirm the runtime build's
-provenance/license. All four project-owned patch sources are now published:
-`java/sun/net/dns/ResolverConfigurationImpl.java`,
-`java/java/net/MulticastSocket.java` and
-`java/sun/font/PlatformFontInfo.java` in this repository, and
+provenance/license. All four JDK patch sources are now published: the
+project-owned `java/sun/net/dns/ResolverConfigurationImpl.java`,
+`java/sun/font/PlatformFontInfo.java` and
 `docs/source-offer/jdkpatch/jdk/net/BsdSocketOptions.java` (which compiles
-byte-for-byte to the bundled class). The project's own source code remains
-GPL-3.0-only.
+byte-for-byte to the bundled class), plus the OpenJDK-derived
+`java/java/net/MulticastSocket.java` (modified from OpenJDK 25
+`java.net.MulticastSocket`, remaining GPL-2.0-only WITH
+Classpath-exception-2.0). The project's own source code remains GPL-3.0-only.
 
 Game files are downloaded at runtime only from Mojang's official servers by the
 user. Online Play uses the user's own Microsoft account and the official
@@ -184,8 +185,9 @@ script and its license are published in `docs/source-offer/orbis-tls/`; the
 local Mesa Orbis patches, the `BsdSocketOptions.java` source (which reproduces
 the bundled class byte-for-byte), the resolver patch source
 (`java/sun/net/dns/ResolverConfigurationImpl.java`) and the LAN multicast
-patch source (`java/java/net/MulticastSocket.java`, SHA-256
-`ffd311c02af46b81b8d0528915daf3290b722241c81fe74a3eab609fc19425a0`; bundled
+patch source (`java/java/net/MulticastSocket.java`, OpenJDK-derived GPLv2+CE
+with Classpath Exception, SHA-256
+`b1798104cd348d9d24780ec1d089cbdecae1edeaf6a1a125966190eb9de7f750`; bundled
 class `jdkpatch/base/java/net/MulticastSocket.class`, SHA-256
 `fbe8142fff1fc2d6dcda73d2371e90f933732aa5974aa7f0d6232d563993a6fb`) are
 published in this repository. The full OpenOrbis v0.5.4 toolchain/sample source tree and the full
@@ -233,9 +235,9 @@ This offer covers:
   complete source tree is not published in this repository.
 
 The locally modified Mesa Orbis patches, `orbis-tls.ld` and its license,
-the `BsdSocketOptions.java` patch source, and the repository-tracked
-`java/java/net/MulticastSocket.java` (plus the other project-owned JDK patch
-sources) are published directly in this repository and
+the `BsdSocketOptions.java` patch source, the repository-tracked OpenJDK-derived
+`java/java/net/MulticastSocket.java` (GPLv2+CE), and the other project-owned JDK
+patch sources are published directly in this repository and
 [`docs/source-offer/`](docs/source-offer/README.md) and do not require a
 separate request.
 
